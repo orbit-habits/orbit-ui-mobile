@@ -132,7 +132,7 @@ function crossDocumentViewTransitionRules() {
 function renderTodayShell() {
   render(
     <ShellWide
-      astraRow={{ label: 'Astra', onOpen: () => {} }}
+      conversationEntryRow={{ label: 'Orbit', onOpen: () => {} }}
       items={[]}
       activeId="hoje"
       navLabel="Main"
@@ -288,7 +288,7 @@ describe('TabViewTransition', () => {
 
   it('wraps the shell scroller so the page swaps inside its own clip when the shell opts in', () => {
     render(
-      <ShellWide astraRow={{ label: 'Astra', onOpen: () => {} }} items={[]} activeId="hoje" navLabel="Main" tabViewTransition>
+      <ShellWide conversationEntryRow={{ label: 'Orbit', onOpen: () => {} }} items={[]} activeId="hoje" navLabel="Main" tabViewTransition>
         <p>Today</p>
       </ShellWide>,
     )

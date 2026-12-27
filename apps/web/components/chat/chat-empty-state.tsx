@@ -12,6 +12,6 @@ export function ChatEmptyState({ title, line, ways }: Readonly<{ title: string; 
     <BigTitle>{title}</BigTitle>
     {line ? <Lead>{line}</Lead> : null}
     {ways ? <div className="cv-ways">{ways}</div> : null}
-    <p data-testid="astra-ai-disclosure" className="cv-disclosure">{t('aiDisclosure.notMedicalAdvice')}</p>
+    <p data-testid="ai-ai-disclosure" className="cv-disclosure">{t('aiDisclosure.notMedicalAdvice')}</p>
   </div>
 }

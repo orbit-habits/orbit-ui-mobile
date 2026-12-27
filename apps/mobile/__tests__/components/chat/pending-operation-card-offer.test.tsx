@@ -1,4 +1,4 @@
-import { astraOfferFixture, offerConversationId } from '@orbit/shared/test-support/astra-offer-fixtures'
+import { aiOfferFixture, offerConversationId } from '@orbit/shared/test-support/ai-offer-fixtures'
 import { makeHeldHabitMessage } from '@orbit/shared/test-support/chat-fixtures'
 import { API } from '@orbit/shared/api'
 import { IntlMessageFormat } from 'intl-messageformat'
@@ -80,25 +80,25 @@ describe('the offer under an approved card on Android', () => {
   it.each(['en', 'pt-BR'] as const)('shows the execute response chip in %s and sends the select on a tap', async locale => {
     state.locale = locale
     const messages = locale === 'en' ? en : ptBR
-    confirm.mockResolvedValue({ ok: true, response: { operation: execution, nextAction: { ...astraOfferFixture, kind: 'preparePreview' } } })
+    confirm.mockResolvedValue({ ok: true, response: { operation: execution, nextAction: { ...aiOfferFixture, kind: 'preparePreview' } } })
     const { tree, send } = await mount()
-    expect(renderedText(tree.toJSON())).not.toContain(astraOfferFixture.label)
+    expect(renderedText(tree.toJSON())).not.toContain(aiOfferFixture.label)
     await press(tree, messages.chat.operation.approve)
-    expect(renderedText(tree.toJSON())).toContain(astraOfferFixture.label)
-    await press(tree, astraOfferFixture.label)
-    expect(send).toHaveBeenCalledExactlyOnceWith(astraOfferFixture.prompt, { selectedOfferKey: astraOfferFixture.offerKey })
+    expect(renderedText(tree.toJSON())).toContain(aiOfferFixture.label)
+    await press(tree, aiOfferFixture.label)
+    expect(send).toHaveBeenCalledExactlyOnceWith(aiOfferFixture.prompt, { selectedOfferKey: aiOfferFixture.offerKey })
     expect(confirm).toHaveBeenCalledOnce()
     await act(() => tree.unmount())
   })
 
   it('sends the dismiss and hides the chip', async () => {
-    confirm.mockResolvedValue({ ok: true, response: { operation: execution, nextAction: astraOfferFixture } })
+    confirm.mockResolvedValue({ ok: true, response: { operation: execution, nextAction: aiOfferFixture } })
     const { tree } = await mount()
     await press(tree, en.chat.operation.approve)
-    expect(renderedText(tree.toJSON())).toContain(astraOfferFixture.label)
+    expect(renderedText(tree.toJSON())).toContain(aiOfferFixture.label)
     await press(tree, en.chat.offers.dismiss)
-    await vi.waitFor(() => expect(dismissRequests).toEqual([{ body: { conversationId: offerConversationId, offerKeys: [astraOfferFixture.offerKey] } }]))
-    expect(renderedText(tree.toJSON())).not.toContain(astraOfferFixture.label)
+    await vi.waitFor(() => expect(dismissRequests).toEqual([{ body: { conversationId: offerConversationId, offerKeys: [aiOfferFixture.offerKey] } }]))
+    expect(renderedText(tree.toJSON())).not.toContain(aiOfferFixture.label)
     await act(() => tree.unmount())
   })
 

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMockProactiveItem } from '@orbit/shared/__tests__/factories'
 import { formatAPIDateInTimeZone } from '@orbit/shared/utils'
-import { TodayAstra } from '@/components/today/today-astra'
+import { TodayAi } from '@/components/today/today-ai'
 import { useUIStore } from '@/stores/ui-store'
 
 const mocks = vi.hoisted(() => {
@@ -25,34 +25,34 @@ const beyondTheWindow = () => formatAPIDateInTimeZone(new Date(Date.now() - 40 *
 async function renderLine(): Promise<Tree> {
   let tree!: Tree
   await renderer.act(async () => {
-    tree = renderer.create(<TodayAstra today={formatAPIDateInTimeZone(new Date(), 'UTC')} isTodaySelected suppressed={false} />)
+    tree = renderer.create(<TodayAi today={formatAPIDateInTimeZone(new Date(), 'UTC')} isTodaySelected suppressed={false} />)
     await Promise.resolve()
   })
   return tree
 }
-const row = (tree: Tree) => tree.root.findAll(node => typeof node.type === 'string' && node.props.testID === 'today-astra-slot')[0]!
+const row = (tree: Tree) => tree.root.findAll(node => typeof node.type === 'string' && node.props.testID === 'today-ai-slot')[0]!
 
 describe('Android Orbit line on Hoje', () => {
   beforeEach(() => {
     mocks.online = true
     mocks.proactive = true
     mocks.profile = { id: 'profile', timeZone: 'UTC', hasProAccess: false, aiMessagesUsed: 0, aiMessagesLimit: 5 }
-    useUIStore.setState({ astraConversationOpen: false })
+    useUIStore.setState({ aiConversationOpen: false })
   })
 
   it('names the row by the sentence and hints the conversation', async () => {
     const tree = await renderLine()
     expect(tree.root.findAll((node) => String(node.type) === 'OrbitMascotProbe' || node.props.testID === 'orbit-mascot')).toHaveLength(0)
     expect(row(tree).props.accessibilityLabel).toBe('Check in')
-    expect(row(tree).props.accessibilityHint).toBe('todayAstra.openConversation')
+    expect(row(tree).props.accessibilityHint).toBe('todayAi.openConversation')
   })
 
   it('shows a first person reason offline, and the press opens the conversation', async () => {
     mocks.online = false
     const tree = await renderLine()
-    expect(row(tree).props.accessibilityLabel).toBe('todayAstra.guided.offline')
+    expect(row(tree).props.accessibilityLabel).toBe('todayAi.guided.offline')
     await renderer.act(() => { (row(tree).props.onPress as () => void)() })
-    expect(useUIStore.getState().astraConversationOpen).toBe(true)
+    expect(useUIStore.getState().aiConversationOpen).toBe(true)
   })
 
   it('shows the rest reason at the message limit', async () => {
@@ -65,8 +65,8 @@ describe('Android Orbit line on Hoje', () => {
     mocks.proactive = false
     mocks.profile = { ...mocks.profile, lastCompletionDate: beyondTheWindow() }
     const tree = await renderLine()
-    expect(row(tree).props.accessibilityLabel).toBe('todayAstra.guided.returning')
+    expect(row(tree).props.accessibilityLabel).toBe('todayAi.guided.returning')
     expect(row(tree).props.accessibilityRole).toBe('link')
-    expect(row(tree).props.accessibilityHint).toBe('todayAstra.viewProgress')
+    expect(row(tree).props.accessibilityHint).toBe('todayAi.viewProgress')
   })
 })

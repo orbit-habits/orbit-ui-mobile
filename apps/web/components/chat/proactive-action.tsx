@@ -4,7 +4,7 @@
 import { useId } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import type { ProactiveItem } from '@orbit/shared/types'
-import { createAstraAllowanceTranslator, proactiveActionLabelKey } from '@orbit/shared/utils'
+import { createAiAllowanceTranslator, proactiveActionLabelKey } from '@orbit/shared/utils'
 import { useProactiveAction } from '@/hooks/use-proactive-action'
 import { SkeletonFace } from '@/components/ui/skeleton'
 
@@ -18,7 +18,7 @@ export function ProactiveAction({ item, acted, isOnline, onSend }: Readonly<{
   const t = useTranslations()
   const reasonId = useId()
   const { reason, waiting, allowance, act, aiMessagesPeriod } = useProactiveAction(item, acted, isOnline, onSend)
-  const allowanceText = createAstraAllowanceTranslator(t, { aiMessagesPeriod }, useLocale())
+  const allowanceText = createAiAllowanceTranslator(t, { aiMessagesPeriod }, useLocale())
   const label = item.actionLabel || t(proactiveActionLabelKey(item.trigger))
   const explanation = reason ? allowanceText(reason, { allowance }) : undefined
   return <div className="flex flex-col items-start py-[8px]" style={{ gap: 8 }}>

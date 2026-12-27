@@ -53,7 +53,7 @@ vi.mock('@/hooks/use-tags', () => ({
   useSuggestTags: () => ({ isPending: false, mutateAsync: vi.fn() }),
 }))
 vi.mock('@/hooks/use-habit-queries', () => ({ useHabits: () => ({ data: undefined }) }))
-vi.mock('@/hooks/use-astra-allowance-copy', () => ({ useAstraAllowanceCopy: () => (key: string) => key }))
+vi.mock('@/hooks/use-ai-allowance-copy', () => ({ useAiAllowanceCopy: () => (key: string) => key }))
 
 const submit = vi.fn()
 const close = vi.fn()
@@ -317,8 +317,8 @@ describe.each([
     })
     const tree = renderNavigation(<Harness mode="edit" initial={{ ...STORED, days: ['Monday'] }} onSuggestSetup={suggest} />)
     await tapPart(tree, 'when')
-    expect(hasText(tree, 'habits.form.askAstraCost')).toBe(true)
-    await tap(tree, copy().habits.form.askAstra)
+    expect(hasText(tree, 'habits.form.askAiCost')).toBe(true)
+    await tap(tree, copy().habits.form.askAi)
     expect(suggest).toHaveBeenCalledOnce()
     await vi.waitFor(() => expect(hasText(tree, copy().onboarding.flow.guided.quantity.question) || control(tree, copy().habits.form.moreOften) !== undefined).toBe(true))
     expect(helpers().form.getValues()).toMatchObject({ frequencyUnit: 'Week', frequencyQuantity: 3, isFlexible: true })
@@ -329,7 +329,7 @@ describe.each([
     state.messagesUsed = 5
     const tree = renderNavigation(<Harness mode="edit" initial={STORED} onSuggestSetup={vi.fn()} />)
     await tapPart(tree, 'when')
-    expect(control(tree, copy().habits.form.askAstra)).toBeUndefined()
+    expect(control(tree, copy().habits.form.askAi)).toBeUndefined()
     expect(hasText(tree, 'habits.form.localReadLimit')).toBe(true)
     tree.unmount()
   })

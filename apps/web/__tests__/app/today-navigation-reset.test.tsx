@@ -28,7 +28,7 @@ vi.mock('@/hooks/use-keyboard-shortcuts', () => ({ useKeyboardShortcuts: () => {
 vi.mock('@/hooks/use-color-scheme', () => ({ useColorScheme: () => ({ currentTheme: 'dark', toggleTheme: vi.fn() }) }))
 vi.mock('@/components/command/command-palette', () => ({ CommandPalette: () => null }))
 vi.mock('@/components/navigation/notification-bell', () => ({ NotificationBell: () => null }))
-vi.mock('@/components/today/today-astra', () => ({ TodayAstra: () => null }))
+vi.mock('@/components/today/today-ai', () => ({ TodayAi: () => null }))
 vi.mock('@/hooks/use-offline', () => ({ useOffline: () => ({ isOnline: true }) }))
 vi.mock('@/app/(app)/use-today-habits-data', () => ({ useTodayHabitsData: () => ({
   ...normalizeHabitQueryData([createMockHabitScheduleItem()]),

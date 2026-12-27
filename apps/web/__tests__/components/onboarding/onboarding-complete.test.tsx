@@ -5,11 +5,11 @@ import { OnboardingComplete } from '@/components/onboarding/onboarding-complete'
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
 
 describe('OnboardingComplete', () => {
-  it.each([true, false])('names the habit as on the list of today and has no line for Astra when signedOut=%s', (signedOut) => {
+  it.each([true, false])('names the habit as on the list of today and has no line for Orbit when signedOut=%s', (signedOut) => {
     render(<OnboardingComplete createdHabit="Read" remindersOff={false} skipped={false} signedOut={signedOut} dueToday general={false} onFinish={vi.fn()} />)
     expect(screen.getByText('title')).toBeVisible()
     expect(screen.getByText('body')).toBeVisible()
-    expect(screen.queryByText('tellAstra')).not.toBeInTheDocument()
+    expect(screen.queryByText('tellAi')).not.toBeInTheDocument()
     expect(screen.queryByText('signedOutTitle')).not.toBeInTheDocument()
   })
 

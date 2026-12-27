@@ -57,7 +57,7 @@ beforeEach(() => {
 })
 
 function conversationEntry() {
-  const entry = screen.getAllByRole('button', { name: 'shell.astraButton.open' }).find((button) => button.matches('[data-shell-astra-row]'))
+  const entry = screen.getAllByRole('button', { name: 'shell.conversationEntry.open' }).find((button) => button.matches('[data-shell-conversation-entry]'))
   if (!entry) throw new Error('The side column has no conversation entry')
   return entry
 }

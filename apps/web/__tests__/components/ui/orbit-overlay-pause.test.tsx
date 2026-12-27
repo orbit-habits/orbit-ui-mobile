@@ -18,7 +18,7 @@ vi.mock('@/components/command/command-menu', () => ({ CommandMenu: () => <p>Comm
 
 function loops(container: ParentNode) {
   return Object.fromEntries([...container.querySelectorAll('[data-asset="orbit-mascot"]')]
-    .filter((mascot) => mascot.closest('[data-shell-astra-row]') === null)
+    .filter((mascot) => mascot.closest('[data-shell-conversation-entry]') === null)
     .map((mascot) => [mascot.getAttribute('data-orbit-state'), mascot.getAttribute('data-orbit-loop')]))
 }
 
@@ -52,7 +52,7 @@ describe('an overlay over a live Orbit on web', () => {
 
   it('pauses the destination Orbit behind the open conversation and runs the Orbit inside the conversation', () => {
     const shell = (open: boolean) => (
-      <ShellWide astraRow={{ label: 'Talk to Orbit', onOpen: () => {} }}
+      <ShellWide conversationEntryRow={{ label: 'Talk to Orbit', onOpen: () => {} }}
         items={[{ id: 'hoje', href: '/', label: 'Today', icon: 'hoje' }]}
         activeId="hoje"
         navLabel="Main navigation"

@@ -16,7 +16,7 @@ import tailwind from '@tailwindcss/postcss'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
 
 const localeMock = vi.hoisted(() => ({ rescheduleLabel: null as string | null }))
-vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key === 'habits.actions.rescheduleAstra' && localeMock.rescheduleLabel ? localeMock.rescheduleLabel : key }))
+vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key === 'habits.actions.rescheduleAi' && localeMock.rescheduleLabel ? localeMock.rescheduleLabel : key }))
 
 import { HabitRow } from '@/components/habits/habit-row'
 
@@ -38,7 +38,7 @@ describe('HabitRow overflow menus', () => {
     localeMock.rescheduleLabel = null
   })
 
-  it.each([['en', en.habits.actions.rescheduleAstra], ['pt-BR', ptBR.habits.actions.rescheduleAstra]])('shows the %s reschedule label on an overdue row', async (_locale, label) => {
+  it.each([['en', en.habits.actions.rescheduleAi], ['pt-BR', ptBR.habits.actions.rescheduleAi]])('shows the %s reschedule label on an overdue row', async (_locale, label) => {
     localeMock.rescheduleLabel = label
     const onReschedule = vi.fn()
     render(<HabitRow habit={createMockHabit({ title: 'Run', isOverdue: true })} state="overdue" actions={{ onReschedule }} />)
@@ -72,7 +72,7 @@ describe('HabitRow overflow menus', () => {
     const items = await screen.findAllByRole('menuitem')
     expect(document.querySelector('.orbit-menu-panel')).toHaveAttribute('aria-label', 'Walk')
     const labels = [
-      'common.edit', 'habits.actions.skip', 'habits.actions.rescheduleAstra',
+      'common.edit', 'habits.actions.skip', 'habits.actions.rescheduleAi',
       'habits.actions.addSubHabit', 'habits.actions.moveUnder', 'habits.actions.duplicate',
       'common.select', 'habits.actions.openSubHabits', 'habits.actions.delete',
     ]
@@ -93,7 +93,7 @@ describe('HabitRow overflow menus', () => {
       actions={{ onAddSubHabit: vi.fn(), onReschedule: vi.fn(), onDrillInto: vi.fn(), onEnterSelectMode: vi.fn() }} />)
     fireEvent.pointerDown(screen.getByRole('button', { name: 'habits.actions.more' }), { button: 0, ctrlKey: false })
     expect(await screen.findByRole('menuitem', { name: 'habits.actions.addSubHabit' })).toBeInTheDocument()
-    expect(screen.queryByRole('menuitem', { name: 'habits.actions.rescheduleAstra' })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: 'habits.actions.rescheduleAi' })).toBeNull()
     expect(screen.queryByRole('menuitem', { name: 'habits.actions.openSubHabits' })).toBeNull()
     expect(screen.getByRole('menuitem', { name: 'common.select' })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: 'habits.actions.addSubHabit' })).not.toHaveTextContent('Pro')
@@ -386,7 +386,7 @@ describe('HabitRow check circle accessible name', () => {
       expect(screen.getByRole('menuitem', { name: label })).toBeEnabled()
     }
     expect(screen.queryByRole('menuitem', { name: 'habits.actions.skip' })).toBeNull()
-    expect(screen.queryByRole('menuitem', { name: 'habits.actions.rescheduleAstra' })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: 'habits.actions.rescheduleAi' })).toBeNull()
     fireEvent.click(screen.getByRole('menuitem', { name: 'common.edit' }))
     expect(actions.onEdit).toHaveBeenCalledOnce()
     fireEvent.click(screen.getByRole('button', { name: 'Read, habits.form.typeHabit' }))

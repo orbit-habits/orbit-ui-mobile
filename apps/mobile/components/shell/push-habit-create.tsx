@@ -11,9 +11,9 @@ export function PushHabitCreate({ pathname, date }: Readonly<{
   const router = useRouter()
   useEffect(() => useUIStore.getState().registerHabitCreateOpener(() => {
     const store = useUIStore.getState()
-    const conversation = store.astraConversationOpen
+    const conversation = store.aiConversationOpen
     store.registerOpenOverlay(HABIT_CREATE_OVERLAY_ID)
-    store.setAstraConversationOpen(false)
+    store.setAiConversationOpen(false)
     router.push(buildHabitCreateHref({ date, from: pathname, conversation }))
   }), [date, pathname, router])
   return null

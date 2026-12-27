@@ -101,7 +101,7 @@ export default function AppLayout({
   )
 }
 
-function OpenAstraFromQuery({ pathname, onOpen }: Readonly<{
+function OpenAiFromQuery({ pathname, onOpen }: Readonly<{
   pathname: string
   onOpen: (open: boolean) => void
 }>) {
@@ -138,7 +138,7 @@ function preloadCreateForm(router: ReturnType<typeof useRouter>) {
 }
 
 const CREATE_CONTROL_SELECTOR = '[data-scene="plus"], .k-make'
-const TALK_CONTROL_SELECTOR = '[data-shell-astra-row], .k-orbit-touch, .k-plus-talk'
+const TALK_CONTROL_SELECTOR = '[data-shell-conversation-entry], .k-orbit-touch, .k-plus-talk'
 
 function useDestinationIntentPrefetch(router: ReturnType<typeof useRouter>) {
   useEffect(() => {
@@ -252,9 +252,9 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
   useDestinationIntentPrefetch(router)
   useWindowHeight()
   const setShowCreateModal = useUIStore((s) => s.setShowCreateModal)
-  const astraConversationOpen = useUIStore((s) => s.astraConversationOpen)
-  const toastInConversation = astraConversationOpen
-  const setAstraConversationOpen = useUIStore((s) => s.setAstraConversationOpen)
+  const aiConversationOpen = useUIStore((s) => s.aiConversationOpen)
+  const toastInConversation = aiConversationOpen
+  const setAiConversationOpen = useUIStore((s) => s.setAiConversationOpen)
   const [showCalendarPrompt, setShowCalendarPrompt] = useAccountScopedState(false)
   const { sheetRef: calendarSheetRef, closeSheet: closeCalendarSheet } = useSheetHost()
   const [calendarPromptOffered, setCalendarPromptOffered] = useAccountScopedState(false)
@@ -357,18 +357,18 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
   }, [patchProfile, setShowImportPrompt, showPersistentError, t])
 
 
-  const handleImportWithAstra = useCallback(() => {
+  const handleImportWithAi = useCallback(() => {
     closeImportSheet(() => {
       handleDismissImportPrompt()
       if ('localStorage' in globalThis) {
         globalThis.localStorage.setItem(
           CHAT_DRAFT_STORAGE_KEY,
-          t('onboarding.flow.meetAstra.importPrompt'),
+          t('onboarding.flow.meetAi.importPrompt'),
         )
       }
-      setAstraConversationOpen(true)
+      setAiConversationOpen(true)
     })
-  }, [closeImportSheet, handleDismissImportPrompt, setAstraConversationOpen, t])
+  }, [closeImportSheet, handleDismissImportPrompt, setAiConversationOpen, t])
 
 
   const handleImportPromptOpenChange = useCallback(
@@ -392,7 +392,7 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
       <AccountAutomaticEffects profile={profile} />
       <Suspense fallback={null}>
         <SyncComposerDate onChange={setComposerDate} />
-        <OpenAstraFromQuery pathname={pathname} onOpen={setAstraConversationOpen} />
+        <OpenAiFromQuery pathname={pathname} onOpen={setAiConversationOpen} />
         <PushHabitCreate />
       </Suspense>
       <DestinationShell
@@ -411,7 +411,7 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
             ) : undefined}
           />
         )}
-        conversationOpen={astraConversationOpen}
+        conversationOpen={aiConversationOpen}
         conversationLabel={t('chat.title')}
         notice={(
           <>
@@ -443,7 +443,7 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
         showImportPrompt={showImportPrompt}
         importSheetRef={importSheetRef}
         onImportPromptOpenChange={handleImportPromptOpenChange}
-        onImportWithAstra={handleImportWithAstra}
+        onImportWithAi={handleImportWithAi}
         onDismissImportPrompt={() => closeImportSheet(handleDismissImportPrompt)}
       />
 
@@ -478,7 +478,7 @@ function GlobalOverlays({
   showImportPrompt,
   importSheetRef,
   onImportPromptOpenChange,
-  onImportWithAstra,
+  onImportWithAi,
   onDismissImportPrompt,
 }: Readonly<{
   profile: ReturnType<typeof useProfile>['profile']
@@ -492,7 +492,7 @@ function GlobalOverlays({
   showImportPrompt: boolean
   importSheetRef: ReturnType<typeof useSheetHost>['sheetRef']
   onImportPromptOpenChange: (open: boolean) => void
-  onImportWithAstra: () => void
+  onImportWithAi: () => void
   onDismissImportPrompt: () => void
 }>) {
   const t = useTranslations()
@@ -586,7 +586,7 @@ function GlobalOverlays({
         title={t('onboarding.wizard.importTitle')}
         sentence={t('onboarding.wizard.importDescription')}
         primaryLabel={t('onboarding.wizard.importButton')}
-        onPrimary={onImportWithAstra}
+        onPrimary={onImportWithAi}
         secondaryLabel={t('onboarding.wizard.importNotNow')}
         onSecondary={onDismissImportPrompt}
       />) : null}

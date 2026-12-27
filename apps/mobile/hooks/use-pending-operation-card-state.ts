@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { createPendingOperationAuthorizationState, reconcilePendingOperationAuthorizationState, matchesPendingOperationAuthorization, getPendingOperationExecutionStatus, getPendingOperationExecutionCanRetry, getPendingOperationExecutionNextAction, getPendingOperationVerificationResult, getPreparedPendingOperationStepUp, type PendingOperationExecutionResult, type PreparedPendingOperationStepUp, type PendingOperationStepUpPreparationResult, type PendingOperationCardStatus } from '@orbit/shared/hooks'
 import type { AgentOperationResult } from '@orbit/shared/types/ai'
-import type { AstraNextAction } from '@orbit/shared/types/astra-offer'
+import type { AiNextAction } from '@orbit/shared/types/ai-offer'
 
 interface PendingOperationCardState {
   busy: boolean
@@ -11,7 +11,7 @@ interface PendingOperationCardState {
   closingStepUp: PreparedPendingOperationStepUp | undefined
   status: PendingOperationCardStatus
   completedOperation: AgentOperationResult | undefined
-  completedNextAction: AstraNextAction | null | undefined
+  completedNextAction: AiNextAction | null | undefined
   canRetry: boolean
   completeStepUp: (result: PendingOperationExecutionResult) => void
   closeStepUp: () => void

@@ -129,7 +129,7 @@ describe('offline mutation retired scope, refresh and subscribers', () => {
     ['setThemePreference', API.profile.themePreference, { themePreference: 'dark' }, { themePreference: 'light' }, { themePreference: 'dark' }],
     ['setTimeZone', API.profile.timezone, { timeZone: 'Pacific/Kiritimati' }, { timeZone: 'UTC' }, { timeZone: 'Pacific/Kiritimati' }],
     ['setAiSummary', API.profile.aiSummary, { enabled: true }, { aiSummaryEnabled: false }, { aiSummaryEnabled: true }],
-    ['setProactiveAstra', API.profile.proactiveAstra, { enabled: true }, { proactiveAstraEnabled: false }, { proactiveAstraEnabled: true }],
+    ['setProactiveAi', API.profile.proactiveAi, { enabled: true }, { proactiveAiEnabled: false }, { proactiveAiEnabled: true }],
     ['setMascotMotion', API.profile.mascotMotion, { enabled: false }, { mascotMotionEnabled: true }, { mascotMotionEnabled: false }],
     ['setMarketingConsent', API.profile.marketingConsent, { enabled: true }, { marketingEmailConsent: false }, { marketingEmailConsent: true }],
   ] as const)('reconciles %s after a stale reconnect profile refetch', async (type, endpoint, payload, staleFields, expectedFields) => {

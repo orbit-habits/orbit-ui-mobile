@@ -52,7 +52,7 @@ describe('standalone global error screen', () => {
     const messages = locale === 'en' ? en : pt
     mountAsDocumentRoot(<GlobalError error={new Error('chunk')} reset={vi.fn()} />)
     expect(screen.getByRole('heading')).toHaveTextContent(messages.offline.title.replace('|', ' '))
-    expect(screen.getByText(messages.todayAstra.offline)).toBeInTheDocument()
+    expect(screen.getByText(messages.todayAi.offline)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: messages.common.retry })).toBeEnabled()
   })
 
@@ -100,7 +100,7 @@ describe('standalone global error screen', () => {
     mountAsDocumentRoot(<GlobalError error={new TypeError('Failed to fetch')} reset={retry} />)
 
     expect(screen.getByRole('heading', { name: messages.offline.title })).toBeInTheDocument()
-    expect(screen.getByText(messages.todayAstra.offline)).toBeInTheDocument()
+    expect(screen.getByText(messages.todayAi.offline)).toBeInTheDocument()
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: messages.common.retry })) })
     expect(retry).toHaveBeenCalledOnce()
   })

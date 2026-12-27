@@ -125,7 +125,7 @@ vi.mock('@/components/navigation/root-stack-screens', async (importOriginal) => 
   </> }
 })
 vi.mock('@/components/habit-list', () => ({ HabitList: ({ onCreatePress }: Readonly<{ onCreatePress: () => void }>) => <Text testID="today-list" onPress={onCreatePress}>Today list</Text> }))
-vi.mock('@/components/today/today-astra', () => ({ TodayAstra: () => null }))
+vi.mock('@/components/today/today-ai', () => ({ TodayAi: () => null }))
 vi.mock('@/components/today/today-date-control', () => ({ TodayDateControl: () => null }))
 vi.mock('@/components/today/today-modals', () => ({ TodayModals: () => null }))
 vi.mock('@/app/(tabs)/use-today-motion', () => ({ useTodayMotion: () => ({ renderBulkActionBar: false }) }))
@@ -167,8 +167,8 @@ vi.mock('@/stores/ui-store', async (importOriginal) => {
   return { ...original, useUIStore: Object.assign(
     (selector: (state: ReturnType<typeof original.useUIStore.getState>) => unknown) => original.useUIStore((state) => selector({
       ...state,
-      astraConversationOpen: createState.conversationOpen,
-      setAstraConversationOpen: setConversationOpen,
+      aiConversationOpen: createState.conversationOpen,
+      setAiConversationOpen: setConversationOpen,
       setShowCreateModal: createState.showCreate,
       setLastDestination: createState.setLastDestination,
     })), original.useUIStore,
@@ -234,7 +234,7 @@ vi.mock('@/components/gamification/celebration-panel', () => ({
 }))
 vi.mock('@/components/ui/app-toast', () => ({ AppToast: () => null }))
 vi.mock('@/components/ui/app-error-boundary', () => ({ AppErrorScreen: () => null }))
-vi.mock('@/components/chat/conversation', () => ({ AstraConversation: () => React.createElement(Text, { testID: 'conversation-content' }, 'Conversation') }))
+vi.mock('@/components/chat/conversation', () => ({ AiConversation: () => React.createElement(Text, { testID: 'conversation-content' }, 'Conversation') }))
 vi.mock('@/components/throttle-screen', () => ({
   ThrottleScreen: () => createState.portalVisible
     ? <Portal name="root-portal-probe"><RootPortalProbe /></Portal>
@@ -301,12 +301,12 @@ async function renderRoot() {
 }
 
 describe('Wrapped root shell', () => {
-  it('replaces the Hoje composer with one Astra button', async () => {
+  it('replaces the Hoje composer with one Orbit button', async () => {
     routeState.pathname = '/'
     routeState.segments = ['(tabs)']
     const tree = await renderRoot()
     expect(findByTestId(tree, 'composer-field')).toHaveLength(0)
-    expect(findByTestId(tree, 'astra-button')).toHaveLength(1)
+    expect(findByTestId(tree, 'conversation-entry-button')).toHaveLength(1)
   })
 
   it.each([true, false])('hosts portals once inside app and navigation providers when authenticated is %s', async (authenticated) => {
@@ -479,7 +479,7 @@ describe('Wrapped root shell', () => {
     routeState.pathname = '/'
     routeState.segments = ['(tabs)']
     await TestRenderer.act(() => tree.update(React.createElement(Root)))
-    const open = tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityLabel === 'shell.astraButton.open')[0]
+    const open = tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityLabel === 'shell.conversationEntry.open')[0]
     await TestRenderer.act(() => { (open?.props.onPress as () => void)(); tree.update(React.createElement(Root)) })
     expect(findByTestId(tree, 'shell-conversation')).toHaveLength(1)
 

@@ -98,7 +98,7 @@ function MockComposerSlot({ composer }: Readonly<{ composer?: ReactNode }>) {
 }
 
 vi.mock('@/components/shell/shell-wide', () => ({
-  ShellWide: ({ children, items, activeId, onSelect, onCreate, createLabel, createRefusal, notice, composer, astraButton, scrollToTop, account, accountEmail, paletteHint, onPalette, paletteLabel, tabBar, fab, conversation, conversationOpen, astraRow }: {
+  ShellWide: ({ children, items, activeId, onSelect, onCreate, createLabel, createRefusal, notice, composer, conversationEntryButton, scrollToTop, account, accountEmail, paletteHint, onPalette, paletteLabel, tabBar, fab, conversation, conversationOpen, conversationEntryRow }: {
     children: ReactNode
     items?: ReadonlyArray<{ id: string; href: string; label: string }>
     activeId?: string | null
@@ -108,7 +108,7 @@ vi.mock('@/components/shell/shell-wide', () => ({
     createRefusal?: ReactNode
     notice?: ReactNode
     composer?: ReactNode
-    astraButton?: ReactNode
+    conversationEntryButton?: ReactNode
     scrollToTop?: ReactNode
     account?: string
     accountEmail?: string
@@ -119,7 +119,7 @@ vi.mock('@/components/shell/shell-wide', () => ({
     fab?: ReactNode
     conversation?: ReactNode
     conversationOpen?: boolean
-    astraRow: { label: string; onOpen: () => void }
+    conversationEntryRow: { label: string; onOpen: () => void }
   }) => {
     const registerScroller = useShellScrollerRegistration()
     return (
@@ -129,11 +129,11 @@ vi.mock('@/components/shell/shell-wide', () => ({
       {mocks.wide && <>
         {account ? <span data-testid="wide-account">{account}</span> : <span data-shell-account="" data-loading="true" />}
         {accountEmail ? <span data-testid="wide-account-email">{accountEmail}</span> : null}
-        <button type="button" data-shell-astra-row="" onClick={astraRow.onOpen}>{astraRow.label}</button>
+        <button type="button" data-shell-conversation-entry="" onClick={conversationEntryRow.onOpen}>{conversationEntryRow.label}</button>
       </>}
       {mocks.wide && onPalette ? <button type="button" onClick={onPalette}>{paletteLabel}</button> : null}
       {mocks.wide && paletteHint ? <kbd>{paletteHint}</kbd> : null}
-      <MockComposerSlot composer={composer} /><div data-shell-page=""><div data-shell-page-content="" /></div>{astraButton}
+      <MockComposerSlot composer={composer} /><div data-shell-page=""><div data-shell-page-content="" /></div>{conversationEntryButton}
       {mocks.wide ? items?.map((item) => (
         <a href={item.href} key={item.id} aria-current={item.id === activeId ? 'page' : undefined} onClick={(event) => { event.preventDefault(); onSelect?.(item.id) }}>{item.label}</a>
       )) : tabBar}
@@ -928,14 +928,14 @@ describe('DestinationShell', () => {
     mocks.wide = true
     const view = render(<DestinationShell onCreate={() => {}} composer={<span>Old Hoje composer</span>}><h1>Today</h1></DestinationShell>)
     expect(screen.queryByText('Old Hoje composer')).toBeNull()
-    expect(view.container.querySelector('[data-astra-button]')).toBeNull()
-    const [row, ...others] = screen.getAllByRole('button', { name: 'shell.astraButton.open' })
+    expect(view.container.querySelector('[data-conversation-entry-button]')).toBeNull()
+    const [row, ...others] = screen.getAllByRole('button', { name: 'shell.conversationEntry.open' })
     expect(others).toEqual([])
-    expect(row).toHaveAttribute('data-shell-astra-row')
-    expect(row).toHaveTextContent('shell.astraButton.open')
+    expect(row).toHaveAttribute('data-shell-conversation-entry')
+    expect(row).toHaveTextContent('shell.conversationEntry.open')
     fireEvent.click(row!)
-    expect(useUIStore.getState().astraConversationOpen).toBe(true)
-    useUIStore.getState().setAstraConversationOpen(false)
+    expect(useUIStore.getState().aiConversationOpen).toBe(true)
+    useUIStore.getState().setAiConversationOpen(false)
   })
 
   it.each([false, true])('shows composer only on habit detail at wide=%s', (wide) => {

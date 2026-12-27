@@ -8,7 +8,7 @@ The image lives at `ghcr.io/<owner>/orbit-web`, where `<owner>` is the lowercase
 
 Deploy the API's `habitRanking` producer and `/api/chat/habit-ranking` paging and refresh endpoint
 before releasing clients that advertise that part kind. Release the paired web and Android
-renderers with shared validation and action support. Run the ranking cases in the Astra capability
+renderers with shared validation and action support. Run the ranking cases in the Orbit capability
 evaluation against the deployed producer before activation, including calendar-month windows,
 complete multi-page results, stale cursors, exact-query refresh and legacy clients without the kind.
 Android text and TalkBack acceptance requires a device; hermetic web or Yoga checks do not replace it.

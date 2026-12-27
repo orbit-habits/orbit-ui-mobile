@@ -29,7 +29,7 @@ function createLayer(view: { show: (on: boolean) => void; place: (rect: Rect | n
 export function SceneHost({ warm = false, playing = true, children }: Readonly<{ warm?: boolean; playing?: boolean; children: ReactNode }>) {
   const calm = usePrefersReducedMotion()
   const inFront = useIsScreenInFront()
-  const talking = useUIStore((state) => state.astraConversationOpen)
+  const talking = useUIStore((state) => state.aiConversationOpen)
   const layer = useRef<View>(null)
   const { width, height } = useWindowDimensions()
   const shown = useSharedValue(0)

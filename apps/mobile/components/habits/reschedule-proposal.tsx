@@ -21,7 +21,7 @@ function ProposedPlan({ dateLabel, timeLabel, scheduleLabel }: Readonly<Pick<Res
   </>
 }
 
-/** The Astra reschedule proposal inside the Hoje reschedule sheet. */
+/** The Orbit reschedule proposal inside the Hoje reschedule sheet. */
 export function RescheduleProposal({
   proposedLabel,
   dateLabel,

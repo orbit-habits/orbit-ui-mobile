@@ -40,7 +40,7 @@ function getShellConversationFocusTarget(shell: HTMLElement): HTMLElement {
 
 function getConversationReturnTarget(target: HTMLElement, shell: HTMLElement | null): HTMLElement {
   if (!target.closest('[data-composer-root]')) return target
-  return shell?.querySelector<HTMLElement>('[data-shell-astra-row]') ?? target
+  return shell?.querySelector<HTMLElement>('[data-shell-conversation-entry]') ?? target
 }
 
 type WebShellWideItem = ShellWideItem & { href: string }
@@ -85,7 +85,7 @@ function RailBrand({ row, open, conversationId, collapsed }: Readonly<{
   collapsed: boolean
 }>) {
   return (
-    <button type="button" className="k-brand k-press" data-shell-astra-row="" aria-label={row.label} aria-expanded={open} aria-controls={open ? conversationId : undefined} title={collapsed ? row.label : undefined} onClick={row.onOpen}>
+    <button type="button" className="k-brand k-press" data-shell-conversation-entry="" aria-label={row.label} aria-expanded={open} aria-controls={open ? conversationId : undefined} title={collapsed ? row.label : undefined} onClick={row.onOpen}>
       <OrbitMascot size={24} />
       {collapsed ? null : <b translate="no">Orbit</b>}
     </button>
@@ -120,12 +120,12 @@ function ShellRail(props: Readonly<Extract<ResponsiveShellProps, { nav?: true }>
         if (!props.layerOpen || !(event.target instanceof Element)) return
         const control = event.target.closest('button, a[href]')
         if (control?.hasAttribute('data-habit-create-navigation') && (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) return
-        if (control && !control.hasAttribute('data-shell-astra-row') && !control.hasAttribute('data-shell-sidebar-toggle') && !control.hasAttribute('data-theme-toggle')) props.onSidebarNavigate?.()
+        if (control && !control.hasAttribute('data-shell-conversation-entry') && !control.hasAttribute('data-shell-sidebar-toggle') && !control.hasAttribute('data-theme-toggle')) props.onSidebarNavigate?.()
       }}
       inert={props.layerOpen && !props.wide || undefined}
       className={`k-rail z-sticky${collapsed ? ' k-slim' : ''}`}
     >
-      <RailBrand row={props.astraRow} open={props.layerOpen} conversationId={props.conversationId} collapsed={collapsed} />
+      <RailBrand row={props.conversationEntryRow} open={props.layerOpen} conversationId={props.conversationId} collapsed={collapsed} />
       <nav id={navigationId} aria-label={props.navLabel}>
         {props.items.map((item) => (
           <RailItem key={item.id} item={item} active={!props.layerOpen && item.id === props.activeId} current={item.id === props.activeId} collapsed={collapsed} onSelect={props.onSelect} />

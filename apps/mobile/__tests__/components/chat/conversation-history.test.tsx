@@ -5,7 +5,7 @@ import { createChatStoreState } from '@orbit/shared/stores'
 import { createChatThreadScroll } from '@orbit/shared/hooks'
 import { ApiClientError } from '@orbit/shared/utils'
 import { makeConversationPage, storedConversationId } from '@orbit/shared/test-support/conversation-fixtures'
-import { AstraConversation } from '@/components/chat/conversation'
+import { AiConversation } from '@/components/chat/conversation'
 import { useChatStore } from '@/stores/chat-store'
 import NetInfo from '@react-native-community/netinfo'
 import { __resetTestHostConfig } from '../../../test-mocks/react-native'
@@ -31,7 +31,7 @@ vi.mock('@/components/message-bubble', () => ({ MessageBubble: ({ message }: { m
 vi.mock('@/components/ui/confirm-sheet', () => ({ ConfirmSheet: (props: { open: boolean; onConfirm: () => void; onCancel: () => void }) => props.open ? React.createElement('Confirmation', props) : null }))
 vi.mock('react-i18next', () => ({ initReactI18next: { type: '3rdParty', init: () => {} }, useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }) }))
 
-type ChatController = Parameters<typeof AstraConversation>[0]['chat']
+type ChatController = Parameters<typeof AiConversation>[0]['chat']
 let tree: ReturnType<typeof TestRenderer.create>
 function Conversation() {
   const messages = useChatStore(state => state.messages)
@@ -40,7 +40,7 @@ function Conversation() {
     showSuggestions: messages.length === 0, isSending: false, streamingMessageId: null, canShowFollowUps: false,
     composerProps: { suggestions: [] }, trackCardOperation: vi.fn(),
   } as unknown as ChatController
-  return <AstraConversation chat={chat} />
+  return <AiConversation chat={chat} />
 }
 async function open() {
   await TestRenderer.act(() => { tree = TestRenderer.create(<Conversation />) })

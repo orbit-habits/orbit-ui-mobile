@@ -116,7 +116,7 @@ describe("HabitEmojiSelector mobile", () => {
     TestRenderer.act(() => {
       tree = TestRenderer.create(<HabitEmojiSelector selectedEmoji="🏃" proposed={proposed} styles={styles} onSelect={vi.fn()} />);
     });
-    expect(button(tree, 'habits.form.emojiOpenPicker').props.accessibilityHint).toBe(proposed ? 'habits.form.proposedByAstra' : undefined);
+    expect(button(tree, 'habits.form.emojiOpenPicker').props.accessibilityHint).toBe(proposed ? 'habits.form.proposedByAi' : undefined);
     expect(tree.root.findAll(node => node.type === 'Text' && node.props.children === '🏃')).toHaveLength(1);
   });
 

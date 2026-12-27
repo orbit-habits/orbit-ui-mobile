@@ -66,7 +66,7 @@ beforeEach(() => {
   state.online = true
   state.locale = 'en'
   state.profile = { ...createMockProfile(), aiMessagesUsed: 0, aiMessagesLimit: 50, hasProAccess: true }
-  useUIStore.getState().setAstraConversationOpen(false)
+  useUIStore.getState().setAiConversationOpen(false)
   useChatStore.getState().setDraft('')
 })
 
@@ -99,7 +99,7 @@ describe('the Calendário Orbit line on Android', () => {
   it('opens the conversation with the selected day offered above the composer', () => {
     const tree = render(<CalendarOrbitLine {...props()} />)
     TestRenderer.act(() => { (row(tree.root).props.onPress as () => void)() })
-    expect(useUIStore.getState().astraConversationOpen).toBe(true)
+    expect(useUIStore.getState().aiConversationOpen).toBe(true)
     expect(useChatStore.getState().draft).toBe('Tell me about November 13 in my calendar.')
   })
 
@@ -111,7 +111,7 @@ describe('the Calendário Orbit line on Android', () => {
     state.profile = { ...state.profile, ...profile }
     state.online = online
     const tree = render(<CalendarOrbitLine {...props()} />)
-    const reason = online ? en.conversation.restLimit : en.todayAstra.guided.offline
+    const reason = online ? en.conversation.restLimit : en.todayAi.guided.offline
     expect(row(tree.root).props.accessibilityLabel).toBe('The 13th: 1 of 3 done.')
     expect(row(tree.root).props.accessibilityState).toMatchObject({ disabled: true })
     expect(row(tree.root).props.accessibilityHint).toBe(reason)

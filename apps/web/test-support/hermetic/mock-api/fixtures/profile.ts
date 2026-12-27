@@ -43,10 +43,10 @@ export const profileFixture = {
   canViewGamification: false,
   hasCreatedFirstHabit: true,
   hasLoggedFirstHabit: true,
-  hasTriedAstra: true,
+  hasTriedAi: true,
   hasCompletedOnboardingChecklist: true,
   handle: null,
   socialOptIn: false,
-  proactiveAstraEnabled: false,
+  proactiveAiEnabled: false,
   marketingEmailConsent: false,
 } satisfies Profile

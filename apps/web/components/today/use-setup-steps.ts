@@ -5,7 +5,7 @@ import { useProfile } from '@/hooks/use-profile'
 import { useUIPreferencesReadiness, useUIStore } from '@/stores/ui-store'
 
 export interface SetupSteps {
-  items: readonly { key: 'createHabit' | 'logHabit' | 'tryAstra'; done: boolean }[]
+  items: readonly { key: 'createHabit' | 'logHabit' | 'tryAi'; done: boolean }[]
   done: number
   failed: boolean
   dismiss: () => void

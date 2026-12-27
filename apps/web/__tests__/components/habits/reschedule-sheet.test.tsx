@@ -120,7 +120,7 @@ describe('RescheduleSheet', () => {
     const schedule = screen.getByTestId('reschedule-proposed-schedule')
     expect(schedule).toHaveTextContent(/\d/)
     expect(schedule.parentElement?.children).toHaveLength(2)
-    expect(schedule.previousElementSibling).toHaveTextContent('habits.form.proposedByAstra')
+    expect(schedule.previousElementSibling).toHaveTextContent('habits.form.proposedByAi')
     expect(screen.queryByText('habits.oneTimeTask')).not.toBeInTheDocument()
   })
 
@@ -180,7 +180,7 @@ describe('RescheduleSheet', () => {
     render(<RescheduleSheet open onOpenChange={vi.fn()} habit={overdueHabit} />)
     expect(screen.getByRole('dialog', { name: 'habits.reschedule.title' })).toBeInTheDocument()
     expect(screen.getByTestId('sheet')).toHaveTextContent('habits.reschedule.title')
-    expect(screen.getByText('habits.form.proposedByAstra')).toBeInTheDocument()
+    expect(screen.getByText('habits.form.proposedByAi')).toBeInTheDocument()
     expect(screen.queryByText('habits.reschedule.proposedScheduleLabel')).not.toBeInTheDocument()
     expect(screen.getByTestId('reschedule-proposed-schedule')).toHaveTextContent(/^qui\., 20 de ago\. · 07:30:00$/)
     expect(screen.getByTestId('sheet').querySelector('[data-asset="orbit-mascot"]')).toBeNull()

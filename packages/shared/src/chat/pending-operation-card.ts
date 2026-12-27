@@ -75,7 +75,7 @@ export interface PendingOperationCardLabels {
 
 const COUNTED_ACTIONS = ['createHabits', 'logHabits', 'skipHabits', 'updateHabits', 'rescheduleHabits', 'deleteHabits', 'restoreHabits', 'updateHabitEmojis']
 const ACTIONS_THAT_NAME_THE_CARD = ['logHabits', 'skipHabits', 'rescheduleHabits', 'updateHabitEmojis']
-const COMPACT_ACTIONS = ['openBillingPortal', 'setCalendarSync', 'dismissCalendarImport', 'dismissCalendarSuggestion', 'manageCalendarSync', 'linkGoalsToHabit', 'markAllNotificationsRead', 'unsubscribePush', 'setProactiveAstra']
+const COMPACT_ACTIONS = ['openBillingPortal', 'setCalendarSync', 'dismissCalendarImport', 'dismissCalendarSuggestion', 'manageCalendarSync', 'linkGoalsToHabit', 'markAllNotificationsRead', 'unsubscribePush', 'setProactiveAi']
 
 function hasReusedSubHabit(proposal: unknown): boolean {
   if (Array.isArray(proposal)) return proposal.some(hasReusedSubHabit)
@@ -85,7 +85,7 @@ function hasReusedSubHabit(proposal: unknown): boolean {
 
 function getToggleOutcome(actionKey: string | null | undefined, fields: readonly PendingOperationChange[]): 'turnOn' | 'turnOff' | null {
   if (!actionKey || !PREVIEW_ACTION_KEYS.includes(actionKey)
-    || !['setProactiveAstra', 'setAiSummary', 'setAiMemory'].includes(actionKey)) return null
+    || !['setProactiveAi', 'setAiSummary', 'setAiMemory'].includes(actionKey)) return null
   const enabled = fields.find((field) => field.field === 'enabled')
   if (typeof enabled?.proposedValue === 'boolean') return enabled.proposedValue ? 'turnOn' : 'turnOff'
   const value = enabled?.newValue?.toLowerCase()

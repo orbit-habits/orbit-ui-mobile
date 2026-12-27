@@ -30,8 +30,8 @@ import { measureProfileRow } from '@/__tests__/support/profile-row-geometry'
 import { applyBorderWidths } from '@/__tests__/support/yoga-borders'
 
 const authSession = vi.hoisted(() => ({ isAuthenticated: true, user: { userId: 'account-a' } }))
-const astraCopy = vi.hoisted(() => ({ name: 'nav.astra', request: 'habits.form.suggestDate' }))
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key === 'nav.astra' ? astraCopy.name : key === 'habits.form.suggestDate' ? astraCopy.request : key, i18n: { language: 'en' } }) }))
+const aiCopy = vi.hoisted(() => ({ name: 'nav.ai', request: 'habits.form.suggestDate' }))
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key === 'nav.ai' ? aiCopy.name : key === 'habits.form.suggestDate' ? aiCopy.request : key, i18n: { language: 'en' } }) }))
 vi.mock('@/stores/auth-store', () => ({ useAuthStore: { getState: () => authSession } }))
 
 const clipboard = vi.hoisted(() => ({ getStringAsync: vi.fn().mockResolvedValue(''), hasStringAsync: vi.fn().mockResolvedValue(true) }))
@@ -133,7 +133,7 @@ function renderComposer(composerProps: ComposerProps) {
 }
 
 it.each([en, ptBR])('shows each suggestion action with only the decorative mark', messages => {
-  astraCopy.name = messages.nav.astra
+  aiCopy.name = messages.nav.ai
   const chips = suggestions(3)
   const tree = renderComposer(props({ suggestions: chips }))
   try {
@@ -151,7 +151,7 @@ it.each([en, ptBR])('shows each suggestion action with only the decorative mark'
     expect(chips[1]!.onSelect).toHaveBeenCalledOnce()
     expect(chips[0]!.onSelect).not.toHaveBeenCalled()
     expect(chips[2]!.onSelect).not.toHaveBeenCalled()
-  } finally { astraCopy.name = 'nav.astra'; TestRenderer.act(() => tree.unmount()) }
+  } finally { aiCopy.name = 'nav.ai'; TestRenderer.act(() => tree.unmount()) }
 })
 
 function expectControlsInsideField(tree: ReturnType<typeof renderComposer>, { width, fontScale, withOpener, lineCount, typing }: Readonly<{ width: number; fontScale: number; withOpener: boolean; lineCount: number; typing: boolean }>) {
@@ -221,8 +221,8 @@ describe('clipboard composer control', () => {
 
   it.each([320, 412].flatMap(width => [en, ptBR].map(messages => ({ width, messages }))))(
     'keeps Paste and Clear in the plus menu and the whole placeholder on one line at $width', ({ width, messages }) => {
-      astraCopy.name = messages.nav.astra
-      astraCopy.request = messages.habits.form.suggestDate
+      aiCopy.name = messages.nav.ai
+      aiCopy.request = messages.habits.form.suggestDate
       __setWindowDimensions({ width, height: 915, scale: 1, fontScale: 1 })
       const configuration = props({ suggestions: [], words: messages.shell.composer,
         onAttachFile: vi.fn(), attachWords, onOpenConversation: vi.fn() })
@@ -263,7 +263,7 @@ describe('clipboard composer control', () => {
           expect(menuItems(tree)[0]).toMatchObject({ id: 'clear', label: messages.shell.composer.clear, icon: 'x' })
           expect(menuIds(tree)).not.toContain('paste')
         }
-      } finally { TestRenderer.act(() => tree.unmount()); astraCopy.name = 'nav.astra'; astraCopy.request = 'habits.form.suggestDate'; __setWindowDimensions({ width: 412, height: 892, scale: 1, fontScale: 1 }) }
+      } finally { TestRenderer.act(() => tree.unmount()); aiCopy.name = 'nav.ai'; aiCopy.request = 'habits.form.suggestDate'; __setWindowDimensions({ width: 412, height: 892, scale: 1, fontScale: 1 }) }
     },
   )
 
@@ -1219,7 +1219,7 @@ describe('Composer (mobile)', () => {
   describe('voice announcement', () => {
     const capability = { onVoice: vi.fn(), voiceWords }
     const opener = { onOpenConversation: vi.fn(), conversationLabel: 'Open conversation' }
-    afterEach(() => { useUIStore.setState({ astraConversationOpen: false }) })
+    afterEach(() => { useUIStore.setState({ aiConversationOpen: false }) })
     const settle = (change: () => void) => TestRenderer.act(() => { change(); return Promise.resolve() })
 
     it('announces each voice state once when it changes', () => {
@@ -1239,9 +1239,9 @@ describe('Composer (mobile)', () => {
       let tree!: ReturnType<typeof TestRenderer.create>
       await settle(() => { tree = TestRenderer.create(both('idle')) })
       try {
-        await settle(() => useUIStore.setState({ astraConversationOpen: true }))
+        await settle(() => useUIStore.setState({ aiConversationOpen: true }))
         await settle(() => tree.update(both('recording')))
-        await settle(() => useUIStore.setState({ astraConversationOpen: false }))
+        await settle(() => useUIStore.setState({ aiConversationOpen: false }))
         expect(announce.mock.calls).toEqual([[voiceWords.recording]])
       } finally { await settle(() => tree.unmount()); announce.mockRestore() }
     })
@@ -1486,8 +1486,8 @@ describe('Composer (mobile)', () => {
     ['pt-BR', ptBR.shell.composer.offline, 'Sem conexão', 'Sem conexão. O Orbit volta quando a conexão voltar.'],
     ['en', en.shell.composer.offline, 'No connection', 'No connection. Orbit comes back when the connection does.'],
   ])('shows the %s offline composer copy', async (_locale, offline, placeholder, reason) => {
-    const tree = await renderComposer(props({ state: 'offline', words: { ...words, placeholder: offline.placeholder, inputLabel: 'Ask Astra for something' }, limitReason: offline.reason }))
-    expect(byLabel(tree.root, 'Ask Astra for something')[0]).toBeDefined()
+    const tree = await renderComposer(props({ state: 'offline', words: { ...words, placeholder: offline.placeholder, inputLabel: 'Ask Orbit for something' }, limitReason: offline.reason }))
+    expect(byLabel(tree.root, 'Ask Orbit for something')[0]).toBeDefined()
     expect(tree.root.findByProps({ testID: 'composer-placeholder' }).props.children).toBe(placeholder)
     expect(textValues(tree.root)).toContain(reason)
   })

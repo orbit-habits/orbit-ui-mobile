@@ -628,7 +628,7 @@ test('the page probe records each keydown while Orbit is open, so a lost native 
     document: {
       hasFocus: () => true,
       querySelector(selector: string) {
-        if (selector === '[data-astra-button]:not([disabled])') return { click() { conversation = { querySelector: () => composer } } }
+        if (selector === '[data-conversation-entry-button]:not([disabled])') return { click() { conversation = { querySelector: () => composer } } }
         if (selector === '[data-shell-conversation] [data-composer-input]') return conversation && composer
         if (selector === '[data-shell-conversation]') return conversation
         return null

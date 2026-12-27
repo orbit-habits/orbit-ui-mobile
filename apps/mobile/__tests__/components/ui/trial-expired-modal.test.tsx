@@ -99,13 +99,13 @@ describe('TrialExpiredModal (mobile)', () => {
   it('waits for an open sheet before presenting the trial notice', async () => {
     useUIStore.getState().registerOpenOverlay('existing-sheet')
     const tree = await renderModal()
-    expect(renderedText(tree)).not.toContain(paused('astraCeiling'))
+    expect(renderedText(tree)).not.toContain(paused('aiCeiling'))
 
     await act(async () => {
       useUIStore.getState().unregisterOpenOverlay('existing-sheet')
       await Promise.resolve()
     })
-    expect(renderedText(tree)).toContain(paused('astraCeiling'))
+    expect(renderedText(tree)).toContain(paused('aiCeiling'))
   })
 
   it('renders only the current paused Pro features', async () => {
@@ -120,10 +120,10 @@ describe('TrialExpiredModal (mobile)', () => {
       .findAll((node) => String(node.type) === 'Text')
       .map((node) => node.props.children)
 
-    expect(renderedText).toContain(paused('astraCeiling'))
+    expect(renderedText).toContain(paused('aiCeiling'))
     expect(renderedText).toContain(paused('calendarSync'))
     expect(renderedText).toContain(paused('retrospective'))
-    expect(renderedText).toContain(paused('proactiveAstra'))
+    expect(renderedText).toContain(paused('proactiveAi'))
     expect(renderedText).not.toContain('trial.expired.savings')
     expect(renderedText).not.toContain('trial.expired.subHabits')
     expect(renderedText).not.toContain('trial.expired.goals')
@@ -157,7 +157,7 @@ describe('TrialExpiredModal (mobile)', () => {
     )
     expect(list).toHaveLength(1)
     expect(list[0]!.findAll((node) => String(node.type) === 'Text').map((node) => node.props.children))
-      .toEqual(['astraCeiling', 'calendarSync', 'retrospective', 'proactiveAstra'].map((feature) => paused(feature)))
+      .toEqual(['aiCeiling', 'calendarSync', 'retrospective', 'proactiveAi'].map((feature) => paused(feature)))
   })
 
   it('shows the notice to the next account after the previous one dismissed it', async () => {
@@ -170,14 +170,14 @@ describe('TrialExpiredModal (mobile)', () => {
     )[0]
     if (!continueFree) throw new Error('Continue Free action not found')
     await act(() => (continueFree.props as { onPress: () => void }).onPress())
-    expect(renderedText(tree)).not.toContain(paused('astraCeiling'))
+    expect(renderedText(tree)).not.toContain(paused('aiCeiling'))
 
     await act(async () => {
       holdAccount('user-2')
       await Promise.resolve()
     })
 
-    expect(renderedText(tree)).toContain(paused('astraCeiling'))
+    expect(renderedText(tree)).toContain(paused('aiCeiling'))
     expect(ACCOUNT_B_TRIAL_KEY).not.toBe(ACCOUNT_A_TRIAL_KEY)
   })
 
@@ -190,19 +190,19 @@ describe('TrialExpiredModal (mobile)', () => {
       return Promise.resolve(keys.map((key): [string, string | null] => [key, null]))
     })
     const tree = await renderModal()
-    expect(renderedText(tree)).toContain(paused('astraCeiling'))
+    expect(renderedText(tree)).toContain(paused('aiCeiling'))
 
     await act(async () => {
       holdAccount('user-2')
       await Promise.resolve()
     })
-    expect(renderedText(tree)).not.toContain(paused('astraCeiling'))
+    expect(renderedText(tree)).not.toContain(paused('aiCeiling'))
 
     await act(async () => {
       finishRead([[ACCOUNT_B_TRIAL_KEY, '1'], [LEGACY_TRIAL_KEY, null]])
       await Promise.resolve()
     })
-    expect(renderedText(tree)).not.toContain(paused('astraCeiling'))
+    expect(renderedText(tree)).not.toContain(paused('aiCeiling'))
   })
 
   it('gives the pre-rename dismissal to the account signed in now and then consumes it', async () => {
@@ -210,7 +210,7 @@ describe('TrialExpiredModal (mobile)', () => {
     const setItem = vi.spyOn(AsyncStorage, 'setItem').mockResolvedValue(undefined)
     const removeItem = vi.spyOn(AsyncStorage, 'removeItem').mockResolvedValue(undefined)
 
-    expect(renderedText(await renderModal())).not.toContain(paused('astraCeiling'))
+    expect(renderedText(await renderModal())).not.toContain(paused('aiCeiling'))
     expect(setItem).toHaveBeenCalledWith(ACCOUNT_A_TRIAL_KEY, '1')
     expect(removeItem).toHaveBeenCalledWith(LEGACY_TRIAL_KEY)
   })

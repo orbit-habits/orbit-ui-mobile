@@ -47,7 +47,7 @@ const suggestionOk = () => Response.json({
 })
 
 const rescueProposals = (root: ReactTestInstance) =>
-  root.findAll((node) => typeof node.type === 'string' && node.props.role === 'group' && node.props.accessibilityLabel === 'habits.form.proposedByAstra')
+  root.findAll((node) => typeof node.type === 'string' && node.props.role === 'group' && node.props.accessibilityLabel === 'habits.form.proposedByAi')
 
 const pillByText = (root: ReactTestInstance, text: string) =>
   root.findAllByType(PillButton).find((node) => node.props.children === text || node.props.label === text)

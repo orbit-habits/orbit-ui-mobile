@@ -14,7 +14,7 @@ beforeEach(() => { useUIStore.setState(useUIStore.getInitialState()) })
 afterEach(async () => { await act(() => tree.unmount()) })
 
 async function mount(at: Rect | null) { await act(() => { tree = create(<OrbitDoor place={{ value: at } as never} />) }) }
-function doors() { return tree.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'astra-button') }
+function doors() { return tree.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'conversation-entry-button') }
 function seat() {
   const door = doors()[0]!
   let node = door.parent
@@ -24,10 +24,10 @@ function seat() {
 
 it('opens the conversation from the place of Orbit, and goes away with it', async () => {
   await mount(place)
-  expect(doors()[0]!.props.accessibilityLabel).toBe('shell.astraButton.open')
+  expect(doors()[0]!.props.accessibilityLabel).toBe('shell.conversationEntry.open')
   expect(seat()).toMatchObject({ width: 80, height: 60, transform: [{ translateX: 100 }, { translateY: 40 }] })
   await act(() => { (doors()[0]!.props.onPress as () => void)() })
-  expect(useUIStore.getState().astraConversationOpen).toBe(true)
+  expect(useUIStore.getState().aiConversationOpen).toBe(true)
   expect(doors()).toHaveLength(0)
 })
 

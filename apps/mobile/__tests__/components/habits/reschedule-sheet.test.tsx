@@ -282,7 +282,7 @@ describe('RescheduleSheet (mobile)', () => {
     const tree = render(<RescheduleSheet open onOpenChange={vi.fn()} habit={overdueHabit} />)
     const sheet = tree.root.findAll((node) => node.type === 'Sheet')[0]!
     expect(sheet.props.title).toBe('habits.reschedule.title')
-    expect(hasText(tree.root, 'habits.form.proposedByAstra')).toBe(true)
+    expect(hasText(tree.root, 'habits.form.proposedByAi')).toBe(true)
     const date = tree.root.findAll((node) => node.type === 'Text' && node.props.testID === 'reschedule-proposed-schedule')[0]!
     expect(date.props.children).toEqual(['qui., 20 de ago.', ' · 07:30:00'])
     expect(tree.root.findAll((node) => node.type === 'Svg' && node.props.testID === 'orbit-mascot')).toHaveLength(0)

@@ -13,17 +13,17 @@ import { RetryWay } from '@/components/kit/ways'
 import { useKeptProfile } from '@/stores/onboarding-hold'
 import { ProfileAccountContent } from './profile-account-content'
 import { ProfilePreferencesContent } from './profile-preferences-content'
-import { ProfileAstraContent } from './profile-astra-content'
+import { ProfileAiContent } from './profile-ai-content'
 import { ProfileNotificationsContent } from './profile-notifications-content'
 
 const CONTENT = {
   account: ProfileAccountContent,
   preferences: ProfilePreferencesContent,
-  astra: ProfileAstraContent,
+  ai: ProfileAiContent,
   notifications: ProfileNotificationsContent,
 }
 
-const SENTENCES: ReadonlySet<ProfileSubmenuId> = new Set(['preferences', 'astra'])
+const SENTENCES: ReadonlySet<ProfileSubmenuId> = new Set(['preferences', 'ai'])
 
 export function ProfileSubscreen({ screen }: Readonly<{ screen: ProfileSubmenuId }>) {
   const t = useTranslations()

@@ -39,7 +39,7 @@ interface MockDeviceState {
 const {
   mockExportUserData,
   mockUpdateAiSummary,
-  mockUpdateProactiveAstra,
+  mockUpdateProactiveAi,
   mockUseGamificationProfile,
   mockPatchProfile,
   mockRefetchProfile,
@@ -64,7 +64,7 @@ const {
   return ({
   mockExportUserData: vi.fn(),
   mockUpdateAiSummary: vi.fn(),
-  mockUpdateProactiveAstra: vi.fn(),
+  mockUpdateProactiveAi: vi.fn(),
   mockUseGamificationProfile: vi.fn(() => ({ profile: null })),
   mockPatchProfile: vi.fn(),
   mockRefetchProfile: vi.fn(),
@@ -95,7 +95,7 @@ const {
 vi.mock('@/lib/actions/profile', () => ({
   exportUserData: mockExportUserData,
   updateAiSummary: mockUpdateAiSummary,
-  updateProactiveAstra: mockUpdateProactiveAstra,
+  updateProactiveAi: mockUpdateProactiveAi,
   updateWeekStartDay: mockUpdateWeekStartDay,
   updateLanguage: mockUpdateLanguage,
 }))
@@ -229,7 +229,7 @@ import { ProfileSubscreen } from '@/app/(app)/profile/_components/profile-subscr
 import { useOnboardingHold } from '@/stores/onboarding-hold'
 import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 
-const PROFILE_ROUTES = { account: ProfileAccountRoute, preferences: ProfilePreferencesRoute, astra: ProfileAiRoute, notifications: ProfileNotificationsRoute }
+const PROFILE_ROUTES = { account: ProfileAccountRoute, preferences: ProfilePreferencesRoute, ai: ProfileAiRoute, notifications: ProfileNotificationsRoute }
 
 function say(messages: object, key: string): string {
   const found = key.split('.').reduce<unknown>((message, segment) => (message && typeof message === 'object' ? (message as Record<string, unknown>)[segment] : undefined), messages)
@@ -266,7 +266,7 @@ describe('ProfilePage', () => {
     afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
 
     const names = { short: { name: 'Ana', email: 'a@b.co' }, long: { name: 'Ana'.repeat(20), email: `${'account'.repeat(8)}@example.com` } }
-    it.each((['en', 'pt-BR'] as const).flatMap((locale) => [320, 412, 1280].flatMap((width) => (['account', 'preferences', 'astra', 'notifications'] as const).flatMap((surface) => (['short', 'long'] as const).map((kind) => ({ locale, width, surface, kind }))))))('keeps each control of $surface 44 or more, inside the margin, over nothing and whole in $locale at $width with a $kind name', async ({ locale, width, surface, kind }) => {
+    it.each((['en', 'pt-BR'] as const).flatMap((locale) => [320, 412, 1280].flatMap((width) => (['account', 'preferences', 'ai', 'notifications'] as const).flatMap((surface) => (['short', 'long'] as const).map((kind) => ({ locale, width, surface, kind }))))))('keeps each control of $surface 44 or more, inside the margin, over nothing and whole in $locale at $width with a $kind name', async ({ locale, width, surface, kind }) => {
       translateProMessages(locale)
       mockProfileState.current.profile = createMockProfile({ ...names[kind], timeZone: 'America/Sao_Paulo', weekStartDay: 1, uses24HourClock: true })
       const Destination = PROFILE_ROUTES[surface]
@@ -355,14 +355,14 @@ describe('ProfilePage', () => {
     mockProfileState.current = loaded
   })
 
-  it.each([['account', 'settings'], ['preferences', 'sentence'], ['astra', 'sentence'], ['notifications', 'settings']] as const)('keeps the way back and the %s shape while the profile loads', (destination, shape) => {
+  it.each([['account', 'settings'], ['preferences', 'sentence'], ['ai', 'sentence'], ['notifications', 'settings']] as const)('keeps the way back and the %s shape while the profile loads', (destination, shape) => {
     mockProfileState.current = { profile: undefined, isLoading: true, error: null }
     render(<ProfileSubscreen screen={destination} />)
     expect(document.querySelector('[data-page-skeleton]')).toHaveAttribute('data-page-skeleton', shape)
     expect(screen.getByRole('button', { name: 'common.backToProfile' })).toBeEnabled()
   })
 
-  it.each(['account', 'preferences', 'astra', 'notifications'] as const)('offers recovery for a failed %s load and keeps its settings hidden', (destination) => {
+  it.each(['account', 'preferences', 'ai', 'notifications'] as const)('offers recovery for a failed %s load and keeps its settings hidden', (destination) => {
     mockProfileState.current = { profile: undefined, isLoading: false, error: new Error('load failed') }
     const Destination = PROFILE_ROUTES[destination]
     render(<Destination />)
@@ -379,14 +379,14 @@ describe('ProfilePage', () => {
     configCache.setAccount('notion-account')
     onTestFinished(() => { configCache.setAccount(null) })
     await configCache.fetch(configCache.getSnapshot(), () => Promise.resolve({ ...DEFAULT_CONFIG, features: { notion_integration: { enabled: true, planRequirement: null } } }))
-    const Destination = PROFILE_ROUTES.astra
+    const Destination = PROFILE_ROUTES.ai
     render(<Destination />)
     const words = [...document.querySelectorAll('[data-sentence-word]')].map((word) => word.getAttribute('aria-label'))
     expect(words).toHaveLength(5)
     expect(words).toEqual(expect.arrayContaining([expect.stringContaining('Notion')]))
   })
 
-  it.each(['account', 'preferences', 'astra', 'notifications'] as const)('opens %s from Perfil and shows its settings in that screen alone', (destination) => {
+  it.each(['account', 'preferences', 'ai', 'notifications'] as const)('opens %s from Perfil and shows its settings in that screen alone', (destination) => {
     speak('en')
     const top = render(<ProfilePage />)
     const route = PROFILE_SUBMENUS.find((submenu) => submenu.id === destination)!.route
@@ -406,7 +406,7 @@ describe('ProfilePage', () => {
       expect(words()).toHaveLength(7)
       expect(words().every((word) => word?.startsWith('Change: '))).toBe(true)
     }
-    if (destination === 'astra') {
+    if (destination === 'ai') {
       expect(words()).toHaveLength(4)
       expect(words().some((word) => word?.includes('Notion'))).toBe(false)
       expect(words()).toEqual(expect.arrayContaining([expect.stringContaining('Google Calendar'), expect.stringMatching(/API key/)]))
@@ -426,13 +426,13 @@ describe('ProfilePage', () => {
     content.unmount()
   })
 
-  it('forwards a checkout return to Astra without dropping settlement parameters', () => {
+  it('forwards a checkout return to Orbit without dropping settlement parameters', () => {
     mockSearchParams.current = 'subscription=success&keep=1'
     render(<ProfilePage />)
     expect(mockRouterPush).toHaveBeenCalledWith('/profile/ai?subscription=success&keep=1')
   })
 
-  it.each([['#you', '/profile/preferences'], ['#astra', '/profile/ai'], ['#api-keys', '/profile/ai'], ['#notifications', '/profile/notifications'], ['#ending', '/profile/account']])('forwards the saved %s section to %s', (hash, destination) => {
+  it.each([['#you', '/profile/preferences'], ['#ai', '/profile/ai'], ['#api-keys', '/profile/ai'], ['#notifications', '/profile/notifications'], ['#ending', '/profile/account']])('forwards the saved %s section to %s', (hash, destination) => {
     history.replaceState({}, '', `/profile${hash}`)
     try {
       render(<ProfilePage />)
@@ -458,10 +458,10 @@ describe('ProfilePage', () => {
     mockPushPreferenceState.current = { supported: true, subscribed: false, permission: 'default', status: 'not-registered' }
     mockTranslate.current = (key, params) => key === 'profile.settingsRows.devicesCount' ? [params?.count ?? '', 'of', params?.max ?? ''].join(' ') : key
     mockLocale.current = 'en'
-    useUIStore.getState().setAstraConversationOpen(false)
+    useUIStore.getState().setAiConversationOpen(false)
     mockExportUserData.mockReset()
     mockUpdateAiSummary.mockReset()
-    mockUpdateProactiveAstra.mockReset()
+    mockUpdateProactiveAi.mockReset()
     mockRefetchProfile.mockReset()
     mockPatchProfile.mockReset()
     Object.defineProperties(URL, {
@@ -597,7 +597,7 @@ describe('ProfilePage', () => {
     speak('en')
     mockProfileState.current = { ...mockProfileState.current, profile: createMockProfile({ hasProAccess: false, isTrialActive: false }) }
     mockSearchParams.current = 'view=keys'
-    render(<ProfileSubscreen screen="astra" />)
+    render(<ProfileSubscreen screen="ai" />)
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(en.profile.keys.lockTitle.replace('|', ' '))
   })
 
@@ -747,8 +747,8 @@ describe('ProfilePage', () => {
 
   it('sends both free Orbit sentence words to Pro', () => {
     speak('en')
-    mockProfileState.current.profile = createMockProfile({ plan: 'free', hasProAccess: false, proactiveAstraEnabled: false, aiSummaryEnabled: false })
-    render(<ProfileSubscreen screen="astra" />)
+    mockProfileState.current.profile = createMockProfile({ plan: 'free', hasProAccess: false, proactiveAiEnabled: false, aiSummaryEnabled: false })
+    render(<ProfileSubscreen screen="ai" />)
 
     const proactiveGate = screen.getByRole('button', { name: `Change: ${en.profile.orbit.proactiveOff}` })
     const summaryGate = screen.getByRole('button', { name: `Change: ${en.profile.orbit.summaryOff}` })
@@ -757,7 +757,7 @@ describe('ProfilePage', () => {
     fireEvent.click(summaryGate)
     expect(mockRouterPush).toHaveBeenNthCalledWith(1, '/upgrade?from=%2Fprofile%2Fai')
     expect(mockRouterPush).toHaveBeenNthCalledWith(2, '/upgrade?from=%2Fprofile%2Fai')
-    expect(mockUpdateProactiveAstra).not.toHaveBeenCalled()
+    expect(mockUpdateProactiveAi).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -767,22 +767,22 @@ describe('ProfilePage', () => {
     const messages = locale === 'pt-BR' ? ptBR : en
     const word = (key: 'proactiveOn' | 'proactiveOff' | 'summaryOn' | 'summaryOff') => messages.profile.orbit.change.replace('{value}', messages.profile.orbit[key])
     mockProfileState.current.profile = createMockProfile({
-      plan: hasProAccess ? 'pro' : 'free', hasProAccess, language: locale, proactiveAstraEnabled: true, aiSummaryEnabled: true,
+      plan: hasProAccess ? 'pro' : 'free', hasProAccess, language: locale, proactiveAiEnabled: true, aiSummaryEnabled: true,
     })
-    render(<ProfileSubscreen screen="astra" />)
+    render(<ProfileSubscreen screen="ai" />)
 
     const proactive = screen.getByRole('button', { name: word(hasProAccess ? 'proactiveOn' : 'proactiveOff') })
     const summary = screen.getByRole('button', { name: word(hasProAccess ? 'summaryOn' : 'summaryOff') })
     fireEvent.click(proactive)
     fireEvent.click(summary)
     if (hasProAccess) {
-      expect(mockUpdateProactiveAstra).toHaveBeenCalledWith({ enabled: false }, 'account-a')
+      expect(mockUpdateProactiveAi).toHaveBeenCalledWith({ enabled: false }, 'account-a')
       expect(mockUpdateAiSummary).toHaveBeenCalledWith({ enabled: false }, 'account-a')
       expect(mockRouterPush).not.toHaveBeenCalled()
     } else {
       expect(mockRouterPush).toHaveBeenNthCalledWith(1, '/upgrade?from=%2Fprofile%2Fai')
       expect(mockRouterPush).toHaveBeenNthCalledWith(2, '/upgrade?from=%2Fprofile%2Fai')
-      expect(mockUpdateProactiveAstra).not.toHaveBeenCalled()
+      expect(mockUpdateProactiveAi).not.toHaveBeenCalled()
     }
   })
 
@@ -794,7 +794,7 @@ describe('ProfilePage', () => {
 
   it('shows only the API key description and the upgrade way to free accounts', () => {
     speak('en')
-    render(<ProfileSubscreen screen="astra" />)
+    render(<ProfileSubscreen screen="ai" />)
     openKeys()
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(en.profile.keys.lockTitle.replace('|', ' '))
@@ -810,7 +810,7 @@ describe('ProfilePage', () => {
 
   it('gives the focus back to the words of the API keys after the lock page closes', async () => {
     speak('en')
-    render(<ProfileSubscreen screen="astra" />)
+    render(<ProfileSubscreen screen="ai" />)
     openKeys()
     fireEvent.keyDown(screen.getByRole('button', { name: en.profile.apiKeys.unlock }), { key: 'Escape' })
     await waitFor(() => expect(screen.getByRole('button', { name: /Change: .*API key/ })).toHaveFocus())
@@ -823,7 +823,7 @@ describe('ProfilePage', () => {
       isLoading: false,
       error: null,
     }
-    render(<ProfileSubscreen screen="astra" />)
+    render(<ProfileSubscreen screen="ai" />)
     openKeys()
 
     expect(screen.getByRole('button', { name: en.profile.apiKeys.unlock })).toBeEnabled()
@@ -840,7 +840,7 @@ describe('ProfilePage', () => {
       keyPrefix: 'orb_live_1234',
     }]
 
-    render(<ProfileSubscreen screen="astra" />)
+    render(<ProfileSubscreen screen="ai" />)
     openKeys()
 
     const upgradeRow = screen.getByRole('button', { name: en.profile.apiKeys.unlock })
@@ -853,7 +853,7 @@ describe('ProfilePage', () => {
   it('puts the step up before the API key list for Pro accounts', () => {
     speak('en')
     proProfile()
-    render(<ProfileSubscreen screen="astra" />)
+    render(<ProfileSubscreen screen="ai" />)
     openKeys()
 
     expect(screen.getByRole('button', { name: en.profile.apiKeys.stepUpAction })).toBeInTheDocument()
@@ -872,7 +872,7 @@ describe('ProfilePage', () => {
       keyPrefix: 'orb_live_1234',
     }]
 
-    render(<ProfileSubscreen screen="astra" />)
+    render(<ProfileSubscreen screen="ai" />)
     openKeys()
 
     expect(screen.getByRole('button', { name: en.profile.apiKeys.stepUpAction })).toBeInTheDocument()
@@ -895,7 +895,7 @@ describe('ProfilePage', () => {
       isRevoked: false,
     }]
     mockCreateApiKey.mockResolvedValue(createdKey('key-2', 'orb_secret'))
-    render(<ProfileSubscreen screen="astra" />)
+    render(<ProfileSubscreen screen="ai" />)
     openKeys()
 
     const keys = within(screen.getByTestId('profile-api-keys'))
@@ -926,7 +926,7 @@ describe('ProfilePage', () => {
     proProfile()
     mockStepUpVerified.current = true
     mockCreateApiKey.mockResolvedValue(createdKey('key-2', 'orb_secret'))
-    render(<ProfileSubscreen screen="astra" />)
+    render(<ProfileSubscreen screen="ai" />)
     openKeys()
     openApiKeyCreation(en.profile.apiKeys.create)
     await walkApiKeyCreation(en, { name: 'Personal key' })
@@ -943,7 +943,7 @@ describe('ProfilePage', () => {
     mockCreateApiKey
       .mockRejectedValueOnce(new Error('failed'))
       .mockResolvedValueOnce(createdKey('key-2', 'orb_secret'))
-    const firstView = render(<ProfileSubscreen screen="astra" />)
+    const firstView = render(<ProfileSubscreen screen="ai" />)
     openKeys()
 
     openApiKeyCreation(en.profile.apiKeys.createScoped)
@@ -967,7 +967,7 @@ describe('ProfilePage', () => {
 
     firstView.unmount()
     mockCreateGrant.consumed = false
-    render(<ProfileSubscreen screen="astra" />)
+    render(<ProfileSubscreen screen="ai" />)
     openKeys()
     openApiKeyCreation(en.profile.apiKeys.createScoped)
     expect(screen.getByRole('textbox', { name: en.orbitMcp.keyName })).toHaveValue('')
@@ -984,7 +984,7 @@ describe('ProfilePage', () => {
       configurable: true,
       value: { writeText: vi.fn().mockResolvedValue(undefined) },
     })
-    const firstView = render(<ProfileSubscreen screen="astra" />)
+    const firstView = render(<ProfileSubscreen screen="ai" />)
     openKeys()
 
     openApiKeyCreation(en.profile.apiKeys.create)
@@ -1005,7 +1005,7 @@ describe('ProfilePage', () => {
     firstView.unmount()
     mockStepUpVerified.current = true
     mockCreateGrant.consumed = false
-    render(<ProfileSubscreen screen="astra" />)
+    render(<ProfileSubscreen screen="ai" />)
     openKeys()
     openApiKeyCreation(second)
     await walkApiKeyCreation(en, { name: 'Second key', ...(mode === 'scoped' ? { scopes: ['readHabits' as const] } : {}) })
@@ -1042,7 +1042,7 @@ describe('ProfilePage', () => {
     const scopes = mode === 'scoped' ? ['readHabits' as const] : undefined
     const label = mode === 'simple' ? en.profile.apiKeys.create : en.profile.apiKeys.createScoped
     retainApiKeyExpiryDraft('2099-12-31T23:59')
-    const firstView = render(<ProfileSubscreen screen="astra" />)
+    const firstView = render(<ProfileSubscreen screen="ai" />)
     openKeys()
     openApiKeyCreation(label)
     await createWithDay({ scopes })
@@ -1051,7 +1051,7 @@ describe('ProfilePage', () => {
     expect(screen.queryByText(en.orbitMcp.createKeyError)).not.toBeInTheDocument()
     firstView.unmount()
     mockCreateGrant.consumed = false
-    render(<ProfileSubscreen screen="astra" />)
+    render(<ProfileSubscreen screen="ai" />)
     openKeys()
     openApiKeyCreation(label)
     reachApiKeyExpiry('Work key', scopes)
@@ -1071,7 +1071,7 @@ describe('ProfilePage', () => {
     mockCreateApiKey.mockReturnValueOnce(new Promise((resolve) => {
       rejectGrant = () => resolve({ success: false, challengeRequired: true })
     }))
-    render(<ProfileSubscreen screen="astra" />)
+    render(<ProfileSubscreen screen="ai" />)
     openKeys()
     openApiKeyCreation(mode === 'simple' ? en.profile.apiKeys.create : en.profile.apiKeys.createScoped)
     await walkApiKeyCreation(en, { name: 'Personal key', ...(mode === 'scoped' ? { scopes: ['readHabits' as const] } : {}) })
@@ -1099,7 +1099,7 @@ describe('ProfilePage', () => {
     mockStepUpVerified.current = true
     mockCreateApiKey.mockResolvedValueOnce({ success: false, challengeRequired: true })
     retainApiKeyExpiryDraft('2099-12-31T23:59')
-    const firstView = render(<ProfileSubscreen screen="astra" />)
+    const firstView = render(<ProfileSubscreen screen="ai" />)
     openKeys()
     openApiKeyCreation(en.profile.apiKeys.create)
     await createWithDay({ name: 'Personal key' })
@@ -1108,7 +1108,7 @@ describe('ProfilePage', () => {
     mockCreateGrant.consumed = false
     const clock = vi.spyOn(Date, 'now').mockReturnValue(new Date('2100-01-01T00:00:00Z').getTime())
     try {
-      render(<ProfileSubscreen screen="astra" />)
+      render(<ProfileSubscreen screen="ai" />)
       openKeys()
       openApiKeyCreation(en.profile.apiKeys.create)
       reachApiKeyExpiry('Personal key')
@@ -1140,14 +1140,14 @@ describe('ProfilePage', () => {
 
   it.each([false, true])('shows the effective notifications value for Pro with trial=%s', (isTrialActive) => {
     mockProfileState.current = {
-      profile: createMockProfile({ hasProAccess: true, isTrialActive, proactiveAstraEnabled: true }),
+      profile: createMockProfile({ hasProAccess: true, isTrialActive, proactiveAiEnabled: true }),
       isLoading: false, error: null,
     }
     render(<ProfileSubscreen screen="notifications" />)
-    const toggle = screen.getByRole('switch', { name: 'profile.proactiveAstra.title' })
+    const toggle = screen.getByRole('switch', { name: 'profile.proactiveAi.title' })
     expect(toggle).toHaveAttribute('aria-checked', 'true')
     fireEvent.click(toggle)
-    expect(mockUpdateProactiveAstra).toHaveBeenCalledWith({ enabled: false }, 'account-a')
+    expect(mockUpdateProactiveAi).toHaveBeenCalledWith({ enabled: false }, 'account-a')
   })
 
   it('shows a spent Pro allowance on Perfil and hands subscription management off directly', () => {
@@ -1215,7 +1215,7 @@ describe('ProfilePage', () => {
     const titles = [...document.querySelectorAll('[data-slot="list-row-title"]')].map((title) => title.textContent)
     expect(titles).toEqual([
       'profile.settingsRows.alertsOnThisDevice',
-      'profile.proactiveAstra.title',
+      'profile.proactiveAi.title',
       'profile.marketingEmails.title',
     ])
     expect(screen.getAllByRole('switch').map((control) => control.getAttribute('aria-label'))).toEqual([
@@ -1237,12 +1237,12 @@ describe('ProfilePage', () => {
 
     expect(controls, JSON.stringify(controls)).toEqual([
       'switch: profile.settingsRows.alertsOnThisDevice',
-      'button: profile.proactiveAstra.titlecommon.proBadge',
+      'button: profile.proactiveAi.titlecommon.proBadge',
       'button: profile.marketingEmails.decline',
       'button: profile.marketingEmails.accept',
     ])
     const text = screenElement.textContent
-    const order = ['profile.settingsRows.alertsOnThisDevice', 'profile.proactiveAstra.title', 'profile.marketingEmails.question', 'profile.marketingEmails.questionDescription', 'profile.settingsRows.remindersNote']
+    const order = ['profile.settingsRows.alertsOnThisDevice', 'profile.proactiveAi.title', 'profile.marketingEmails.question', 'profile.marketingEmails.questionDescription', 'profile.settingsRows.remindersNote']
     expect(order.map((label) => text.indexOf(label))).toEqual([...order.map((label) => text.indexOf(label))].sort((left, right) => left - right))
     expect(order.every((label) => text.includes(label))).toBe(true)
   })
@@ -1291,7 +1291,7 @@ it('places the Perfil bell inside the destination scroller and opens Avisos', ()
   mockTranslate.current = (key) => key
   mockProfileState.current = { profile: createMockProfile(), isLoading: false, error: null }
   mockRouterPush.mockClear()
-  const { container } = render(<ShellWide astraRow={{ label: 'Astra', onOpen: () => {} }} items={[]} activeId="perfil" navLabel="Navigation" tabBar={<nav>Tabs</nav>}><ProfilePage /></ShellWide>)
+  const { container } = render(<ShellWide conversationEntryRow={{ label: 'Orbit', onOpen: () => {} }} items={[]} activeId="perfil" navLabel="Navigation" tabBar={<nav>Tabs</nav>}><ProfilePage /></ShellWide>)
   const bell = screen.getByRole('button', { name: 'notifications.bell' })
   expect(container.querySelector('[data-shell-scroller]')).toContainElement(bell)
   fireEvent.click(bell)

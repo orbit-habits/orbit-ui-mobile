@@ -56,7 +56,7 @@ for (const width of [320, 412, 1352]) {
           expect(question).toHaveLength(60)
           const row = group.getByRole('button', { name: labels[index], exact: true })
           await expect(row).toHaveText(labels[index]!)
-          await expect(row).not.toContainText(pt.nav.astra)
+          await expect(row).not.toContainText(pt.nav.ai)
           await expect(row.locator('[data-asset="orbit-mascot"]')).toHaveCount(0)
           const geometry = await row.evaluate(element => {
             const text = element

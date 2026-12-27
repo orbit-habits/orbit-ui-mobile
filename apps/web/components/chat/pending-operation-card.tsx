@@ -1,7 +1,7 @@
 'use client'
 
 import { StructuredPreviewField } from './structured-preview-field'
-import { AstraOffer } from './astra-offer'
+import { AiOffer } from './ai-offer'
 import { ApiKeyReveal } from '@/components/profile/api-key-create-flow'
 import { IconButton } from '@/components/ui/icon-button'
 
@@ -17,7 +17,7 @@ import { DateField } from '@/components/ui/date-field'
 import { useTimeFormat } from '@/hooks/use-time-format'
 
 import { SharedPendingOperationCard, type PendingOperationCardAdapterProps, type PendingOperationCardRenderers, type PendingOperationVerificationProps } from './shared-pending-operation-card'
-import { type AstraOfferProps, buildPendingOperationCardLabels, PENDING_OPERATION_ITEM_SEARCH_THRESHOLD, PENDING_OPERATION_WEEKDAYS, type PendingOperationEditSheetProps } from '@orbit/shared/chat'
+import { type AiOfferProps, buildPendingOperationCardLabels, PENDING_OPERATION_ITEM_SEARCH_THRESHOLD, PENDING_OPERATION_WEEKDAYS, type PendingOperationEditSheetProps } from '@orbit/shared/chat'
 import { useLocale, useTranslations } from 'next-intl'
 import { usePendingOperationStepUpVerification } from '@/hooks/use-pending-operation-card-state'
 import { BlockFrame } from './block-frame'
@@ -281,7 +281,7 @@ export function PendingOperationCard({
   onStateChange,
   onSendMessage,
   interaction,
-}: Readonly<PendingOperationCardAdapterProps & Pick<AstraOfferProps, 'onSendMessage' | 'interaction'>>) {
+}: Readonly<PendingOperationCardAdapterProps & Pick<AiOfferProps, 'onSendMessage' | 'interaction'>>) {
   'use no memo' // WHY: React Compiler would cache this clock read, so a later render would keep the old time. https://react.dev/reference/react-compiler/directives/use-no-memo
   const t = useTranslations()
   const locale = useLocale()
@@ -300,7 +300,7 @@ export function PendingOperationCard({
     focusTitleOnMount={focusTitleOnMount}
     savedState={savedState}
     onStateChange={onStateChange}
-    render={{ ...pendingOperationRenderers, offer: (action, unavailable) => <AstraOffer action={action} unavailable={unavailable} onSendMessage={onSendMessage} interaction={interaction} /> }}
+    render={{ ...pendingOperationRenderers, offer: (action, unavailable) => <AiOffer action={action} unavailable={unavailable} onSendMessage={onSendMessage} interaction={interaction} /> }}
     labels={(operation) => buildPendingOperationCardLabels(operation, t, displayTime, locale, today)}
   />
 }

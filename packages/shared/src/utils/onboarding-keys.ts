@@ -3,8 +3,8 @@ export const TRIAL_EXPIRED_SEEN_KEY = 'orbit_trial_expired_seen'
 
 /** The text keys of what stops when the trial ends, in the order of the notice. */
 export const TRIAL_PAUSED_FEATURE_KEYS = [
-  'trial.expired.astraCeiling',
+  'trial.expired.aiCeiling',
   'trial.expired.calendarSync',
   'trial.expired.retrospective',
-  'trial.expired.proactiveAstra',
+  'trial.expired.proactiveAi',
 ] as const

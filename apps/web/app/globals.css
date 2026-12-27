@@ -1319,7 +1319,7 @@ button[data-variant="primary"]:enabled:not([data-loading]):active,
   background: var(--primary-pressed);
 }
 
-/* Kit chip: pill control (Astra action chips, filters, view switcher) */
+/* Kit chip: pill control (Orbit action chips, filters, view switcher) */
 @layer components {
 .chip {
   appearance: none;

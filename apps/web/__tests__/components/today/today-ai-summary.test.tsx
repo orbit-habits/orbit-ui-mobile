@@ -32,17 +32,17 @@ beforeEach(() => {
   mocks.refetch.mockReset()
   mocks.useSummary.mockClear()
   useChatStore.setState({ messages: [], proactiveEntryId: null })
-  useUIStore.setState({ astraConversationOpen: false })
+  useUIStore.setState({ aiConversationOpen: false })
 })
 
 describe('daily summary on Hoje', () => {
-  it('fetches the selected account day and opens the full-screen Astra conversation', () => {
+  it('fetches the selected account day and opens the full-screen Orbit conversation', () => {
     render(<TodayAISummary date="2026-08-29" />)
     expect(screen.getByText('A short daily summary.')).toBeInTheDocument()
     expect(screen.queryByText('aiDisclosure.notMedicalAdvice')).not.toBeInTheDocument()
     expect(mocks.useSummary).toHaveBeenCalledWith({ date: '2026-08-29', locale: 'en', timeZone: 'America/Sao_Paulo', hasProAccess: true, aiSummaryEnabled: true })
     fireEvent.click(screen.getByRole('button', { name: 'A short daily summary.' }))
-    expect(useUIStore.getState().astraConversationOpen).toBe(true)
+    expect(useUIStore.getState().aiConversationOpen).toBe(true)
   })
 
   it('opens the complete long summary through its shortened next-step preview when a long preamble would cut the habit name', () => {
@@ -50,7 +50,7 @@ describe('daily summary on Hoje', () => {
     render(<TodayAISummary date="2026-08-29" />)
     const slot = screen.getByRole('button', { name: 'Próximo passo: Beber 2 litros de água.' })
     fireEvent.click(slot)
-    expect(useUIStore.getState().astraConversationOpen).toBe(true)
+    expect(useUIStore.getState().aiConversationOpen).toBe(true)
     expect(useChatStore.getState().messages[0]).toMatchObject({ role: 'ai', content: mocks.summary })
   })
 
@@ -59,9 +59,9 @@ describe('daily summary on Hoje', () => {
     render(<TodayAISummary date="2026-08-29" />)
     expect(screen.queryByRole('button', { name: 'common.seeMore' })).not.toBeInTheDocument()
     const slot = screen.getByRole('button', { name: 'Your habits are ready for today.' })
-    expect(slot).toHaveAccessibleDescription('todayAstra.openConversation')
+    expect(slot).toHaveAccessibleDescription('todayAi.openConversation')
     fireEvent.click(slot)
-    expect(useUIStore.getState().astraConversationOpen).toBe(true)
+    expect(useUIStore.getState().aiConversationOpen).toBe(true)
     expect(useChatStore.getState().messages[0]).toMatchObject({ role: 'ai', content: mocks.summary })
   })
 
@@ -71,11 +71,11 @@ describe('daily summary on Hoje', () => {
     mocks.isFetching = true
     const { container } = render(<TodayAISummary date="2026-08-29" />)
     expect(container.querySelector('[data-summary-skeleton]')).toBeInTheDocument()
-    expect(container.querySelector('[data-today-astra-slot]')).toHaveAttribute('aria-busy', 'true')
+    expect(container.querySelector('[data-today-ai-slot]')).toHaveAttribute('aria-busy', 'true')
     const action = screen.getByRole('button', { name: 'summary.loading' })
     expect(action).toBeDisabled()
     fireEvent.click(action)
-    expect(useUIStore.getState().astraConversationOpen).toBe(false)
+    expect(useUIStore.getState().aiConversationOpen).toBe(false)
   })
 
   it('retries an error and prevents repeated retries during a pending request', () => {

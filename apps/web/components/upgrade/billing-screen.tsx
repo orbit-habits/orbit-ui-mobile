@@ -5,7 +5,7 @@ import type { useTranslations } from 'next-intl'
 import type { BillingDetails, BillingInvoice, BillingPaymentMethod } from '@orbit/shared/types/subscription'
 import type { SubscriptionStatus } from '@orbit/shared/types/profile'
 import { AI_MESSAGE_COUNTER_THRESHOLD } from '@orbit/shared/chat'
-import { createAstraAllowanceTranslator, formatLocaleDate, subscriptionSummary, type AstraAllowance, type SubscriptionScreenState, formatPrice } from '@orbit/shared/utils'
+import { createAiAllowanceTranslator, formatLocaleDate, subscriptionSummary, type AiAllowance, type SubscriptionScreenState, formatPrice } from '@orbit/shared/utils'
 import { splitTitle } from '@orbit/shared/utils/split-title'
 import { MomentScreen, PageScreen } from '@/components/kit/screens'
 import { useIsWideDesktop } from '@/hooks/use-is-desktop'
@@ -18,7 +18,7 @@ import { formatBillingDate } from './styles'
 
 type Translate = ReturnType<typeof useTranslations>
 type Provider = 'stripe' | 'play' | 'app_store'
-const OUTCOMES = ['astra', 'calendar', 'retrospective', 'noticing'] as const
+const OUTCOMES = ['ai', 'calendar', 'retrospective', 'noticing'] as const
 const MANAGE_KEY = { stripe: 'upgrade.billing.actions.manage', play: 'upgrade.billing.actions.managePlay', app_store: 'upgrade.appStore.manage' } as const
 
 function planPrice(billing: BillingDetails, t: Translate): string | null {
@@ -49,8 +49,8 @@ function invoiceRow(invoice: BillingInvoice, locale: string, state: Subscription
   return <ListRow key={invoice.id} {...row} readOnly />
 }
 
-function Usage({ status, percent, t, locale }: Readonly<{ status: SubscriptionStatus & AstraAllowance; percent: number; t: Translate; locale: string }>) {
-  const translate = createAstraAllowanceTranslator(t, status, locale)
+function Usage({ status, percent, t, locale }: Readonly<{ status: SubscriptionStatus & AiAllowance; percent: number; t: Translate; locale: string }>) {
+  const translate = createAiAllowanceTranslator(t, status, locale)
   const remaining = status.aiMessagesLimit - status.aiMessagesUsed
   const near = remaining <= AI_MESSAGE_COUNTER_THRESHOLD
   const weekly = status.aiMessagesPeriod === 'week'
@@ -90,7 +90,7 @@ export interface BillingScreenProps {
   top: ReactNode
   provider: Provider
   state: SubscriptionScreenState
-  status: (SubscriptionStatus & AstraAllowance) | null
+  status: (SubscriptionStatus & AiAllowance) | null
   billing: BillingDetails | null
   locale: string
   usagePercent: number
@@ -135,7 +135,7 @@ export function BillingScreen({ top, provider, state, status, billing, locale, u
   const wide = useIsWideDesktop()
   if (!status) return null
   const summary = subscriptionSummary(status, billing)
-  const translate = createAstraAllowanceTranslator(t, status, locale)
+  const translate = createAiAllowanceTranslator(t, status, locale)
   const body = translate(summary.bodyKey, { limit: status.aiMessagesLimit })
   const usageLine = `${translate(status.aiMessagesPeriod === 'week' ? 'upgrade.billing.usage.aiMessagesWeekly' : 'upgrade.billing.usage.aiMessages')}: ${t('upgrade.billing.usage.aiMessagesOf', { used: status.aiMessagesUsed, limit: status.aiMessagesLimit })}`
   const manage = <PillButton disabled={['portal-opening', 'offline'].includes(state)} loading={state === 'portal-opening'} onClick={onManage}>{t(MANAGE_KEY[provider])}</PillButton>

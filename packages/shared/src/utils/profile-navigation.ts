@@ -12,7 +12,7 @@ export type ProfileNavSection = 'account' | 'features'
 export const PROFILE_SUBMENUS = [
   { id: 'account', iconKey: 'account', route: '/profile/account', labelKey: 'profile.submenus.account' },
   { id: 'preferences', iconKey: 'preferences', route: '/profile/preferences', labelKey: 'profile.submenus.preferences' },
-  { id: 'astra', iconKey: 'astra', route: '/profile/ai', labelKey: 'profile.groups.astra' },
+  { id: 'ai', iconKey: 'ai', route: '/profile/ai', labelKey: 'profile.groups.ai' },
   { id: 'notifications', iconKey: 'notifications', route: '/profile/notifications', labelKey: 'profile.groups.notifications' },
 ] as const
 

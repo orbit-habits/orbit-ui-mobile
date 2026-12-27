@@ -34,13 +34,13 @@ it('reads no size and no style of the page in the press that brings Orbit, and s
   await Promise.resolve()
 
   expect(reads).toEqual([])
-  expect(await screen.findByRole('button', { name: 'shell.astraButton.open' }, { timeout: 4000 })).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: 'shell.conversationEntry.open' }, { timeout: 4000 })).toBeInTheDocument()
 })
 
 it('reads no size of the page in the press that changes the colors of Orbit, and follows after the next picture', async () => {
   const reads = watchReads()
   const { rerender } = render(page())
-  await screen.findByRole('button', { name: 'shell.astraButton.open' }, { timeout: 4000 })
+  await screen.findByRole('button', { name: 'shell.conversationEntry.open' }, { timeout: 4000 })
   await waitFor(() => expect(document.querySelector('.k-scene-flat')).toHaveAttribute('data-paper', 'page'))
   await new Promise((resolve) => setTimeout(resolve, 900))
   reads.length = 0
@@ -54,7 +54,7 @@ it('reads no size of the page in the press that changes the colors of Orbit, and
 it('starts the next scene only after the next picture, also when its code is already here', async () => {
   const reads = watchReads()
   const { rerender } = render(page())
-  await screen.findByRole('button', { name: 'shell.astraButton.open' }, { timeout: 4000 })
+  await screen.findByRole('button', { name: 'shell.conversationEntry.open' }, { timeout: 4000 })
   await new Promise((resolve) => setTimeout(resolve, 900))
   vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(0)
   reads.length = 0

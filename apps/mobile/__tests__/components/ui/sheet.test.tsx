@@ -358,7 +358,7 @@ describe('Sheet (mobile)', () => {
     const actions = { onEdit: vi.fn(), onSkip: vi.fn(), onReschedule: vi.fn(),
       onAddSubHabit: vi.fn(), onMoveParent: vi.fn(), onDuplicate: vi.fn(),
       onEnterSelectMode: vi.fn(), onDrillInto: vi.fn(), onDelete: vi.fn(), onLongPressCard: vi.fn() }
-    const labels = ['common.edit', 'habits.actions.skip', 'habits.actions.rescheduleAstra',
+    const labels = ['common.edit', 'habits.actions.skip', 'habits.actions.rescheduleAi',
       'habits.actions.addSubHabit', 'habits.actions.moveUnder', 'habits.actions.duplicate',
       'common.select', 'habits.actions.openSubHabits', 'habits.actions.delete']
     let tree!: ReturnType<typeof TestRenderer.create>
@@ -395,7 +395,7 @@ describe('Sheet (mobile)', () => {
         )
         expect(items.map((item: { props: { accessibilityLabel?: string }; findAllByType: (type: string) => { props: { children?: string } }[] }) =>
           item.props.accessibilityLabel ?? item.findAllByType('Text')[0]!.props.children)).toEqual(labels)
-        expect(items[2].findAllByType('Text').map((node: { props: { children?: string } }) => node.props.children)).toEqual(['habits.actions.rescheduleAstra'])
+        expect(items[2].findAllByType('Text').map((node: { props: { children?: string } }) => node.props.children)).toEqual(['habits.actions.rescheduleAi'])
         expect(items.every((item: { props: { disabled?: boolean } }) => !item.props.disabled)).toBe(true)
         await TestRenderer.act(() => items[index].props.onPress())
         expect(Object.values(actions)[index]).not.toHaveBeenCalled()

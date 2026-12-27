@@ -1,5 +1,5 @@
 import type { AgentExecuteOperationResponse, AgentOperationResult } from '../types/ai'
-import { astraNextActionSchema, type AstraNextAction } from '../types/astra-offer'
+import { aiNextActionSchema, type AiNextAction } from '../types/ai-offer'
 import { bulkCreateResponseSchema, partialBulkMutationSchema, type BulkCreateResponse, type PartialBulkMutation } from '../types/habit'
 
 export type PendingOperationExecutionResult = {
@@ -29,7 +29,7 @@ export interface PendingOperationAuthorizationState {
   closingStepUp: PreparedPendingOperationStepUp | undefined
   status: PendingOperationCardStatus
   completedOperation: AgentOperationResult | undefined
-  completedNextAction?: AstraNextAction | null
+  completedNextAction?: AiNextAction | null
   canRetry: boolean
   dismissed: boolean
 }
@@ -75,9 +75,9 @@ export function getPendingOperationExecutionStatus(
 }
 
 /** The execute response is not parsed on the clients, so the offer is checked here before a card keeps it. */
-export function getPendingOperationExecutionNextAction(result: PendingOperationExecutionResult): AstraNextAction | null {
+export function getPendingOperationExecutionNextAction(result: PendingOperationExecutionResult): AiNextAction | null {
   if (getPendingOperationExecutionStatus(result) !== 'done') return null
-  const parsed = astraNextActionSchema.nullish().safeParse(result.response?.nextAction)
+  const parsed = aiNextActionSchema.nullish().safeParse(result.response?.nextAction)
   return parsed.success ? parsed.data ?? null : null
 }
 

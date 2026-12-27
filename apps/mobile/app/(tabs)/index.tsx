@@ -38,7 +38,7 @@ import { useTodayDate } from './use-today-date'
 import { useTodaySelection } from './use-today-selection'
 import { useShellComposerSlot } from '@/components/shell/shell-composer-slot'
 import { FirstSteps } from '@/components/today/first-steps'
-import { TodayAstra } from '@/components/today/today-astra'
+import { TodayAi } from '@/components/today/today-ai'
 import { TodayReturn } from '@/components/today/today-return'
 import { useTodayMotion } from './use-today-motion'
 import { useFirstUseNotifications } from '@/hooks/use-first-use-notifications'
@@ -163,13 +163,13 @@ function todayStateScreen({ t, top, view, isToday, isSelectMode, topLevel, compl
   }
   if (empty) {
     return <MomentScreen top={top} title={t(empty.title)} line={t(empty.line)} scene={{ act: 'search', options: { size: 1.7 } }} talk
-      ways={<><PillButton variant="primary" onClick={onCreate}>{t('habits.createHabit')}</PillButton><PillButton variant="ghost" onClick={() => useUIStore.getState().setAstraConversationOpen(true)}>{t('habits.askAstra')}</PillButton></>}><FirstSteps onCreate={onCreate} onLog={onLog} /></MomentScreen>
+      ways={<><PillButton variant="primary" onClick={onCreate}>{t('habits.createHabit')}</PillButton><PillButton variant="ghost" onClick={() => useUIStore.getState().setAiConversationOpen(true)}>{t('habits.askAi')}</PillButton></>}><FirstSteps onCreate={onCreate} onLog={onLog} /></MomentScreen>
   }
   return null
 }
 
 function returningLine(t: TFunction, returning: { kind: string; days?: number }) {
-  return returning.kind === 'elapsed' ? t('todayAstra.returningElapsed', { days: returning.days }) : t('todayAstra.returningBounded')
+  return returning.kind === 'elapsed' ? t('todayAi.returningElapsed', { days: returning.days }) : t('todayAi.returningBounded')
 }
 
 function isDayCompleted(view: ActiveView, frequencyUnit: unknown, date: { dateStr: string; today: string }, data: { habitsById: Map<string, NormalizedHabit>; childrenByParent: Map<string, string[]> } | undefined) {
@@ -210,7 +210,7 @@ function TodayDock({ hidden, today, isTodaySelected, suppressed }: Readonly<{ hi
   if (hidden) return null
   return (
     <View accessibilityRole="summary">
-      <TodayAstra today={today} isTodaySelected={isTodaySelected} suppressed={suppressed} />
+      <TodayAi today={today} isTodaySelected={isTodaySelected} suppressed={suppressed} />
     </View>
   )
 }
@@ -233,7 +233,7 @@ function TodayOrganizeTasks({ show, hasProAccess }: Readonly<{ show: boolean; ha
       router.push(buildUpgradeHref('/'))
       return
     }
-    useUIStore.getState().setAstraConversationOpen(true)
+    useUIStore.getState().setAiConversationOpen(true)
     void chat?.sendMessage(t('today.organizeTasks.prompt'))
   }
   return (

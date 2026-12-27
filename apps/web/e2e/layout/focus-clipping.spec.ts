@@ -116,15 +116,15 @@ for (const width of [412, 1352] as const) {
         }
       })
 
-      test('Astra entry and conversation expose complete chip and control rings', async ({ page }) => {
+      test('Orbit entry and conversation expose complete chip and control rings', async ({ page }) => {
         await page.goto('/')
         await showTodayRows(page, 'viewGeneral')
         await expect(page.locator('html')).toHaveClass(new RegExp(mode))
         const pinned = page.locator('[data-shell-pinned-slot] [data-composer-root]')
         await expect(pinned).toHaveCount(0)
-        const astra = getShellConversationEntry(page, width, messages)
-        await expectCompleteTabIndicator(page, astra, 'Astra entry')
-        await astra.click()
+        const ai = getShellConversationEntry(page, width, messages)
+        await expectCompleteTabIndicator(page, ai, 'Orbit entry')
+        await ai.click()
         const conversation = page.locator('[data-shell-conversation]')
         await expect(conversation).toBeVisible()
         const field = conversation.locator('[data-composer-input]')

@@ -22,7 +22,7 @@ export function SavedOffMoment() {
     <MomentOverlay label={t('pro.saved.title').replace('|', ' ')} onClose={close}>
       <MomentScreen
         title={splitTitle(t('pro.saved.title'))}
-        line={t('todayAstra.guided.offlineLog')}
+        line={t('todayAi.guided.offlineLog')}
         scene={SCENE}
         ways={<PillButton onClick={close}>{t('common.continue')}</PillButton>}
       />

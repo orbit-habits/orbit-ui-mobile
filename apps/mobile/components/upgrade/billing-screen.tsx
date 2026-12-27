@@ -4,7 +4,7 @@ import { Platform, View } from 'react-native'
 import type { SubscriptionStatus } from '@orbit/shared/types/profile'
 import type { BillingDetails, BillingInvoice } from '@orbit/shared/types/subscription'
 import { AI_MESSAGE_COUNTER_THRESHOLD } from '@orbit/shared/chat'
-import { createAstraAllowanceTranslator, formatLocaleDate, subscriptionSummary, type AstraAllowance, type SubscriptionScreenState, formatPrice } from '@orbit/shared/utils'
+import { createAiAllowanceTranslator, formatLocaleDate, subscriptionSummary, type AiAllowance, type SubscriptionScreenState, formatPrice } from '@orbit/shared/utils'
 import { splitTitle } from '@orbit/shared/utils/split-title'
 import { MomentScreen, PageScreen } from '@/components/kit/screens'
 import { Caption, ErrorText, Lead, SectionHeading } from '@/components/kit/words'
@@ -15,7 +15,7 @@ import { HasList, Lane } from './pro-parts'
 import { formatBillingDate, type UpgradeTextFn } from './types'
 
 type Provider = 'stripe' | 'play' | 'app_store'
-const OUTCOMES = ['astra', 'calendar', 'retrospective', 'noticing'] as const
+const OUTCOMES = ['ai', 'calendar', 'retrospective', 'noticing'] as const
 const MANAGE_KEY = { stripe: 'upgrade.billing.actions.manage', play: 'upgrade.billing.actions.managePlay', app_store: 'upgrade.appStore.manage' } as const
 
 function manageWay(provider: Provider): 'row' | 'iphone' | 'none' {
@@ -55,7 +55,7 @@ export interface BillingScreenProps {
   top: ReactNode
   provider: Provider
   state: SubscriptionScreenState
-  status: (SubscriptionStatus & AstraAllowance) | null
+  status: (SubscriptionStatus & AiAllowance) | null
   billing: BillingDetails | null
   locale: string
   usagePercent: number
@@ -65,7 +65,7 @@ export interface BillingScreenProps {
   t: UpgradeTextFn
 }
 
-type ScreenPart = Readonly<BillingScreenProps & { status: SubscriptionStatus & AstraAllowance; summary: ReturnType<typeof subscriptionSummary>; body: string; usageLine: string; translate: ReturnType<typeof createAstraAllowanceTranslator> }>
+type ScreenPart = Readonly<BillingScreenProps & { status: SubscriptionStatus & AiAllowance; summary: ReturnType<typeof subscriptionSummary>; body: string; usageLine: string; translate: ReturnType<typeof createAiAllowanceTranslator> }>
 
 function LifetimeMoment({ top, body, usageLine, onDone, t }: ScreenPart) {
   return <MomentScreen paper="moment" top={top} title={t('pro.life.title')} max={44} line={body} scene={{ act: 'system', options: { target: 'sky', size: 1.25 } }} ways={<PillButton onClick={onDone}>{t('common.done')}</PillButton>}><Caption>{usageLine}</Caption></MomentScreen>
@@ -160,7 +160,7 @@ export function BillingScreen(props: Readonly<BillingScreenProps>) {
   const { status, billing, locale, t } = props
   if (!status) return null
   const summary = subscriptionSummary(status, billing)
-  const translate = createAstraAllowanceTranslator(t, status, locale)
+  const translate = createAiAllowanceTranslator(t, status, locale)
   const body = translate(summary.bodyKey, { limit: status.aiMessagesLimit })
   const weeklyKey = status.aiMessagesPeriod === 'week' ? 'upgrade.billing.usage.aiMessagesWeekly' : 'upgrade.billing.usage.aiMessages'
   const usageLine = `${translate(weeklyKey)}: ${t('upgrade.billing.usage.aiMessagesOf', { used: status.aiMessagesUsed, limit: status.aiMessagesLimit })}`

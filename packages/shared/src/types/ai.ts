@@ -1,6 +1,7 @@
 import { z } from 'zod'
-import { astraPlanSchema } from './astra-plan'
-import { astraNextActionSchema } from './astra-offer'
+import { aiPlanSchema } from './ai-plan'
+import { aiNextActionSchema } from './ai-offer'
+import { serverValueSchema } from '../chat/server-value-aliases'
 
 const agentRiskClassSchema = z.enum(['Low', 'Destructive', 'High'])
 
@@ -101,7 +102,7 @@ export const revisePendingOperationRequestSchema = z.object({
 export type RevisePendingOperationRequest = z.infer<typeof revisePendingOperationRequestSchema>
 
 export const pendingOperationRevisionResultSchema = z.object({
-  plan: astraPlanSchema.nullish(),
+  plan: aiPlanSchema.nullish(),
   isSuccess: z.boolean(),
   error: z.string().nullable(),
   pendingOperationId: z.string().nullable(),
@@ -112,7 +113,7 @@ export type PendingOperationRevisionResult = z.infer<typeof pendingOperationRevi
 
 export const pendingAgentOperationSchema = z.object({
   id: z.string(),
-  capabilityId: z.string(),
+  capabilityId: serverValueSchema,
   displayName: z.string(),
   summary: z.string(),
   riskClass: agentRiskClassSchema,
@@ -122,13 +123,13 @@ export const pendingAgentOperationSchema = z.object({
   changeTargetCount: z.number().nullable().optional(),
   items: z.array(pendingOperationItemSchema).nullable().optional(),
   previewFingerprint: z.string().nullable().optional(),
-  actionKey: z.string().nullable().optional(),
-  nextAction: astraNextActionSchema.nullish().catch(null),
+  actionKey: serverValueSchema.nullable().optional(),
+  nextAction: aiNextActionSchema.nullish().catch(null),
 })
 export type PendingAgentOperation = z.infer<typeof pendingAgentOperationSchema>
 
 export const pendingAgentOperationConfirmationSchema = z.object({
-  plan: astraPlanSchema.nullish(),
+  plan: aiPlanSchema.nullish(),
   pendingOperationId: z.string(),
   confirmationToken: z.string(),
   expiresAtUtc: z.string(),
@@ -146,7 +147,7 @@ export type AgentStepUpChallenge = z.infer<typeof agentStepUpChallengeSchema>
 
 export const agentPolicyDenialSchema = z.object({
   operationId: z.string(),
-  sourceName: z.string(),
+  sourceName: serverValueSchema,
   riskClass: agentRiskClassSchema,
   confirmationRequirement: agentConfirmationRequirementSchema,
   reason: z.string(),
@@ -156,7 +157,7 @@ export type AgentPolicyDenial = z.infer<typeof agentPolicyDenialSchema>
 
 export const agentOperationResultSchema = z.object({
   operationId: z.string(),
-  sourceName: z.string(),
+  sourceName: serverValueSchema,
   riskClass: agentRiskClassSchema,
   confirmationRequirement: agentConfirmationRequirementSchema,
   status: agentOperationStatusSchema,
@@ -172,10 +173,10 @@ export const agentOperationResultSchema = z.object({
 export type AgentOperationResult = z.infer<typeof agentOperationResultSchema>
 
 export const agentExecuteOperationResponseSchema = z.object({
-  plan: astraPlanSchema.nullish(),
+  plan: aiPlanSchema.nullish(),
   operation: agentOperationResultSchema,
   pendingOperation: pendingAgentOperationSchema.nullable().optional(),
   policyDenial: agentPolicyDenialSchema.nullable().optional(),
-  nextAction: astraNextActionSchema.nullish().catch(null),
+  nextAction: aiNextActionSchema.nullish().catch(null),
 })
 export type AgentExecuteOperationResponse = z.infer<typeof agentExecuteOperationResponseSchema>

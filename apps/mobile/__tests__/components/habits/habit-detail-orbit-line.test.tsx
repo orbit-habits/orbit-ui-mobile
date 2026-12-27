@@ -31,7 +31,7 @@ function Ask({ kind }: Readonly<{ kind: HabitAsk }>) {
 
 afterEach(() => {
   useChatStore.getState().setDraft('')
-  useUIStore.setState({ astraConversationOpen: false })
+  useUIStore.setState({ aiConversationOpen: false })
 })
 
 describe('Android habit detail Orbit line', () => {
@@ -62,7 +62,7 @@ describe('Android habit detail Orbit line', () => {
     useChatStore.getState().setDraft('')
     const tree = await mount(<Ask kind={kind} />)
     await renderer.act(() => { pressAsk(tree) })
-    expect(useUIStore.getState().astraConversationOpen).toBe(true)
+    expect(useUIStore.getState().aiConversationOpen).toBe(true)
     expect(useChatStore.getState().draft).not.toBe('')
     useChatStore.getState().setDraft('My draft')
     useChatStore.setState({ contextualSuggestion: null })

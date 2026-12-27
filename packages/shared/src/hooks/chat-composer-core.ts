@@ -59,10 +59,10 @@ const CHAT_TAG_ACTION_TYPES: ReadonlySet<string> = new Set([
 export const CHAT_DRAFT_STORAGE_KEY = 'orbit-chat-draft'
 
 export function sendInConversation(
-  conversation: { astraConversationOpen: boolean; setAstraConversationOpen: (open: boolean) => void },
+  conversation: { aiConversationOpen: boolean; setAiConversationOpen: (open: boolean) => void },
   send: () => Promise<boolean>,
 ): Promise<boolean> {
-  if (!conversation.astraConversationOpen) conversation.setAstraConversationOpen(true)
+  if (!conversation.aiConversationOpen) conversation.setAiConversationOpen(true)
   return send()
 }
 

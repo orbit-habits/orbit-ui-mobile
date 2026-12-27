@@ -25,7 +25,7 @@ const onLog = vi.fn()
 
 function mount(profile: Partial<Profile>) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  client.setQueryData(profileKeys.detail(), createMockProfile({ isTrialActive: false, hasCompletedOnboarding: true, hasCompletedOnboardingChecklist: false, hasCreatedFirstHabit: false, hasLoggedFirstHabit: false, hasTriedAstra: false, ...profile }))
+  client.setQueryData(profileKeys.detail(), createMockProfile({ isTrialActive: false, hasCompletedOnboarding: true, hasCompletedOnboardingChecklist: false, hasCreatedFirstHabit: false, hasLoggedFirstHabit: false, hasTriedAi: false, ...profile }))
   const tree: ReactNode = <QueryClientProvider client={client}><FirstSteps onCreate={onCreate} onLog={onLog} /></QueryClientProvider>
   void act(() => { page = create(tree) })
 }
@@ -40,7 +40,7 @@ beforeEach(async () => {
   await AsyncStorage.setItem('orbit-ui-store', JSON.stringify({ state: { setupChecklistDismissed: false }, version: 6 }))
   await useUIStore.persist.rehydrate()
   useAuthStore.setState({ isAuthenticated: true })
-  useUIStore.getState().setAstraConversationOpen(false)
+  useUIStore.getState().setAiConversationOpen(false)
 })
 afterEach(() => { void act(() => page.unmount()) })
 
@@ -48,14 +48,14 @@ describe('the first steps outside the wheel (mobile)', () => {
   it.each([
     ['en', {}, '0 of 3 done'],
     ['en', { hasCreatedFirstHabit: true }, '1 of 3 done'],
-    ['en', { hasCreatedFirstHabit: true, hasLoggedFirstHabit: true, hasTriedAstra: true }, "You're all set."],
+    ['en', { hasCreatedFirstHabit: true, hasLoggedFirstHabit: true, hasTriedAi: true }, "You're all set."],
     ['pt-BR', {}, '0 de 3 concluídos'],
-    ['pt-BR', { hasTriedAstra: true }, '1 de 3 concluído'],
-    ['pt-BR', { hasCreatedFirstHabit: true, hasLoggedFirstHabit: true, hasTriedAstra: true }, 'Tudo pronto.'],
+    ['pt-BR', { hasTriedAi: true }, '1 de 3 concluído'],
+    ['pt-BR', { hasCreatedFirstHabit: true, hasLoggedFirstHabit: true, hasTriedAi: true }, 'Tudo pronto.'],
   ] as const)('shows the three steps in %s and how many are done: %j', async (locale, profile, status) => {
     await i18n.changeLanguage(locale)
     mount({ ...profile, language: locale })
-    expect(texts()).toEqual([i18n.t('today.setupChecklist.title'), status, ...['createHabit', 'logHabit', 'tryAstra'].map((key) => i18n.t(`today.setupChecklist.items.${key}`))])
+    expect(texts()).toEqual([i18n.t('today.setupChecklist.title'), status, ...['createHabit', 'logHabit', 'tryAi'].map((key) => i18n.t(`today.setupChecklist.items.${key}`))])
   })
 
   it.each([['a trial', { isTrialActive: true }], ['an account that finished them', { hasCompletedOnboardingChecklist: true }]])('shows none to %s', (_, profile) => {
@@ -69,8 +69,8 @@ describe('the first steps outside the wheel (mobile)', () => {
     expect(pressable(i18n.t('today.setupChecklist.items.createHabit'))).toBeUndefined()
     press(i18n.t('today.setupChecklist.items.logHabit'))
     expect(onLog).toHaveBeenCalledTimes(1)
-    press(i18n.t('today.setupChecklist.items.tryAstra'))
-    expect(useUIStore.getState().astraConversationOpen).toBe(true)
+    press(i18n.t('today.setupChecklist.items.tryAi'))
+    expect(useUIStore.getState().aiConversationOpen).toBe(true)
     expect(onCreate).not.toHaveBeenCalled()
   })
 

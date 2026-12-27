@@ -78,7 +78,7 @@ for (const width of [320, 412, 600, 1280, 1352]) {
         ['/about', messages.profile.aboutRow, messages.common.appName, messages.about.title, messages.common.backToProfile],
         ['/profile/account', messages.profile.submenus.account, messages.profile.submenus.account, messages.profile.submenus.account, messages.common.backToProfile],
         ['/profile/preferences', messages.profile.submenus.preferences, messages.profile.submenus.preferences, messages.profile.submenus.preferences, messages.common.backToProfile],
-        ['/profile/ai', messages.profile.groups.astra, messages.profile.groups.astra, messages.profile.groups.astra, messages.common.backToProfile],
+        ['/profile/ai', messages.profile.groups.ai, messages.profile.groups.ai, messages.profile.groups.ai, messages.common.backToProfile],
         ['/profile/notifications', messages.profile.groups.notifications, plain(messages.profile.notify.title), messages.profile.groups.notifications, messages.common.backToProfile],
       ] as const) {
         test(`${path} retains its top line after client navigation`, async ({ page }) => {

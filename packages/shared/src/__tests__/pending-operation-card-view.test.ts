@@ -1,6 +1,6 @@
 import { restoreConversationPage } from '../chat/conversation-restore'
 import { makeExecutedConversationPage, makeRevisedConversationPage, PARTIAL_BULK_LOG_PAYLOAD, storedOperationId, UNCHANGED_BULK_LOG_EXECUTION } from '../test-support/conversation-fixtures'
-import { astraOfferFixture, makeOfferedPreview, makeOfferedTaskPreview } from '../test-support/astra-offer-fixtures'
+import { aiOfferFixture, makeOfferedPreview, makeOfferedTaskPreview } from '../test-support/ai-offer-fixtures'
 import { makePlacementPreview, makeRestartPlanPreview, makeTypedHabitsPreview, makeBulkCreateExecutionResponse, makeReminderHabitPreview, makeExistingHabitPreview, makeSuggestionBatchPreview, makeNestedHabitPreview, makeCreateWithReusedChildPreview, makeReusedHabitParentChoicePreview, makeReuseCreateBatchPreview, reusedChildIconCases, withStoredChildren, childSchedulePreviewCases, makeChildSchedulePreview, makeEveningRoutinePreview, makeParentChoicePreview, resolveParentChoicePreview, makeCreateHabitsPreview, makeDeleteHabitsPreview, makeSameTitlePreview, makeMixedHabitsPreview, makeBulkUpdateHabitsPreview, makeBulkUpdateExecutionResponse, makeCreateApiKeyPreview, makeCreateApiKeyExecutionResponse, CREATED_API_KEY_SECRET } from '../test-support/pending-operation-preview-fixtures'
 import { describe, expect, it, vi } from 'vitest'
 import { IntlMessageFormat } from 'intl-messageformat'
@@ -415,7 +415,7 @@ describe.each([{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR
   })
 
   it('names the Orbit notifications action when no field summary is available', () => {
-    const operation = makePendingAgentOperation({ actionKey: 'setProactiveAstra' })
+    const operation = makePendingAgentOperation({ actionKey: 'setProactiveAi' })
     const localized = buildPendingOperationCardLabels(operation, (key, values) => translateMessages(messages, key, values), (value) => value, locale)
     const expected = locale === 'en' ? 'Change Orbit notifications' : 'Alterar notificações do Orbit'
     expect(localized.summarize([])).toBe(expected)
@@ -423,7 +423,7 @@ describe.each([{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR
   })
 
   describe.each([
-    { actionKey: 'setProactiveAstra', capabilityId: 'profile.proactive-astra.write', english: 'Orbit notifications', portuguese: 'notificações do Orbit', title: messages.profile.proactiveAstra.title },
+    { actionKey: 'setProactiveAi', capabilityId: 'profile.proactive-ai.write', english: 'Orbit notifications', portuguese: 'notificações do Orbit', title: messages.profile.proactiveAi.title },
     { actionKey: 'setAiSummary', capabilityId: 'profile.ai-summary.write', english: 'the daily summary', portuguese: 'o resumo diário', title: messages.chat.pendingOp.capability['profile-ai-summary-write'] },
     { actionKey: 'setAiMemory', capabilityId: 'profile.ai-memory.write', english: 'Orbit memory', portuguese: 'a memória do Orbit', title: messages.chat.pendingOp.capability['profile-ai-memory-write'] },
   ])('$actionKey toggle preview', ({ actionKey, capabilityId, english, portuguese, title }) => {
@@ -464,13 +464,13 @@ describe.each([{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR
       const operation = makePendingAgentOperation({ actionKey, capabilityId, changes: fields })
       const localized = buildPendingOperationCardLabels(operation, (key, values) => translateMessages(messages, key, values), (value) => value, locale)
       expect(localized.summarize(fields)).toBe(translateMessages(messages, `chat.operation.source.${actionKey}`))
-      expect(localized.approve(1)).toBe(translateMessages(messages, `chat.operation.${actionKey === 'setProactiveAstra' ? 'approveAction' : 'source'}.${actionKey}`))
+      expect(localized.approve(1)).toBe(translateMessages(messages, `chat.operation.${actionKey === 'setProactiveAi' ? 'approveAction' : 'source'}.${actionKey}`))
     })
   })
 
   it('does not use a stale flattened value when the preview item has a different requested value', () => {
     const fields = [change('enabled', 'False', false)]
-    const operation = makePendingAgentOperation({ actionKey: 'setProactiveAstra', changes: [change('enabled', 'True', true)],
+    const operation = makePendingAgentOperation({ actionKey: 'setProactiveAi', changes: [change('enabled', 'True', true)],
       items: [{ itemId: '0', entityId: null, entityName: '', fields, stateFingerprint: 'preview-fingerprint' }] })
     const localized = buildPendingOperationCardLabels(operation, (key, values) => translateMessages(messages, key, values), (value) => value, locale)
     expect(localized.approve(1)).toBe(locale === 'en' ? 'Turn off' : 'Desativar')
@@ -649,7 +649,7 @@ const labels: PendingOperationCardLabels = {
   addListRow: 'Add', checklistLimit: '50 items max.', scheduledLimit: '5 reminders max.', checked: 'Done', reminderWhen: 'When', reminderSameDay: 'Same day', reminderDayBefore: 'Day before', reminderTime: 'Time',
   confirmBody: () => 'Confirm the action', confirmNote: 'Review it', confirmTitle: () => 'Confirm',
   irreversible: 'Irreversible', name: 'Delete habit', pending: 'Pending',
-  pendingTitle: 'Pending operation', open: 'Open', openNamed: (name) => `Open details: ${name}`, failed: 'Failed', retry: 'Try again', batchFailed: 'Ask Orbit for failed items', unavailableRecovery: 'Ask Astra for a new preview', denied: () => 'Denied', unsupported: 'Profile only',
+  pendingTitle: 'Pending operation', open: 'Open', openNamed: (name) => `Open details: ${name}`, failed: 'Failed', retry: 'Try again', batchFailed: 'Ask Orbit for failed items', unavailableRecovery: 'Ask Orbit for a new preview', denied: () => 'Denied', unsupported: 'Profile only',
   stepUpAction: 'Verify', stepUpMessage: 'Verification required',
   more: (count) => `and ${count} more`,
 }
@@ -1509,35 +1509,35 @@ it.each([{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR }])('
 })
 
 it.each([false, true])('passes the preview offer through the frame with busy=%s', busy => {
-  const operation = { ...makeOfferedPreview(), nextAction: astraOfferFixture }
+  const operation = { ...makeOfferedPreview(), nextAction: aiOfferFixture }
   const { record, render } = createRenderers()
   const offer = vi.fn(() => 'preview-offer')
   renderPendingOperationCard({ card: { ...createCard(), busy }, labels, render: { ...render, offer }, onVerifyStepUp: vi.fn(), pendingOperation: operation })
-  expect(offer).toHaveBeenCalledExactlyOnceWith(astraOfferFixture, busy)
+  expect(offer).toHaveBeenCalledExactlyOnceWith(aiOfferFixture, busy)
   expect(record.frame?.body).toBe('preview-offer')
 })
 
 it('withholds the preview offer and offered field controls after a failed outcome', () => {
-  const operation = { ...makeOfferedPreview(), nextAction: astraOfferFixture }
+  const operation = { ...makeOfferedPreview(), nextAction: aiOfferFixture }
   const { record, render } = createRenderers()
   const offer = vi.fn(() => 'preview-offer')
-  renderPendingOperationCard({ card: { ...createCard(), status: 'failed', completedNextAction: astraOfferFixture }, labels, render: { ...render, offer }, onVerifyStepUp: vi.fn(), pendingOperation: operation })
+  renderPendingOperationCard({ card: { ...createCard(), status: 'failed', completedNextAction: aiOfferFixture }, labels, render: { ...render, offer }, onVerifyStepUp: vi.fn(), pendingOperation: operation })
   expect(offer).not.toHaveBeenCalled()
   expect(record.frame?.items.some(item => item.id.includes(':offer:'))).toBe(false)
 })
 
 it.each([false, true])('shows the execute response offer under a completed card with busy=%s', busy => {
-  const operation = { ...makeOfferedPreview(), nextAction: { ...astraOfferFixture, offerKey: 'preview-offer-key' } }
+  const operation = { ...makeOfferedPreview(), nextAction: { ...aiOfferFixture, offerKey: 'preview-offer-key' } }
   const { record, render } = createRenderers()
   const offer = vi.fn(() => 'completed-offer')
-  renderPendingOperationCard({ card: { ...createCard(), busy, status: 'done', completedNextAction: astraOfferFixture }, labels, render: { ...render, offer }, onVerifyStepUp: vi.fn(), pendingOperation: operation })
-  expect(offer).toHaveBeenCalledExactlyOnceWith(astraOfferFixture, busy)
+  renderPendingOperationCard({ card: { ...createCard(), busy, status: 'done', completedNextAction: aiOfferFixture }, labels, render: { ...render, offer }, onVerifyStepUp: vi.fn(), pendingOperation: operation })
+  expect(offer).toHaveBeenCalledExactlyOnceWith(aiOfferFixture, busy)
   expect(record.frame?.body).toBe('completed-offer')
   expect(record.frame?.items.some(item => item.id.includes(':offer:'))).toBe(false)
 })
 
 it.each([null, undefined])('shows no offer on a completed card whose execute response has nextAction %s', completedNextAction => {
-  const operation = { ...makeOfferedPreview(), nextAction: astraOfferFixture }
+  const operation = { ...makeOfferedPreview(), nextAction: aiOfferFixture }
   const { record, render } = createRenderers()
   const offer = vi.fn(() => 'preview-offer')
   renderPendingOperationCard({ card: { ...createCard(), status: 'done', completedNextAction }, labels, render: { ...render, offer }, onVerifyStepUp: vi.fn(), pendingOperation: operation })
@@ -1549,9 +1549,9 @@ it('keeps the execute response offer on the card state of a done execution only'
   const operation = { operationId: 'operation-1', sourceName: 'CreateHabit', riskClass: 'Low', confirmationRequirement: 'None', status: 'Succeeded' }
   expect(agentExecuteOperationResponseSchema.parse({ operation }).nextAction).toBeUndefined()
   expect(agentExecuteOperationResponseSchema.parse({ operation, nextAction: { kind: 'invented' } }).nextAction).toBeNull()
-  const response = agentExecuteOperationResponseSchema.parse({ operation, nextAction: astraOfferFixture })
-  expect(response.nextAction).toEqual(astraOfferFixture)
-  expect(pendingOperationExecutionPatch({ ok: true, response }).completedNextAction).toEqual(astraOfferFixture)
+  const response = agentExecuteOperationResponseSchema.parse({ operation, nextAction: aiOfferFixture })
+  expect(response.nextAction).toEqual(aiOfferFixture)
+  expect(pendingOperationExecutionPatch({ ok: true, response }).completedNextAction).toEqual(aiOfferFixture)
   expect(pendingOperationExecutionPatch({ ok: true, response: { ...response, nextAction: undefined } }).completedNextAction).toBeUndefined()
   expect(pendingOperationExecutionPatch({ ok: true, response: { ...response, nextAction: { kind: 'invented' } as never } }).completedNextAction).toBeUndefined()
   expect(pendingOperationExecutionPatch({ ok: true, response: { ...response, operation: { ...response.operation, status: 'Denied' } } }).completedNextAction).toBeUndefined()

@@ -721,7 +721,7 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
       if (form.getValues().itemType !== 'habit') switches.chooseItemType('habit')
       controller.releaseCadenceChoice()
       const before = readSchedule(form)
-      await controller.askAstra()
+      await controller.askAi()
       startRepeat()
       if (readSchedule(form) !== before) setAnswers((value) => ({ ...value, when: true }))
     }, [controller, form, setAnswers, startRepeat, switches])

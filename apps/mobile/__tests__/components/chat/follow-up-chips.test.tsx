@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { FollowUpChips } from '@/components/chat/follow-up-chips'
 
 const TestRenderer = require('react-test-renderer')
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key === 'nav.astra' ? 'Astra' : 'Next questions' }) }))
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key === 'nav.ai' ? 'Orbit' : 'Next questions' }) }))
 const ways = (tree: TestTree) => tree.root.findAll(node => typeof node.type === 'string' && node.props.accessibilityRole === 'button')
 type TestNode = { type: unknown; props: Record<string, unknown>; findAll: (predicate: (node: TestNode) => boolean) => TestNode[] }
 type TestTree = { root: TestNode; unmount: () => void; toJSON: () => unknown }
@@ -36,7 +36,7 @@ it('uses the existing small pills and sends the full contextual question once', 
   expect(chip.props).toMatchObject({ accessibilityLabel: 'Compare' })
   expect(chip.findAll(node => node.type === 'Text' && node.props.children === 'Compare')).toHaveLength(1)
   expect(chip.findAll(node => node.type === 'Svg' || node.props.testID === 'orbit-mascot')).toHaveLength(0)
-  expect(chip.findAll(node => node.type === 'Text' && String(node.props.children).includes('Astra'))).toHaveLength(0)
+  expect(chip.findAll(node => node.type === 'Text' && String(node.props.children).includes('Orbit'))).toHaveLength(0)
   const select = chip.props.onPress as () => void
   TestRenderer.act(() => { select(); select() })
   expect(onSelect).toHaveBeenCalledExactlyOnceWith(question)

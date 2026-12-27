@@ -4,6 +4,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { API } from '@orbit/shared/api'
+import { EARLIER_PROACTIVE_WRITE } from '@orbit/shared/chat'
+import type { QueuedMutation } from '@orbit/shared/types/sync'
 
 const mocks = vi.hoisted(() => ({
   openDatabase: vi.fn(),
@@ -149,4 +151,28 @@ it('replays a 401 through token refresh using the original idempotency key and a
   expect(mocks.fetch.mock.calls.map(([, options]) => options.headers['Idempotency-Key'])).toEqual([mutation.id, mutation.id, mutation.id])
   expect(acceptedKeys).toEqual([mutation.id])
   expect(queue.getAll()).toEqual([])
+})
+
+it('replays a proactive setting write that an earlier build queued to the endpoint that it stored, after a new write of the same setting', async () => {
+  const queue = await import('@/lib/offline-queue')
+  const replay = await import('@/lib/offline-mutations')
+  cancelReplay = replay.cancelScheduledFlush
+  const earlier = { ...replay.buildQueuedMutation({ type: 'setProactiveAi', scope: 'profile', endpoint: API.profile.proactiveAi, method: 'PUT', payload: { enabled: false } }),
+    id: 'earlier-build-write', type: EARLIER_PROACTIVE_WRITE.type, endpoint: EARLIER_PROACTIVE_WRITE.endpoint, dedupeKey: EARLIER_PROACTIVE_WRITE.dedupeKey } as unknown as QueuedMutation
+  queue.enqueue(earlier)
+  database.close()
+  vi.resetModules()
+  database = new DatabaseSync(join(directory, 'queue.db'))
+  const reopened = await import('@/lib/offline-queue')
+  expect(reopened.getAll()).toMatchObject([{ id: earlier.id, type: EARLIER_PROACTIVE_WRITE.type, endpoint: EARLIER_PROACTIVE_WRITE.endpoint }])
+  const restarted = await import('@/lib/offline-mutations')
+  cancelReplay = restarted.cancelScheduledFlush
+  reopened.enqueue(restarted.buildQueuedMutation({ type: 'setProactiveAi', scope: 'profile', endpoint: API.profile.proactiveAi, method: 'PUT',
+    payload: { enabled: true }, dedupeKey: 'profile-proactive-ai' }))
+  mocks.fetch.mockImplementation(() => Promise.resolve(new Response(null, { status: 204 })))
+  await expect(restarted.flushQueuedMutations()).resolves.toMatchObject({ succeeded: 2, remaining: 0 })
+  expect(mocks.fetch.mock.calls.map(([url, options]) => [new URL(url).pathname, options.method, options.body])).toEqual([
+    [EARLIER_PROACTIVE_WRITE.endpoint, 'PUT', JSON.stringify({ enabled: false })],
+    [API.profile.proactiveAi, 'PUT', JSON.stringify({ enabled: true })],
+  ])
 })

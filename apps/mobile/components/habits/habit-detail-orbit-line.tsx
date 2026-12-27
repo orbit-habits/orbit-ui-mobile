@@ -14,12 +14,12 @@ export function useHabitAsk(habit: NormalizedHabit) {
   const { t } = useTranslation()
   return (kind: HabitAsk) => {
     const request = {
-      review: { label: t('habits.detail.askAstra'), prompt: t('habits.detail.askAstraSeedDefault', { title: habit.title }) },
+      review: { label: t('habits.detail.askAi'), prompt: t('habits.detail.askAiSeedDefault', { title: habit.title }) },
       pause: { label: t('shell.composer.chips.habitDetail.pauseThisWeek'), prompt: t('shell.composer.prompts.habitDetail.pauseThisWeek', { title: habit.title }) },
       rename: { label: t('shell.composer.chips.habitDetail.rename'), prompt: t('shell.composer.prompts.habitDetail.rename', { title: habit.title }) },
     }[kind]
     prepareChatRequest(useChatStore.getState(), { id: `habit-detail:${kind}:${habit.id}`, ...request })
-    useUIStore.getState().setAstraConversationOpen(true)
+    useUIStore.getState().setAiConversationOpen(true)
   }
 }
 

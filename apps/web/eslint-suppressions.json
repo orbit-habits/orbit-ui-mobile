@@ -1,7 +1,7 @@
 {
   "__tests__/app/today-provider.test.tsx": { "local/no-cache-or-translator-spy": { "count": 5 } },
   "__tests__/components/onboarding/onboarding-actions-context.test.tsx": { "local/no-cache-or-translator-spy": { "count": 5 } },
-  "__tests__/components/profile/astra-settings-controller.test.tsx": { "local/no-cache-or-translator-spy": { "count": 1 } },
+  "__tests__/components/profile/ai-settings-controller.test.tsx": { "local/no-cache-or-translator-spy": { "count": 1 } },
   "__tests__/components/service-worker-bridge.test.tsx": { "local/no-cache-or-translator-spy": { "count": 7 } },
   "__tests__/hooks/use-account-scoped-mutation.test.tsx": { "local/no-cache-or-translator-spy": { "count": 1 } },
   "__tests__/hooks/use-checklist-templates.test.ts": { "local/no-cache-or-translator-spy": { "count": 2 } },

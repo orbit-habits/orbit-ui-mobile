@@ -1,6 +1,6 @@
 'use client'
 
-import { useAstraAllowanceCopy } from '@/hooks/use-astra-allowance-copy'
+import { useAiAllowanceCopy } from '@/hooks/use-ai-allowance-copy'
 
 import { useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
@@ -103,7 +103,7 @@ function EditHabitDraft({
   startStep,
 }: Readonly<EditHabitModalProps>) {
   const t = useTranslations()
-  const allowanceText = useAstraAllowanceCopy()
+  const allowanceText = useAiAllowanceCopy()
   const translate = allowanceText
   const locale = useLocale()
   const { isOnline } = useOffline()

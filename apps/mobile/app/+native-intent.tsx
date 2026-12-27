@@ -19,10 +19,8 @@ const RETIRED_ROUTE_DESTINATIONS: Readonly<Record<string, string>> = {
   ...Object.fromEntries(LEGACY_PROFILE_ROUTES.map(({ source, destination }) => [source, destination])),
 }
 
-const MOVED_SLUG_SOURCES: ReadonlySet<string> = new Set(['/profile/astra'])
-
 function closeConversationOverPage(pathname: string) {
-  if (!pathname.startsWith('/auth-callback')) useUIStore.getState().setAstraConversationOpen(false)
+  if (!pathname.startsWith('/auth-callback')) useUIStore.getState().setAiConversationOpen(false)
 }
 
 export function redirectSystemPath({ path, initial }: Readonly<{
@@ -35,7 +33,7 @@ export function redirectSystemPath({ path, initial }: Readonly<{
     pathname === route || pathname.startsWith(`${route}/`))
   if (retired) {
     const suffixIndex = path.search(/[?#]/)
-    const keepsSuffix = retired[1].startsWith('/progress/') || MOVED_SLUG_SOURCES.has(retired[0])
+    const keepsSuffix = retired[1].startsWith('/progress/')
     const suffix = keepsSuffix && suffixIndex >= 0 ? path.slice(suffixIndex) : ''
     return `${retired[1]}${suffix}`
   }

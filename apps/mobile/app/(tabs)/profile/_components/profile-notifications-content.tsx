@@ -4,7 +4,7 @@ import { MarketingConsentSection } from '@/components/marketing-consent/marketin
 import { ListRow } from '@/components/ui/list-row'
 import { ProBadge } from '@/components/ui/pro-badge'
 import { SettingsGroup } from '@/components/ui/settings-group'
-import { useAstraSettingsController } from '@/components/profile/astra-settings-controller'
+import { useAiSettingsController } from '@/components/profile/ai-settings-controller'
 import { useProfile } from '@/hooks/use-profile'
 import { buildUpgradeHref } from '@/lib/upgrade-route'
 import { PushDevicesRow } from '@/components/profile/push-devices-row'
@@ -25,7 +25,7 @@ export function ProfileNotificationsContent({ top }: Readonly<{ top?: ReactNode 
   const router = useRouter()
   const [seen, setSeen] = useState(false)
   const { profile, patchProfile } = useProfile()
-  const settings = useAstraSettingsController(profile, patchProfile)
+  const settings = useAiSettingsController(profile, patchProfile)
   const pro = Boolean(profile?.hasProAccess)
   const { t } = useTranslation()
   const pushPreferences = usePushNotifications()
@@ -99,9 +99,9 @@ export function ProfileNotificationsContent({ top }: Readonly<{ top?: ReactNode 
             />
             {pro
               // eslint-disable-next-line local/max-button-words -- Canvas Orbit Perfil draws this label under D42.
-              ? <ListRow textMode="label" title={t('profile.proactiveAstra.title')} chevron={false} toggle={{ checked: settings.proactiveAstraEnabled, pending: settings.proactivePending, onChange: settings.onToggleProactive }} />
+              ? <ListRow textMode="label" title={t('profile.proactiveAi.title')} chevron={false} toggle={{ checked: settings.proactiveAiEnabled, pending: settings.proactivePending, onChange: settings.onToggleProactive }} />
               // eslint-disable-next-line local/max-button-words -- Canvas Orbit Perfil draws this label under D42.
-              : <ListRow textMode="label" title={t('profile.proactiveAstra.title')} value={<ProBadge />} chevron={false} onClick={() => router.push(buildUpgradeHref('/profile/notifications'))} />}
+              : <ListRow textMode="label" title={t('profile.proactiveAi.title')} value={<ProBadge />} chevron={false} onClick={() => router.push(buildUpgradeHref('/profile/notifications'))} />}
             <MarketingConsentSection />
           </SettingsGroup>
           <Caption>{t('profile.settingsRows.remindersNote')}</Caption>

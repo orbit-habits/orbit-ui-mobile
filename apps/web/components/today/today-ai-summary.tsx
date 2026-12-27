@@ -29,9 +29,9 @@ function DailySummary({ date, language, timeZone }: Readonly<{ date: string; lan
     loading={isLoading} busy={isLoading || isFetching} disabled={isLoading || isFetching}
     onPress={() => void refetch()} />
   if (!summary) return null
-  return <TodayQuietLine announce text={getSummaryFirstSentence(summary)} destination={t('todayAstra.openConversation')} busy={isFetching}
+  return <TodayQuietLine announce text={getSummaryFirstSentence(summary)} destination={t('todayAi.openConversation')} busy={isFetching}
     onPress={() => {
       useChatStore.getState().openDailySummary(date, summary)
-      useUIStore.getState().setAstraConversationOpen(true)
+      useUIStore.getState().setAiConversationOpen(true)
     }} />
 }

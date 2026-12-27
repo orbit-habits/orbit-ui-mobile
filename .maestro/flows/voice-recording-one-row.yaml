@@ -1,9 +1,10 @@
-# A person dictates in the Astra composer. The composer stays one row: the waveform, the timer, the + and the stop
+# A person dictates in the Orbit composer. The composer stays one row: the waveform, the timer, the + and the stop
 # while recording. The factory API answers the transcription at once, so the transcribing row is only checked when it shows.
 appId: org.useorbit.app
 ---
 - runFlow: parts/sign-in.yaml
-- tapOn: "Talk to Orbit|Falar com o Orbit"
+- tapOn:
+    id: "conversation-entry-button"
 - extendedWaitUntil:
     visible: "What would you like to do.|O que você quer fazer."
     timeout: 20000

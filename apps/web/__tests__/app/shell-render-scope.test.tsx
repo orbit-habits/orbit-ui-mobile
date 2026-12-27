@@ -48,7 +48,7 @@ async function typeInShell(pathname: string, conversationOpen: boolean, chatStat
   })
   next.pathname = pathname
   useAuthStore.getState().setAuth({ userId: 'account-a', name: 'Ada', email: 'ada@example.com' })
-  useUIStore.setState({ astraConversationOpen: conversationOpen })
+  useUIStore.setState({ aiConversationOpen: conversationOpen })
   useChatStore.getState().resetAccountScopedChat()
   renders.reset()
   render(<AppLayout>{pathname === '/' ? <TodayPageClient initialToday="2026-09-12" initialHabits={null} /> : null}</AppLayout>)
@@ -84,5 +84,5 @@ it('renders no shell, tab bar or Hoje when the send fails', async () => {
 
 it('renders no shell or tab bar for typing in the pinned composer with the conversation closed', async () => {
   await typeInShell('/habits/habit-1', false)
-  expect(useUIStore.getState().astraConversationOpen).toBe(false)
+  expect(useUIStore.getState().aiConversationOpen).toBe(false)
 })

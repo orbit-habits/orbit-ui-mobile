@@ -69,7 +69,7 @@ const {
   mockPatchProfile,
   mockRefetchProfile,
   mockRouterPush,
-  mockSetAstraConversationOpen,
+  mockSetAiConversationOpen,
   mockSendAccessibilityEvent,
   mockAnnounceForAccessibility,
   mockApplyTheme,
@@ -111,7 +111,7 @@ const {
   mockPatchProfile: vi.fn(),
   mockRefetchProfile: vi.fn(),
   mockRouterPush: vi.fn(),
-  mockSetAstraConversationOpen: vi.fn(),
+  mockSetAiConversationOpen: vi.fn(),
   mockSendAccessibilityEvent: vi.fn(),
   mockAnnounceForAccessibility: vi.fn(),
   mockApplyTheme: vi.fn(),
@@ -249,7 +249,7 @@ vi.mock('@/stores/auth-store', () => {
 
 vi.mock('@/stores/ui-store', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/stores/ui-store')>()
-  const getState = () => ({ ...actual.useUIStore.getState(), setAstraConversationOpen: mockSetAstraConversationOpen, astraConversationOpen: mockConversationOpen.current })
+  const getState = () => ({ ...actual.useUIStore.getState(), setAiConversationOpen: mockSetAiConversationOpen, aiConversationOpen: mockConversationOpen.current })
   const useUIStore = (selector: (state: ReturnType<typeof getState>) => unknown) => selector(getState())
   useUIStore.getState = getState
   return { useUIStore }
@@ -513,7 +513,7 @@ async function renderProfileScreen(createNodeMock?: (element: { props: { label?:
   return tree!
 }
 
-async function renderProfileSubscreen(screen: 'account' | 'preferences' | 'astra' | 'notifications') {
+async function renderProfileSubscreen(screen: 'account' | 'preferences' | 'ai' | 'notifications') {
   let tree: ReturnType<typeof TestRenderer.create>
   await TestRenderer.act(async () => {
     const Destination = PROFILE_ROUTES[screen]
@@ -566,7 +566,7 @@ function findButtonByName(
 }
 
 
-const PROFILE_ROUTES = { account: ProfileAccountRoute, preferences: ProfilePreferencesRoute, astra: ProfileAiRoute, notifications: ProfileNotificationsRoute }
+const PROFILE_ROUTES = { account: ProfileAccountRoute, preferences: ProfilePreferencesRoute, ai: ProfileAiRoute, notifications: ProfileNotificationsRoute }
 
 function expectProfileRowIcons(row: ReactTestInstance, index: number, isLifetimePro: boolean) {
   const leadingIcons = ['User', 'Crown', 'Settings', 'Svg', 'Bell']
@@ -603,7 +603,7 @@ describe('ProfileScreen', () => {
     mockPatchProfile.mockReset()
     mockUseGamificationProfile.mockClear()
     mockRouterPush.mockClear()
-    mockSetAstraConversationOpen.mockClear()
+    mockSetAiConversationOpen.mockClear()
     mockSendAccessibilityEvent.mockClear()
     mockAnnounceForAccessibility.mockClear()
     mockApplyTheme.mockClear()
@@ -640,7 +640,7 @@ describe('ProfileScreen', () => {
     }
   })
 
-  const pages = ['home', 'account', 'preferences', 'astra', 'notifications'] as const
+  const pages = ['home', 'account', 'preferences', 'ai', 'notifications'] as const
   const renderPage = (page: (typeof pages)[number]) => page === 'home' ? renderProfileScreen() : renderProfileSubscreen(page)
   const cases = ['en', 'pt-BR'].flatMap((locale) => [320, 360, 412].flatMap((width) => [1, 2].flatMap((fontScale) => pages.map((page) => ({ locale, width, fontScale, page })))))
 
@@ -705,7 +705,7 @@ describe('ProfileScreen', () => {
   it('opens each page of Perfil from its line and keeps the controls of the page off the Perfil page', async () => {
     const tree = await renderProfileScreen()
     try {
-      for (const [label, path] of [['profile.submenus.account', '/profile/account'], ['profile.submenus.preferences', '/profile/preferences'], ['profile.groups.astra', '/profile/ai'], ['profile.groups.notifications', '/profile/notifications']] as const) {
+      for (const [label, path] of [['profile.submenus.account', '/profile/account'], ['profile.submenus.preferences', '/profile/preferences'], ['profile.groups.ai', '/profile/ai'], ['profile.groups.notifications', '/profile/notifications']] as const) {
         mockRouterPush.mockClear()
         const line = tree.root.findAll((node: { type: unknown; props: { accessibilityRole?: string; onPress?: unknown } }) => typeof node.type === 'string' && node.props.accessibilityRole === 'button' && typeof node.props.onPress === 'function' && nodeText(node).startsWith(label))[0]
         expect(line, label).toBeDefined()
@@ -716,7 +716,7 @@ describe('ProfileScreen', () => {
     } finally { TestRenderer.act(() => tree.unmount()) }
   })
 
-  it.each(['account', 'preferences', 'astra', 'notifications'] as const)('the %s page goes back to Perfil', async (destination) => {
+  it.each(['account', 'preferences', 'ai', 'notifications'] as const)('the %s page goes back to Perfil', async (destination) => {
     const tree = await renderProfileSubscreen(destination)
     try {
       await pressWay(tree, 'common.backToProfile')
@@ -805,7 +805,7 @@ describe('ProfileScreen', () => {
     translateProMessages(locale)
     const messages = locale === 'en' ? en : ptBR
     mockProfileState.current.profile = createMockProfile({ plan: 'free', hasProAccess: false, language: locale })
-    const tree = await renderProfileSubscreen('astra')
+    const tree = await renderProfileSubscreen('ai')
     try {
       const text = squash(nodeText(tree.root))
       expect(text).toContain(squash(messages.profile.orbit.proactiveOff))
@@ -819,11 +819,11 @@ describe('ProfileScreen', () => {
 
   it('a Pro account turns the two Orbit words on and off through the queue', async () => {
     translateProMessages('en')
-    proProfile({ proactiveAstraEnabled: true, aiSummaryEnabled: false })
-    const tree = await renderProfileSubscreen('astra')
+    proProfile({ proactiveAiEnabled: true, aiSummaryEnabled: false })
+    const tree = await renderProfileSubscreen('ai')
     try {
       await pressWay(tree, en.profile.orbit.change.replace('{value}', en.profile.orbit.proactiveOn))
-      expect(mockPerformQueuedApiMutation).toHaveBeenCalledWith(expect.objectContaining({ type: 'setProactiveAstra', endpoint: API.profile.proactiveAstra, method: 'PUT', payload: { enabled: false } }))
+      expect(mockPerformQueuedApiMutation).toHaveBeenCalledWith(expect.objectContaining({ type: 'setProactiveAi', endpoint: API.profile.proactiveAi, method: 'PUT', payload: { enabled: false } }))
       await pressWay(tree, en.profile.orbit.change.replace('{value}', en.profile.orbit.summaryOff))
       expect(mockPerformQueuedApiMutation).toHaveBeenCalledWith(expect.objectContaining({ type: 'setAiSummary', payload: { enabled: true } }))
       expect(mockRouterPush).not.toHaveBeenCalled()
@@ -833,7 +833,7 @@ describe('ProfileScreen', () => {
   it('the Orbit page opens calendar import from the Google Calendar word, and Notion from its word', async () => {
     translateProMessages('en')
     proProfile()
-    const tree = await renderProfileSubscreen('astra')
+    const tree = await renderProfileSubscreen('ai')
     try {
       await pressWay(tree, en.profile.orbit.change.replace('{value}', en.profile.connections.googleCalendar))
       expect(mockRouterPush).toHaveBeenCalledWith('/calendar?import=1')
@@ -843,7 +843,7 @@ describe('ProfileScreen', () => {
 
   it('a free account sees the lock page for API keys with one way to Pro, and no key list', async () => {
     translateProMessages('en')
-    const tree = await renderProfileSubscreen('astra')
+    const tree = await renderProfileSubscreen('ai')
     try {
       await TestRenderer.act(async () => { wordsOf(tree).at(-1)!.onPress(); await Promise.resolve() })
       expect(nodeText(tree.root)).toContain(en.profile.keys.lockTitle.replace('|', ''))
@@ -858,7 +858,7 @@ describe('ProfileScreen', () => {
     translateProMessages('en')
     proProfile()
     if (typed) mockSearchParams.current = { keysUnlocked: '1', stepUp: 'verified', operation: 'keys' }
-    const tree = await renderProfileSubscreen('astra')
+    const tree = await renderProfileSubscreen('ai')
     try {
       await TestRenderer.act(async () => { wordsOf(tree).at(-1)!.onPress(); await Promise.resolve() })
       expect(nodeText(tree.root)).toContain(en.profile.apiKeys.stepUpAction)
@@ -872,7 +872,7 @@ describe('ProfileScreen', () => {
     mockStepUpVerified.current = true
     mockRealListRow.current = true
     mockApiKeys.current = [{ id: 'key-1', name: 'Work key', keyPrefix: 'orb_live_1234', scopes: [], isReadOnly: false, expiresAtUtc: null, createdAtUtc: '2026-09-14T12:00:00Z', lastUsedAtUtc: null, isRevoked: false }]
-    const tree = await renderProfileSubscreen('astra')
+    const tree = await renderProfileSubscreen('ai')
     try {
       await TestRenderer.act(async () => { wordsOf(tree).at(-1)!.onPress(); await Promise.resolve() })
       expect(nodeText(tree.root)).toContain('Work key')
@@ -886,7 +886,7 @@ describe('ProfileScreen', () => {
     translateProMessages('en')
     proProfile()
     mockStepUpVerified.current = true
-    const tree = await renderProfileSubscreen('astra')
+    const tree = await renderProfileSubscreen('ai')
     try {
       await TestRenderer.act(async () => { wordsOf(tree).at(-1)!.onPress(); await Promise.resolve() })
       await pressWay(tree, en.profile.apiKeys.mcpTitle)
@@ -900,7 +900,7 @@ describe('ProfileScreen', () => {
     translateProMessages('en')
     proProfile()
     mockStepUpVerified.current = true
-    const tree = await renderProfileSubscreen('astra')
+    const tree = await renderProfileSubscreen('ai')
     await TestRenderer.act(async () => { wordsOf(tree).at(-1)!.onPress(); await Promise.resolve() })
     return tree
   }
@@ -1117,7 +1117,7 @@ describe('ProfileScreen', () => {
     const tree = await renderProfileSubscreen('notifications')
     try {
       const text = nodeText(tree.root)
-      const order = ['profile.settingsRows.alertsOnThisDevice', 'profile.proactiveAstra.title', 'profile.marketingEmails.question', 'profile.settingsRows.remindersNote'].map((part) => text.indexOf(part))
+      const order = ['profile.settingsRows.alertsOnThisDevice', 'profile.proactiveAi.title', 'profile.marketingEmails.question', 'profile.settingsRows.remindersNote'].map((part) => text.indexOf(part))
       expect(order.every((index) => index >= 0), text).toBe(true)
       expect(order).toEqual([...order].sort((left, right) => left - right))
       expect(wayOf(tree, 'profile.marketingEmails.decline')).toBeDefined()
@@ -1235,7 +1235,7 @@ describe('ProfileScreen', () => {
     TestRenderer.act(() => tree.unmount())
   })
 
-  it.each([['account', 'settings'], ['preferences', 'sentence'], ['astra', 'sentence'], ['notifications', 'settings']] as const)('keeps the way back and the %s shape while the profile loads', async (destination, shape) => {
+  it.each([['account', 'settings'], ['preferences', 'sentence'], ['ai', 'sentence'], ['notifications', 'settings']] as const)('keeps the way back and the %s shape while the profile loads', async (destination, shape) => {
     mockProfileState.current = { profile: undefined, isLoading: true, error: null }
     const tree = await renderProfileSubscreen(destination)
     try {
@@ -1245,7 +1245,7 @@ describe('ProfileScreen', () => {
     } finally { TestRenderer.act(() => tree.unmount()) }
   })
 
-  it.each(['account', 'preferences', 'astra', 'notifications'] as const)('offers recovery for a failed %s load and keeps its settings hidden', async (destination) => {
+  it.each(['account', 'preferences', 'ai', 'notifications'] as const)('offers recovery for a failed %s load and keeps its settings hidden', async (destination) => {
     mockProfileState.current = { profile: undefined, isLoading: false, error: new Error('load failed') }
     const tree = await renderProfileSubscreen(destination)
     const announced = tree.root.findAll((node: { type: unknown; props: { accessibilityRole?: string } }) => typeof node.type === 'string' && node.props.accessibilityRole === 'alert')
@@ -1272,7 +1272,7 @@ describe('ProfileScreen', () => {
   it('goes back one step at a time from the keys with the Android back', async () => {
     translateProMessages('en')
     mockSearchParams.current = { view: 'keys' }
-    const tree = await renderProfileSubscreen('astra')
+    const tree = await renderProfileSubscreen('ai')
     try {
       expect(nodeText(tree.root), 'the return from the code opens on the keys').toContain(en.profile.keys.lockTitle.replace('|', ''))
       expect(tree.root.findAll((node: { type: unknown }) => node.type === Modal), 'the page is no window, so the plans open over it').toHaveLength(0)
@@ -1301,7 +1301,7 @@ describe('ProfileScreen', () => {
     } finally { TestRenderer.act(() => tree.unmount()) }
   })
 
-  it('forwards a directly linked subscription success return to Astra', async () => {
+  it('forwards a directly linked subscription success return to Orbit', async () => {
     mockSearchParams.current = { subscription: 'success' }
     const tree = await renderProfileScreen()
     expect(mockRouterPush).toHaveBeenCalledWith('/profile/ai?subscription=success')

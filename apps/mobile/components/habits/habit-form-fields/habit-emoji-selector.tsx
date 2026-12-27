@@ -63,7 +63,7 @@ export function HabitEmojiSelector({
 
   return (
     <>
-      <ToolPill icon={selectedEmoji ? undefined : Smile} proposed={proposed} hint={proposed ? t('habits.form.proposedByAstra') : undefined} disabled={isDisabled} name={t('habits.form.emojiOpenPicker')} onPress={() => setPickerOpen(true)}>{selectedEmoji || t('habits.form.emoji')}</ToolPill>
+      <ToolPill icon={selectedEmoji ? undefined : Smile} proposed={proposed} hint={proposed ? t('habits.form.proposedByAi') : undefined} disabled={isDisabled} name={t('habits.form.emojiOpenPicker')} onPress={() => setPickerOpen(true)}>{selectedEmoji || t('habits.form.emoji')}</ToolPill>
 
       {pickerOpen ? (<Sheet
         ref={sheetRef}

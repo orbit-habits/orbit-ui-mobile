@@ -166,7 +166,7 @@ function RootLayoutNav() {
   const setShowCreateModal = useUIStore((s) => s.setShowCreateModal)
   const activeView = useUIStore((s) => s.activeView)
   const setLastDestination = useUIStore((s) => s.setLastDestination)
-  const astraConversationOpen = useUIStore((s) => s.astraConversationOpen)
+  const aiConversationOpen = useUIStore((s) => s.aiConversationOpen)
   const offline = useOffline()
   const offlineNotice = useOfflineNoticeContent()
   const topSegment = segments[0] as string | undefined
@@ -196,7 +196,7 @@ function RootLayoutNav() {
   const notificationDeleteNotice = notificationDeleteNoticeOwner === null ? null : <NotificationDeleteNotice />
   const conversation = {
     conversation: <ShellChatConversation />,
-    conversationOpen: astraConversationOpen,
+    conversationOpen: aiConversationOpen,
     conversationLabel: t('chat.title'),
   }
   const androidBackFallbackRoute = useMemo(

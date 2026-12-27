@@ -18,7 +18,7 @@ test.describe('Hoje shell before hydration', () => {
           await expect(sidebar).toBeVisible()
           await expect(tabBar).toBeHidden()
           await expect(create).toBeHidden()
-          await expect(sidebar.locator('[data-shell-astra-row]')).toBeVisible()
+          await expect(sidebar.locator('[data-shell-conversation-entry]')).toBeVisible()
         } else {
           await expect(sidebar).toBeHidden()
           await expect(tabBar).toBeVisible()

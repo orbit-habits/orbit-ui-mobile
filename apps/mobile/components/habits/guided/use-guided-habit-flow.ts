@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createUseGuidedHabitFlow, type GuidedHabitFlowForm } from '@orbit/shared/hooks/guided-habit-flow-core'
-import { isHabitAstraLimitReached, type HabitFlowStepKey, type HabitFormControllerOptions, type HabitFormSuggestionPatch, type HabitPhraseFormOwnership, applySuggestionSchedule } from '@orbit/shared/utils'
+import { isHabitAiLimitReached, type HabitFlowStepKey, type HabitFormControllerOptions, type HabitFormSuggestionPatch, type HabitPhraseFormOwnership, applySuggestionSchedule } from '@orbit/shared/utils'
 import type { HabitFormHelpers } from '@/hooks/use-habit-form'
 import { useDateInterpretation } from '@/hooks/use-date-interpretation'
 import { useHabitPhraseRead } from '@/hooks/use-habit-phrase-read'
@@ -47,7 +47,7 @@ export function useGuidedHabitFlow({ formHelpers, lockedGeneral, mode, startStep
     watched: { title: form.watch('title'), itemType: form.watch('itemType'), dueDate: form.watch('dueDate'), dueTime: form.watch('dueTime'), frequencyUnit: form.watch('frequencyUnit'), isFlexible: form.watch('isFlexible') },
     readPhrase,
     interpretDate,
-    atOrbitLimit: isHabitAstraLimitReached(profile?.aiMessagesUsed ?? 0, profile?.aiMessagesLimit ?? 5),
+    atOrbitLimit: isHabitAiLimitReached(profile?.aiMessagesUsed ?? 0, profile?.aiMessagesLimit ?? 5),
     applySchedule,
   })
 }

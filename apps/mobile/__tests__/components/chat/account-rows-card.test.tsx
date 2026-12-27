@@ -44,7 +44,7 @@ function render(element: React.ReactElement) {
   return tree
 }
 
-describe('Astra account rows on mobile', () => {
+describe('Orbit account rows on mobile', () => {
   beforeEach(() => { vi.clearAllMocks(); rewardState.locale = ''; mocks.locale = 'en'; motionState.reduced = false })
 
   it('keeps plan rows read only and drops unknown keys', () => {
@@ -184,7 +184,7 @@ it('renders the profile when the time zone is unsupported', () => {
       { key: 'interval', value: '', valueType: 'enum' },
       { key: 'source', value: null, valueType: 'enum' },
       { key: 'lifetime', value: 'false', valueType: 'boolean' },
-      { key: 'astraAllowance', value: '78/100', valueType: 'count' },
+      { key: 'aiAllowance', value: '78/100', valueType: 'count' },
     ] }} />)
     const output = renderedText(tree.toJSON())
     expect(output).toContain('chat.account.value.plan.Pro')

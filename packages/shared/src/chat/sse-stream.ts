@@ -1,5 +1,5 @@
 import { chatStreamEventSchema, type ChatPart, type ChatResponse, type ChatStreamEvent } from '../types/chat'
-import type { AstraPlan, AstraPlanStep } from '../types/astra-plan'
+import type { AiPlan, AiPlanStep } from '../types/ai-plan'
 
 interface ChatSseParser {
   feed: (chunk: string) => ChatStreamEvent[]
@@ -35,8 +35,8 @@ export interface ChatStreamCallbacks {
   onReset: () => void
   onRound?: (iteration: number) => void
   onStep?: (step: { domain: string; access: string }) => void
-  onPlan?: (plan: AstraPlan) => void
-  onPlanStep?: (planId: string, step: AstraPlanStep) => void
+  onPlan?: (plan: AiPlan) => void
+  onPlanStep?: (planId: string, step: AiPlanStep) => void
   onTerminal?: () => void
 }
 

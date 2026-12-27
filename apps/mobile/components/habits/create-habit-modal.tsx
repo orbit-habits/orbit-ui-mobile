@@ -1,4 +1,4 @@
-import { useAstraAllowanceCopy } from '@/hooks/use-astra-allowance-copy'
+import { useAiAllowanceCopy } from '@/hooks/use-ai-allowance-copy'
 import { type ComponentType, useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { Text } from 'react-native'
 import { useIsFocused, useRouter } from 'expo-router'
@@ -161,7 +161,7 @@ export function CreateHabitModal({
   recoveryMessage,
 }: Readonly<CreateHabitModalProps>) {
   const { t, i18n } = useTranslation()
-  const allowanceText = useAstraAllowanceCopy()
+  const allowanceText = useAiAllowanceCopy()
   const router = useRouter()
   const isFocused = useIsFocused()
   const translate = allowanceText

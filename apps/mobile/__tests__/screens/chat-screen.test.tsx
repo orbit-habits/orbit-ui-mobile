@@ -7,7 +7,7 @@ import { createMockHabit, createMockProfile } from '@orbit/shared/__tests__/fact
 import { Composer } from '@/components/shell/composer'
 import { ChatEmptyState } from '@/components/chat/chat-empty-state'
 import type { ChatMessage } from '@orbit/shared/types/chat'
-import { AstraConversation } from '@/components/chat/conversation'
+import { AiConversation } from '@/components/chat/conversation'
 import { Shell412 } from '@/components/shell/shell-412'
 import { dismissTopOverlay } from '@/lib/overlay-stack'
 import { useChatStore } from '@/stores/chat-store'
@@ -18,7 +18,7 @@ const TestRenderer = require('react-test-renderer')
 
 const mocks = vi.hoisted(() => ({
   sendAccessibilityEvent: vi.fn(),
-  setAstraConversationOpen: vi.fn(),
+  setAiConversationOpen: vi.fn(),
   router: { push: vi.fn() },
   composer: {
     threadScroll: null as ReturnType<typeof createChatThreadScroll> | null,
@@ -91,8 +91,8 @@ vi.mock('react-native-safe-area-context', () => ({
 vi.mock('@/hooks/use-chat-composer', () => ({ useChatComposer: () => mocks.composer }))
 vi.mock('@/hooks/use-offline', () => ({ useOffline: () => ({ isOnline: true }) }))
 vi.mock('@/stores/ui-store', () => ({
-  useUIStore: Object.assign((selector: (state: { setAstraConversationOpen: typeof mocks.setAstraConversationOpen }) => unknown) =>
-    selector({ setAstraConversationOpen: mocks.setAstraConversationOpen }), { getState: () => ({ setAstraConversationOpen: mocks.setAstraConversationOpen }) }),
+  useUIStore: Object.assign((selector: (state: { setAiConversationOpen: typeof mocks.setAiConversationOpen }) => unknown) =>
+    selector({ setAiConversationOpen: mocks.setAiConversationOpen }), { getState: () => ({ setAiConversationOpen: mocks.setAiConversationOpen }) }),
 }))
 vi.mock('@/hooks/use-go-back-or-fallback', () => ({ useGoBackOrFallback: () => vi.fn() }))
 
@@ -128,7 +128,7 @@ const mountedTrees: TestTree[] = []
 async function renderScreen() {
   let tree!: TestTree
   await TestRenderer.act(async () => {
-    tree = TestRenderer.create(<AstraConversation chat={mocks.composer as never} />)
+    tree = TestRenderer.create(<AiConversation chat={mocks.composer as never} />)
     await Promise.resolve()
   })
   mountedTrees.push(tree)
@@ -141,7 +141,7 @@ async function renderShellScreen() {
     tree = TestRenderer.create(
       <Shell412
         tabBar={React.createElement('TabBar')}
-        conversation={<AstraConversation chat={mocks.composer as never} />}
+        conversation={<AiConversation chat={mocks.composer as never} />}
         conversationLabel="chat.title"
       >
         {React.createElement('DestinationList')}
@@ -285,7 +285,7 @@ describe('ChatScreen composer recoveries', () => {
     expect(tree.root.findAll(node => typeof node.type === 'string' && node.props.accessibilityLabel === 'shell.composer.suggestionsLabel')).toHaveLength(1)
     mocks.composer.messages = [{ id: 'message-1', role: 'user', content: 'Hello', timestamp: new Date() }]
     mocks.composer.showSuggestions = false
-    TestRenderer.act(() => tree.update(<AstraConversation chat={mocks.composer as never} />))
+    TestRenderer.act(() => tree.update(<AiConversation chat={mocks.composer as never} />))
     expect(findByType(tree.root, 'ChatEmptyState')).toBeUndefined()
     expect(renderedChips(tree.root).map(node => node.props.accessibilityLabel)).toEqual(
       mocks.composer.composerProps.suggestions.map(chip => `${chip.label}`),
@@ -351,7 +351,7 @@ describe('ChatScreen composer recoveries', () => {
       pathname: '/habits/[id]',
       params: { id: 'habit-1' },
     })
-    expect(mocks.setAstraConversationOpen).toHaveBeenCalledWith(false)
+    expect(mocks.setAiConversationOpen).toHaveBeenCalledWith(false)
 
     const feed = findByType(tree.root, 'FlatList')
     expect(feed?.props.accessibilityState).toEqual({ busy: true })
@@ -429,7 +429,7 @@ describe('ChatScreen composer recoveries', () => {
 
     TestRenderer.act(() => press(close))
 
-    expect(mocks.setAstraConversationOpen).toHaveBeenCalledWith(false)
+    expect(mocks.setAiConversationOpen).toHaveBeenCalledWith(false)
   })
 
   it('moves Android accessibility focus to the conversation header on open', async () => {
@@ -471,7 +471,7 @@ describe('ChatScreen composer recoveries', () => {
     const tree = await renderScreen()
 
     expect(dismissTopOverlay('system-back')).toBe(true)
-    expect(mocks.setAstraConversationOpen).toHaveBeenCalledWith(false)
+    expect(mocks.setAiConversationOpen).toHaveBeenCalledWith(false)
 
     await TestRenderer.act(async () => {
       tree.unmount()

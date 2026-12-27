@@ -50,7 +50,7 @@
       return
     }
     if (name === 'orbit') {
-      const button = await until(() => document.querySelector('[data-astra-button]:not([disabled])'), 'Orbit button')
+      const button = await until(() => document.querySelector('[data-conversation-entry-button]:not([disabled])'), 'Orbit button')
       button.click()
       await until(() => document.querySelector('[data-shell-conversation] [data-composer-input]'), 'Orbit surface')
       document.addEventListener('keydown', recordOrbitKey, true)
@@ -163,7 +163,7 @@
     if (emailLink) await report('email-completed')
     const pushLabels = location.pathname === '/profile/notifications' && sessionStorage.getItem(pushKey)
     if (pushLabels) { await enablePush(JSON.parse(pushLabels)); return }
-    await until(() => document.querySelector('[data-habit-id="bench-0000"]') && document.querySelector('[data-astra-button]:not([disabled])'), 'Hoje')
+    await until(() => document.querySelector('[data-habit-id="bench-0000"]') && document.querySelector('[data-conversation-entry-button]:not([disabled])'), 'Hoje')
     await report('hoje', { route: location.pathname, nativeVersion: window.__ORBIT_DESKTOP_VERSION__ })
     while (true) {
       const response = await fetch('/_bench/command')

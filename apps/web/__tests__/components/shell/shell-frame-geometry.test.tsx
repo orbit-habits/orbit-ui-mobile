@@ -22,7 +22,7 @@ const tabs = destinations.map((id) => ({ id, label: id, href: `/${id}`, icon: ()
 
 function Destination() {
   return (
-    <ShellWide items={items} activeId="today" navLabel="Navigation" astraRow={{ label: 'Talk to Orbit', onOpen: vi.fn() }} onCreate={vi.fn()} createLabel="Create"
+    <ShellWide items={items} activeId="today" navLabel="Navigation" conversationEntryRow={{ label: 'Talk to Orbit', onOpen: vi.fn() }} onCreate={vi.fn()} createLabel="Create"
       composer={<Composer state="idle" value="" words={en.shell.composer} suggestions={[]} onChangeValue={vi.fn()} onSend={vi.fn()} />}
       tabBar={<BottomTabBar label="Navigation" activeId="today" onSelect={vi.fn()} items={tabs} createLabel="Create" onCreate={vi.fn()} />}>
       <TopBar views={<b>Today</b>} tools={<><button type="button" className="k-ib" aria-label="Search" /><button type="button" className="k-ib" aria-label="Notifications" /><button type="button" className="k-ib" aria-label="More" /></>} />
@@ -106,7 +106,7 @@ describe('Shell frame geometry', () => {
 
   it.each([windows[0]!, windows[1]!])('keeps a notice above the tab bar and the scroll to top button below the top bar at $width by $height', async ({ width, height }) => {
     const { container } = render(
-      <ShellWide items={items} activeId="today" navLabel="Navigation" astraRow={{ label: 'Talk to Orbit', onOpen: vi.fn() }} onCreate={vi.fn()} createLabel="Create"
+      <ShellWide items={items} activeId="today" navLabel="Navigation" conversationEntryRow={{ label: 'Talk to Orbit', onOpen: vi.fn() }} onCreate={vi.fn()} createLabel="Create"
         notice={<div data-notice="">A notice that waits for the person</div>}
         scrollToTop={<button type="button" data-top="" style={{ width: 44, height: 44 }}>Top</button>}
         tabBar={<BottomTabBar label="Navigation" activeId="today" onSelect={vi.fn()} items={tabs} createLabel="Create" onCreate={vi.fn()} />}>

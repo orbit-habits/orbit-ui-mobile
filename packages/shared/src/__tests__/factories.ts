@@ -221,7 +221,7 @@ export function createMockProfile(overrides: Partial<Profile> = {}): Profile {
     email: 'alex@example.com',
     timeZone: 'America/Sao_Paulo',
     aiSummaryEnabled: true,
-    proactiveAstraEnabled: false,
+    proactiveAiEnabled: false,
     hasCompletedOnboarding: true,
     hasCompletedTour: false,
     language: 'en',
@@ -253,7 +253,7 @@ export function createMockProfile(overrides: Partial<Profile> = {}): Profile {
     canViewGamification: false,
     hasCreatedFirstHabit: false,
     hasLoggedFirstHabit: false,
-    hasTriedAstra: false,
+    hasTriedAi: false,
     hasCompletedOnboardingChecklist: false,
     ...overrides,
   }

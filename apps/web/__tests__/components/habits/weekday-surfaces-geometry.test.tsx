@@ -20,7 +20,7 @@ vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/s
 
 const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const cases = [320, 360, 393, 412].flatMap(width => (['en', 'pt-BR'] as const).flatMap(locale => [1, 2].flatMap(scale =>
-  (['astra'] as const).map(surface => ({ width, locale, scale, surface })),
+  (['ai'] as const).map(surface => ({ width, locale, scale, surface })),
 )))
 
 describe('weekday surface geometry', () => {

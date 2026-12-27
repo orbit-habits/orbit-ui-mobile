@@ -103,7 +103,7 @@ function TurnAnnouncement({ content, complete, messageId, claimAnnouncement }: R
     });
     return () => { mounted = false; };
   }, [complete, content, messageId, claimAnnouncement]);
-  return <Text testID="astra-turn-announcement" accessibilityLiveRegion="polite" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden' }}>{announcement}</Text>;
+  return <Text testID="ai-turn-announcement" accessibilityLiveRegion="polite" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden' }}>{announcement}</Text>;
 }
 
 function PendingPromptIdea({ hasDraft, disabledReason, onSelect }: Readonly<{
@@ -153,7 +153,7 @@ const LIBRARY_SCENE: SceneSpec = { act: 'perch', options: { target: 'sheet', x: 
 function sceneFor(working: boolean, rest: RestReason, empty: boolean, lowWindow: boolean): SceneSpec {
   if (working) return { act: 'busy', options: { target: 'sky', fy: 0.72, size: lowWindow ? 0.95 : 1.5 } }
   if (rest === 'conversation.restLimit') return { act: 'nap', options: { target: 'sky', size: 1.5 } }
-  if (rest === 'todayAstra.guided.offline') return { act: 'chain', options: { target: 'sky', state: 'cut', size: 0.95 } }
+  if (rest === 'todayAi.guided.offline') return { act: 'chain', options: { target: 'sky', state: 'cut', size: 0.95 } }
   return { act: 'hello', options: { target: 'sky', size: empty ? 2 : 1.2, fy: 0.76 } }
 }
 
@@ -328,7 +328,7 @@ function ThreadFooter({ showPendingReply, steps, lastRole, attachPendingReply, s
         {showPendingReply ? <PendingReply ref={attachPendingReply} /> : <ThinkingTrace steps={steps} running />}
       </View>
     </ConversationReveal> : null}
-    {lastRole ? <Text testID="astra-ai-disclosure" style={[styles.aiDisclaimer, { paddingVertical: 16 }]}>{t('aiDisclosure.notMedicalAdvice')}</Text> : null}
+    {lastRole ? <Text testID="ai-ai-disclosure" style={[styles.aiDisclaimer, { paddingVertical: 16 }]}>{t('aiDisclosure.notMedicalAdvice')}</Text> : null}
   </>
 }
 
@@ -508,7 +508,7 @@ const ConversationTurn = memo(function ConversationTurn({ item, context, last, s
   )
 })
 
-export function AstraConversation({ chat }: Readonly<{ chat: ChatController }>) {
+export function AiConversation({ chat }: Readonly<{ chat: ChatController }>) {
   const { t } = useTranslation();
   const history = useConversationHistory()
   const historyBusy = useChatStore(state => state.conversationBusy)
@@ -520,7 +520,7 @@ export function AstraConversation({ chat }: Readonly<{ chat: ChatController }>) 
     [currentScheme, currentTheme],
   );
   const styles = useMemo(() => createStyles(tokens), [tokens]);
-  const setAstraConversationOpen = useUIStore((state) => state.setAstraConversationOpen);
+  const setAiConversationOpen = useUIStore((state) => state.setAiConversationOpen);
   const skyRef = useSceneAnchor('sky')
   const { margin } = useScreen();
   const messageStyle = useShellContentStyle(margin);
@@ -589,8 +589,8 @@ export function AstraConversation({ chat }: Readonly<{ chat: ChatController }>) 
   const [selectedGoalId, setSelectedGoalId] = useState<string | null>(null);
   const [goalDrawerOpen, setGoalDrawerOpen] = useState(false);
   const closeConversation = useCallback(() => {
-    setAstraConversationOpen(false);
-  }, [setAstraConversationOpen]);
+    setAiConversationOpen(false);
+  }, [setAiConversationOpen]);
 
   const { libraryOpen, libraryMounted, finishLibraryExit, openLibrary, returnToConversation, selectIdea, inputSelection, setInputSelection, browseHeaderRef, disabledReason } = useConversationLibrary(chat, closeConversation, t);
 
@@ -663,7 +663,7 @@ export function AstraConversation({ chat }: Readonly<{ chat: ChatController }>) 
 
         <ConversationHistoryFeedback failed={history.failed !== null} busy={historyBusy} onRetry={history.retry} />
         <Text ref={titleRef} testID="conversation-title" accessibilityRole="header" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden' }}>{t('chat.title')}</Text>
-        <Text testID="astra-working-announcement" accessibilityLiveRegion="polite" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden' }}>{announcingWork ? t('chat.trace.working') : ''}</Text>
+        <Text testID="ai-working-announcement" accessibilityLiveRegion="polite" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden' }}>{announcingWork ? t('chat.trace.working') : ''}</Text>
 
         <View ref={skyRef} collapsable={false} style={{ flex: 1, minHeight: squeezed ? 36 : 84 }} />
         <AskSlot />

@@ -157,4 +157,12 @@ export async function expectWholeSentenceSeen(page: Page, sentenceBox: Locator) 
   }
 }
 
+/** Opens the conversation with the conversation entry that a person sees on the page, and gives the conversation. */
+export async function openConversation(page: Page) {
+  await page.getByRole('button', { name: en.shell.conversationEntry.open, exact: true }).filter({ visible: true }).first().click()
+  const conversation = page.getByRole('dialog', { name: 'Orbit', exact: true })
+  await expect(conversation).toBeVisible()
+  return conversation
+}
+
 export { expect }

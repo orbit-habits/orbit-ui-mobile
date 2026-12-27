@@ -49,13 +49,13 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
   const said = (view: { said: string }, text: string) => view.said.replace(/\s+/g, ' ').includes(line(text))
   const act = () => { mocks.language = language }
 
-  it.each([true, false])('names the habit as on the list of today, with no line for Astra, when signedOut=%s', async (signedOut) => {
+  it.each([true, false])('names the habit as on the list of today, with no line for Orbit, when signedOut=%s', async (signedOut) => {
     act()
     const view = await mount({ signedOut })
     expect(view.title).toBe(heard(done.title))
     expect(said(view, done.body)).toBe(true)
     expect(view.said).not.toContain(done.signedOutTitle)
-    expect(Object.keys(done)).not.toContain('tellAstra')
+    expect(Object.keys(done)).not.toContain('tellAi')
   })
 
   it('tells how to mark the habit done with its circle, with the same words as the drawing', () => {

@@ -71,7 +71,7 @@ function useSavedEnd(isLive: boolean, recordCompletion: () => Promise<void>) {
 export function OnboardingFlow({ finalStepOnly = false, covered = false }: Readonly<{ finalStepOnly?: boolean; covered?: boolean }>) {
   const { i18n } = useTranslation()
   const router = useRouter()
-  const astraConversationOpen = useUIStore((state) => state.astraConversationOpen)
+  const aiConversationOpen = useUIStore((state) => state.aiConversationOpen)
   const locale = i18n.language === 'pt-BR' ? 'pt-BR' : 'en'
   const actions = useOnboardingActions()
   const isLive = useOnboardingIsLive()
@@ -288,7 +288,7 @@ export function OnboardingFlow({ finalStepOnly = false, covered = false }: Reado
     runStepTransition(() => { if (step > 0) setStep(step - 1) })
   }
 
-  if (astraConversationOpen) return null
+  if (aiConversationOpen) return null
   const decisionProps: OnboardingDecisionProps = { step, sentence, locale, marks: read.consumed, isLive, emoji: emoji || '◎', schedule, dueTime, proposed, correcting, atLimit, allowance, allowancePeriod: profile?.aiMessagesPeriod, createFailed, creating, suggestionPending: suggestionState.pending, phraseReads, reminderDecision, reminderState, createdTitle, onAccount: () => { useOnboardingDraftStore.getState().markOnboardingLocallyDone(); router.replace('/login') }, onSentence: (value) => { if (value !== sentence) dropOpenRead(); setSentence(value) }, onContinueWhat: () => void continueFromWhat(sentence), onStarter: chooseStarter, onCorrect: () => dispatchSuggestion({ type: 'correct' }), onToggleDay: (day) => editChoice({ kind: 'toggleDay', day }), onTime: (value) => editChoice({ kind: 'time', dueTime: value }), onMode: (mode) => editChoice({ kind: 'mode', mode }), onFrequencyUnit: (frequencyUnit) => editChoice({ kind: 'frequencyUnit', frequencyUnit }), onQuantity: (frequencyQuantity) => editChoice({ kind: 'quantity', frequencyQuantity }), onIntervalWeeks: (intervalWeeks) => editChoice({ kind: 'intervalWeeks', intervalWeeks }), onSave: () => void saveHabit(), onAllow: () => void allowReminders(), onContinueWithout: () => void continueWithoutReminders(), onEditSchedule: () => runStepTransition(() => setStep(ONBOARDING_WHEN_STEP)) }
   const ended = step === ONBOARDING_PRO_STEP
     ? <OnboardingProStep ref={proStepRef} onFinish={finishAndLeave} onLeave={() => setOverlayOpen(false)} />

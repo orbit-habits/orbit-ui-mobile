@@ -29,7 +29,7 @@ describe('Page head and toast insets', () => {
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
 
   it.each([390, 1100])('keeps the head of a page and the toast gutter inside the safe area at %ipx', async (width) => {
-    const view = render(<ShellWide items={[]} activeId="hoje" navLabel="Navigation" astraRow={{ label: 'Astra', onOpen: vi.fn() }} tabBar={<nav>Tabs</nav>}>
+    const view = render(<ShellWide items={[]} activeId="hoje" navLabel="Navigation" conversationEntryRow={{ label: 'Orbit', onOpen: vi.fn() }} tabBar={<nav>Tabs</nav>}>
       <div className="k-screen"><TopBar title="Head" tools={<button type="button" className="k-ib" aria-label="Tool" />} /></div>
       <AppToastHost placement="page" />
     </ShellWide>)

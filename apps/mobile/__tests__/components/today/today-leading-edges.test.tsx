@@ -4,7 +4,7 @@ import { createMockProactiveItem } from '@orbit/shared/__tests__/factories'
 import messages from '@orbit/shared/i18n/pt-BR.json'
 import { isSmallScreen, SCREEN_MARGIN } from '@orbit/shared/theme'
 import { formatAPIDate, formatLocaleDayMonth } from '@orbit/shared/utils'
-import { TodayAstra } from '@/components/today/today-astra'
+import { TodayAi } from '@/components/today/today-ai'
 import { TodayDayRow, TodayListMenu, TodayTop } from '@/components/today/today-top'
 import { controlBoxes, controlProblems } from '@/__tests__/support/control-geometry'
 import { __setWindowDimensions } from '../../../test-mocks/react-native'
@@ -50,7 +50,7 @@ describe('the top of Hoje on Android', () => {
       await act(() => {
         renderer = create(<View style={{ width }}>
           <TodayTop view="today" onChangeView={noop} onSearch={noop} />
-          <View style={{ paddingHorizontal: 16 }}><TodayAstra today={formatAPIDate(new Date())} isTodaySelected suppressed={false} /></View>
+          <View style={{ paddingHorizontal: 16 }}><TodayAi today={formatAPIDate(new Date())} isTodaySelected suppressed={false} /></View>
           <TodayDayRow date={date} progressLabel="1 de 3" menu={menu} />
         </View>) as typeof renderer
       })

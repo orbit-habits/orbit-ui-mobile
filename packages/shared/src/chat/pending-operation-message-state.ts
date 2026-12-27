@@ -1,13 +1,13 @@
 import type { AgentOperationResult, PendingAgentOperation } from '../types/ai'
 import type { ChatMessage } from '../types/chat'
-import type { AstraNextAction } from '../types/astra-offer'
+import type { AiNextAction } from '../types/ai-offer'
 import { getPendingOperationExecutionCanRetry, getPendingOperationExecutionNextAction, getPendingOperationExecutionStatus, redactCompletedOperationSecret, type PendingOperationExecutionResult } from '../hooks/pending-operation-card-core'
 
 export interface PendingOperationMessageState {
   recordedOutcome?: 'approved' | 'edited' | 'expired'
   status?: 'done' | 'failed'
   completedOperation?: AgentOperationResult
-  completedNextAction?: AstraNextAction | null
+  completedNextAction?: AiNextAction | null
   canRetry?: boolean
   dismissed?: boolean
   rejected?: boolean

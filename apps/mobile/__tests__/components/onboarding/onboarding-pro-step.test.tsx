@@ -131,7 +131,7 @@ describe('Android final Pro step', () => {
     expect(deals.filter((deal) => (deal.props.accessibilityState as { checked: boolean }).checked)).toHaveLength(1)
     const outcomes = step.findAll((node) => String(node.type) === 'View' && node.props.accessibilityLabel === translate('upgrade.outcomes.label'))
     expect(outcomes).toHaveLength(1)
-    for (const key of ['astra', 'calendar', 'retrospective', 'noticing']) {
+    for (const key of ['ai', 'calendar', 'retrospective', 'noticing']) {
       expect(text(outcomes[0]!).filter((value) => value === translate(`upgrade.outcomes.${key}`))).toHaveLength(1)
     }
     expect(all(step, 'PillButton'), 'subscribe, stay free and restore').toHaveLength(3)
@@ -193,7 +193,7 @@ describe('Android final Pro step', () => {
     if (state === 'loaded') {
       const outcomes = tree.root.findAll((node) => String(node.type) === 'View' && node.props.accessibilityLabel === translate('upgrade.outcomes.label'))
       expect(outcomes).toHaveLength(1)
-      for (const key of ['astra', 'calendar', 'retrospective', 'noticing']) expect(text(outcomes[0]!)).toContain(translate(`upgrade.outcomes.${key}`))
+      for (const key of ['ai', 'calendar', 'retrospective', 'noticing']) expect(text(outcomes[0]!)).toContain(translate(`upgrade.outcomes.${key}`))
     }
     const decline = action(tree.root, en.upgrade.convert.stayFree)
     expect(decline.props.disabled).toBe(false)

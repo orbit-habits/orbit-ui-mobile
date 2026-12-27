@@ -68,7 +68,7 @@ export function TodayOrganizeTasks({ view, hasProAccess }: Readonly<{ view: Toda
       router.push('/upgrade?from=%2F')
       return
     }
-    useUIStore.getState().setAstraConversationOpen(true)
+    useUIStore.getState().setAiConversationOpen(true)
     void chat?.sendMessage(t('today.organizeTasks.prompt'))
   }
   return (

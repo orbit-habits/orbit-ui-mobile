@@ -38,7 +38,7 @@ function mount(profile: Profile) {
 }
 
 const checks = () => page.root.findAll((node) => typeof node.props.accessibilityLabel === 'string' && node.props.accessibilityLabel.startsWith(`${i18n.t('habits.logHabit')}: `) && typeof node.props.onPress === 'function')
-const stepNames = () => ['createHabit', 'logHabit', 'tryAstra'].map((key) => i18n.t(`today.setupChecklist.items.${key}`))
+const stepNames = () => ['createHabit', 'logHabit', 'tryAi'].map((key) => i18n.t(`today.setupChecklist.items.${key}`))
 
 describe.each(['en', 'pt-BR'])('first steps on the dial of a day with a habit in %s', (locale) => {
   beforeEach(async () => {
@@ -48,23 +48,23 @@ describe.each(['en', 'pt-BR'])('first steps on the dial of a day with a habit in
     await useUIStore.persist.rehydrate()
     useAuthStore.setState({ isAuthenticated: true })
     useUIStore.getState().setShowCreateModal(false)
-    useUIStore.getState().setAstraConversationOpen(false)
+    useUIStore.getState().setAiConversationOpen(false)
   })
   afterEach(() => { void act(() => page.unmount()) })
 
   it('puts the three first steps on the dial, each with its name, and opens the place of a step on its check', () => {
-    mount(createMockProfile({ isTrialActive: false, hasCompletedOnboarding: true, hasCompletedOnboardingChecklist: false, hasCreatedFirstHabit: false, hasTriedAstra: false }))
+    mount(createMockProfile({ isTrialActive: false, hasCompletedOnboarding: true, hasCompletedOnboardingChecklist: false, hasCreatedFirstHabit: false, hasTriedAi: false }))
     const labels = new Set(checks().map((node) => String(node.props.accessibilityLabel)))
     for (const name of stepNames()) expect(labels.has(`${i18n.t('habits.logHabit')}: ${name}`), name).toBe(true)
     const press = (name: string) => { void act(() => { (checks().find((node) => node.props.accessibilityLabel === `${i18n.t('habits.logHabit')}: ${name}`)!.props.onPress as () => void)() }) }
     press(stepNames()[0]!)
     expect(useUIStore.getState().showCreateModal).toBe(true)
     press(stepNames()[2]!)
-    expect(useUIStore.getState().astraConversationOpen).toBe(true)
+    expect(useUIStore.getState().aiConversationOpen).toBe(true)
   })
 
   it('opens the place of a step with a press on its words', () => {
-    mount(createMockProfile({ isTrialActive: false, hasCompletedOnboarding: true, hasCompletedOnboardingChecklist: false, hasCreatedFirstHabit: false, hasTriedAstra: false }))
+    mount(createMockProfile({ isTrialActive: false, hasCompletedOnboarding: true, hasCompletedOnboardingChecklist: false, hasCreatedFirstHabit: false, hasTriedAi: false }))
     const moonOf = () => page.root.findAll((node) => String(node.props.testID).startsWith('dial-habit-') && String(node.props.testID).endsWith('createHabit') && typeof node.props.onPress === 'function')[0]!
     const press = () => { void act(() => { (moonOf().props.onPress as () => void)() }) }
     press()

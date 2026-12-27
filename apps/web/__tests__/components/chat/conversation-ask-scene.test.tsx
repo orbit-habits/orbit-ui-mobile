@@ -5,7 +5,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import en from '@orbit/shared/i18n/en.json'
 import { makeHeldHabitMessage, questionBlockFixture } from '@orbit/shared/test-support/chat-fixtures'
-import { AstraConversation } from '@/components/chat/conversation'
+import { AiConversation } from '@/components/chat/conversation'
 
 vi.mock('@/components/kit/scene-slot', () => ({
   SceneSlot: ({ scene }: { scene?: { act: string } }) => <span data-testid="scene" data-act={scene?.act} />,
@@ -16,7 +16,7 @@ vi.mock('@/hooks/use-conversation-history', () => ({
 }))
 vi.mock('@/components/shell/composer', () => ({ Composer: () => <div data-testid="pinned-composer" /> }))
 
-type ChatController = Parameters<typeof AstraConversation>[0]['chat']
+type ChatController = Parameters<typeof AiConversation>[0]['chat']
 
 function chatWith(question: typeof questionBlockFixture): ChatController {
   const message = makeHeldHabitMessage({ id: 'ask', content: '', pendingOperations: [], parts: [{ type: 'block', kind: 'question', block: question }] })
@@ -30,7 +30,7 @@ function chatWith(question: typeof questionBlockFixture): ChatController {
   } as unknown as ChatController
 }
 
-const screenOf = (chat: ChatController) => <NextIntlClientProvider locale="en" messages={en}><div style={{ height: 915, width: 740 }}><AstraConversation chat={chat} /></div></NextIntlClientProvider>
+const screenOf = (chat: ChatController) => <NextIntlClientProvider locale="en" messages={en}><div style={{ height: 915, width: 740 }}><AiConversation chat={chat} /></div></NextIntlClientProvider>
 const act = () => screen.getByTestId('scene').dataset.act
 
 beforeEach(() => {

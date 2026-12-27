@@ -13,7 +13,7 @@ import { Answers } from '@/components/kit/answers'
 import { IconButton } from '@/components/ui/icon-button'
 import { Plus, Tag } from '@/components/ui/icons'
 import { DiscardChangesSheet } from '@/components/ui/discard-changes-sheet'
-import { useAstraAllowanceCopy } from '@/hooks/use-astra-allowance-copy'
+import { useAiAllowanceCopy } from '@/hooks/use-ai-allowance-copy'
 import { useDismissGuard } from '@/hooks/use-dismiss-guard'
 import { useHabits } from '@/hooks/use-habit-queries'
 import type { TagSelectionState } from '@/hooks/use-tag-selection'
@@ -52,7 +52,7 @@ function useTagLine(pressedTagId: string | null, available: readonly HabitTag[])
 
 function TagStepFree({ tags, actions, managing, onPressTag }: Readonly<{ tags: TagSelectionState; actions: TagStepActions; managing: boolean; onPressTag: (tagId: string) => void }>) {
   const t = useTranslations()
-  const allowanceText = useAstraAllowanceCopy()
+  const allowanceText = useAiAllowanceCopy()
   const [query, setQuery] = useState('')
   const create = () => void actions.createNewTag()
   return (

@@ -10,7 +10,7 @@ const { PostApiChatBody, PostApiChatResponse } = await vi.importActual<{
   PostApiChatResponse: z.ZodType
 }>('../types/__generated__/api.generated')
 
-describe('Astra block answers', () => {
+describe('Orbit block answers', () => {
   it('keeps both producer-shaped parts through the generated and runtime boundaries', () => {
     const response = { aiMessage: null, actions: [], parts: parts.blocks.slice(-2) }
     expect(PostApiChatResponse.parse(response)).toMatchObject(response)
@@ -26,7 +26,7 @@ describe('Astra block answers', () => {
   it.each([[404, 'closed'], [410, 'closed'], [409, 'alreadyAnswered'], [400, 'invalid'], [500, 'error'], [null, 'error']] as const)('maps %s to %s', (status, key) => {
     expect(blockAnswerErrorKey(status)).toBe(key)
   })
-  it.each([['ASTRA_BLOCK_INVALID_SELECTION', 'invalid'], ['AI_UNAVAILABLE', 'error'], [null, 'invalid']] as const)('maps a 400 with code %s to %s', (code, key) => {
+  it.each([['AI_BLOCK_INVALID_SELECTION', 'invalid'], ['AI_UNAVAILABLE', 'error'], [null, 'invalid']] as const)('maps a 400 with code %s to %s', (code, key) => {
     expect(blockAnswerErrorKey(400, code)).toBe(key)
   })
   it('enforces the option count and free text bounds', () => {

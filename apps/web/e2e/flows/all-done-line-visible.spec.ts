@@ -28,11 +28,11 @@ for (const [language, words] of [['en', en], ['pt-BR', ptBR]] as const) {
       const create = page.getByRole('button', { name: words.nav.createHabit })
       await page.waitForTimeout(500)
 
-      const astra = page.getByRole('button', { name: words.shell.astraButton.open })
+      const ai = page.getByRole('button', { name: words.shell.conversationEntry.open })
       const overlap = async () => {
         const line = (await hint.boundingBox())!
         const crossed = []
-        for (const button of [astra, create]) {
+        for (const button of [ai, create]) {
           const box = (await button.boundingBox())!
           const apart = box.x >= line.x + line.width || line.x >= box.x + box.width || box.y >= line.y + line.height || line.y >= box.y + box.height
           if (!apart) crossed.push(await button.getAttribute('aria-label'))

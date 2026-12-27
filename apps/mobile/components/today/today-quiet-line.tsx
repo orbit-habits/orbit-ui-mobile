@@ -47,7 +47,7 @@ export function TodayQuietLine({ text, destination, role = 'button', onPress, di
     <View style={{ paddingBottom: PADDING.sectionGap * Math.max(0, fontScale - 1) }}>
       <Press
         pressScale={0.98}
-        testID="today-astra-slot"
+        testID="today-ai-slot"
         accessibilityRole={role}
         accessibilityLabel={text}
         accessibilityLiveRegion={announce ? 'polite' : undefined}
@@ -59,7 +59,7 @@ export function TodayQuietLine({ text, destination, role = 'button', onPress, di
       >
         {loading ? <View testID="summary-skeleton" accessible={false} importantForAccessibility="no-hide-descendants" style={styles.skeleton}>
           <View style={styles.placeholder}><Skeleton variant="fill" grouped /></View>
-        </View> : <Animated.View testID="today-astra-sentence" style={[styles.sentence, sentenceStyle]}>
+        </View> : <Animated.View testID="today-ai-sentence" style={[styles.sentence, sentenceStyle]}>
           <Text numberOfLines={2} ellipsizeMode="tail" maxFontSizeMultiplier={1.3} style={[styles.text, { color: tokens.fg3 }]}>{text}</Text>
         </Animated.View>}
       </Press>

@@ -4,6 +4,8 @@ import { existsSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { createECDH, randomBytes } from "node:crypto"
 import { before, test } from "node:test"
+import { API } from "../packages/shared/src/api/endpoints.ts"
+import { EARLIER_USER_COLUMNS } from "../packages/shared/src/chat/server-value-aliases.ts"
 import { TEST_ACCOUNTS, TEST_CODE, context, psql } from "./app.mjs"
 import { sleep } from "./shared.mjs"
 
@@ -160,9 +162,9 @@ test("an account with no device, or with the switch off, gets nothing", { skip: 
   for (const [email, prepare] of [
     [TEST_ACCOUNTS.web3.email, async () => {}],
     [TEST_ACCOUNTS.web3.proEmail, async ({ token, userId }) => {
-      await put("/api/profile/proactive-ai", { enabled: false }, token)
+      await put(API.profile.proactiveAi, { enabled: false }, token)
       assert.equal(sql(`SELECT "ProactiveAiEnabled" FROM "Users" WHERE "Id" = '${userId}'`), "f")
-      assert.equal(sql(`SELECT "ProactiveAstraEnabled" FROM "Users" WHERE "Id" = '${userId}'`), "t", "the API writes only the new column")
+      assert.equal(sql(`SELECT "${EARLIER_USER_COLUMNS.proactiveAiEnabled}" FROM "Users" WHERE "Id" = '${userId}'`), "t", "the API writes only the new column")
     }],
   ]) {
     const person = await signUp(email)

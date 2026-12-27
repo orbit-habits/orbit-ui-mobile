@@ -66,13 +66,13 @@ vi.mock('@/components/shell/shell-412', () => ({
   }) => <main>{header}{children}{composer}{tabBar}</main>,
 }))
 vi.mock('@/components/shell/shell-wide', () => ({
-  ShellWide: ({ children, header, composer, astraRow, tabBar }: {
+  ShellWide: ({ children, header, composer, conversationEntryRow, tabBar }: {
     children: ReactNode
     header?: ReactNode
     composer?: ReactNode
-    astraRow?: { label: string; onOpen: () => void }
+    conversationEntryRow?: { label: string; onOpen: () => void }
     tabBar?: ReactNode
-  }) => <main>{header}{children}{composer}<div data-shell-page=""><div data-shell-page-content="" /></div>{astraRow ? <button type="button" onClick={astraRow.onOpen}>{astraRow.label}</button> : null}{tabBar}</main>,
+  }) => <main>{header}{children}{composer}<div data-shell-page=""><div data-shell-page-content="" /></div>{conversationEntryRow ? <button type="button" onClick={conversationEntryRow.onOpen}>{conversationEntryRow.label}</button> : null}{tabBar}</main>,
 }))
 vi.mock('@/components/habits/habit-list', () => ({
   HabitList: () => <p>Morning walk</p>,
@@ -156,7 +156,7 @@ function expectTodayVisible() {
 }
 
 function conversationEntry() {
-  const entry = screen.getAllByRole('button', { name: 'shell.astraButton.open' }).find((button) => !button.matches('.k-plus-talk'))
+  const entry = screen.getAllByRole('button', { name: 'shell.conversationEntry.open' }).find((button) => !button.matches('.k-plus-talk'))
   if (!entry) throw new Error('The shell has no conversation entry')
   return entry
 }

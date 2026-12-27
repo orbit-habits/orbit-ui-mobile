@@ -508,7 +508,7 @@ describe('useLogHabit', () => {
     expect([calendarStatus(key, date, 'h-1'), calendarStatus(key, date, 'h-2')]).toEqual(['missed', 'completed'])
   })
 
-  it('flips the Astra check before the request resolves and rolls back a rejected log', async () => {
+  it('flips the Orbit check before the request resolves and rolls back a rejected log', async () => {
     const answer = holdFetch()
     const date = formatAPIDate(new Date())
     const filters = { dateFrom: date, dateTo: date, includeGeneral: true, includeOverdue: true }

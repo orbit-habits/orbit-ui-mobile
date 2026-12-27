@@ -72,7 +72,7 @@ function Rows({ goal, metrics, onEdit }: Readonly<{ goal: Goal; metrics?: GoalMe
       <SettingsGroup>
         {goal.status === 'Active' && metrics?.projectedCompletionDate ? <ListRow placement="column" textMode="label" readOnly title={t('goals.metrics.projectedCompletion')} value={formatGoalMetricsDate(metrics.projectedCompletionDate, locale)} /> : null}
         <ListRow placement="column" textMode="label" title={t('goals.form.deadline')} value={goal.deadline ? formatLocaleDayInSentence(goal.deadline, today, locale) : t('goals.metrics.noDeadline')} onClick={onEdit} />
-        {goal.linkedHabits.map((habit) => <ListRow key={habit.id} placement="column" textMode="personal" title={habit.title} {...goalHabitWords(habit.id, metrics, (key, values) => t(key, values), locale)} onClick={() => { useUIStore.getState().setAstraConversationOpen(false); router.push(`/habits/${habit.id}` as never) }} />)}
+        {goal.linkedHabits.map((habit) => <ListRow key={habit.id} placement="column" textMode="personal" title={habit.title} {...goalHabitWords(habit.id, metrics, (key, values) => t(key, values), locale)} onClick={() => { useUIStore.getState().setAiConversationOpen(false); router.push(`/habits/${habit.id}` as never) }} />)}
       </SettingsGroup>
       {goal.linkedHabits.length === 0 ? <Caption>{t('goals.noLinkedHabits')}</Caption> : null}
     </>
@@ -101,7 +101,7 @@ function goalMenuItems(goal: Goal, t: (key: string) => string): MenuItem[] {
     { id: 'edit', label: t('goals.detail.edit'), icon: 'pencil' },
     goal.status === 'Active' ? { id: 'complete', label: t('goals.detail.markCompleted'), icon: 'flag' } : { id: 'reactivate', label: t('goals.detail.reactivate'), icon: 'refresh' },
     ...(goal.status === 'Active' ? [{ id: 'abandon', label: t('goals.detail.markAbandoned'), icon: 'archive' }] : []),
-    { id: 'review', label: t('goals.detail.askAstraEyebrow'), icon: 'astra' },
+    { id: 'review', label: t('goals.detail.askAiEyebrow'), icon: 'ai' },
     { id: 'delete', label: t('goals.detail.delete'), icon: 'trash', destructive: true },
   ]
 }
@@ -181,9 +181,9 @@ export function GoalPage({ goalId, onBack }: Readonly<{ goalId: string; onBack: 
   if (mode === 'edit') return <GuidedGoalEditFlow goal={goal} onClose={() => setMode('page')} />
   if (mode === 'add') return <GoalProgressSentence goal={goal} refetch={detail.refetch} onClose={() => setMode('page')} />
   if (goal.status === 'Active' && goal.progressPercentage >= 100 && !later) return <Reached actions={actions} onLater={() => setLater(true)} onBack={onBack} />
-  const openAstra = () => {
-    prepareChatRequest(useChatStore.getState(), { id: `goal-detail:${goal.id}`, label: t('nav.astra'), prompt: t('goals.detail.askAstraSeedDefault', { title: goal.title }) })
-    useUIStore.getState().setAstraConversationOpen(true)
+  const openAi = () => {
+    prepareChatRequest(useChatStore.getState(), { id: `goal-detail:${goal.id}`, label: t('nav.ai'), prompt: t('goals.detail.askAiSeedDefault', { title: goal.title }) })
+    useUIStore.getState().setAiConversationOpen(true)
   }
   const confirmDelete = async () => {
     setDeleting(false)
@@ -206,7 +206,7 @@ export function GoalPage({ goalId, onBack }: Readonly<{ goalId: string; onBack: 
       {detail.isError ? <InlineLoadError message={t('goals.detail.loadError')} onRetry={() => void detail.refetch()} /> : null}
       <Rows goal={goal} metrics={metrics} onEdit={() => setMode('edit')} />
       {detail.data ? <History goal={detail.data.goal} /> : null}
-      {menu ? <GoalMenu goal={goal} actions={actions} onClose={() => setMenu(false)} run={{ edit: () => setMode('edit'), review: openAstra, remove: () => setDeleting(true) }} /> : null}
+      {menu ? <GoalMenu goal={goal} actions={actions} onClose={() => setMenu(false)} run={{ edit: () => setMode('edit'), review: openAi, remove: () => setDeleting(true) }} /> : null}
       <ConfirmSheet open={deleting} destructive title={t('progressSun.deleteGoalTitle')} message={t('goals.detail.deleteNamed', { title: goal.title })} confirmLabel={t('goals.detail.delete')} onCancel={() => setDeleting(false)} onConfirm={() => void confirmDelete()} />
     </PageScreen>
   )

@@ -10,7 +10,7 @@ import { EditNameScreen } from '@/app/(tabs)/profile/_components/edit-name-scree
 import { usePreferenceControls } from '@/app/use-preference-controls'
 import { MarketingConsentPrompt } from '@/components/marketing-consent/marketing-consent-prompt'
 import { MarketingConsentSection } from '@/components/marketing-consent/marketing-consent-section'
-import { useAstraSettingsController } from '@/components/profile/astra-settings-controller'
+import { useAiSettingsController } from '@/components/profile/ai-settings-controller'
 import { PromptMoment } from '@/components/pro/prompt-moment'
 import { useAccountScopedMutation } from '@/hooks/use-account-scoped-mutation'
 import { useProfile } from '@/hooks/use-profile'
@@ -30,16 +30,16 @@ vi.mock('react-i18next', () => {
 
 const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>()
 let preferences: ReturnType<typeof usePreferenceControls>
-let astra: ReturnType<typeof useAstraSettingsController>
+let ai: ReturnType<typeof useAiSettingsController>
 
 function Preferences() {
   preferences = usePreferenceControls()
   return null
 }
 
-function Astra() {
+function Orbit() {
   const { profile, patchProfile } = useProfile()
-  astra = useAstraSettingsController(profile, patchProfile)
+  ai = useAiSettingsController(profile, patchProfile)
   return null
 }
 
@@ -75,8 +75,8 @@ const places: {
   { place: 'clock format', element: <Preferences />, one: { uses24HourClock: true }, two: { uses24HourClock: false }, start: () => preferences.clockFormatMutation.mutate(false) },
   { place: 'timezone', element: <Preferences />, one: { timeZone: 'UTC' }, two: { timeZone: 'Europe/Lisbon' }, start: () => preferences.timeZoneMutation.mutate('Asia/Tokyo') },
   { place: 'mascot motion', element: <Preferences />, one: { mascotMotionEnabled: true }, two: { mascotMotionEnabled: false }, start: () => preferences.mascotMotion.toggle() },
-  { place: 'Astra summary', element: <Astra />, one: { hasProAccess: true, aiSummaryEnabled: false }, two: { aiSummaryEnabled: true }, start: () => astra.onToggleSummary() },
-  { place: 'proactive Astra', element: <Astra />, one: { hasProAccess: true, proactiveAstraEnabled: false }, two: { proactiveAstraEnabled: true }, start: () => astra.onToggleProactive() },
+  { place: 'Orbit summary', element: <Orbit />, one: { hasProAccess: true, aiSummaryEnabled: false }, two: { aiSummaryEnabled: true }, start: () => ai.onToggleSummary() },
+  { place: 'proactive Orbit', element: <Orbit />, one: { hasProAccess: true, proactiveAiEnabled: false }, two: { proactiveAiEnabled: true }, start: () => ai.onToggleProactive() },
   {
     place: 'name sheet',
     element: <EditNameScreen open onClose={() => {}} />,

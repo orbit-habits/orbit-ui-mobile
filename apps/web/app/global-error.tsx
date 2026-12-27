@@ -20,7 +20,7 @@ const enMessages = {
   errors: { api: { accountChanged: enCatalog.errors.api.accountChanged } },
   offline: { title: enCatalog.offline.title },
   pro: { slow: enCatalog.pro.slow },
-  todayAstra: { offline: enCatalog.todayAstra.offline },
+  todayAi: { offline: enCatalog.todayAi.offline },
 }
 const ptMessages = {
   common: { retry: ptCatalog.common.retry },
@@ -28,7 +28,7 @@ const ptMessages = {
   errors: { api: { accountChanged: ptCatalog.errors.api.accountChanged } },
   offline: { title: ptCatalog.offline.title },
   pro: { slow: ptCatalog.pro.slow },
-  todayAstra: { offline: ptCatalog.todayAstra.offline },
+  todayAi: { offline: ptCatalog.todayAi.offline },
 }
 
 function readCookie(name: string): string | null {

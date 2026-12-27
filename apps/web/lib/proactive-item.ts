@@ -19,7 +19,7 @@ export const proactiveItemController = createProactiveItemController({
   },
   reportOpened: (id) => reportProactiveOpened(id, getHeldAccountId()),
   getChat: useChatStore.getState,
-  openConversation: () => useUIStore.getState().setAstraConversationOpen(true),
+  openConversation: () => useUIStore.getState().setAiConversationOpen(true),
   getSessionEpoch,
 })
 

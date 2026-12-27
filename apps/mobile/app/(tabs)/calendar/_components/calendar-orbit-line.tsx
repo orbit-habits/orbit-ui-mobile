@@ -64,10 +64,10 @@ export function CalendarOrbitLine(props: Readonly<CalendarOrbitLineProps>) {
   const openConversation = () => {
     if (!sentence) return
     prepareChatRequest(useChatStore.getState(), buildCalendarOrbitRequest(sentence, i18n.language, t))
-    useUIStore.getState().setAstraConversationOpen(true)
+    useUIStore.getState().setAiConversationOpen(true)
   }
   return <View testID="calendar-orbit-line" style={styles.block}>
-    <Press accessibilityRole="button" accessibilityLabel={text} accessibilityHint={reason ?? t('todayAstra.openConversation')} accessibilityState={{ disabled: !sentence || Boolean(reason), busy: !sentence }}
+    <Press accessibilityRole="button" accessibilityLabel={text} accessibilityHint={reason ?? t('todayAi.openConversation')} accessibilityState={{ disabled: !sentence || Boolean(reason), busy: !sentence }}
       disabled={!sentence || Boolean(reason)} onPress={openConversation} style={styles.press}>
       <Text style={[kitType.note, { color: props.tokens.fg3 }]}>{text}</Text>
     </Press>

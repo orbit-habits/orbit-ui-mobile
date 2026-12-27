@@ -64,7 +64,7 @@ const writeSources = [
   'update_goal_progress', 'update_goal_status', 'link_habits_to_goal', 'delete_goal', 'reorder_goals',
   'update_notifications', 'delete_notifications', 'create_checklist_template',
   'update_checklist_template', 'delete_checklist_template', 'manage_calendar_sync', 'update_profile_preferences',
-  'set_ai_summary', 'set_proactive_astra', 'manage_subscription', 'manage_account', 'manage_api_keys',
+  'set_ai_summary', 'set_proactive_ai', 'manage_subscription', 'manage_account', 'manage_api_keys',
   'send_support_request',
 ]
 

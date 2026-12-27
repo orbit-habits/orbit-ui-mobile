@@ -87,7 +87,7 @@ export const profileSchema = z.object({
   canViewGamification: z.boolean().optional(),
   hasCreatedFirstHabit: z.boolean().optional(),
   hasLoggedFirstHabit: z.boolean().optional(),
-  hasTriedAstra: z.boolean().optional(),
+  hasTriedAi: z.boolean().optional(),
   hasCompletedOnboardingChecklist: z.boolean().optional(),
   handle: z.string().nullable().optional(),
   socialOptIn: z.boolean().optional(),
@@ -100,7 +100,7 @@ export const profileSchema = z.object({
     showAchievements: z.boolean(),
     showTopHabits: z.boolean(),
   }).nullable().optional(),
-  proactiveAstraEnabled: z.boolean().optional(),
+  proactiveAiEnabled: z.boolean().optional(),
   marketingEmailConsent: z.boolean().nullable().optional(),
   lapseReason: subscriptionLapseReasonSchema.nullable().optional(),
   subscriptionEndedAt: z.string().nullable().optional(),
@@ -128,11 +128,11 @@ export const setMascotMotionRequestSchema = z.object({
 
 export type SetMascotMotionRequest = z.infer<typeof setMascotMotionRequestSchema>
 
-export const setProactiveAstraRequestSchema = z.object({
+export const setProactiveAiRequestSchema = z.object({
   enabled: z.boolean(),
 })
 
-export type SetProactiveAstraRequest = z.infer<typeof setProactiveAstraRequestSchema>
+export type SetProactiveAiRequest = z.infer<typeof setProactiveAiRequestSchema>
 
 export const setMarketingEmailConsentRequestSchema = z.object({
   enabled: z.boolean(),

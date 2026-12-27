@@ -2,7 +2,7 @@
   "__tests__/app/use-preference-controls.test.tsx": { "local/no-cache-or-translator-spy": { "count": 3 } },
   "__tests__/components/auth-callback-anonymous-session.test.tsx": { "local/no-cache-or-translator-spy": { "count": 1 } },
   "__tests__/components/onboarding-actions-context.test.tsx": { "local/no-cache-or-translator-spy": { "count": 1 } },
-  "__tests__/components/profile/astra-settings-controller.test.tsx": { "local/no-cache-or-translator-spy": { "count": 1 } },
+  "__tests__/components/profile/ai-settings-controller.test.tsx": { "local/no-cache-or-translator-spy": { "count": 1 } },
   "__tests__/components/throttle-screen.test.tsx": { "local/no-cache-or-translator-spy": { "count": 1 } },
   "__tests__/hooks/offline-bulk-delete.test.tsx": { "local/no-cache-or-translator-spy": { "count": 1 } },
   "__tests__/hooks/use-checklist-templates.test.tsx": { "local/no-cache-or-translator-spy": { "count": 7 } },

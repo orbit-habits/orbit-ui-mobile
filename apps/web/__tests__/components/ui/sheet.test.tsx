@@ -68,7 +68,7 @@ vi.mock('@/hooks/use-api-key-management', () => ({
 const habitMenuActionCases = [
   ['common.edit', 'onEdit'],
   ['habits.actions.skip', 'onSkip'],
-  ['habits.actions.rescheduleAstra', 'onReschedule'],
+  ['habits.actions.rescheduleAi', 'onReschedule'],
   ['habits.actions.addSubHabit', 'onAddSubHabit'],
   ['habits.actions.moveUnder', 'onMoveParent'],
   ['habits.actions.duplicate', 'onDuplicate'],

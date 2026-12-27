@@ -1,4 +1,4 @@
-import { useAstraAllowanceCopy } from '@/hooks/use-astra-allowance-copy'
+import { useAiAllowanceCopy } from '@/hooks/use-ai-allowance-copy'
 import { useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { isQueuedResult } from '@/lib/queued-api-mutation'
 import { useWatch } from 'react-hook-form'
@@ -112,7 +112,7 @@ function EditHabitDraft({
   startStep,
 }: Readonly<EditHabitModalProps>) {
   const { t, i18n } = useTranslation()
-  const allowanceText = useAstraAllowanceCopy()
+  const allowanceText = useAiAllowanceCopy()
   const translate = allowanceText
   const updateHabit = useUpdateHabit()
   const [saveError, setSaveError] = useState<string | null>(null)

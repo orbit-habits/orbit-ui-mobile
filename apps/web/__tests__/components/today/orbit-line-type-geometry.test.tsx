@@ -17,8 +17,8 @@ const RECENT_DAY_COUNTS = [1, 2, 3, 4, 5, 6, 7]
 
 function orbitLineSentences(words: typeof en, locale: string): string[] {
   return [
-    words.todayAstra.guided.offline, words.conversation.restLimit, words.todayAstra.guided.returning,
-    words.summary.guided.freePrompt, words.summary.error, words.habits.detail.askAstra,
+    words.todayAi.guided.offline, words.conversation.restLimit, words.todayAi.guided.returning,
+    words.summary.guided.freePrompt, words.summary.error, words.habits.detail.askAi,
     ...Object.values(words.habits.detail.orbit.turnsFree).map((text) => String(new IntlMessageFormat(text, locale).format({ done: 4, total: 6, every: 12 }))),
     ...RECENT_DAY_COUNTS.map((done) => String(new IntlMessageFormat(words.habits.detail.orbit.turns.day, locale).format({ done }))),
   ]

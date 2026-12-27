@@ -4,7 +4,7 @@ import type { FlowValueFormat } from './habit-flow'
 import { agreeHourArticle } from './hour-article'
 import { formatHabitMonthDaySchedule } from './month-days'
 import { formatWeekdaySchedule } from './weekday-schedule'
-import type { AstraAllowance } from './astra-allowance'
+import type { AiAllowance } from './ai-allowance'
 import type { readHabitPhrase } from './habit-phrase-parser'
 import { isOnboardingHabitDueToday, ONBOARDING_DONE_STEP, ONBOARDING_PRO_STEP, ONBOARDING_REMIND_STEP, ONBOARDING_WHAT_STEP, ONBOARDING_WHEN_STEP, type OnboardingRemindState, type OnboardingSchedule, type OnboardingScheduleMode } from './onboarding'
 
@@ -227,7 +227,7 @@ export interface OnboardingDecisionProps {
   proposed: boolean
   correcting: boolean
   atLimit: boolean
-  allowancePeriod?: AstraAllowance['aiMessagesPeriod']
+  allowancePeriod?: AiAllowance['aiMessagesPeriod']
   allowance: number
   createFailed: boolean
   creating: boolean

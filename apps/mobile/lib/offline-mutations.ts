@@ -29,7 +29,7 @@ import {
   setLanguageRequestSchema,
   setMarketingEmailConsentRequestSchema,
   setNameRequestSchema,
-  setProactiveAstraRequestSchema,
+  setProactiveAiRequestSchema,
   setThemePreferenceRequestSchema,
   setWeekStartDayRequestSchema,
   updateTimezoneRequestSchema,
@@ -707,7 +707,7 @@ const MUTATION_SCOPES = {
   createApiKey: 'apiKeys', deleteApiKey: 'apiKeys', dismissCalendarPrompt: 'calendar',
   setName: 'profile', setLanguage: 'profile', setWeekStartDay: 'profile', setClockFormat: 'profile', setColorScheme: 'profile',
   setThemePreference: 'profile', setTimeZone: 'profile', setAiSummary: 'profile', setMascotMotion: 'profile',
-  setProactiveAstra: 'profile', setMarketingConsent: 'profile', completeOnboarding: 'profile',
+  setProactiveAi: 'profile', setMarketingConsent: 'profile', completeOnboarding: 'profile',
   dismissImportPrompt: 'profile', resetProfile: 'profile',
 } satisfies Record<MutationType, MutationScope>
 
@@ -928,7 +928,7 @@ function getSuccessfulProfilePatch(mutation: PersistedQueuedMutation): Partial<P
     case 'setTimeZone': return updateTimezoneRequestSchema.parse(mutation.payload)
     case 'setAiSummary': return { aiSummaryEnabled: setAiSummaryRequestSchema.parse(mutation.payload).enabled }
     case 'setMascotMotion': return { mascotMotionEnabled: setMascotMotionRequestSchema.parse(mutation.payload).enabled }
-    case 'setProactiveAstra': return { proactiveAstraEnabled: setProactiveAstraRequestSchema.parse(mutation.payload).enabled }
+    case 'setProactiveAi': return { proactiveAiEnabled: setProactiveAiRequestSchema.parse(mutation.payload).enabled }
     case 'setMarketingConsent': return { marketingEmailConsent: setMarketingEmailConsentRequestSchema.parse(mutation.payload).enabled }
     default: return null
   }

@@ -13,7 +13,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
         viewport: { width, height: 915 },
         layoutProfile: {
           hasCreatedFirstHabit: false, hasLoggedFirstHabit: false,
-          hasTriedAstra: false, hasCompletedOnboardingChecklist: false,
+          hasTriedAi: false, hasCompletedOnboardingChecklist: false,
         },
       })
 

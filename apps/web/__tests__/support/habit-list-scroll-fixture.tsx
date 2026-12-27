@@ -55,7 +55,7 @@ function Fixture() {
   const showAll = view.changeView
   useEffect(() => { showAll('all') }, [showAll])
   const selecting = view.isSelectMode
-  return <ShellWide items={[]} activeId="hoje" navLabel="Navigation" astraRow={{ label: 'Astra', onOpen: () => {} }}
+  return <ShellWide items={[]} activeId="hoje" navLabel="Navigation" conversationEntryRow={{ label: 'Orbit', onOpen: () => {} }}
     tabBar={<BottomTabBar activeId="hoje" label="Navigation" onSelect={() => {}} createLabel="Create" onCreate={() => {}} items={[{ id: 'hoje', href: '/', label: 'Today', icon: () => null }]} />}
     composer={selecting ? <SelectionTray selectedCount={view.selectedHabitIds.size} skippableCount={view.selection.skippableCount} onBulkLog={() => {}}
       onBulkMove={() => {}} onBulkDelete={() => {}}

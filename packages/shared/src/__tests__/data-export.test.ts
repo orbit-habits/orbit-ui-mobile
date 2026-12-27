@@ -16,7 +16,7 @@ const validExport = {
     themePreference: 'dark',
     colorScheme: 'blue',
     aiSummaryEnabled: false,
-    proactiveAstraEnabled: true,
+    proactiveAiEnabled: true,
   },
   subscription: {
     plan: 'pro',

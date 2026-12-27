@@ -57,7 +57,7 @@ describe('FeatureGuideDrawer (mobile)', () => {
     expect(rows(show()).map(textOf)).toEqual([
       'onboarding.featureGuide.habits',
       'onboarding.featureGuide.calendar',
-      'onboarding.featureGuide.astra',
+      'onboarding.featureGuide.ai',
       'onboarding.featureGuide.connect',
       'onboarding.featureGuide.rewards',
       'onboarding.featureGuide.progress',
@@ -140,8 +140,8 @@ describe('FeatureGuideDrawer (mobile)', () => {
   })
 
   it('uses count-free tool titles and single-sentence outcome descriptions in both locales', () => {
-    expect(en.onboarding.featureGuide.astraSection.toolsBreadthTitle).toBe('Built-in tools')
-    expect(ptBR.onboarding.featureGuide.astraSection.toolsBreadthTitle).toBe('Ferramentas integradas')
+    expect(en.onboarding.featureGuide.aiSection.toolsBreadthTitle).toBe('Built-in tools')
+    expect(ptBR.onboarding.featureGuide.aiSection.toolsBreadthTitle).toBe('Ferramentas integradas')
     expect(en.onboarding.featureGuide.connectSection.assistantCanDoTitle).toBe('Tools')
     expect(ptBR.onboarding.featureGuide.connectSection.assistantCanDoTitle).toBe('Ferramentas')
   })

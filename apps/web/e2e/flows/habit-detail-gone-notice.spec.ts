@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, test } from './support'
+import { expect, openConversation, test } from './support'
 
 async function comeBackToTab(page: Page) {
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
@@ -27,10 +27,6 @@ test('a habit deleted elsewhere while its detail is open shows the unavailable s
 
   await page.getByRole('button', { name: 'See today' }).or(page.getByRole('link', { name: 'See today' })).first().click()
   await expect(page).toHaveURL(/\/$/)
-  const talk = page.getByRole('button', { name: 'Talk to Orbit' })
-  if (await talk.isVisible()) await talk.click()
-  else await page.goto('/?astra=open')
-  const conversation = page.getByRole('dialog', { name: 'Orbit' })
-  await expect(conversation).toBeVisible()
+  await openConversation(page)
   await expect(goneNotice).toHaveCount(0)
 })

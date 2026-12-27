@@ -473,7 +473,7 @@ describe('setNameRequestSchema', () => {
     })
   })
 
-  it('accepts 48 ASCII letters and an astral character after trimming', () => {
+  it('accepts 48 ASCII letters and a character outside the Basic Multilingual Plane after trimming', () => {
     const name = 'a'.repeat(48) + '😀'
     expect(setNameRequestSchema.parse({ name: `  ${name}  ` })).toEqual({ name })
   })

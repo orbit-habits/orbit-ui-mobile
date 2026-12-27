@@ -40,7 +40,7 @@ vi.mock('@/app/(app)/today-page-view', async (importOriginal) => ({
   TodayHabitsPanel: () => null,
   TodayOverlays: () => null,
 }))
-vi.mock('@/components/today/today-astra', () => ({ TodayAstra: () => null }))
+vi.mock('@/components/today/today-ai', () => ({ TodayAi: () => null }))
 function Tree({ client }: { client: QueryClient }) {
   return <QueryClientProvider client={client}>
     <TodayPageClient initialToday="2026-09-28" initialHabits={null} initialProfile={null} />

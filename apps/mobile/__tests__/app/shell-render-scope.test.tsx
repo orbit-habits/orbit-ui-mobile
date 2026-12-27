@@ -53,7 +53,7 @@ async function typeInShell(pathname: string, conversationOpen: boolean, chatStat
   })
   await SecureStore.setItemAsync('auth_token', `e30.${Buffer.from(JSON.stringify({ sub: 'account-a', exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url')}.sig`)
   Object.assign(route, { pathname, page: <TodayScreen /> })
-  useUIStore.setState({ astraConversationOpen: conversationOpen })
+  useUIStore.setState({ aiConversationOpen: conversationOpen })
   await useChatStore.getState().resetAccountScopedChat()
   await TestRenderer.act(() => tree?.unmount())
   reset()
@@ -85,5 +85,5 @@ it('renders no shell, tab bar or Hoje when the send fails', async () => {
 })
 it('renders no shell, tab bar or Hoje for typing in the pinned composer with the conversation closed', async () => {
   await typeInShell('/habits/habit-1', false)
-  expect(useUIStore.getState().astraConversationOpen).toBe(false)
+  expect(useUIStore.getState().aiConversationOpen).toBe(false)
 })

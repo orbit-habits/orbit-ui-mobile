@@ -216,14 +216,14 @@
     "calendar": "Calendar",
     "createHabit": "Create habit",
     "profile": "Profile",
-    "astra": "Orbit",
+    "ai": "Orbit",
     "search": "Search",
     "today": "Today",
     "progress": "Progress",
     "mainNavigation": "Main navigation"
   },
   "shell": {
-    "astraButton": {
+    "conversationEntry": {
       "open": "Talk to Orbit"
     },
     "collapseSidebar": "Collapse sidebar",
@@ -341,7 +341,7 @@
       "placeholderShort": "What to do?"
     }
   },
-  "todayAstra": {
+  "todayAi": {
     "openConversation": "Open the conversation",
     "returningElapsed": "{days, plural, one {You last completed a habit # day ago.} other {You last completed a habit # days ago.}}",
     "returningBounded": "You last completed a habit over 30 days ago.",
@@ -718,7 +718,7 @@
     },
     "createHabit": "Create habit",
     "createTask": "Create task",
-    "askAstra": "Start conversation",
+    "askAi": "Start conversation",
     "createManually": "Create manually",
     "createSubHabit": "Create sub-habit",
     "editHabit": "Edit habit",
@@ -778,7 +778,7 @@
       "skip": "Skip",
       "openSubHabits": "Open sub-habits",
       "unlog": "Mark incomplete",
-      "rescheduleAstra": "Reschedule",
+      "rescheduleAi": "Reschedule",
       "reschedule": "Reschedule"
     },
     "reschedule": {
@@ -892,9 +892,9 @@
       "describePlaceholder": "Run 3 times a week",
       "understood": "Orbit understood",
       "unresolved": "Orbit did not find how often in this phrase. Pick the days or a number of times a week.",
-      "askAstra": "Suggest days",
-      "askAstraCost": "{allowance, plural, one {Uses today's only message.} other {Uses 1 of today's # messages.}}",
-      "askAstraCostWeekly": "{allowance, plural, one {Uses this week's only message.} other {Uses 1 of this week's # messages.}}",
+      "askAi": "Suggest days",
+      "askAiCost": "{allowance, plural, one {Uses today's only message.} other {Uses 1 of today's # messages.}}",
+      "askAiCostWeekly": "{allowance, plural, one {Uses this week's only message.} other {Uses 1 of this week's # messages.}}",
       "localReadLimit": "{allowance, plural, one {Today's # AI message is used. I read the phrase on this device, and creating a habit uses no message. Pick the days or a number of times a week.} other {Today's # AI messages are used. I read the phrase on this device, and creating a habit uses no message. Pick the days or a number of times a week.}}",
       "localReadLimitWeekly": "{allowance, plural, one {This week's # AI message is used. I read the phrase on this device, and creating a habit uses no message. Pick the days or a number of times a week.} other {This week's # AI messages are used. I read the phrase on this device, and creating a habit uses no message. Pick the days or a number of times a week.}}",
       "understoodIntervalDays": "{count, plural, one {every {days}, every # week} other {every {days}, every # weeks}}",
@@ -932,7 +932,7 @@
       "repeatWeeks": "{count, plural, one {Every week} other {Every # weeks}}",
       "repeatLess": "Repeat less often",
       "repeatMore": "Repeat more often",
-      "proposedByAstra": "Proposed by Orbit",
+      "proposedByAi": "Proposed by Orbit",
       "reminders": "Reminders",
       "endDatePlaceholder": "31/12/2026",
       "itemType": "What are you adding?",
@@ -1131,7 +1131,7 @@
       "monthlyRate": "Last 30 days",
       "daysFree": "Days free",
       "reminders": "Reminders",
-      "askAstraSeedDefault": "How am I doing with my habit \"{title}\"? Give me your read and one tip to improve.",
+      "askAiSeedDefault": "How am I doing with my habit \"{title}\"? Give me your read and one tip to improve.",
       "orbit": {
         "loadError": "I could not load this habit.",
         "slippingLine": "This habit has slowed down. A new date might fit it better.",
@@ -1179,7 +1179,7 @@
       "inside": "Sub-habits",
       "addSubHabit": "Add sub-habit",
       "linkedGoals": "Goals",
-      "askAstra": "Review habit",
+      "askAi": "Review habit",
       "schedule": "Frequency",
       "delete": "Delete habit",
       "proGate": "Pro",
@@ -1823,7 +1823,7 @@
         "profile-preferences-write": "Profile settings",
         "profile-ai-memory-write": "Orbit memory",
         "profile-ai-summary-write": "Daily summary",
-        "profile-proactive-astra-write": "Orbit notifications",
+        "profile-proactive-ai-write": "Orbit notifications",
         "notifications-write": "Alerts",
         "checklist-templates-write": "Checklist templates",
         "referrals-write": "Referral details",
@@ -2110,7 +2110,7 @@
         "interval": "Interval",
         "source": "Provider",
         "lifetime": "Lifetime access",
-        "astraAllowance": "AI messages used",
+        "aiAllowance": "AI messages used",
         "successfulReferrals": "Successful referrals",
         "pendingReferrals": "Pending referrals",
         "maxReferrals": "Referral limit",
@@ -2471,14 +2471,14 @@
         "linkGoalsToHabit": "Change links",
         "markAllNotificationsRead": "Mark read",
         "unsubscribePush": "Disable alerts",
-        "setProactiveAstra": "Change notifications"
+        "setProactiveAi": "Change notifications"
       },
       "toggleApprove": {
         "turnOn": "Turn on",
         "turnOff": "Turn off"
       },
       "toggleSource": {
-        "setProactiveAstra": {
+        "setProactiveAi": {
           "turnOn": "Turn on Orbit notifications",
           "turnOff": "Turn off Orbit notifications"
         },
@@ -2578,7 +2578,7 @@
         "updateProfilePreferences": "Change preferences",
         "setAiMemory": "Change Orbit memory",
         "setAiSummary": "Change daily summary",
-        "setProactiveAstra": "Change Orbit notifications",
+        "setProactiveAi": "Change Orbit notifications",
         "markNotificationRead": "Mark alert as read",
         "markNotificationsRead": "Mark alerts as read",
         "restoreTags": "Restore tags",
@@ -2728,7 +2728,7 @@
       "objectRequired": "Provide the details for {fieldName}.",
       "onboardingCompleted": "Setup completed",
       "policyDenied": "I cannot do that from here.",
-      "proactiveAstra": {
+      "proactiveAi": {
         "disabled": "Orbit notifications turned off",
         "enabled": "Orbit notifications turned on"
       },
@@ -2859,7 +2859,7 @@
       "saveError": "Change not saved. Try again."
     },
     "groups": {
-      "astra": "Orbit",
+      "ai": "Orbit",
       "notifications": "Notifications",
       "more": "More of Orbit"
     },
@@ -2945,7 +2945,7 @@
     "aiSummary": {
       "title": "Daily summary"
     },
-    "proactiveAstra": {
+    "proactiveAi": {
       "title": "Orbit notifications"
     },
     "marketingEmails": {
@@ -3383,10 +3383,10 @@
       "heading": "Your Pro trial ended",
       "paused": "Paused",
       "subtitleQuiet": "These Pro features will pause unless you subscribe.",
-      "astraCeiling": "100 AI messages a week",
+      "aiCeiling": "100 AI messages a week",
       "calendarSync": "Calendar sync",
       "retrospective": "Periodic retrospective",
-      "proactiveAstra": "Orbit notifications",
+      "proactiveAi": "Orbit notifications",
       "savings": "Annual saves {percent}%",
       "subscribe": "View plans",
       "continueFree": "Stay free"
@@ -3673,7 +3673,7 @@
           "noDateAt": "no date, at {time}"
         }
       },
-      "meetAstra": {
+      "meetAi": {
         "importPrompt": "Help me import my habits from another app. I'll attach a file or paste my list, and you create the habits."
       },
       "sentence": {
@@ -3698,7 +3698,7 @@
       "question": "What can you do in Orbit?",
       "habits": "Habits",
       "calendar": "Calendar",
-      "astra": "Orbit",
+      "ai": "Orbit",
       "connect": "Connect",
       "rewards": "Rewards",
       "progress": "Goals",
@@ -3756,7 +3756,7 @@
         "statusTitle": "Goal lifecycle",
         "statusDesc": "Mark a goal completed when you hit your target, or abandon it if your priorities change."
       },
-      "astraSection": {
+      "aiSection": {
         "canDoTitle": "Create and log",
         "canDoDesc": "Tell Orbit the habits you want or what you did today, like 'I ran today', and it creates or logs them.",
         "toolsBreadthTitle": "Built-in tools",
@@ -3884,7 +3884,7 @@
     },
     "outcomes": {
       "label": "What changes with Pro",
-      "astra": "Rearrange your routine with 100 AI messages a week",
+      "ai": "Rearrange your routine with 100 AI messages a week",
       "calendar": "See Google Calendar commitments beside your habits",
       "retrospective": "See what happened and what to change each week and month",
       "noticing": "Orbit notices, without you asking, when something slips"
@@ -4025,8 +4025,8 @@
       "edgeBlockedRetry": "This request was blocked before it reached Orbit. Try again in a few minutes. If it keeps happening, contact support.",
       "habitLimit": "{limit, plural, one {You can have up to # active habit. Sub-habits don't count. Delete a habit to add another.} other {You can have up to # active habits. Sub-habits don't count. Delete a habit to add another.}}",
       "calendarPro": "Calendar sync needs Orbit Pro. See the plans to turn it on.",
-      "astraLimit": "You've used today's AI messages. More arrive at midnight, your time.",
-      "astraLimitWeekly": "You've used this week's AI messages.",
+      "aiLimit": "You've used today's AI messages. More arrive at midnight, your time.",
+      "aiLimitWeekly": "You've used this week's AI messages.",
       "payGate": "This feature needs Orbit Pro. See the plans.",
       "reload": "Reload",
       "noPermission": "You don't have permission to do that.",
@@ -4215,8 +4215,8 @@
       "deleteConfirm": "This deletes the goal. You can undo it from the message that appears.",
       "edit": "Edit goal",
       "loadError": "Could not load full details. Showing cached data.",
-      "askAstraEyebrow": "Review goal",
-      "askAstraSeedDefault": "Help me set up a weekly check-in plan for my goal \"{title}\".",
+      "askAiEyebrow": "Review goal",
+      "askAiSeedDefault": "Help me set up a weekly check-in plan for my goal \"{title}\".",
       "statusLabel": "Status",
       "line": {
         "daysLeft": "{days, plural, =0 {The deadline is today.} one {# day is left until the deadline.} other {# days are left until the deadline.}}",
@@ -4701,7 +4701,7 @@
       "items": {
         "createHabit": "Create your first habit",
         "logHabit": "Log a habit today",
-        "tryAstra": "Talk to Orbit"
+        "tryAi": "Talk to Orbit"
       },
       "progress": "{done, plural, one {# of {total} done} other {# of {total} done}}",
       "complete": "You're all set.",

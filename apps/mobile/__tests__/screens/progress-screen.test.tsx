@@ -361,7 +361,7 @@ describe('mobile ProgressContent', () => {
   beforeEach(() => {
     accessibilityMocks.focusEffects.length = 0
     useChatStore.setState({ draft: '', contextualSuggestion: null })
-    useUIStore.getState().setAstraConversationOpen(false)
+    useUIStore.getState().setAiConversationOpen(false)
     mocks.useRealRepair = false
     theme.mode = 'dark'
     mocks.dragActive = false
@@ -733,7 +733,7 @@ describe('mobile ProgressContent', () => {
     const action = findPill(tree.root, 'progressScreen.goals.createAction')
     expect(action).toBeDefined()
     await TestRenderer.act(() => { (action.props.onPress as () => void)() })
-    expect(useUIStore.getState().astraConversationOpen).toBe(false)
+    expect(useUIStore.getState().aiConversationOpen).toBe(false)
   })
 
   it('lists each goal as a line that opens its own page', async () => {

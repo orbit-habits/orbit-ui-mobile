@@ -61,7 +61,7 @@ export function PendingReply({ ref }: Readonly<{ ref: Ref<PendingReplyHandle> }>
   }, [opacity, reducedMotion])
   const { t } = useTranslation()
   const dots = <Text style={{ color: tokens.fg1, fontSize: 15, lineHeight: 22 }}>{t('chat.trace.unknown')}</Text>
-  return <View testID="astra-pending" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={styles.row}>
+  return <View testID="ai-pending" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={styles.row}>
     {reducedMotion ? <View style={styles.dots}>{dots}</View> : <Animated.View style={[styles.dots, pulseStyle]}>{dots}</Animated.View>}
   </View>
 }

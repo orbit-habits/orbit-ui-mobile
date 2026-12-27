@@ -20,8 +20,8 @@ interface HabitListEmptyStateProps {
   actionIcon?: 'refresh'
   actionLabel?: string
   onAction?: () => void
-  askAstraLabel?: string
-  onAskAstra?: () => void
+  askAiLabel?: string
+  onAskAi?: () => void
   variant?: 'primary' | 'secondary'
 }
 
@@ -31,14 +31,14 @@ export function HabitListEmptyState({
   actionIcon,
   actionLabel,
   onAction,
-  askAstraLabel,
-  onAskAstra,
+  askAiLabel,
+  onAskAi,
   variant = 'primary',
 }: Readonly<HabitListEmptyStateProps>) {
   const { left, right } = useScreen()
-  const isAstraPrompt = variant === 'primary'
+  const isAiPrompt = variant === 'primary'
   const hasDistinctDescription = Boolean(description) && description !== title
-  const showAstraAction = isAstraPrompt && Boolean(askAstraLabel) && Boolean(onAskAstra)
+  const showAiAction = isAiPrompt && Boolean(askAiLabel) && Boolean(onAskAi)
   const action = actionIcon && actionLabel
     ? <RetryWay label={actionLabel} onRetry={onAction} />
     : actionLabel ? <PillButton onClick={onAction}>{actionLabel}</PillButton> : null
@@ -46,10 +46,10 @@ export function HabitListEmptyState({
     <View style={[styles.container, { paddingLeft: left, paddingRight: right }]}>
       <BigTitle max={32}>{title}</BigTitle>
       {hasDistinctDescription ? <Lead>{description}</Lead> : null}
-      {action || showAstraAction ? (
+      {action || showAiAction ? (
         <ActionRow>
           {action}
-          {showAstraAction && askAstraLabel ? <PillButton variant="ghost" onClick={onAskAstra}>{askAstraLabel}</PillButton> : null}
+          {showAiAction && askAiLabel ? <PillButton variant="ghost" onClick={onAskAi}>{askAiLabel}</PillButton> : null}
         </ActionRow>
       ) : null}
     </View>

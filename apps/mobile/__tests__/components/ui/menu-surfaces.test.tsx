@@ -63,7 +63,7 @@ describe('redesign menu ownership on Android', () => {
       onEdit: vi.fn(), onSkip: vi.fn(), onReschedule: vi.fn(), onAddSubHabit: vi.fn(), onMoveParent: vi.fn(),
       onDuplicate: vi.fn(), onEnterSelectMode: vi.fn(), onDrillInto: vi.fn(), onDelete: vi.fn(),
     }
-    const expectedLabels = ['common.edit', 'habits.actions.skip', 'habits.actions.rescheduleAstra',
+    const expectedLabels = ['common.edit', 'habits.actions.skip', 'habits.actions.rescheduleAi',
       'habits.actions.addSubHabit', 'habits.actions.moveUnder', 'habits.actions.duplicate', 'common.select',
       'habits.actions.openSubHabits', 'habits.actions.delete']
     let tree!: ReturnType<typeof TestRenderer.create>

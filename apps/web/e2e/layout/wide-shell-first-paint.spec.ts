@@ -24,8 +24,8 @@ for (const locale of ['en', 'pt-BR'] as const) {
           const measure = () => page.evaluate(() => {
             const tops = (selector: string) => Array.from(document.querySelectorAll(selector), (element) => element.getBoundingClientRect().top)
             return {
-              destinations: tops('[data-shell-sidebar] nav > :not([data-shell-astra-row])'),
-              astra: Array.from(document.querySelectorAll('[data-shell-astra-row]'))
+              destinations: tops('[data-shell-sidebar] nav > :not([data-shell-conversation-entry])'),
+              ai: Array.from(document.querySelectorAll('[data-shell-conversation-entry]'))
                 .filter((element) => element.getClientRects().length > 0)
                 .map((element) => element.getBoundingClientRect().top),
               account: tops('[data-shell-account]'),
@@ -38,7 +38,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
           const assertChrome = async (hydrated: boolean) => {
             if (width >= 1024) {
               await expect(sidebar).toBeVisible()
-              await expect(sidebar.locator('[data-shell-astra-row]')).toBeVisible()
+              await expect(sidebar.locator('[data-shell-conversation-entry]')).toBeVisible()
               await expect(sidebarBell).toBeVisible()
               await expect(headerBell).toBeHidden()
               await expect(composer).toBeHidden()
@@ -47,11 +47,11 @@ for (const locale of ['en', 'pt-BR'] as const) {
             } else {
               await expect(sidebar).toBeHidden()
               await expect(sidebarBell).toBeHidden()
-              await expect(sidebar.locator('[data-shell-astra-row]')).toBeHidden()
+              await expect(sidebar.locator('[data-shell-conversation-entry]')).toBeHidden()
               if (hydrated) await expect(headerBell).toBeVisible()
               await expect(page.locator('[data-shell-tab-bar]')).toBeVisible()
               await expect(composer).toHaveCount(0)
-              if (destination === 'today' && hydrated) await expect(page.getByRole('button', { name: words.shell.astraButton.open, exact: true }).filter({ visible: true }).first()).toBeVisible()
+              if (destination === 'today' && hydrated) await expect(page.getByRole('button', { name: words.shell.conversationEntry.open, exact: true }).filter({ visible: true }).first()).toBeVisible()
             }
           }
           try {
@@ -61,7 +61,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
             await assertChrome(false)
             const first = await measure()
             expect(first.destinations).toHaveLength(4)
-            expect(first.astra).toHaveLength(width >= 1024 ? 1 : 0)
+            expect(first.ai).toHaveLength(width >= 1024 ? 1 : 0)
             expect(first.account).toHaveLength(1)
             releaseScripts()
             await page.waitForLoadState('load')
@@ -91,19 +91,19 @@ for (const locale of ['en', 'pt-BR'] as const) {
 for (const locale of ['en', 'pt-BR'] as const) {
   const words = locale === 'en' ? en : ptBR
   for (const width of [412, 1000]) {
-    test.describe(`Hoje Astra draft across the wide breakpoint from ${width}px in ${locale}`, () => {
+    test.describe(`Hoje Orbit draft across the wide breakpoint from ${width}px in ${locale}`, () => {
       test.use({ appLocale: locale, viewport: { width, height: 915 } })
       test('retains the layer draft while Hoje has no composer', async ({ page }) => {
-        await page.goto('/?astra=open')
+        await page.goto('/?orbit=open')
         const conversation = page.locator('[data-shell-conversation]')
         await expect(conversation).toBeVisible()
         await conversation.locator('[data-composer-input]').fill('Retained draft')
         await conversation.getByRole('button', { name: words.common.closeConversation, exact: true }).click()
         await expect(page.locator('[data-composer-root]')).toHaveCount(0)
         await page.setViewportSize({ width: 1100, height: 915 })
-        await expect(page.locator('[data-shell-astra-row]')).toBeVisible()
-        await expect(page.locator('[data-astra-button]')).toHaveCount(0)
-        await page.locator('[data-shell-astra-row]').click()
+        await expect(page.locator('[data-shell-conversation-entry]')).toBeVisible()
+        await expect(page.locator('[data-conversation-entry-button]')).toHaveCount(0)
+        await page.locator('[data-shell-conversation-entry]').click()
         await expect(conversation.locator('[data-composer-input]')).toHaveValue('Retained draft')
         await page.setViewportSize({ width, height: 915 })
         await expect(conversation.locator('[data-composer-input]')).toHaveValue('Retained draft')

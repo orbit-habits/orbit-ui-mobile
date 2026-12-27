@@ -21,7 +21,7 @@ for (const [language, text] of [['en', en], ['pt-BR', ptBR]] as const) {
         steps.getByRole('button', { name: `${text.today.setupChecklist.items[key]}${done ? `, ${text.habits.statusDot.done}` : ''}`, exact: true })
       await expect(stepNamed('createHabit', true)).toBeVisible()
       await expect(stepNamed('logHabit', false)).toBeVisible()
-      await expect(stepNamed('tryAstra', false)).toBeVisible()
+      await expect(stepNamed('tryAi', false)).toBeVisible()
 
       const profileBeforeLog = (await (await page.request.get('/api/profile')).json()) as {
         hasCreatedFirstHabit: boolean
@@ -36,7 +36,7 @@ for (const [language, text] of [['en', en], ['pt-BR', ptBR]] as const) {
       await today.seeDay()
       await expect(stepNamed('createHabit', true)).toBeVisible()
       await expect(stepNamed('logHabit', true)).toBeVisible({ timeout: 10_000 })
-      await expect(stepNamed('tryAstra', false)).toBeVisible()
+      await expect(stepNamed('tryAi', false)).toBeVisible()
 
       const profileAfterLog = (await (await page.request.get('/api/profile')).json()) as {
         hasCreatedFirstHabit: boolean

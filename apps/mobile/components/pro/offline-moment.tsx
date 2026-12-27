@@ -14,7 +14,7 @@ export function OfflineMoment({ onRetry }: Readonly<{ onRetry: () => void }>) {
       <MomentScreen
         announce="alert"
         title={t('offline.title')}
-        line={t('todayAstra.offline')}
+        line={t('todayAi.offline')}
         scene={SCENE}
         ways={<RetryWay label={t('common.retry')} onRetry={onRetry} />}
       />

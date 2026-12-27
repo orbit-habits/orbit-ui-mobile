@@ -7,12 +7,12 @@ import type { ChatMessage } from '@orbit/shared/types/chat'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { NextIntlClientProvider } from 'next-intl'
 import en from '@orbit/shared/i18n/en.json'
-import { AstraConversation } from '@/components/chat/conversation'
+import { AiConversation } from '@/components/chat/conversation'
 import { useChatStore } from '@/stores/chat-store'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/', useSearchParams: () => new URLSearchParams() }))
 
-type ChatController = Parameters<typeof AstraConversation>[0]['chat']
+type ChatController = Parameters<typeof AiConversation>[0]['chat']
 const words = { placeholder: 'Ask Orbit', send: 'Send', suggestionsLabel: 'Suggestions' }
 let drawn: { turns: number; field: boolean }[] = []
 
@@ -26,7 +26,7 @@ function Conversation() {
     composerProps: { state: 'idle', value: '', suggestions: [], words, voiceWords: words, onChangeValue: vi.fn(), onSend: vi.fn() },
   } as unknown as ChatController
   return <Profiler id="conversation" onRender={() => { drawn.push({ turns: document.querySelectorAll('article').length, field: document.querySelector('textarea') !== null }) }}>
-    <AstraConversation chat={chat} />
+    <AiConversation chat={chat} />
   </Profiler>
 }
 

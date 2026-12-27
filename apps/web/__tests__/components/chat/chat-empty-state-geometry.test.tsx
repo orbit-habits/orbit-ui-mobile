@@ -11,7 +11,7 @@ import { resolve } from 'node:path'
 import en from '@orbit/shared/i18n/en.json'
 import pt from '@orbit/shared/i18n/pt-BR.json'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
-import { AstraConversation } from '@/components/chat/conversation'
+import { AiConversation } from '@/components/chat/conversation'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
@@ -25,7 +25,7 @@ vi.mock('@/components/shell/composer', () => ({
   Composer: () => <div style={{ height: 128 }} data-testid="pinned-composer" />,
 }))
 
-type ChatController = Parameters<typeof AstraConversation>[0]['chat']
+type ChatController = Parameters<typeof AiConversation>[0]['chat']
 
 function emptyChat(): ChatController {
   return {
@@ -68,7 +68,7 @@ describe('Empty conversation geometry in Chromium', () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: width >= Number(query.match(/min-width: (\d+)px/)?.[1] ?? Infinity), addEventListener: vi.fn(), removeEventListener: vi.fn() }))
     const { container } = render(
       <NextIntlClientProvider locale={locale} messages={messages}>
-        <div style={{ width: Math.min(width, 740), height, marginInline: 'auto' }}><AstraConversation chat={emptyChat()} /></div>
+        <div style={{ width: Math.min(width, 740), height, marginInline: 'auto' }}><AiConversation chat={emptyChat()} /></div>
       </NextIntlClientProvider>,
     )
     const page = await browser.newPage({ viewport: { width, height } })

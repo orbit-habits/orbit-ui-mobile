@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router'
 import { StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import type { Profile } from '@orbit/shared/types/profile'
-import { createAstraAllowanceTranslator } from '@orbit/shared/utils'
+import { createAiAllowanceTranslator } from '@orbit/shared/utils'
 import { getProfileTrialEndHint } from '@orbit/shared/utils/profile-navigation'
 import { Press } from '@/components/kit/press'
 import { usePaperTokens } from '@/components/kit/paper'
@@ -15,7 +15,7 @@ import { buildUpgradeHref } from '@/lib/upgrade-route'
 export function ProfileUsage({ profile }: Readonly<{ profile: Profile }>) {
   const { t, i18n } = useTranslation()
   const router = useRouter()
-  const translate = createAstraAllowanceTranslator(t, profile, i18n.language)
+  const translate = createAiAllowanceTranslator(t, profile, i18n.language)
   const used = profile.aiMessagesUsed
   const limit = profile.aiMessagesLimit
   const left = Math.max(0, limit - used)

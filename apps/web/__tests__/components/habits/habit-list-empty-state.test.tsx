@@ -19,7 +19,7 @@ describe('the Hoje empty state actions on web', () => {
     [1280, 'ghost'],
   ] as const)('pairs the filled create action with a quiet ask action at %ipx, and keeps Orbit off the fill', (width, quiet) => {
     setWidth(width)
-    render(<HabitListEmptyState title="No habits yet" description="" actionLabel="Create manually" onAction={vi.fn()} askAstraLabel="Ask Orbit" onAskAstra={vi.fn()} />)
+    render(<HabitListEmptyState title="No habits yet" description="" actionLabel="Create manually" onAction={vi.fn()} askAiLabel="Ask Orbit" onAskAi={vi.fn()} />)
     const create = screen.getByRole('button', { name: 'Create manually' })
     const ask = screen.getByRole('button', { name: 'Ask Orbit' })
     expect([create.getAttribute('data-variant'), ask.getAttribute('data-variant')]).toEqual(['primary', quiet])

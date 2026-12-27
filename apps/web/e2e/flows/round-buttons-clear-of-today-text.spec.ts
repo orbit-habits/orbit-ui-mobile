@@ -24,7 +24,7 @@ async function crossedButtons(page: Page, text: string) {
       }
       return crossed
     },
-    { text, labels: [words.shell.astraButton.open, words.nav.createHabit] },
+    { text, labels: [words.shell.conversationEntry.open, words.nav.createHabit] },
   )
 }
 

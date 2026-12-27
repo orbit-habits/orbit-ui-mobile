@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { EARLIER_USER_COLUMNS } from '@orbit/shared/chat'
 import en from '@orbit/shared/i18n/en.json'
-import { expect, test } from './support'
+import { expect, openConversation, test } from './support'
 
 const database = `orbit_factory_${Number(process.env.ORBIT_SLOT ?? 0)}`
 const psql = (statement: string) =>
@@ -10,9 +11,9 @@ const psql = (statement: string) =>
 const quote = (value: string) => `'${value.replaceAll("'", "''")}'`
 
 const reopenChecklistBeforeFirstAiTurn = (userId: string) =>
-  psql(`UPDATE "Users" SET "HasTriedAi" = false, "HasTriedAstra" = false, "HasCompletedOnboardingChecklist" = false WHERE "Id" = ${quote(userId)}`)
+  psql(`UPDATE "Users" SET "HasTriedAi" = false, "${EARLIER_USER_COLUMNS.hasTriedAi}" = false, "HasCompletedOnboardingChecklist" = false WHERE "Id" = ${quote(userId)}`)
 const storedTriedAi = (userId: string) => psql(`SELECT "HasTriedAi" FROM "Users" WHERE "Id" = ${quote(userId)}`).trim()
-const storedPreviousTriedAi = (userId: string) => psql(`SELECT "HasTriedAstra" FROM "Users" WHERE "Id" = ${quote(userId)}`).trim()
+const storedPreviousTriedAi = (userId: string) => psql(`SELECT "${EARLIER_USER_COLUMNS.hasTriedAi}" FROM "Users" WHERE "Id" = ${quote(userId)}`).trim()
 
 function storeAskedMultipleChoiceCard(userId: string, blockId: string) {
   const options = [{ Id: 'morning', Label: 'Morning' }, { Id: 'evening', Label: 'Evening' }]
@@ -35,8 +36,8 @@ test('a card answer that fails because the AI is unavailable does not say the se
   reopenChecklistBeforeFirstAiTurn(userId)
   storeAskedMultipleChoiceCard(userId, blockId)
 
-  await page.goto('/?astra=open')
-  const conversation = page.getByRole('dialog', { name: 'Orbit', exact: true })
+  await page.goto('/')
+  const conversation = await openConversation(page)
   await conversation.getByRole('checkbox', { name: 'Morning', exact: true }).click()
   const answered = page.waitForResponse(response => response.request().method() === 'POST' && Boolean(response.request().postData()?.includes(blockId)))
   await conversation.getByRole('button', { name: en.chat.choice.submit, exact: true }).click()

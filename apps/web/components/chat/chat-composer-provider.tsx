@@ -16,8 +16,8 @@ import { useUIStore } from '@/stores/ui-store'
 import { ChatComposerContext } from './chat-composer-context'
 import './chat.css'
 
-const AstraConversation = dynamic(
-  () => loadConversation().then((module) => module.AstraConversation),
+const AiConversation = dynamic(
+  () => loadConversation().then((module) => module.AiConversation),
   { ssr: false, loading: () => <ConversationOpening /> },
 )
 
@@ -27,10 +27,10 @@ const Composer = dynamic(() => import('@/components/shell/composer').then((modul
 
 function ConversationOpening() {
   const t = useTranslations()
-  const setAstraConversationOpen = useUIStore((state) => state.setAstraConversationOpen)
+  const setAiConversationOpen = useUIStore((state) => state.setAiConversationOpen)
   useEffect(() => () => { requestAnimationFrame(focusOpenedConversation) }, [])
   return <div data-conversation-opening="" className="cv">
-    <div className="cv-top"><TopBar onBack={() => setAstraConversationOpen(false)} backLabel={t('common.closeConversation')} /></div>
+    <div className="cv-top"><TopBar onBack={() => setAiConversationOpen(false)} backLabel={t('common.closeConversation')} /></div>
     <div className="cv-sky" />
     <div className="cv-ask"><PageSkeleton shape="talk" label={t('common.loading')} top={null} /></div>
     <section data-paper="flip" className="k-desk cv-desk"><div className="cv-desk-in k-load-part">{['58%', '40%', '52%', '72%'].map((width) => <span key={width} className="flex items-center" style={{ minHeight: 48 }}><i style={{ width, height: 14 }} /></span>)}</div></section>
@@ -52,22 +52,22 @@ export function ChatComposerProvider({ children, ...options }: Readonly<UseChatC
 export function ShellChatComposer({ kind = 'chat' }: Readonly<{ kind?: 'chat' | 'habit' }>) {
   const t = useTranslations()
   const { composerProps, composerInputId } = useShellChat()
-  const setAstraConversationOpen = useUIStore((state) => state.setAstraConversationOpen)
+  const setAiConversationOpen = useUIStore((state) => state.setAiConversationOpen)
   const goalPage = isGoalPagePath(usePathname())
   const props = kind === 'habit' && composerProps.state !== 'atLimit'
-    ? { ...composerProps, suggestions: [], words: { ...composerProps.words, placeholder: t('habits.detail.askAstra'), placeholderShort: undefined } } as typeof composerProps
-    : goalPage ? { ...composerProps, suggestions: [], words: { ...composerProps.words, placeholder: t('goals.detail.askAstraEyebrow'), placeholderShort: undefined } } as typeof composerProps : composerProps
+    ? { ...composerProps, suggestions: [], words: { ...composerProps.words, placeholder: t('habits.detail.askAi'), placeholderShort: undefined } } as typeof composerProps
+    : goalPage ? { ...composerProps, suggestions: [], words: { ...composerProps.words, placeholder: t('goals.detail.askAiEyebrow'), placeholderShort: undefined } } as typeof composerProps : composerProps
   return (
     <Composer
       {...props}
       inputId={composerInputId}
-      onOpenConversation={() => setAstraConversationOpen(true)}
+      onOpenConversation={() => setAiConversationOpen(true)}
     />
   )
 }
 
 export function ShellChatConversation({ notice }: Readonly<{ notice?: ReactNode }>) {
-  return <AstraConversation chat={useShellChat()} notice={notice} />
+  return <AiConversation chat={useShellChat()} notice={notice} />
 }
 
 export function ChatFileInputs() {

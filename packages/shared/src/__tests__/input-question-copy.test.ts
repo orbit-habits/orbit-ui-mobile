@@ -72,7 +72,7 @@ it.each(Object.entries(SCREEN_QUESTIONS).flatMap(([screen, keys]) => [{ screen, 
   expect(new Set(questions).size).toBe(questions.length)
 })
 
-it.each([{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR }])('names the Astra record filter icon by its action, apart from the field question, in $locale', ({ messages }) => {
+it.each([{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR }])('names the Orbit record filter icon by its action, apart from the field question, in $locale', ({ messages }) => {
   const action = lookup(messages, 'chat.recordList.filterAction')
   expect(typeof action).toBe('string')
   expect(action as string).not.toMatch(/\?/)

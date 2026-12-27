@@ -10,7 +10,7 @@ import { LAYOUT_ORIGIN } from '../support/env'
 import { LAYOUT_FIXED_TIME } from './clock.mjs'
 import { test } from './upgrade-fixtures'
 
-const TALK = { name: en.shell.astraButton.open, exact: true } as const
+const TALK = { name: en.shell.conversationEntry.open, exact: true } as const
 const conversation = '[data-shell-conversation="overlay"]'
 const sizes = [{ width: 320, height: 640 }, { width: 360, height: 640 }, { width: 390, height: 844 }, { width: 412, height: 915 }]
 const views = [{ name: 'Today', radio: en.habits.viewToday }, { name: 'All', radio: en.habits.viewAll }, { name: 'General', radio: en.habits.viewGeneral }]

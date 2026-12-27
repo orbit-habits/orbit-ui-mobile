@@ -52,10 +52,9 @@ function settlingCheckout<Interval>(isSettling: boolean, checkoutLoading: Interv
 const BILLING_PROVIDER: Partial<Record<string, 'play' | 'app_store'>> = { play: 'play', app_store: 'app_store' }
 const PORTAL_RETURN_KEY = 'orbit.subscription.portal-return'
 const AI_SETTINGS_ROUTE = '/profile/ai'
-const LEGACY_AI_SETTINGS_ROUTE = '/profile/astra'
 
 function knownOrigin(from: string | null): string | null {
-  return from === AI_SETTINGS_ROUTE || from === LEGACY_AI_SETTINGS_ROUTE ? AI_SETTINGS_ROUTE : null
+  return from === AI_SETTINGS_ROUTE ? AI_SETTINGS_ROUTE : null
 }
 
 function purchaseOrigin(from: string | null): string | null {

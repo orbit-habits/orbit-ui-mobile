@@ -256,7 +256,7 @@ describe('usePushNotifications', () => {
     }))
     ;({ queryClient } = await import('@/lib/query-client'))
     ;({ useUIStore } = await import('@/stores/ui-store'))
-    useUIStore.setState({ astraConversationOpen: false })
+    useUIStore.setState({ aiConversationOpen: false })
     pushNotificationsModule = await import('@/hooks/use-push-notifications')
     pushNotificationsModule.__setNotificationsModuleForTests(notificationsModule)
     usePushNotifications = pushNotificationsModule.usePushNotifications
@@ -1114,8 +1114,8 @@ describe('usePushNotifications', () => {
     ['/goals?status=Active', '/progress/goals?status=Active', false],
     ['/progress?wrapped=month&year=2026&month=8', '/wrapped?period=month&year=2026&month=8', false],
     ['/profile', '/profile', false],
-  ])('routes the accepted push %s and applies its Astra overlay intent', async (url, destination, opensAstra) => {
-    useUIStore.getState().setAstraConversationOpen(true)
+  ])('routes the accepted push %s and applies its Orbit overlay intent', async (url, destination, opensAi) => {
+    useUIStore.getState().setAiConversationOpen(true)
     await renderHarness()
     await flush()
     const listener = vi.mocked(notificationsModule.addNotificationResponseReceivedListener).mock.calls.at(-1)![0]
@@ -1133,7 +1133,7 @@ describe('usePushNotifications', () => {
     })
     await flush()
     expect(router.push).toHaveBeenCalledWith(destination)
-    expect(useUIStore.getState().astraConversationOpen).toBe(opensAstra)
+    expect(useUIStore.getState().aiConversationOpen).toBe(opensAi)
   })
 
   it('routes the Wrapped response that launched the app before listener registration', async () => {
@@ -1158,7 +1158,7 @@ describe('usePushNotifications', () => {
     const renderer = await renderHarness()
     await flush()
     expect(router.push).not.toHaveBeenCalled()
-    expect(useUIStore.getState().astraConversationOpen).toBe(false)
+    expect(useUIStore.getState().aiConversationOpen).toBe(false)
     expect(notificationsModule.clearLastNotificationResponse).not.toHaveBeenCalled()
     mocks.auth.isAuthenticated = true
     mocks.auth.user = { userId: 'user-1' }
@@ -1167,7 +1167,7 @@ describe('usePushNotifications', () => {
     })
     await flush()
     expect(router.push).toHaveBeenCalledExactlyOnceWith('/')
-    expect(useUIStore.getState().astraConversationOpen).toBe(true)
+    expect(useUIStore.getState().aiConversationOpen).toBe(true)
     expect(notificationsModule.clearLastNotificationResponse).toHaveBeenCalledTimes(1)
     await TestRenderer.act(() => renderer.update(<></>))
   })
@@ -1235,7 +1235,7 @@ describe('usePushNotifications', () => {
       '/wrapped?period=month&year=2026&month=8',
     )
     expect(router.push).toHaveBeenNthCalledWith(2, '/')
-    expect(useUIStore.getState().astraConversationOpen).toBe(true)
+    expect(useUIStore.getState().aiConversationOpen).toBe(true)
   })
 
   it('reports unsupported and no-ops the actions when the module is unavailable', async () => {

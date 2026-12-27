@@ -13,7 +13,7 @@ import { createMockProfile } from './factories'
 
 describe('profile-navigation', () => {
   it('keeps the four profile pages in order', () => {
-    expect(PROFILE_SUBMENUS.map((submenu) => 'iconKey' in submenu ? submenu.iconKey : undefined)).toEqual(['account', 'preferences', 'astra', 'notifications'])
+    expect(PROFILE_SUBMENUS.map((submenu) => 'iconKey' in submenu ? submenu.iconKey : undefined)).toEqual(['account', 'preferences', 'ai', 'notifications'])
     expect(PROFILE_SUBMENUS.map(({ route }) => route)).toEqual([
       '/profile/account', '/profile/preferences', '/profile/ai', '/profile/notifications',
     ])

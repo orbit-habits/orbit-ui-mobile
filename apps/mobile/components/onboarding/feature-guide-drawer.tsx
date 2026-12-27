@@ -11,7 +11,7 @@ import { getWidgetCopy, type WidgetCopy } from '@orbit/shared/utils/advanced-set
 
 type SectionKey =
   | 'habits'
-  | 'astra'
+  | 'ai'
   | 'connect'
   | 'progress'
   | 'calendar'
@@ -22,7 +22,7 @@ type SectionKey =
 const tabs: { key: SectionKey; labelKey: string }[] = [
   { key: 'habits', labelKey: 'onboarding.featureGuide.habits' },
   { key: 'calendar', labelKey: 'onboarding.featureGuide.calendar' },
-  { key: 'astra', labelKey: 'onboarding.featureGuide.astra' },
+  { key: 'ai', labelKey: 'onboarding.featureGuide.ai' },
   { key: 'connect', labelKey: 'onboarding.featureGuide.connect' },
   { key: 'rewards', labelKey: 'onboarding.featureGuide.rewards' },
   { key: 'progress', labelKey: 'onboarding.featureGuide.progress' },
@@ -43,16 +43,16 @@ function buildWidgetItems({ guideTodayKey, guideOpensKey }: WidgetCopy): Section
 }
 
 const sectionItems: Record<Exclude<SectionKey, 'widget'>, SectionItem[]> = {
-  astra: [
-    { titleKey: 'onboarding.featureGuide.astraSection.canDoTitle', descKey: 'onboarding.featureGuide.astraSection.canDoDesc' },
-    { titleKey: 'onboarding.featureGuide.astraSection.toolsBreadthTitle', descKey: 'onboarding.featureGuide.astraSection.toolsBreadthDesc' },
-    { titleKey: 'onboarding.featureGuide.astraSection.manageTitle', descKey: 'onboarding.featureGuide.astraSection.manageDesc' },
-    { titleKey: 'onboarding.featureGuide.astraSection.insightsTitle', descKey: 'onboarding.featureGuide.astraSection.insightsDesc' },
-    { titleKey: 'onboarding.featureGuide.astraSection.reschedulingTitle', descKey: 'onboarding.featureGuide.astraSection.reschedulingDesc' },
-    { titleKey: 'onboarding.featureGuide.astraSection.imageTitle', descKey: 'onboarding.featureGuide.astraSection.imageDesc' },
-    { titleKey: 'onboarding.featureGuide.astraSection.voiceTitle', descKey: 'onboarding.featureGuide.astraSection.voiceDesc' },
-    { titleKey: 'onboarding.featureGuide.astraSection.cannotDoTitle', descKey: 'onboarding.featureGuide.astraSection.cannotDoDesc' },
-    { titleKey: 'onboarding.featureGuide.astraSection.tipsTitle', descKey: 'onboarding.featureGuide.astraSection.tipsDesc' },
+  ai: [
+    { titleKey: 'onboarding.featureGuide.aiSection.canDoTitle', descKey: 'onboarding.featureGuide.aiSection.canDoDesc' },
+    { titleKey: 'onboarding.featureGuide.aiSection.toolsBreadthTitle', descKey: 'onboarding.featureGuide.aiSection.toolsBreadthDesc' },
+    { titleKey: 'onboarding.featureGuide.aiSection.manageTitle', descKey: 'onboarding.featureGuide.aiSection.manageDesc' },
+    { titleKey: 'onboarding.featureGuide.aiSection.insightsTitle', descKey: 'onboarding.featureGuide.aiSection.insightsDesc' },
+    { titleKey: 'onboarding.featureGuide.aiSection.reschedulingTitle', descKey: 'onboarding.featureGuide.aiSection.reschedulingDesc' },
+    { titleKey: 'onboarding.featureGuide.aiSection.imageTitle', descKey: 'onboarding.featureGuide.aiSection.imageDesc' },
+    { titleKey: 'onboarding.featureGuide.aiSection.voiceTitle', descKey: 'onboarding.featureGuide.aiSection.voiceDesc' },
+    { titleKey: 'onboarding.featureGuide.aiSection.cannotDoTitle', descKey: 'onboarding.featureGuide.aiSection.cannotDoDesc' },
+    { titleKey: 'onboarding.featureGuide.aiSection.tipsTitle', descKey: 'onboarding.featureGuide.aiSection.tipsDesc' },
   ],
   connect: [
     { titleKey: 'onboarding.featureGuide.connectSection.mcpTitle', descKey: 'onboarding.featureGuide.connectSection.mcpDesc' },
