@@ -11,6 +11,13 @@ export { mapCompletionSeries } from './completion-series'
 export { createClientId } from './client-id'
 export { getAllDoneOnDate, isHabitLoggedOnDate, isHabitSkippedOnDate } from './all-done'
 export {
+  MIN_LOOSE_TASKS_TO_ORGANIZE,
+  isLooseOpenTodayTask,
+  countLooseOpenTodayTasks,
+  shouldShowOrganizeTodayTasks,
+  type OrganizeTodayTasksVisibilityInput,
+} from './organize-today-tasks'
+export {
   buildAccountScopedStorageKey,
   readAccountScopedFlag,
   type AccountScopedFlagState,

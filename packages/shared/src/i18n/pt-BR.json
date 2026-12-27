@@ -4718,6 +4718,10 @@
     "pick": {
       "title": "Selecionar hábitos"
     },
+    "organizeTasks": {
+      "action": "Organizar tarefas",
+      "prompt": "Organize minhas tarefas de hoje no menor número de itens possível."
+    },
     "failTitle": "Hoje|não abriu",
     "loadError": "O servidor não enviou seu dia. Tente de novo em alguns minutos."
   },

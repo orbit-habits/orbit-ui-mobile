@@ -29,7 +29,7 @@ import { RetryWay } from '@/components/kit/ways'
 import { useOffline } from '@/hooks/use-offline'
 import type { TodayInitialHabits } from './today-initial-data'
 import { useTodayPage, type TodayView } from './use-today-page'
-import { boundaryKey, TodayHabitsPanel, TodayOverlays } from './today-page-view'
+import { boundaryKey, TodayHabitsPanel, TodayOrganizeTasks, TodayOverlays } from './today-page-view'
 
 interface TodayPageClientProps {
   initialToday: string
@@ -159,7 +159,7 @@ function TodayEmpty({ view, hasHabits, top, words, children }: Readonly<{ view: 
   )
 }
 
-function TodayHead({ view, roots, menu }: Readonly<{ view: TodayView; roots: readonly NormalizedHabit[]; menu: TodayDateControlProps }>) {
+function TodayHead({ view, roots, menu, hasProAccess }: Readonly<{ view: TodayView; roots: readonly NormalizedHabit[]; menu: TodayDateControlProps; hasProAccess: boolean }>) {
   const t = useTranslations()
   const boundary = view.activeView === 'today' ? boundaryKey(getTodayBoundary(view.nav.dateStr, view.nav.today)) : null
   return (
@@ -167,6 +167,7 @@ function TodayHead({ view, roots, menu }: Readonly<{ view: TodayView; roots: rea
       {showsDayRow(view) ? <TodayDayRow nav={view.nav.dateNav} done={roots.filter((habit) => isHabitDoneForRange(habit)).length} total={roots.length} menu={menu} /> : null}
       {boundary ? <p className="k-where k-note">{t(boundary)}</p> : null}
       <ListFilter field={view.search.field} />
+      <TodayOrganizeTasks view={view} hasProAccess={hasProAccess} />
     </>
   )
 }
@@ -233,7 +234,7 @@ function TodayPageContent({ initialToday, initialHabits, preloadedProfile }: Rea
   return (
     <PageScreen name={t('nav.today')} fill top={top} sceneSlot={<DayScene store={dayScene} select={view.isSelectMode} />}
       dock={<TodayDock view={view} completedDay={completedDay} preloadedProfile={preloadedProfile} />}
-      head={<TodayHead view={view} roots={roots} menu={menu} />}>
+      head={<TodayHead view={view} roots={roots} menu={menu} hasProAccess={Boolean(profile?.hasProAccess)} />}>
       <TodayBody select={view.isSelectMode}>{body}</TodayBody>
     </PageScreen>
   )

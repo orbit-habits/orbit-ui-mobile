@@ -4718,6 +4718,10 @@
     "pick": {
       "title": "Select habits"
     },
+    "organizeTasks": {
+      "action": "Organize tasks",
+      "prompt": "Organize today's tasks into as few items as possible."
+    },
     "failTitle": "Today|did not open",
     "loadError": "The server did not send your day. Try again in a few minutes."
   },

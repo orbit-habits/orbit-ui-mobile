@@ -1,0 +1,45 @@
+# Ticket 3071: Organize today's loose tasks with one tap on Hoje (Pro).
+# Shows only on Hoje on today when at least 5 open one-time tasks have no parent, opens the conversation,
+# proposes groups on one approval card, and shows the groups on Hoje after approval.
+appId: org.useorbit.app
+---
+- runScript:
+    file: parts/seed-today-tasks.js
+    env:
+      EMAIL: ${PRO_EMAIL}
+- runFlow:
+    file: parts/sign-in.yaml
+    env:
+      EMAIL: ${PRO_EMAIL}
+- assertVisible: "Organize tasks|Organizar tarefas"
+- tapOn: "All|Todos"
+- waitForAnimationToEnd
+- assertNotVisible: "Organize tasks|Organizar tarefas"
+- tapOn: "Today|Hoje"
+- waitForAnimationToEnd
+- assertVisible: "Organize tasks|Organizar tarefas"
+- tapOn: "Organize tasks|Organizar tarefas"
+- extendedWaitUntil:
+    visible:
+      id: "pending-band"
+    timeout: 120000
+- assertVisible: ".*(Bills and bank|Contas e banco).*"
+# With the keyboard open, the fixed composer sits around y=45..60%, so swipe inside the upper thread viewport to reach the card actions.
+- waitForAnimationToEnd
+- repeat:
+    times: 4
+    commands:
+      - swipe:
+          start: 50%, 38%
+          end: 50%, 16%
+          duration: 200
+- waitForAnimationToEnd
+- tapOn:
+    id: "button-primary-sm"
+- extendedWaitUntil:
+    visible: "Done|Concluído|Feito"
+    timeout: 60000
+- tapOn: "Close conversation|Fechar conversa"
+- waitForAnimationToEnd
+- assertVisible: ".*(Bills and bank|Contas e banco).*"
+- assertNotVisible: "Organize tasks|Organizar tarefas"

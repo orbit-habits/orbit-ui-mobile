@@ -3,15 +3,20 @@
 import { useEffect } from 'react'
 import { getTodayBoundary, showsCompletedHabits } from '@orbit/shared/utils'
 import { useTranslations } from 'next-intl'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import dynamic from 'next/dynamic'
 import { plural } from '@/lib/plural'
+import { useOptionalShellChat } from '@/components/chat/chat-composer-context'
+import { ToolPill } from '@/components/kit/tool-pill'
 import { FirstSteps } from '@/components/today/first-steps'
 import { HabitList } from '@/components/habits/habit-list'
 import { useShellComposerSlot } from '@/components/shell/destination-shell'
+import { ListTree } from '@/components/ui/icons'
+import { ProBadge } from '@/components/ui/pro-badge'
 import { useOffline } from '@/hooks/use-offline'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
 import { useResetOnTodayReset } from '@/hooks/use-reset-on-today-reset'
+import { useUIStore } from '@/stores/ui-store'
 import type { SceneSpec } from '@orbit/shared/contracts/kit'
 import type { TodayView } from './use-today-page'
 
@@ -44,6 +49,36 @@ export function boundaryKey(boundary: ReturnType<typeof getTodayBoundary>): stri
   if (boundary === 'read-only') return 'habits.todayBoundary.readOnly'
   if (boundary === 'future') return 'habits.todayBoundary.future'
   return null
+}
+
+export function TodayOrganizeTasks({ view, hasProAccess }: Readonly<{ view: TodayView; hasProAccess: boolean }>) {
+  'use memo'
+  const t = useTranslations()
+  const router = useRouter()
+  const chat = useOptionalShellChat()
+  if (!view.canOrganizeTasks) return null
+  const action = t('today.organizeTasks.action')
+  const proLabel = t('common.proBadge')
+  const handlePress = () => {
+    if (!hasProAccess) {
+      router.push('/upgrade?from=%2F')
+      return
+    }
+    useUIStore.getState().setAstraConversationOpen(true)
+    void chat?.sendMessage(t('today.organizeTasks.prompt'))
+  }
+  return (
+    <div className="k-daytop pb-2" data-today-organize="">
+      <ToolPill
+        icon={ListTree}
+        trailing={hasProAccess ? undefined : <ProBadge />}
+        name={hasProAccess ? undefined : `${action}, ${proLabel}`}
+        onPress={handlePress}
+      >
+        {action}
+      </ToolPill>
+    </div>
+  )
 }
 
 export function TodayHabitsPanel({ view, steps = true, onDialScene }: Readonly<{ view: TodayView; steps?: boolean; onDialScene: (scene: SceneSpec | null) => void }>) {

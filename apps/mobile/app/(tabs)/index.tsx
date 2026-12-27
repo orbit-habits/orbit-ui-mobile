@@ -9,7 +9,7 @@ import { useFocusEffect, useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { useShellScrollToTopSlot } from '@/components/shell/shell-scroll-to-top-slot'
 import { ScrollToTopButton } from '@/components/ui/scroll-to-top-button'
-import { getAllDoneOnDate, getReturningInterval, getTodayBoundary, hasOpenHabitOnDate, isHabitDoneForRange, showsCompletedHabits, showsCompletedOnView, updateScrollToTopState, EMPTY_HABITS_BY_ID, type HabitFlowStepKey } from '@orbit/shared/utils'
+import { getAllDoneOnDate, getReturningInterval, getTodayBoundary, hasOpenHabitOnDate, isHabitDoneForRange, shouldShowOrganizeTodayTasks, showsCompletedHabits, showsCompletedOnView, updateScrollToTopState, EMPTY_HABITS_BY_ID, type HabitFlowStepKey } from '@orbit/shared/utils'
 import type { HabitsFilter, NormalizedHabit } from '@orbit/shared/types/habit'
 import { useHabitCountLoaded, useHabits } from '@/hooks/use-habit-queries'
 import { useUIStore } from '@/stores/ui-store'
@@ -22,8 +22,13 @@ import type { ActiveView } from '@orbit/shared/stores'
 import { buildTodayFilters } from './today-model'
 import { MomentScreen, PageScreen } from '@/components/kit/screens'
 import { PageSkeleton } from '@/components/kit/page-skeleton'
+import { ToolPill } from '@/components/kit/tool-pill'
 import { SelectTop } from '@/components/today/select-top'
 import { PillButton } from '@/components/ui/pill-button'
+import { ListTree } from '@/components/ui/icons'
+import { ProBadge } from '@/components/ui/pro-badge'
+import { useOptionalShellChat } from '@/components/chat/chat-composer-context'
+import { buildUpgradeHref } from '@/lib/upgrade-route'
 import { ListFilter, ListFilterLoading, TodayDayRow, TodayDayRowLoading, TodayListMenu, TodayTop } from '@/components/today/today-top'
 import { useHabitViewSearch } from '@/hooks/use-habit-view-search'
 import { useOverlayBack } from '@/hooks/use-overlay-back'
@@ -215,6 +220,36 @@ function TodayNotices({ boundaryKey }: Readonly<{ boundaryKey: string | null }>)
   return boundaryKey ? <View style={styles.notice}><CapacityNotice message={t(boundaryKey)} /></View> : null
 }
 
+function TodayOrganizeTasks({ show, hasProAccess }: Readonly<{ show: boolean; hasProAccess: boolean }>) {
+  const { t } = useTranslation()
+  const router = useRouter()
+  const chat = useOptionalShellChat()
+  const { left, right } = useScreen()
+  if (!show) return null
+  const action = t('today.organizeTasks.action')
+  const proLabel = t('common.proBadge')
+  const handlePress = () => {
+    if (!hasProAccess) {
+      router.push(buildUpgradeHref('/'))
+      return
+    }
+    useUIStore.getState().setAstraConversationOpen(true)
+    void chat?.sendMessage(t('today.organizeTasks.prompt'))
+  }
+  return (
+    <View testID="today-organize-tasks" style={[styles.organize, { paddingLeft: left, paddingRight: right }]}>
+      <ToolPill
+        icon={ListTree}
+        trailing={hasProAccess ? undefined : <ProBadge />}
+        name={hasProAccess ? undefined : `${action}, ${proLabel}`}
+        onPress={handlePress}
+      >
+        {action}
+      </ToolPill>
+    </View>
+  )
+}
+
 function toggleCollapseAll(list: HabitListHandle | null, collapsed: boolean) {
   if (collapsed) list?.expandAll()
   else list?.collapseAll()
@@ -382,6 +417,17 @@ function TodayScreenContent() {
   const topLevel = useMemo(() => [...habitsById.values()].filter((habit) => !habit.parentId), [habitsById])
   const progress = useMemo(() => ({ done: topLevel.filter((habit) => isHabitDoneForRange(habit)).length, total: topLevel.length }), [topLevel])
   const isToday = activeView === 'today'
+  const canOrganizeTasks = useMemo(() => shouldShowOrganizeTodayTasks({
+    activeView,
+    dateStr: date.dateStr,
+    today: date.today,
+    isSelectMode,
+    isFiltering: filtering,
+    inDrill: listSurfaceOpen,
+    hasFetched: habitsQuery.data !== undefined,
+    showLoadError: habitsQuery.isError && habitsQuery.data === undefined,
+    habits: habitsById.values(),
+  }), [activeView, date.dateStr, date.today, filtering, habitsById, habitsQuery.data, habitsQuery.isError, isSelectMode, listSurfaceOpen])
   const listMenu = (
     <TodayListMenu
       moreLabel={t('habits.listOptions')}
@@ -427,6 +473,7 @@ function TodayScreenContent() {
       <ScreenReaderHeading ref={headingRef} title={t('nav.today')} />
       {isToday && !isSelectMode ? dayHead : null}
       <ListFilter field={search.field} />
+      <TodayOrganizeTasks show={canOrganizeTasks} hasProAccess={profile?.hasProAccess === true} />
       <SelectSky show={isSelectMode} />
       <Animated.View style={[styles.listBand, motion.dayAnimatedStyle]}>
         <HabitList
@@ -494,4 +541,5 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   listBand: { flex: 1 },
   notice: { paddingHorizontal: 24 },
+  organize: { paddingBottom: 8 },
 })
