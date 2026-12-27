@@ -1,6 +1,6 @@
 import { SceneStage } from '@/components/kit/scene-slot'
 import { SceneLayerContext } from '@/components/scene'
-import { createContext, useContext, type ReactNode } from 'react'
+import { useContext, type ReactNode } from 'react'
 import { usePathname } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { isGoalPagePath } from '@orbit/shared/utils'
@@ -11,8 +11,7 @@ import { useChatComposer } from '@/hooks/use-chat-composer'
 import { useShowGeneralOnToday } from '@/lib/show-general-on-today-storage'
 import type { UseChatComposerOptions } from '@/hooks/use-chat-composer-types'
 import { useUIStore } from '@/stores/ui-store'
-
-const ChatComposerContext = createContext<ReturnType<typeof useChatComposer> | null>(null)
+import { ChatComposerContext } from './chat-composer-context'
 
 function useShellChat() {
   const chat = useContext(ChatComposerContext)

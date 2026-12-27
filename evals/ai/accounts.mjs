@@ -68,4 +68,66 @@ const sam = {
   goals: [],
 }
 
-export const ACCOUNTS = { rita, maya, lia, sam }
+/** Many loose one-time tasks across money, a new house and videos, with times, reminders, notes, a checklist, an overdue date and wordy titles. */
+const caio = {
+  name: 'Caio', language: 'pt-BR', plan: 'pro', clock24: true, weekStart: 1, tags: [],
+  habits: [
+    daily('Treino', { emoji: '🏋️', time: '07:00', rate: steady }),
+    daily('Ler 15 páginas', { emoji: '📖', time: '22:00', rate: weak }),
+    task('Pagar o boleto do condomínio de R$ 840 antes das cinco da tarde', 0, { description: 'Débito na conta principal' }),
+    task('Ligar pro gerente Marcos do Itaú pra pedir aumento do limite do cartão', 0, { time: '14:30', description: 'Agência Paulista' }),
+    task('Transferir R$ 1.200 do aluguel pro proprietário', 0),
+    task('Baixar extrato do Nubank', 0),
+    task('Guardar comprovante do IPTU na pasta', -2),
+    task('Visita técnica com o eletricista Roberto na casa nova pra ver o quadro', 0, { time: '16:00' }),
+    task('Separar documentos da pasta da casa nova', 0, { checklist: ['Contrato assinado', 'Laudo da vistoria', 'Chaves reserva'] }),
+    task('Comprar rolo, fita crepe e lona plástica pra pintura da casa nova', 0),
+    task('Medir parede da sala da casa nova', 0),
+    task('Fotografar relógio de luz da casa nova', 0),
+    task('Testar torneiras do banheiro da casa nova', 0),
+    task('Gravar vídeo sobre rotina da manhã mostrando o quadro novo', 0),
+    task('Cortar erros do vídeo de ontem', 0),
+    task('Exportar legenda do vídeo', 0),
+    task('Subir capa do vídeo no canal', 0),
+    task('Escrever descrição do vídeo com os links', 0, { description: 'Colocar link do livro e cupom' }),
+    task('Almoço com a mãe', 1, { time: '12:30', emoji: '🍝' }),
+    task('Pagar conta de internet', 0, { done: true, emoji: '🌐' }),
+    task('Trocar lâmpada da varanda', -2, { done: true }),
+  ],
+  goals: [],
+}
+
+/** Loose tasks for today with exact duplicates, a note and a timed reminder. */
+const nora = {
+  name: 'Nora', language: 'en', plan: 'pro', clock24: false, weekStart: 0, tags: [],
+  habits: [
+    daily('Morning walk', { emoji: '🚶', time: '07:30', rate: steady }),
+    task('Pay water bill', 0),
+    task('Pay water bill', 0),
+    task('Send tax forms to accountant', 0),
+    task('Send tax forms to accountant', 0),
+    task('Check Visa card statement', 0, { description: 'Look for duplicate hotel charge' }),
+    task('Transfer $450 to savings', 0),
+    task('Call locksmith for back door', 0, { time: '15:00' }),
+    task('Buy spare house keys', 0),
+    task('Oil front door hinges', 0),
+    task('Buy coffee beans', 0, { done: true, emoji: '☕' }),
+  ],
+  goals: [],
+}
+
+/** Five clean, short tasks on unrelated subjects, each already with an icon. */
+const vera = {
+  name: 'Vera', language: 'en', plan: 'pro', clock24: false, weekStart: 1, tags: [],
+  habits: [
+    daily('Stretch', { emoji: '🧘', time: '08:00', rate: steady }),
+    task('Dentist with Dr. Park', 0, { emoji: '🦷', time: '10:30', description: 'Bring X-ray' }),
+    task('Pick up passport', 0, { emoji: '🛂', time: '15:00' }),
+    task('Call grandma for her birthday', 0, { emoji: '🎂' }),
+    task('Tune guitar', 0, { emoji: '🎸' }),
+    task('Return Maria’s drill', 0, { emoji: '🪛' }),
+  ],
+  goals: [],
+}
+
+export const ACCOUNTS = { rita, maya, lia, sam, caio, nora, vera }

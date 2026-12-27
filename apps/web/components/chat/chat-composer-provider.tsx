@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useContext, useEffect, type ReactNode } from 'react'
+import { useContext, useEffect, type ReactNode } from 'react'
 import dynamic from 'next/dynamic'
 import { usePathname } from 'next/navigation'
 import { useTranslations } from 'next-intl'
@@ -13,6 +13,7 @@ import { focusOpenedConversation } from '@/components/shell/conversation-focus'
 import { useChatComposer } from '@/hooks/use-chat-composer'
 import type { UseChatComposerOptions } from '@/hooks/use-chat-composer-types'
 import { useUIStore } from '@/stores/ui-store'
+import { ChatComposerContext } from './chat-composer-context'
 import './chat.css'
 
 const AstraConversation = dynamic(
@@ -34,8 +35,6 @@ function ConversationOpening() {
     <div className="cv-ask"><PageSkeleton shape="talk" label={t('common.loading')} top={null} /></div>
     <section data-paper="flip" className="k-desk cv-desk"><div className="cv-desk-in k-load-part">{['58%', '40%', '52%', '72%'].map((width) => <span key={width} className="flex items-center" style={{ minHeight: 48 }}><i style={{ width, height: 14 }} /></span>)}</div></section>
   </div>}
-
-const ChatComposerContext = createContext<ReturnType<typeof useChatComposer> | null>(null)
 
 function useShellChat() {
   const chat = useContext(ChatComposerContext)

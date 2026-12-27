@@ -1,9 +1,9 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useHabitViewSearch } from '@/hooks/use-habit-view-search'
 import type { ActiveView } from '@orbit/shared/stores'
-import { showsCompletedOnView } from '@orbit/shared/utils'
+import { shouldShowOrganizeTodayTasks, showsCompletedOnView } from '@orbit/shared/utils'
 import { useAccountGeneration } from '@/hooks/use-session-reset'
 import { useUIStore } from '@/stores/ui-store'
 import { useResetOnTodayReset } from '@/hooks/use-reset-on-today-reset'
@@ -35,6 +35,7 @@ export interface TodayView {
   showCreateModal: boolean
   setListSurfaceOpen: (value: boolean) => void
   listSurfaceOpen: boolean
+  canOrganizeTasks?: boolean
 }
 
 export function useTodayPage(
@@ -97,6 +98,17 @@ export function useTodayPage(
     setShowCompleted(false)
     selection.setShowBulkDeleteConfirm(false)
   })
+  const canOrganizeTasks = useMemo(() => shouldShowOrganizeTodayTasks({
+    activeView,
+    dateStr: nav.dateStr,
+    today: nav.today,
+    isSelectMode,
+    isFiltering: search.filtering,
+    inDrill: listSurfaceOpen,
+    hasFetched: data.hasFetched,
+    showLoadError: data.showLoadError,
+    habits: data.habitsById.values(),
+  }), [activeView, data.habitsById, data.hasFetched, data.showLoadError, isSelectMode, listSurfaceOpen, nav.dateStr, nav.today, search.filtering])
   return {
     activeView,
     search,
@@ -118,5 +130,6 @@ export function useTodayPage(
     showCreateModal,
     setListSurfaceOpen,
     listSurfaceOpen,
+    canOrganizeTasks,
   }
 }

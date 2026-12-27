@@ -157,6 +157,7 @@ export interface AnswersProps<Value extends string = string> {
 /** A tool pill: a secondary action with its icon and one or two words. */
 export interface ToolPillProps {
   icon?: React.ComponentType<{ size?: number; strokeWidth?: number; color?: string }>
+  trailing?: React.ReactNode
   onPress: () => void
   disabled?: boolean
   /** The name for a screen reader, when the words are not enough. */

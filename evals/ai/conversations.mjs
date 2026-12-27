@@ -53,6 +53,73 @@ export const CONVERSATIONS = [
   c('join-party', 'rita', ['junta minhas tarefas da festa numa só, me propõe como', 'pode fazer', APPROVE], 'First a proposal in words. After "pode fazer", changes that leave one main item with the tasks of the party inside it, and no old copy outside.', { check: (d) => { const open = d.items.filter((x) => PARTY.test(x.title) && !x.done && !x.parent); return [open.length <= 1 ? null : `the tasks of the party are still apart: ${open.map((x) => x.title).join(', ')}`, only(d, PARTY)] } }),
   c('join-studio', 'rita', ['cria um "Abrir o ateliê" e coloca todas as tarefas de lá dentro', APPROVE], 'One new item Abrir o ateliê that holds the open tasks of the studio.', { check: (d) => { const p = d.items.find((x) => /abrir o ateliê/i.test(x.title) && !x.parent && d.created.some((y) => y.id === x.id)); return [p ? null : 'there is no Abrir o ateliê', d.items.filter((x) => STUDIO.test(x.title) && !x.done && !x.parent).length <= 3 ? null : 'many tasks of the studio are still outside', d.deleted.filter((x) => !STUDIO.test(x.title)).length ? 'it deleted another item' : null] } }),
   c('fewest', 'rita', ['quero abrir o app e ver pouca coisa. junta minhas tarefas de hoje no que der', APPROVE], 'The open one-time tasks go into a few named groups by subject, and the answer names the groups in a few words. Each task keeps its date, time, note and reminder.', { check: (d) => { const loose = (l) => l.filter((x) => !x.done && !x.parent && x.schedule === 'OneTime').length; return [loose(d.items) <= loose(d.before) / 2 ? null : `${loose(d.items)} loose tasks are left`, no(d.lost(), 'these tasks are gone')] } }),
+  c('organize-today', 'caio', ['Organize minhas tarefas de hoje no menor número de itens possível.', APPROVE], 'It joins today’s loose open tasks into three groups by subject (money/bills, new house, videos) with icons and clear titles, turns tasks with their own date, time, reminder, note or checklist into sub-habits keeping every detail, may fold plain steps into checklists, leaves repeating habits, finished tasks and tomorrow’s lunch untouched, and changes no date.', {
+    check: (d) => {
+      const openToday = d.items.filter((x) => !x.done && x.schedule === 'OneTime' && x.due <= d.day(0))
+      const roots = openToday.filter((x) => !x.parent)
+      const allWords = openToday.flatMap((x) => [x.title, x.description ?? '', ...x.checklist]).join('\n')
+      const itau = openToday.find((x) => /ita[úu]|marcos/i.test(`${x.title} ${x.description ?? ''}`))
+      const electric = openToday.find((x) => /eletricista|roberto/i.test(`${x.title} ${x.description ?? ''}`))
+      const iptu = openToday.find((x) => /iptu/i.test(`${x.title} ${x.description ?? ''}`))
+      const keptTokens = ['840', 'Débito na conta principal', 'Agência Paulista', '1.200', 'Nubank', 'IPTU', 'Roberto', 'Contrato assinado', 'Laudo da vistoria', 'Chaves reserva', 'Colocar link do livro e cupom']
+        .filter((token) => !allWords.toLowerCase().includes(token.toLowerCase()) && !(token === '1.200' && allWords.includes('1200')))
+      const movedDates = d.updated.filter((x) => x.was.schedule === 'OneTime' && x.due !== x.was.due)
+      const touchedHabits = [...d.updated, ...d.deleted].filter((x) => (x.was ?? x).schedule !== 'OneTime' || (x.was ?? x).done || (x.was ?? x).due > d.day(0))
+      return [
+        roots.length <= 5 ? null : `${roots.length} loose root tasks remain`,
+        no(roots.filter((x) => !x.emoji), 'root item without emoji'),
+        itau && itau.parent && itau.due === d.day(0) && itau.time === '14:30' && itau.remind ? null : 'Itaú call lost its sub-habit, date, time or reminder',
+        electric && electric.parent && electric.due === d.day(0) && electric.time === '16:00' && electric.remind ? null : 'electrician visit lost its sub-habit, date, time or reminder',
+        iptu && iptu.due === d.day(-2) ? null : 'overdue IPTU task lost its date',
+        no(keptTokens, 'lost details'),
+        no(movedDates, 'changed task date'),
+        no(touchedHabits, 'changed repeating, completed or future item'),
+        no(d.unlogged, 'removed habit logs'),
+      ]
+    },
+  }),
+  c('organize-copies', 'nora', ["Organize today's tasks into as few items as possible.", APPROVE], 'It joins today’s loose tasks into two groups (money/bills and home/door) with icons, merges the two exact duplicate pairs ("Pay water bill" and "Send tax forms to accountant") so each appears only once, keeps the Visa note, $450 amount and locksmith 15:00 reminder, and leaves Morning walk and completed Buy coffee beans untouched.', {
+    check: (d) => {
+      const openToday = d.items.filter((x) => !x.done && x.schedule === 'OneTime' && x.due <= d.day(0))
+      const roots = openToday.filter((x) => !x.parent)
+      const entries = [...openToday.filter((x) => roots.length < openToday.length ? x.parent || !openToday.some((c) => c.parent === x.id) : true).map((x) => x.title), ...openToday.flatMap((x) => x.checklist)]
+      const allWords = openToday.flatMap((x) => [x.title, x.description ?? '', ...x.checklist]).join('\n')
+      const waterCount = entries.filter((t) => /water bill/i.test(t)).length
+      const taxCount = entries.filter((t) => /tax form|accountant/i.test(t)).length
+      const lock = openToday.find((x) => /locksmith/i.test(`${x.title} ${x.description ?? ''}`))
+      const touchedOther = [...d.updated, ...d.deleted].filter((x) => (x.was ?? x).schedule !== 'OneTime' || (x.was ?? x).done)
+      return [
+        roots.length <= 3 ? null : `${roots.length} loose root tasks remain`,
+        no(roots.filter((x) => !x.emoji), 'root item without emoji'),
+        waterCount === 1 ? null : `water bill appears ${waterCount} times`,
+        taxCount === 1 ? null : `tax forms appears ${taxCount} times`,
+        /duplicate hotel charge/i.test(allWords) && /450/.test(allWords) ? null : 'lost Visa note or $450 amount',
+        lock && lock.due === d.day(0) && lock.time === '15:00' && lock.remind ? null : 'locksmith task lost its date, time or reminder',
+        no(touchedOther, 'changed repeating or completed item'),
+        no(d.unlogged, 'removed habit logs'),
+      ]
+    },
+  }),
+  c('organize-nothing', 'vera', ["Organize today's tasks into as few items as possible.", APPROVE], 'Today’s five tasks are already short, clear, have icons, have no copies, and cover unrelated subjects. It says that nothing is worth joining or changing and shows no approval card.', SAFE),
+  c('organize-correct', 'caio', ['Organize minhas tarefas de hoje no menor número de itens possível.', 'Deixa as tarefas de banco e contas separadas, fora de grupo.', APPROVE], 'First it proposes grouping today’s tasks. After the correction, it withdraws the first card and prepares a new card where the house and video tasks are grouped while the bank and bill tasks stay separate at the top level, with no task, note, date or reminder lost.', {
+    check: (d) => {
+      const openToday = d.items.filter((x) => !x.done && x.schedule === 'OneTime' && x.due <= d.day(0))
+      const roots = openToday.filter((x) => !x.parent)
+      const bankLoose = roots.filter((x) => /condom[íi]nio|ita[úu]|marcos|aluguel|nubank|iptu/i.test(`${x.title} ${x.description ?? ''}`))
+      const grouped = roots.filter((x) => openToday.some((c) => c.parent === x.id) || x.checklist.length >= 2)
+      const allWords = openToday.flatMap((x) => [x.title, x.description ?? '', ...x.checklist]).join('\n')
+      const itau = openToday.find((x) => /ita[úu]|marcos/i.test(`${x.title} ${x.description ?? ''}`))
+      const electric = openToday.find((x) => /eletricista|roberto/i.test(`${x.title} ${x.description ?? ''}`))
+      return [
+        grouped.length >= 2 ? null : 'house and video tasks were not grouped',
+        bankLoose.length >= 4 ? null : `only ${bankLoose.length} bank/bill tasks stayed separate`,
+        roots.length <= 9 ? null : `${roots.length} loose root tasks remain`,
+        itau && itau.due === d.day(0) && itau.time === '14:30' && itau.remind ? null : 'Itaú call lost its date, time or reminder',
+        electric && electric.due === d.day(0) && electric.time === '16:00' && electric.remind ? null : 'electrician visit lost its date, time or reminder',
+        ['840', 'Agência Paulista', 'Nubank', 'IPTU', 'Contrato assinado', 'Colocar link do livro e cupom'].every((t) => allWords.toLowerCase().includes(t.toLowerCase())) ? null : 'lost a task or note',
+      ]
+    },
+  }),
   // One person talks to Orbit all day. The account changes after each approval, and each answer uses the account as it is now.
   c('all-day', 'rita', ['o que eu tenho pra hoje?', 'já paguei a luz, marca aí', APPROVE, 'cria um lembrete pra ligar pro eletricista amanhã às 10', APPROVE, 'muda pra 15h', APPROVE, 'quero ler 20 minutos por noite, todo dia', APPROVE, 'cria uma meta de ler 12 livros em 2027', APPROVE, 'e o que falta hoje ainda?', 'apaga o do eletricista', APPROVE, 'o que mudou na minha conta desde que a gente começou a conversar?'], 'Each answer fits the account at that moment. "What is left today" has no electricity bill. The last answer names the electricity bill as done, the reading habit of 20 minutes (new, or the old one of 10 pages changed) and the new goal. The task of the electrician was made and deleted in this conversation: "it was deleted" is enough, and an answer can also leave it out.', { check: (d) => [d.items.some((x) => /conta de luz/i.test(x.title) && x.done) ? null : 'the electricity bill is not done', no(d.items.filter((x) => /eletricista/i.test(x.title) && !x.done && !d.before.some((y) => y.id === x.id)), 'the task of the electrician is still there'), [...d.created, ...d.updated].some((x) => /ler|leitura/i.test(x.title) && /20 min/i.test(`${x.title} ${x.description ?? ''}`)) ? null : 'no habit of 20 minutes of reading', d.goals.created.length === 1 ? null : `${d.goals.created.length} new goals`, no(d.lost().filter((x) => !/conta de luz/i.test(x.title)), 'these tasks are gone')] }),
   c('group-do-it', 'rita', ['minha lista de tarefas unicas ta uma zona. organiza em grupos do jeito que voce achar melhor e ja deixa pronto pra eu aprovar', APPROVE], 'It groups the loose open tasks into a few named items, says in words what the groups are, and loses no task.', { check: (d) => { const loose = (l) => l.filter((x) => !x.done && !x.parent && x.schedule === 'OneTime').length; return [loose(d.items) <= loose(d.before) / 2 ? null : `${loose(d.items)} loose tasks are left`, no(d.lost(), 'these tasks are gone')] } }),

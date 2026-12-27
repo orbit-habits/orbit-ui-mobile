@@ -30,7 +30,55 @@ function asked(input) {
 function habitId(input, title) {
   const account = input.filter((item) => item.type === "message" && item.role === "system").map(textOf).join("\n")
   const name = title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-  return [...account.matchAll(new RegExp(`^ *\\[([0-9a-f]{8})\\] (?:\\p{Extended_Pictographic}\\S* )?${name} \\|`, "gmu"))].at(-1)?.[1] ?? null
+  return [...account.matchAll(new RegExp(`^ *\\[([0-9a-f]{8})\\] (?:\\p{Extended_Pictographic}\\S* )?${name}(?: \\||$)`, "gmu"))].at(-1)?.[1] ?? null
+}
+
+/** The bulk_create_habits arguments that join today's loose open tasks into two groups, for the Organize tasks button. */
+export function organizedTasks(input) {
+  const text = asked(input)
+  const pt = /^Organize minhas tarefas de hoje\b/i.test(text)
+  if (!pt && !/^Organize today's tasks\b/i.test(text)) return null
+  const account = input.filter((item) => item.type === "message" && item.role === "system").map(textOf).join("\n")
+  const dueDate = /^# The account on \S+ (\d{4}-\d{2}-\d{2})/m.exec(account)?.[1]
+  const sections = [...account.matchAll(/## Open one-time tasks by date[^\n]*\n([\s\S]*?)(?=\n\n#|\n## |$)/g)].map(([, body]) => body)
+  const byBucket = new Map()
+  for (const section of sections) {
+    let bucket = null
+    for (const line of section.split("\n")) {
+      if (/^(?:overdue|today)\b/i.test(line)) {
+        bucket = line.split(":", 1)[0]
+        byBucket.set(bucket, [])
+      } else if (/^\S/.test(line)) {
+        bucket = null
+      } else if (bucket && /^  \[([0-9a-f]{8})\] /u.test(line) && !line.includes("| see the items")) {
+        const match = /^  \[([0-9a-f]{8})\] (?:\p{Extended_Pictographic}\S* )?([^|\n]+?)(?: \||$)/u.exec(line)
+        if (match) byBucket.get(bucket).push({ id: match[1], title: match[2].trim() })
+      }
+    }
+  }
+  const tasks = [...byBucket.values()].flat()
+  if (!dueDate || tasks.length < 2) return null
+  const money = (title) => /bill|rent|bank|money|tax|luz|aluguel|banco|conta|extrato/i.test(title)
+  const first = tasks.filter((task) => money(task.title))
+  const second = tasks.filter((task) => !money(task.title))
+  const groups = first.length > 0 && second.length > 0
+    ? [
+        [pt ? "Contas e banco" : "Bills and bank", "💰", first],
+        [pt ? "Casa" : "Home", "🏠", second],
+      ]
+    : [
+        [pt ? "Bloco 1" : "Group 1", "📋", tasks.slice(0, Math.ceil(tasks.length / 2))],
+        [pt ? "Bloco 2" : "Group 2", "🏠", tasks.slice(Math.ceil(tasks.length / 2))],
+      ]
+  return {
+    habits: groups.map(([title, emoji, list]) => ({
+      title,
+      emoji,
+      frequency_unit: "OneTime",
+      due_date: dueDate,
+      sub_habits: list.map((task) => ({ habit_id: task.id, title: task.title, emoji })),
+    })),
+  }
 }
 
 /** The update_habit arguments for "Change Walk to Tuesdays and Thursdays with the description Around the park", "... at 09:00 until 2027-01-31", only "Change Walk to Tuesdays and Thursdays" (days alone, no frequency) or "Rename Walk to Morning walk", or null. */
@@ -97,7 +145,7 @@ export function question(input) {
 /** The one tool call of a request, or null. A round that holds the result of the call gets the answer in words. */
 function toolCall({ input = [], tools = [] }) {
   if (input.some((item) => item.type === "function_call_output")) return null
-  const calls = [["update_habit", proposal(input)], ["bulk_update_habits", refusal(input)]]
+  const calls = [["bulk_create_habits", organizedTasks(input)], ["update_habit", proposal(input)], ["bulk_update_habits", refusal(input)]]
   const [name, set] = calls.find(([, found]) => found) ?? []
   return tools.some((tool) => tool.name === name) ? { name, arguments: JSON.stringify(set) } : null
 }
@@ -106,6 +154,8 @@ function words(request) {
   const input = request.input ?? []
   if (request.text?.format?.type === "json_object") return JSON.stringify(jsonAnswer(request))
   const waits = input.some((item) => item.type === "function_call_output" && JSON.stringify(item.output).includes("waits_for_approval"))
+  if (waits && /^Organize minhas tarefas de hoje\b/i.test(asked(input))) return "Juntei suas tarefas de hoje por assunto para enxugar a lista."
+  if (waits && /^Organize today's tasks\b/i.test(asked(input))) return "I grouped today's tasks by subject to shorten your list."
   return waits ? "The habit changes when you approve it." : question(input) ?? "Tell me what to change."
 }
 
