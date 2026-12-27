@@ -193,26 +193,42 @@ export function sidebarBrandAccountGeometry(collapsed: boolean, registerLaunch: 
   })
 }
 
+// WHY: locator.hover() waits for a stable box over several frames before each move, and the hover and press transitions run their full time, which spent about 11 of the 15 s case budget on 11 sidebar controls in three states and timed out on a busy machine. The controls do not move, so the real mouse goes to the centre of each box and presses where it hovers, finite transitions jump to their end, and the case asserts that the pointer, the press or the keyboard focus reached the control. https://github.com/orbit-habits/orbit-tickets/issues/3141
 async function assertBrandFills(page: Page) {
   for (const control of await page.locator('[data-shell-sidebar] button, [data-shell-sidebar] a[href]').all()) {
-    for (const state of ['hover', 'press', 'focus']) {
-      if (state === 'focus') {
+    const box = (await control.boundingBox())!
+    for (const state of ['hover', 'press', 'focus'] as const) {
+      if (state === 'hover') await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+      else if (state === 'press') await page.mouse.down()
+      else {
+        await page.mouse.move(0, 0)
+        await page.mouse.up()
         await page.keyboard.press('Shift')
         await control.focus()
-      } else {
-        await control.hover()
-        if (state === 'press') await page.mouse.down()
       }
-      await control.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())))
-      await control.evaluate(settleAnimations)
+      const reached = await control.evaluate(reachRestingState, state)
       const fill = await control.evaluate(inspectInteractionSurface, INTERACTION_FILL_CLEARANCE)
+      expect(reached, `${fill.control} ${state} reached`).toBe(true)
       if (fill.centering) { expect(fill.centering.inline, `${fill.control} ${state}`).toBeLessThanOrEqual(0.5); expect(fill.centering.block, `${fill.control} ${state}`).toBeLessThanOrEqual(0.5) }
       expect(fill.violations, `${fill.control} ${state}`).toEqual([])
-      await page.mouse.move(0, 0)
-      await page.mouse.up()
-      await control.blur()
     }
+    await control.blur()
   }
+}
+
+// WHY: it runs inside the page, so it holds no outside name. finish() gives the end style that settleAnimations waits for, and it throws on a loop, so loops, paused and scroll animations stay as they are. https://developer.mozilla.org/docs/Web/API/Animation/finish
+function reachRestingState(element: Element, state: 'hover' | 'press' | 'focus') {
+  return new Promise<boolean>(resolve => requestAnimationFrame(() => {
+    for (let round = 0; round < 4; round++) {
+      const running = document.getAnimations().filter(animation => animation.playState !== 'paused' && animation.playState !== 'finished'
+        && animation.timeline instanceof DocumentTimeline && animation.effect?.getComputedTiming().iterations !== Infinity)
+      if (running.length === 0) break
+      for (const animation of running) animation.finish()
+    }
+    // WHY: the page has no doctype, and in quirks mode a :hover or :active selector with no tag matches no button. https://quirks.spec.whatwg.org/#the-active-and-hover-quirk
+    const tag = element.localName
+    resolve(element.matches(state === 'focus' ? ':focus-visible' : state === 'press' ? `${tag}:hover:active` : `${tag}:hover`))
+  }))
 }
 
 async function measureAccount(page: Awaited<ReturnType<Browser['newPage']>>) {
