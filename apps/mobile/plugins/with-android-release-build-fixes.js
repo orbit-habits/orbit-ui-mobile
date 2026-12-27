@@ -190,7 +190,7 @@ function forceJvmFlag(value, pattern, flag) {
     : `${value} ${flag}`.trim()
 }
 
-// R8 and expo-updates KSP need larger heap and metaspace for Android release builds.
+// R8 and expo-updates KSP need larger heap and metaspace for SDK 57 release builds.
 // Keep this plugin the sole writer of org.gradle.jvmargs so later setup preserves the flags.
 function withRaisedReleaseBuildJvmMemory(config) {
   return withGradleProperties(config, (mod) => {
