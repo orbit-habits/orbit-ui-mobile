@@ -157,19 +157,11 @@ test("retired flag branches and unread translation keys are gone", () => {
 })
 
 test("no dropped names, personal paths, Linear ORB ids or unpinned old-owner links remain", () => {
+  // The dropped names of tools and vendors live in tools/retired-names.json, which tools/hygiene.mjs also reads.
+  const retired = JSON.parse(readText("tools/retired-names.json")).names.map(({ pattern, flags = "" }) => new RegExp(pattern, flags))
   const banned = new RegExp(
     [
-      "\\bORB-\\d+\\b",
-      "\\.opencode\\b",
-      "\\.ecliptic-build\\b",
-      "\\bfoglamp\\b",
-      "/deslop\\b",
-      "/second-opinion\\b",
-      "/humanizer\\b",
-      "\\bFLAGS_ON_BEFORE_CONFIG_LOADS\\b",
-      "\\bORBIT0003\\b",
       "owner's `?Orbit_Pixel_9_API_35",
-      "\\bcom\\.thomas\\.delivery\\b",
       "\\bthomas-brain\\b",
       "since 2026-12-22",
       "\\bread 2026-12-23\\b",
@@ -196,14 +188,14 @@ test("no dropped names, personal paths, Linear ORB ids or unpinned old-owner lin
 
   const hits = []
   for (const file of trackedFiles()) {
-    if (file === SELF || file === "package-lock.json" || file.endsWith(".lock") || /\.(png|jpg|jpeg|webp|ico|ttf|woff2?|mp4|bin)$/.test(file)) {
+    if (file === SELF || file === "tools/retired-names.json" || file === "package-lock.json" || file.endsWith(".lock") || /\.(png|jpg|jpeg|webp|ico|ttf|woff2?|mp4|bin)$/.test(file)) {
       continue
     }
     const text = readText(file)
     if (text.includes("\0")) continue
     const lines = text.split(/\r?\n/)
     lines.forEach((line, index) => {
-      if (banned.test(line)) hits.push(`${file}:${index + 1}: ${line.trim()}`)
+      if (banned.test(line) || retired.some((name) => name.test(line))) hits.push(`${file}:${index + 1}: ${line.trim()}`)
       if (!allowedOldOwner.has(file) && oldOwner.test(line)) hits.push(`${file}:${index + 1} (old owner): ${line.trim()}`)
     })
   }

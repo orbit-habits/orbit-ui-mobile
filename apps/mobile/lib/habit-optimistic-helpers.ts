@@ -8,8 +8,6 @@ export { optimisticPatchHabit }
 
 export { optimisticRemoveHabits } from '@orbit/shared/utils'
 
-export { optimisticSetDatedCompletion } from '@orbit/shared/utils'
-
 /** Insert a new top-level habit into the cached list */
 export function optimisticInsertHabit(
   items: HabitScheduleItem[],

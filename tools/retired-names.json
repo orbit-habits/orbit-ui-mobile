@@ -1,0 +1,17 @@
+{
+  "about": "The names that orbit-ui-mobile, orbit-api and orbit-landing-page no longer use. tools/hygiene.mjs fails a pull request and the daily sweep on a tracked line that matches one. A change that retires a name, a tool or a vendor adds it here in the same pull request, and a name enters only when git grep finds it in none of the three repositories on origin/main. pattern is a JavaScript regular expression, and flags are its flags.",
+  "names": [
+    { "name": "Supabase", "why": "The old backend. orbit-api and its PostgreSQL replaced it.", "pattern": "supabase", "flags": "i" },
+    { "name": "Linear issue id", "why": "The tickets moved from Linear to orbit-habits/orbit-tickets.", "pattern": "\\bORB-\\d+\\b" },
+    { "name": "OpenCode", "why": "The factory runs on Claude and Codex.", "pattern": "\\.opencode\\b" },
+    { "name": "Ecliptic build", "why": "A build folder of a dropped tool.", "pattern": "\\.ecliptic-build\\b" },
+    { "name": "foglamp", "why": "A dropped tool.", "pattern": "\\bfoglamp\\b" },
+    { "name": "/deslop", "why": "A dropped skill.", "pattern": "/deslop\\b" },
+    { "name": "/second-opinion", "why": "A dropped skill.", "pattern": "/second-opinion\\b" },
+    { "name": "/humanizer", "why": "A dropped skill.", "pattern": "/humanizer\\b" },
+    { "name": "FLAGS_ON_BEFORE_CONFIG_LOADS", "why": "A removed flag of the config load.", "pattern": "\\bFLAGS_ON_BEFORE_CONFIG_LOADS\\b" },
+    { "name": "ORBIT0003", "why": "A removed analyzer of orbit-api.", "pattern": "\\bORBIT0003\\b" },
+    { "name": "com.thomas.delivery", "why": "The bundle of a personal tool of the owner.", "pattern": "\\bcom\\.thomas\\.delivery\\b" },
+    { "name": "The old driver", "why": "factory/ replaced tools/drive.mjs and tools/lib/order.mjs.", "pattern": "tools/drive\\.mjs|tools/lib/order\\.mjs" }
+  ]
+}

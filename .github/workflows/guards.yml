@@ -25,6 +25,8 @@ jobs:
         with: { node-version: 22, package-manager-cache: false }
       - uses: ./.github/actions/restore-npm-cache
       - run: npm ci --prefer-offline --no-audit --fund=false
+      # tools/hygiene.mjs counts a copied block only between two files that shared none on main.
+      - run: git fetch --no-tags --depth=1 origin main
       # The tests mostly wait, so the product rules run beside them.
       - name: Product rules, and tests of the workflow scripts
         # The API check reads the pinned API from api.github.com when raw.githubusercontent.com is down, and this read-only

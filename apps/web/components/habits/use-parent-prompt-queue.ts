@@ -5,6 +5,7 @@ import { createUseParentPromptQueue, type ParentPromptInputs } from '@orbit/shar
 import { useAccountScopedState,useResetOnAccountChange } from '@/hooks/use-session-reset'
 import type { useHabitListQueries,useHabitListVisibility,useHabitRecentCompletions } from './use-habit-list-state'
 import type { HabitView } from './habit-list/tree-helpers'
+/** @public packages/shared/src/__tests__/hook-ownership.test.ts reads these to prove that both apps run the one shared queue. */
 export { createParentPromptQueue, transitionParentPromptQueue } from '@orbit/shared/hooks'
 
 const useSharedParentPromptQueue = createUseParentPromptQueue({ useState: useAccountScopedState, useEffect, useLayoutEffect, useRef, useResetOnAccountChange })

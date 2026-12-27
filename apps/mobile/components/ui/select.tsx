@@ -48,7 +48,6 @@ export function Trigger(props: ComponentProps<typeof Primitive.Trigger>) {
   </MotionPressable></Primitive.Trigger>
 }
 
-export const Portal = Primitive.Portal
 
 export function Content({ children, label }: Readonly<{ children: ReactNode; label: string }>) {
   const { open, onOpenChange } = Primitive.useRootContext()

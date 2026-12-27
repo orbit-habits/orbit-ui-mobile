@@ -1,7 +1,6 @@
 // Motion as pure functions of time. Nothing keeps a state, so any frame draws alone and in any order.
 export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 export const mix = (a, b, k) => a + (b - a) * k;
-export const mix3 = (a, b, k) => a.map((v, i) => mix(v, b[i], k));
 export const span = (t, from, to) => clamp((t - from) / (to - from));
 
 export const ease = {
@@ -29,17 +28,3 @@ export function spring(t, { hertz = 2.4, damping = 0.45 } = {}) {
 /** A wobble that starts at `t = 0` with an amplitude of 1 and dies. */
 export const ring = (t, hertz = 5, decay = 6) => (t <= 0 ? 0 : Math.exp(-decay * t) * Math.sin(2 * Math.PI * hertz * t));
 
-/** keys: [[time, value, ease]]. The ease belongs to the part that ends at its key. A value is a number or an array. */
-export function track(keys) {
-  const blend = Array.isArray(keys[0][1]) ? mix3 : mix;
-  return (t) => {
-    if (t <= keys[0][0]) return keys[0][1];
-    for (let i = 1; i < keys.length; i += 1) {
-      if (t > keys[i][0]) continue;
-      const [from, a] = keys[i - 1];
-      const [to, b, curve = ease.soft] = keys[i];
-      return blend(a, b, curve((t - from) / (to - from)));
-    }
-    return keys.at(-1)[1];
-  };
-}
