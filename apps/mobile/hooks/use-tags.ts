@@ -1,19 +1,19 @@
-import type { HabitDetailUpdates, HabitListKey, HabitListSnapshots } from '@orbit/shared/query'
-import { snapshotHabitLists, discardCachedHabitSearches } from '@/lib/habit-mutation-helpers'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { habitKeys, refetchHabitLists, tagKeys, QUERY_STALE_TIMES, restoreCachedHabitDetails, updateCachedHabitDetails, restoreCachedHabitLists } from '@orbit/shared/query'
-
-import { API } from '@orbit/shared/api'
-import type { HabitScheduleItem, SuggestTagsResponse } from '@orbit/shared/types/habit'
-import { tagListSchema, type Tag } from '@orbit/shared/types/tag'
+import { discardCachedHabitSearches } from '@/lib/habit-mutation-helpers'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  appendTag,
-  mapHabitTagReferences,
-  removeTagFromList,
-  resolveHabitTags,
-  setHabitTags,
-  updateTagInList,
-} from '@orbit/shared/utils'
+  appendOptimisticTag,
+  applyOptimisticAssignedTags,
+  applyOptimisticTagDelete,
+  applyOptimisticTagUpdate,
+  invalidateTagMutationQueries,
+  QUERY_STALE_TIMES,
+  restoreTagMutationContext,
+  syncCreatedTagId,
+  tagKeys,
+} from '@orbit/shared/query'
+import { API } from '@orbit/shared/api'
+import type { SuggestTagsResponse } from '@orbit/shared/types/habit'
+import { tagListSchema, type Tag } from '@orbit/shared/types/tag'
 import { apiClient } from '@/lib/api-client'
 import {
   buildQueuedMutation,
@@ -31,129 +31,7 @@ import { useOfflineSyncStore } from '@/stores/offline-sync-store'
 
 export type { Tag } from '@orbit/shared/types/tag'
 
-type TagQueryClient = ReturnType<typeof useQueryClient>
-type TagMutationContext = {
-  previousLists?: readonly (readonly [readonly unknown[], Tag[] | undefined])[]
-  previousHabitLists?: HabitListSnapshots
-  previousHabitDetails?: HabitDetailUpdates
-  tempId?: string
-  request?: { name: string; color: string }
-}
-
 const pendingCreateTagIds = new WeakMap<{ name: string; color: string }, string>()
-
-function restoreQueryLists<TData>(
-  queryClient: TagQueryClient,
-  previousLists: readonly (readonly [readonly unknown[], TData | undefined])[],
-): void {
-  for (const [key, value] of previousLists) {
-    if (value) queryClient.setQueryData(key, value)
-  }
-}
-
-function renameHabitTagReferences(
-  tagId: string,
-  name: string,
-  color: string,
-): (tags: Tag[]) => Tag[] {
-  return (tags) => tags.map((tag) => (tag.id === tagId ? { ...tag, name, color } : tag))
-}
-
-function removeHabitTagReferences(tagId: string): (tags: Tag[]) => Tag[] {
-  return (tags) => tags.filter((tag) => tag.id !== tagId)
-}
-
-function restoreTagMutationContext(
-  queryClient: TagQueryClient,
-  context: TagMutationContext | undefined,
-): void {
-  if (context?.previousLists) {
-    restoreQueryLists(queryClient, context.previousLists)
-  }
-  if (context?.previousHabitLists) {
-    restoreCachedHabitLists(queryClient, context.previousHabitLists)
-  }
-  if (context?.previousHabitDetails) restoreCachedHabitDetails(queryClient, context.previousHabitDetails)
-  if (context?.request) {
-    pendingCreateTagIds.delete(context.request)
-  }
-}
-
-async function invalidateTagMutationQueries(queryClient: TagQueryClient): Promise<void> {
-  void refetchHabitLists(queryClient)
-  await Promise.all([
-    queryClient.invalidateQueries({ queryKey: tagKeys.all }),
-    queryClient.invalidateQueries({ queryKey: habitKeys.details() }),
-    queryClient.invalidateQueries({ queryKey: habitKeys.searches() }),
-  ])
-}
-
-function getAvailableTags(queryClient: TagQueryClient): Tag[] {
-  return queryClient
-    .getQueriesData<Tag[]>({ queryKey: tagKeys.lists() })
-    .flatMap(([, tags]) => tags ?? [])
-}
-
-function updateHabitTagReferences(
-  queryClient: TagQueryClient,
-  updater: (tags: Tag[]) => Tag[],
-): HabitDetailUpdates {
-  queryClient.setQueriesData<HabitScheduleItem[], { queryKey: HabitListKey }>(
-    { queryKey: habitKeys.lists() },
-    (old) => mapHabitTagReferences(old, updater),
-  )
-  return updateCachedHabitDetails(queryClient, (habit) => habit.tags ? { tags: updater(habit.tags) } : {})
-}
-
-function appendOptimisticTag(
-  queryClient: TagQueryClient,
-  tempId: string,
-  name: string,
-  color: string,
-): void {
-  queryClient.setQueriesData<Tag[]>({ queryKey: tagKeys.lists() }, (old) =>
-    appendTag(old, { id: tempId, name, color }),
-  )
-}
-
-function syncCreatedTagId(
-  queryClient: TagQueryClient,
-  tempId: string,
-  nextId: string,
-): void {
-  queryClient.setQueriesData<Tag[]>({ queryKey: tagKeys.lists() }, (old) =>
-    updateTagInList(old, tempId, { id: nextId }),
-  )
-}
-
-function setOptimisticTagDetails(
-  queryClient: TagQueryClient,
-  tagId: string,
-  name: string,
-  color: string,
-): void {
-  queryClient.setQueriesData<Tag[]>({ queryKey: tagKeys.lists() }, (old) =>
-    updateTagInList(old, tagId, { name, color }),
-  )
-}
-
-function setOptimisticDeletedTag(queryClient: TagQueryClient, tagId: string): void {
-  queryClient.setQueriesData<Tag[]>({ queryKey: tagKeys.lists() }, (old) =>
-    removeTagFromList(old, tagId),
-  )
-}
-
-function setOptimisticAssignedTags(
-  queryClient: TagQueryClient,
-  habitId: string,
-  nextTags: Tag[],
-): HabitDetailUpdates {
-  queryClient.setQueriesData<HabitScheduleItem[], { queryKey: HabitListKey }>(
-    { queryKey: habitKeys.lists() },
-    (old) => setHabitTags(old, habitId, nextTags),
-  )
-  return updateCachedHabitDetails(queryClient, (habit) => habit.id === habitId ? { tags: nextTags } : {})
-}
 
 export function useTags() {
   const query = useQuery({
@@ -175,13 +53,12 @@ export function useCreateTag() {
   return useMutation({
     mutationFn: async (vars: { name: string; color: string }) => {
       const tempId = pendingCreateTagIds.get(vars) ?? createTempEntityId('tag')
-      const payload = vars
       const mutation = buildQueuedMutation({
         type: 'createTag',
         scope: 'tags',
         endpoint: API.tags.create,
         method: 'POST',
-        payload,
+        payload: vars,
         entityType: 'tag',
         clientEntityId: tempId,
       })
@@ -190,7 +67,7 @@ export function useCreateTag() {
         mutation,
         execute: async () => apiClient<{ id: string }>(API.tags.create, {
           method: 'POST',
-          body: JSON.stringify(payload),
+          body: JSON.stringify(vars),
         }),
         queuedResult: withQueuedMarker({ id: tempId }, mutation.id),
       })
@@ -198,25 +75,21 @@ export function useCreateTag() {
 
     onMutate: async (vars) => {
       await queryClient.cancelQueries({ queryKey: tagKeys.all })
-
       const previousLists = queryClient.getQueriesData<Tag[]>({ queryKey: tagKeys.lists() })
       const tempId = createTempEntityId('tag')
       pendingCreateTagIds.set(vars, tempId)
-
       appendOptimisticTag(queryClient, tempId, vars.name, vars.color)
-
       return { previousLists, tempId, request: vars }
     },
 
     onError: (_err, _vars, context) => {
       restoreTagMutationContext(queryClient, context)
+      if (context?.request) pendingCreateTagIds.delete(context.request)
     },
 
     onSuccess: (result, _vars, context) => {
       pendingCreateTagIds.delete(context.request)
-      if (isQueuedResult(result)) return
-      if (!context.tempId) return
-
+      if (isQueuedResult(result) || !context.tempId) return
       syncCreatedTagId(queryClient, context.tempId, result.id)
     },
 
@@ -256,19 +129,7 @@ export function useUpdateTag() {
       })
     },
 
-    onMutate: async ({ tagId, name, color }) => {
-      await queryClient.cancelQueries({ queryKey: tagKeys.all })
-      await queryClient.cancelQueries({ queryKey: habitKeys.lists() })
-      await queryClient.cancelQueries({ queryKey: habitKeys.details() })
-
-      const previousLists = queryClient.getQueriesData<Tag[]>({ queryKey: tagKeys.lists() })
-      const previousHabitLists = snapshotHabitLists(queryClient)
-
-      setOptimisticTagDetails(queryClient, tagId, name, color)
-      const previousHabitDetails = updateHabitTagReferences(queryClient, renameHabitTagReferences(tagId, name, color))
-
-      return { previousLists, previousHabitLists, previousHabitDetails }
-    },
+    onMutate: ({ tagId, name, color }) => applyOptimisticTagUpdate(queryClient, tagId, name, color),
 
     onError: (_err, _vars, context) => {
       restoreTagMutationContext(queryClient, context)
@@ -369,19 +230,7 @@ export function useDeleteTag() {
       }, queuedMutationId)
     },
 
-    onMutate: async (tagId: string) => {
-      await queryClient.cancelQueries({ queryKey: tagKeys.all })
-      await queryClient.cancelQueries({ queryKey: habitKeys.lists() })
-      await queryClient.cancelQueries({ queryKey: habitKeys.details() })
-
-      const previousLists = queryClient.getQueriesData<Tag[]>({ queryKey: tagKeys.lists() })
-      const previousHabitLists = snapshotHabitLists(queryClient)
-
-      setOptimisticDeletedTag(queryClient, tagId)
-      const previousHabitDetails = updateHabitTagReferences(queryClient, removeHabitTagReferences(tagId))
-
-      return { previousLists, previousHabitLists, previousHabitDetails }
-    },
+    onMutate: (tagId: string) => applyOptimisticTagDelete(queryClient, tagId),
 
     onError: (_err, _vars, context) => {
       restoreTagMutationContext(queryClient, context)
@@ -442,18 +291,7 @@ export function useAssignTags() {
       })
     },
 
-    onMutate: async ({ habitId, tagIds }) => {
-      await queryClient.cancelQueries({ queryKey: habitKeys.lists() })
-      await queryClient.cancelQueries({ queryKey: habitKeys.details() })
-
-      const previousHabitLists = snapshotHabitLists(queryClient)
-      const availableTags = getAvailableTags(queryClient)
-      const nextTags = resolveHabitTags(availableTags, tagIds)
-
-      const previousHabitDetails = setOptimisticAssignedTags(queryClient, habitId, nextTags)
-
-      return { previousHabitLists, previousHabitDetails }
-    },
+    onMutate: ({ habitId, tagIds }) => applyOptimisticAssignedTags(queryClient, habitId, tagIds),
 
     onError: (_err, _vars, context) => {
       restoreTagMutationContext(queryClient, context)

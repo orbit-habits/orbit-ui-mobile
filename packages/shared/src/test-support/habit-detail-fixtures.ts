@@ -1,5 +1,5 @@
-import { habitDetailSchema } from '../types/habit'
-import type { HabitDetail, HabitScheduleItem, NormalizedHabit } from '../types/habit'
+import { habitDetailSchema, habitMetricsSchema } from '../types/habit'
+import type { HabitDetail, HabitMetrics, HabitScheduleItem, NormalizedHabit } from '../types/habit'
 
 export function makeHabitDetailChild(): HabitDetail['children'][number] {
   return {
@@ -157,4 +157,33 @@ export function makeEnrichedHabitDetail(): HabitDetail {
       slipAlertEnabled: true,
     }],
   })
+}
+
+export interface HabitDetailStatCardMockState {
+  detail: Omit<HabitDetail, 'linkedGoals' | 'slipAlertEnabled' | 'tags'> | HabitDetail | null
+  metrics: HabitMetrics | undefined
+  loading: boolean
+  error: boolean
+  logs: [] | undefined
+  refetchLogs: { mockClear: () => void }
+  refetchMetrics: { mockClear: () => void }
+  language: string
+}
+
+export function resetHabitDetailStatCardMocks(state: HabitDetailStatCardMockState) {
+  state.detail = { ...makeHabitDetail(), children: [] }
+  state.metrics = habitMetricsSchema.parse({
+    currentStreak: 2,
+    longestStreak: 4,
+    weeklyCompletionRate: 80,
+    monthlyCompletionRate: 74.6,
+    totalCompletions: 2,
+    lastCompletedDate: null,
+  })
+  state.loading = false
+  state.error = false
+  state.logs = []
+  state.refetchLogs.mockClear()
+  state.refetchMetrics.mockClear()
+  state.language = 'en'
 }

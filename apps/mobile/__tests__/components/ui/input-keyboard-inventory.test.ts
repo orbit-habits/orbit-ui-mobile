@@ -63,6 +63,8 @@ function inventory(entries = ['app', 'components'].flatMap(directory => sourceFi
       }
       if (ts.isIdentifier(node) && (ts.isJsxExpression(node.parent)
         || ts.isSpreadAssignment(node.parent)
+        || ts.isShorthandPropertyAssignment(node.parent)
+        || ts.isPropertyAssignment(node.parent) && node.parent.initializer === node
         || ts.isJsxSpreadAttribute(node.parent)
         || ts.isCallExpression(node.parent) && (node.parent.expression === node || node.parent.arguments.includes(node))
         || ts.isPropertyAccessExpression(node.parent) && node.parent.expression === node
@@ -139,6 +141,16 @@ describe('Mobile text input keyboard inventory', () => {
     const mixed = inventory([[join(root, 'form.tsx'), `${wrapped} function OtherForm() { return <View>${preview}</View> }`]])
     expect(mixed.inputs).toHaveLength(1)
     expect(mixed.covered(mixed.inputs[0]!)).toBe(false)
+  })
+
+  it('tracks a component handed to a factory as an object property', () => {
+    const card = "import { Input } from '@/components/ui/input'; function Card() { return <Input /> }"
+    const form = (host: string) => `${card} const Block = createBlock({ cards: { Card } }); const Named = createBlock({ cards: { card: Card } }); function Form() { return <${host}><Block /><Named /></${host}> }`
+    const inside = inventory([[join(root, 'form.tsx'), form('KeyboardAwareScrollView')]])
+    expect(inside.inputs).toHaveLength(1)
+    expect(inside.covered(inside.inputs[0]!)).toBe(true)
+    const outside = inventory([[join(root, 'form.tsx'), form('View')]])
+    expect(outside.covered(outside.inputs[0]!)).toBe(false)
   })
 
   it.each(['??', '||'])('tracks a desk chosen through %s as a caller of its field', (operator) => {

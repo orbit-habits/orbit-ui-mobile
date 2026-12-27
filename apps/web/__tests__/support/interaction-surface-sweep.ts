@@ -8,7 +8,7 @@ import type { Locator, Page } from '@playwright/test'
 import { FOCUS_RING_CLEARANCE, INTERACTION_FILL_CLEARANCE } from '@orbit/shared/theme'
 import { createHermeticFixtureRequest } from '@/test-support/hermetic/fixture-request'
 import { bundleGeometry } from '@/__tests__/support/profile-settings-browser'
-import { inspectInteractionSurface } from '@/__tests__/support/interaction-surface-geometry'
+import { evaluateInteractionSurface } from '@/__tests__/support/interaction-surface-geometry'
 import { settleAnimations } from '@/e2e/layout/settle-animations'
 import { loadAppFonts } from '@/__tests__/support/app-fonts'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
@@ -77,7 +77,7 @@ async function reachInteraction(page: Page, control: Locator, state: Interaction
 
 async function assertSurface(control: Locator, state: Interaction, assert: typeof expect) {
   const phase = phaseTimings('sweep geometry')
-  const geometry = await control.evaluate(inspectInteractionSurface, state === 'focus' ? FOCUS_RING_CLEARANCE : INTERACTION_FILL_CLEARANCE)
+  const geometry = await evaluateInteractionSurface(control, state === 'focus' ? FOCUS_RING_CLEARANCE : INTERACTION_FILL_CLEARANCE)
   phase(state)
   const ancestors = geometry.violations.length ? await control.evaluate(element => {
     const rows = []
@@ -240,9 +240,9 @@ export function interactionSurfaceSweep(route: '/' | '/calendar' | '/progress' |
         try {
           await page.setContent('<button style="position:fixed;inset:0;background:grey">Backdrop</button><div role="dialog" style="position:fixed;inset:16px;background:white"><button id="action" style="position:absolute;left:16px;top:16px;width:48px;height:48px;border:0;background:grey">Action</button><span id="neighbour" style="position:absolute;left:72px;top:32px">Neighbour</span></div>')
           const action = page.locator('#action')
-          expect((await action.evaluate(inspectInteractionSurface, INTERACTION_FILL_CLEARANCE)).violations).toEqual([])
+          expect((await evaluateInteractionSurface(action, INTERACTION_FILL_CLEARANCE)).violations).toEqual([])
           await page.locator('#neighbour').evaluate(element => element.style.left = '68px')
-          expect((await action.evaluate(inspectInteractionSurface, INTERACTION_FILL_CLEARANCE)).violations).toContainEqual({ neighbour: 'span#neighbour[Neighbour]', distance: 4 })
+          expect((await evaluateInteractionSurface(action, INTERACTION_FILL_CLEARANCE)).violations).toContainEqual({ neighbour: 'span#neighbour[Neighbour]', distance: 4 })
         } finally { await page.close() }
       })
 
@@ -254,7 +254,7 @@ export function interactionSurfaceSweep(route: '/' | '/calendar' | '/progress' |
           const tab = page.locator('a')
           for (const state of ['hover', 'press'] as const) {
             await reachInteraction(page, tab, state)
-            await tab.evaluate(inspectInteractionSurface, INTERACTION_FILL_CLEARANCE)
+            await evaluateInteractionSurface(tab, INTERACTION_FILL_CLEARANCE)
             await page.mouse.move(0, 0)
             await page.mouse.up()
             await tab.blur()
@@ -262,7 +262,7 @@ export function interactionSurfaceSweep(route: '/' | '/calendar' | '/progress' |
           await page.keyboard.press('Shift')
           await tab.focus()
           const before = await tab.evaluate(element => { const style = getComputedStyle(element); return { outline: style.outline, offset: style.outlineOffset } })
-          const geometry = await tab.evaluate(inspectInteractionSurface, FOCUS_RING_CLEARANCE)
+          const geometry = await evaluateInteractionSurface(tab, FOCUS_RING_CLEARANCE)
           const after = await tab.evaluate(element => { const style = getComputedStyle(element); return { outline: style.outline, offset: style.outlineOffset } })
           expect(after).toEqual(before)
           expect(geometry.violations, JSON.stringify({ before, after, geometry })).toEqual([])

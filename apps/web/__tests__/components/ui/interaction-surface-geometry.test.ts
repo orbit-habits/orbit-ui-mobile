@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { INTERACTION_FILL_CLEARANCE } from '@orbit/shared/theme'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
-import { inspectInteractionSurface } from '@/__tests__/support/interaction-surface-geometry'
+import { evaluateInteractionSurface } from '@/__tests__/support/interaction-surface-geometry'
 
 declare global {
   interface Window {
@@ -33,17 +33,17 @@ it('reads each normal style once per measurement while detecting a nearby painte
       window.readSurfaceStyleCounts = () => [...counts.values()]
     })
     const control = page.getByRole('button', { name: 'Action' })
-    const geometry = await control.evaluate(inspectInteractionSurface, INTERACTION_FILL_CLEARANCE)
+    const geometry = await evaluateInteractionSurface(control, INTERACTION_FILL_CLEARANCE)
     expect(geometry.hasFill).toBe(true)
     expect(geometry.violations).toContainEqual({ neighbour: 'span#neighbour[Neighbour]', distance: 2 })
     expect(await page.evaluate(() => Math.max(...window.readSurfaceStyleCounts()))).toBe(1)
 
     await control.evaluate(element => { element.style.left = '150px' })
-    const moved = await control.evaluate(inspectInteractionSurface, INTERACTION_FILL_CLEARANCE)
+    const moved = await evaluateInteractionSurface(control, INTERACTION_FILL_CLEARANCE)
     expect(moved.hasFill).toBe(true)
     expect(moved.violations).toEqual([])
     await control.evaluate(element => { element.style.background = 'transparent' })
-    expect((await control.evaluate(inspectInteractionSurface, INTERACTION_FILL_CLEARANCE)).hasFill).toBe(false)
+    expect((await evaluateInteractionSurface(control, INTERACTION_FILL_CLEARANCE)).hasFill).toBe(false)
   } finally {
     await page.close()
   }
@@ -60,7 +60,7 @@ it.each([
       button { position: absolute; left: 20px; top: 20px; width: 80px; height: 48px; border: 0; background: black }
       #neighbour { position: absolute; left: 112px; top: 20px; width: 48px; height: 48px; background: black; box-shadow: ${shadow} }
     </style><button>Action</button><span id="neighbour" aria-label="Neighbour"></span>`)
-    const geometry = await page.getByRole('button', { name: 'Action' }).evaluate(inspectInteractionSurface, INTERACTION_FILL_CLEARANCE)
+    const geometry = await evaluateInteractionSurface(page.getByRole('button', { name: 'Action' }), INTERACTION_FILL_CLEARANCE)
     expect(geometry.violations.some(violation => violation.neighbour === 'span#neighbour[Neighbour]')).toBe(fails)
   } finally {
     await page.close()

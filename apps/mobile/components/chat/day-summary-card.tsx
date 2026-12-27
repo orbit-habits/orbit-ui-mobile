@@ -1,11 +1,9 @@
 import { IconButton } from '@/components/ui/icon-button'
 import { ChevronDown } from '@/components/ui/icons'
 import { useRef, useState } from 'react'
-import { daySummaryCompletion, daySummaryLogControl, habitSnapshotCheck } from '@orbit/shared/chat/day-summary-core'
-import { liveBlockState } from '@orbit/shared/chat/live-block-state'
+import { deriveDaySummaryCardView } from '@orbit/shared/chat/day-summary-core'
 import { createUseHabitBlockLog } from '@orbit/shared/hooks/habit-block-log-core'
 import type { DaySummaryCard as DaySummaryCardData } from '@orbit/shared/types/chat'
-import { getAccountDay } from '@orbit/shared/utils'
 import { BlockFrame, useReadActionScope } from './read-block-frame'
 import { ReadBlockError } from './read-block-error'
 import type { HabitStatus } from '@orbit/shared/contracts/lists'
@@ -33,7 +31,7 @@ function DaySummaryControl({ readOnly, disabled, label, onToggle, status, status
   statusLabel: string
 }>) {
   if (readOnly) return <View style={{ width: TOUCH_TARGET_MIN, height: TOUCH_TARGET_MIN, alignItems: 'center', justifyContent: 'center' }}><HabitCheck status={status} label={statusLabel} /></View>
-  return <InsetFocusPressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} accessibilityState={{ disabled: disabled }} onPress={onToggle} style={() => ({ width: TOUCH_TARGET_MIN, height: TOUCH_TARGET_MIN, alignItems: 'center', justifyContent: 'center', borderRadius: 999, overflow: 'hidden', backgroundColor: 'transparent' })}>{({ press }) => <HabitCheck status={status} label={statusLabel} press={press} />}</InsetFocusPressable>
+  return <InsetFocusPressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} accessibilityState={{ disabled }} onPress={onToggle} style={() => ({ width: TOUCH_TARGET_MIN, height: TOUCH_TARGET_MIN, alignItems: 'center', justifyContent: 'center', borderRadius: 999, overflow: 'hidden', backgroundColor: 'transparent' })}>{({ press }) => <HabitCheck status={status} label={statusLabel} press={press} />}</InsetFocusPressable>
 }
 
 const WHEEL = 190
@@ -63,39 +61,25 @@ export function DaySummaryCard({ daySummary }: Readonly<{ daySummary: DaySummary
   const logHabit = useLogHabit()
   const readScope = useReadActionScope()
   const { pendingIds, failedIds, log } = useHabitBlockLog(logHabit.mutateAsync)
-  const payloadRows = daySummary.rows ?? []
   const [shownCount, setShownCount] = useState(20)
-  const visibleRows = payloadRows.slice(0, shownCount)
-  const totalRows = daySummary.totalRows ?? payloadRows.length
-  const isRange = daySummary.dateTo != null && daySummary.dateTo !== daySummary.date
-  const missing = !isRange && occurrences.data != null && visibleRows.some((item) => !occurrences.data.habitsById.has(item.id))
-  const unavailable = missing || isRange
-  const frameState = liveBlockState(occurrences, { acting: pendingIds.size > 0, failed: failedIds.size > 0, stale: missing, staleMessage: t('chat.liveBlock.stale'), onRefresh: () => { void occurrences.refetch() } })
-  const toggle = (habitId: string) => {
-    const control = daySummaryLogControl(occurrences.data?.habitsById.get(habitId), false, readScope ? { ...readScope, date: daySummary.date, today: getAccountDay(new Date(), readScope.timeZone) } : undefined)
-    if (unavailable || control.undoUnavailable || !control.writeAllowed) return
-    void log({ habitId, intent: control.logged ? 'unlog' : 'log', date: daySummary.date })
-  }
-  const isDone = (item: (typeof visibleRows)[number]) => {
-    const occurrence = isRange ? undefined : occurrences.data?.habitsById.get(item.id)
-    return (occurrence ? daySummaryLogControl(occurrence, item.status === 'overdue') : habitSnapshotCheck(item)).status === 'done'
-  }
-  const { done } = daySummaryCompletion(daySummary, occurrences.data?.habitsById)
-  const rows = visibleRows.map((item) => {
-    const occurrence = isRange ? undefined : occurrences.data?.habitsById.get(item.id)
-    const title = item.title
-    const control = daySummaryLogControl(occurrence, item.status === 'overdue', readScope ? { ...readScope, date: daySummary.date, today: getAccountDay(new Date(), readScope.timeZone) } : undefined)
-    const check = occurrence ? control : habitSnapshotCheck(item)
-    const actionLabel = control.undoUnavailable ? `${title}: ${t(control.statusKey)}` : t(control.actionKey, { name: title })
-    return <HabitBlockRow key={item.id} title={title} emoji={item.emoji} error={failedIds.has(item.id) ? t('chat.liveBlock.error') : undefined} label={t('chat.habitList.open', { name: title })}
-      onOpen={() => navigate({ pathname: '/habits/[id]', params: { id: item.id, date: daySummary.date } })} control={<DaySummaryControl readOnly={!occurrence || unavailable || control.undoUnavailable || !control.writeAllowed} disabled={pendingIds.has(item.id) || unavailable} label={actionLabel} onToggle={() => toggle(item.id)} status={check.status} statusLabel={t(check.statusKey)} />} />
-  })
+  const view = deriveDaySummaryCardView({ daySummary, occurrences, pendingIds, failedIds, shownCount, readScope, log, t })
+  const rows = view.rowModels.map((row) => (
+    <HabitBlockRow
+      key={row.id}
+      title={row.title}
+      emoji={row.emoji}
+      error={row.error}
+      label={row.openLabel}
+      onOpen={() => navigate({ pathname: '/habits/[id]', params: { id: row.id, date: daySummary.date } })}
+      control={<DaySummaryControl readOnly={row.readOnly} disabled={row.disabled} label={row.actionLabel} onToggle={() => view.toggle(row.id)} status={row.status} statusLabel={row.statusLabel} />}
+    />
+  ))
   return <View style={{ width: '100%' }}>
-    <BlockFrame {...frameState} title={t(daySummary.read ? 'chat.readBlock.dayTitle' : 'chat.daySummary.title')} count={null} items={[
+    <BlockFrame {...view.frameState} title={view.frameTitle} count={null} items={[
       { id: 'overdue', wrapLabel: true, label: t('chat.daySummary.overdue'), control: <Text style={{ color: tokens.fg1, fontSize: 16, fontVariant: ['tabular-nums'] }}>{daySummary.overdueCount}</Text> },
       ...(!daySummary.read ? [{ id: 'streak', wrapLabel: true, label: t('chat.daySummary.streak'), control: <Text style={{ color: tokens.fg1, fontSize: 16, fontVariant: ['tabular-nums'] }}>{daySummary.currentStreak}</Text> }] : []),
     ]}
-      body={<>{daySummary.due > 0 && daySummary.completionRate != null ? <DayWheel tokens={tokens} rows={visibleRows.map((item) => ({ id: item.id, title: item.title, emoji: item.emoji, done: isDone(item) }))} done={done} due={daySummary.due} ofLabel={t('chat.daySummary.wheelOf', { due: daySummary.due })} label={t(daySummary.read ? 'chat.daySummary.doneOfDue' : 'chat.daySummary.ring', { done, due: daySummary.due })} /> : null}<View style={{ gap: 8 }}>{rows}</View><Text style={{ color: tokens.fg3, fontSize: 14 }}>{daySummary.due === 0 ? t(daySummary.read ? 'chat.readBlock.nothingDue' : 'chat.daySummary.nothingDue') : t('chat.daySummary.doneOfDue', { done, due: daySummary.due })}</Text>{totalRows > 20 ? <Text style={{ color: tokens.fg3, fontSize: 14 }}>{t('chat.daySummary.rowCount', { shown: visibleRows.length, total: totalRows })}</Text> : null}</>}
-      actions={<>{visibleRows.length < payloadRows.length ? <IconButton label={t('chat.recordList.more')} onClick={() => setShownCount(count => count + 20)}><ChevronDown size={20} strokeWidth={1.5} accessible={false} /></IconButton> : null}<ReadBlockError query={occurrences} state={frameState.state} /></>} />
+      body={<>{view.showWheel ? <DayWheel tokens={tokens} rows={view.rowModels} done={view.done} due={daySummary.due} ofLabel={view.wheelOfLabel} label={view.wheelAriaLabel} /> : null}<View style={{ gap: 8 }}>{rows}</View><Text style={{ color: tokens.fg3, fontSize: 14 }}>{view.summaryLine}</Text>{view.rowCountLine ? <Text style={{ color: tokens.fg3, fontSize: 14 }}>{view.rowCountLine}</Text> : null}</>}
+      actions={<>{view.visibleRows.length < view.payloadRows.length ? <IconButton label={t('chat.recordList.more')} onClick={() => setShownCount((count) => count + 20)}><ChevronDown size={20} strokeWidth={1.5} accessible={false} /></IconButton> : null}<ReadBlockError query={occurrences} state={view.frameState.state} /></>} />
   </View>
 }

@@ -45,10 +45,11 @@ export const readRetired = (file = RETIRED_NAMES) => JSON.parse(readFileSync(fil
 
 /** Each tracked line that holds a retired name. The list itself is the one file that names them all. */
 export function retiredHits(repo, names = readRetired()) {
+  const ownList = isFile(join(repo, "tools", "hygiene.mjs")) ? resolve(repo, "tools", "retired-names.json") : RETIRED_NAMES
   const patterns = names.map(({ name, pattern, flags = "" }) => ({ name, test: new RegExp(pattern, flags.replace("g", "")) }))
   const hits = []
   for (const file of tracked(repo)) {
-    if (resolve(repo, file) === RETIRED_NAMES) continue
+    if (resolve(repo, file) === ownList) continue
     const text = textOf(repo, file)
     if (text === null) continue
     text.split(/\r?\n/).forEach((line, index) => {
@@ -199,10 +200,11 @@ const isDotnet = (repo) => readdirSync(repo).some((name) => /\.(slnx|sln)$/.test
 const isJavaScript = (repo) => existsSync(join(repo, "package.json"))
 
 /** Every hit of the repository. */
-export function hygiene(repo, { base = null, fix = false, names = readRetired() } = {}) {
+export function hygiene(repo, { base = null, fix = false, names } = {}) {
   const root = git(repo, "rev-parse", "--show-toplevel").trim()
+  const list = isFile(join(root, "tools", "hygiene.mjs")) && isFile(join(root, "tools", "retired-names.json")) ? join(root, "tools", "retired-names.json") : RETIRED_NAMES
   return [
-    ...retiredHits(root, names),
+    ...retiredHits(root, names ?? readRetired(list)),
     ...(isJavaScript(root) ? [...unusedHits(root, { fix }), ...copyHits(root, { base })] : []),
     ...(isDotnet(root) ? unnamedHits(root) : []),
   ]

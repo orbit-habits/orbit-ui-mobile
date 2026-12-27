@@ -275,49 +275,10 @@ vi.mock('@/stores/auth-store', () => ({
   useAuthStore: { getState: () => ({ isAuthenticated: true, user: { userId: 'account-a' } }), subscribe: () => () => {} },
 }))
 
-vi.mock('expo-sqlite', () => ({
-  openDatabaseSync: () => ({
-    execSync: vi.fn(),
-    getAllSync: <T,>(sql: string) => {
-      if (sql.startsWith('PRAGMA table_info')) return [{ name: 'meta' }] as T[]
-      if (sql.startsWith('SELECT * FROM mutation_queue')) {
-        return Array.from(offlineMocks.rows.values())
-          .sort((first, second) => first.timestamp - second.timestamp) as T[]
-      }
-      return [] as T[]
-    },
-    runSync: (sql: string, params: unknown[] = []) => {
-      if (sql.startsWith('INSERT OR REPLACE INTO mutation_queue')) {
-        const [id, timestamp, type, endpoint, method, payload, retries, maxRetries, meta] = params
-        offlineMocks.rows.set(String(id), {
-          id: String(id),
-          timestamp: Number(timestamp),
-          type: String(type),
-          endpoint: String(endpoint),
-          method: String(method),
-          payload: String(payload),
-          retries: Number(retries),
-          max_retries: Number(maxRetries),
-          meta: typeof meta === 'string' ? meta : null,
-        })
-        return
-      }
-      if (sql === 'DELETE FROM mutation_queue' || sql.startsWith('DELETE FROM mutation_queue WHERE account_id IS ?')) {
-        offlineMocks.rows.clear()
-        return
-      }
-      if (sql.startsWith('DELETE FROM mutation_queue WHERE id = ?')) {
-        offlineMocks.rows.delete(String(params[0]))
-      }
-    },
-    getFirstSync: <T,>(sql: string) => (
-      sql.startsWith('SELECT COUNT(*) as cnt')
-        ? { cnt: offlineMocks.rows.size } as T
-        : null as T
-    ),
-    withTransactionSync: (task: () => void) => task(),
-  }),
-}))
+vi.mock('expo-sqlite', async () => {
+  const { createInMemoryMutationQueueDatabase } = await import('@/__tests__/support/offline-queue-sqlite-mock')
+  return { openDatabaseSync: () => createInMemoryMutationQueueDatabase(offlineMocks.rows) }
+})
 
 vi.mock('@/lib/api-client', () => ({ apiClient: (endpoint: string, options?: Parameters<typeof import('@/lib/api-client').apiClient>[1]) => mocks.realMetrics && endpoint.endsWith('/metrics') ? Promise.reject(new Error('metrics request failed')) : offlineMocks.apiClient(endpoint, options) }))
 vi.mock('expo-sqlite/kv-store', () => ({
@@ -331,14 +292,8 @@ vi.mock('@/lib/query-client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/query-client')>()),
   persistQueryCache: () => Promise.resolve(),
 }))
-vi.mock('@/lib/offline-state', () => ({
-  clearOfflineEntity: () => Promise.resolve(),
-  getResolvedEntityId: (_entityType: string, id: string) => Promise.resolve(id),
-  markOfflineTombstone: () => Promise.resolve(),
-  resolveOfflineEntity: () => Promise.resolve(),
-  setOfflineEntityStatus: () => Promise.resolve(),
-  upsertOfflineEntity: () => Promise.resolve(),
-}))
+vi.mock('@/lib/offline-state', async () =>
+  (await import('@/__tests__/support/offline-queue-sqlite-mock')).createIdentityOfflineStateMock())
 vi.mock('@/hooks/use-tags', () => ({
   useTags: () => ({ tags: [] }),
   useCreateTag: () => ({ mutateAsync: vi.fn(), isPending: false }),

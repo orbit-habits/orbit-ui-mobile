@@ -1,20 +1,24 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { useMutation, useQuery, useQueryClient, type UseMutationResult } from '@tanstack/react-query'
-import { calendarKeys, notificationKeys } from '@orbit/shared/query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  calendarSyncSuggestionsSchema,
+  createUseResetMutationForAccount,
+  dismissCalendarSuggestionCallbacks,
+  setCalendarAutoSyncCallbacks,
+  settleRunCalendarSyncNow,
+  visibleMutationForAccount,
+} from '@orbit/shared/hooks'
+import { calendarKeys } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import {
   calendarAutoSyncResultSchema,
   calendarAutoSyncStateSchema,
-  calendarSyncSuggestionSchema,
+  type CalendarAutoSyncResult,
+  type CalendarAutoSyncState,
+  type CalendarSyncSuggestion,
 } from '@orbit/shared/types/calendar'
-import type {
-  CalendarAutoSyncResult,
-  CalendarAutoSyncState,
-  CalendarSyncSuggestion,
-} from '@orbit/shared/types/calendar'
-import { z } from 'zod'
 import { fetchJson } from '@/lib/api-fetch'
 import { getQueryGcTime } from '@/lib/query-gc-time'
 import { getAccountGeneration } from '@/lib/session-epoch'
@@ -34,13 +38,12 @@ interface CalendarAutoSyncQueryOptions extends CalendarQueryOptions {
   initialData?: CalendarAutoSyncState
 }
 
+const useResetMutationForAccount = createUseResetMutationForAccount({ useEffect, useAccountGeneration })
+
 /** One read of the connection for each part that asks: the sync controls, and the events that need a connection first. */
 export const calendarAutoSyncStateQuery = {
   queryKey: calendarKeys.autoSyncState(),
-  queryFn: async () => {
-    const raw = await fetchJson<unknown>(API.calendar.autoSyncState)
-    return calendarAutoSyncStateSchema.parse(raw)
-  },
+  queryFn: async () => calendarAutoSyncStateSchema.parse(await fetchJson<unknown>(API.calendar.autoSyncState)),
   staleTime: 30 * 1000,
 }
 
@@ -57,44 +60,10 @@ export function useCalendarAutoSyncState(options?: CalendarAutoSyncQueryOptions)
   })
 }
 
-const suggestionListSchema = z.array(calendarSyncSuggestionSchema)
-
-function useResetMutationForAccount(reset: () => void): number {
-  const accountGeneration = useAccountGeneration()
-  useEffect(() => { reset() }, [accountGeneration, reset])
-  return accountGeneration
-}
-
-function visibleMutationForAccount<TData, TError, TVariables, TContext>(
-  mutation: UseMutationResult<TData, TError, TVariables, TContext>,
-  isCurrentAccount: boolean,
-): UseMutationResult<TData, TError, TVariables, TContext> {
-  if (isCurrentAccount) return mutation
-  return {
-    ...mutation,
-    context: undefined,
-    data: undefined,
-    error: null,
-    failureCount: 0,
-    failureReason: null,
-    isError: false,
-    isIdle: true,
-    isPaused: false,
-    isPending: false,
-    isSuccess: false,
-    status: 'idle',
-    submittedAt: 0,
-    variables: undefined,
-  }
-}
-
 export function useCalendarSyncSuggestions(options?: CalendarQueryOptions) {
   return useQuery<CalendarSyncSuggestion[]>({
     queryKey: calendarKeys.syncSuggestions(),
-    queryFn: async () => {
-      const raw = await fetchJson<unknown>(API.calendar.autoSyncSuggestions)
-      return suggestionListSchema.parse(raw)
-    },
+    queryFn: async () => calendarSyncSuggestionsSchema.parse(await fetchJson<unknown>(API.calendar.autoSyncSuggestions)),
     enabled: options?.enabled ?? true,
     staleTime: 30 * 1000,
     gcTime: getQueryGcTime(5 * 60 * 1000),
@@ -102,13 +71,8 @@ export function useCalendarSyncSuggestions(options?: CalendarQueryOptions) {
   })
 }
 
-/**
- * Toggles auto-sync on/off.
- * Optimistically flips the `enabled` flag in the cached state; rolls back on error.
- */
 export function useSetCalendarAutoSync() {
   const queryClient = useQueryClient()
-
   const mutation = useMutation<void, Error, { enabled: boolean; accountGeneration: number; intendedAccountId: string | null }, {
     previous: CalendarAutoSyncState | undefined
     accountGeneration: number
@@ -117,37 +81,7 @@ export function useSetCalendarAutoSync() {
       if (accountGeneration !== getAccountGeneration()) return
       await setCalendarAutoSyncAction(enabled, intendedAccountId)
     },
-
-    onMutate: async ({ enabled, accountGeneration }) => {
-      await queryClient.cancelQueries({ queryKey: calendarKeys.autoSyncState() })
-      if (getAccountGeneration() !== accountGeneration) {
-        return { previous: undefined, accountGeneration }
-      }
-
-      const previous = queryClient.getQueryData<CalendarAutoSyncState>(
-        calendarKeys.autoSyncState(),
-      )
-
-      if (previous) {
-        queryClient.setQueryData<CalendarAutoSyncState>(
-          calendarKeys.autoSyncState(),
-          { ...previous, enabled },
-        )
-      }
-
-      return { previous, accountGeneration }
-    },
-
-    onError: (_err, _vars, context) => {
-      if (context?.accountGeneration === getAccountGeneration() && context.previous) {
-        queryClient.setQueryData(calendarKeys.autoSyncState(), context.previous)
-      }
-    },
-
-    onSettled: (_result, _error, _vars, context) => {
-      if (context?.accountGeneration !== getAccountGeneration()) return
-      void queryClient.invalidateQueries({ queryKey: calendarKeys.autoSyncState() })
-    },
+    ...setCalendarAutoSyncCallbacks(queryClient, getAccountGeneration),
   })
 
   const accountGeneration = useResetMutationForAccount(mutation.reset)
@@ -168,24 +102,15 @@ export function useSetCalendarAutoSync() {
   }
 }
 
-/**
- * Triggers an immediate background sync run.
- * Invalidates calendar + notification caches so the UI picks up any new suggestions.
- */
 export function useRunCalendarSyncNow() {
   const queryClient = useQueryClient()
-
   const mutation = useMutation<CalendarAutoSyncResult, Error, { accountGeneration: number; intendedAccountId: string | null }>({
     mutationFn: async ({ accountGeneration, intendedAccountId }) => {
       if (accountGeneration !== getAccountGeneration()) throw new Error('Account changed')
-      const raw = await runCalendarSyncNowAction(intendedAccountId)
-      return calendarAutoSyncResultSchema.parse(raw)
+      return calendarAutoSyncResultSchema.parse(await runCalendarSyncNowAction(intendedAccountId))
     },
-
     onSettled: (_result, _error, { accountGeneration }) => {
-      if (accountGeneration !== getAccountGeneration()) return
-      void queryClient.invalidateQueries({ queryKey: calendarKeys.all })
-      void queryClient.invalidateQueries({ queryKey: notificationKeys.all })
+      settleRunCalendarSyncNow(queryClient, getAccountGeneration, accountGeneration)
     },
   })
 
@@ -207,13 +132,8 @@ export function useRunCalendarSyncNow() {
   }
 }
 
-/**
- * Dismisses a single suggestion.
- * Optimistically removes it from the cached list; rolls back on error.
- */
 export function useDismissCalendarSuggestion() {
   const queryClient = useQueryClient()
-
   const mutation = useMutation<void, Error, { id: string; accountGeneration: number; intendedAccountId: string | null }, {
     previous: CalendarSyncSuggestion[] | undefined
     accountGeneration: number
@@ -222,37 +142,7 @@ export function useDismissCalendarSuggestion() {
       if (accountGeneration !== getAccountGeneration()) return
       await dismissCalendarSuggestionAction(id, intendedAccountId)
     },
-
-    onMutate: async ({ id, accountGeneration }) => {
-      await queryClient.cancelQueries({ queryKey: calendarKeys.syncSuggestions() })
-      if (getAccountGeneration() !== accountGeneration) {
-        return { previous: undefined, accountGeneration }
-      }
-
-      const previous = queryClient.getQueryData<CalendarSyncSuggestion[]>(
-        calendarKeys.syncSuggestions(),
-      )
-
-      if (previous) {
-        queryClient.setQueryData<CalendarSyncSuggestion[]>(
-          calendarKeys.syncSuggestions(),
-          previous.filter((s) => s.id !== id),
-        )
-      }
-
-      return { previous, accountGeneration }
-    },
-
-    onError: (_err, _vars, context) => {
-      if (context?.accountGeneration === getAccountGeneration() && context.previous) {
-        queryClient.setQueryData(calendarKeys.syncSuggestions(), context.previous)
-      }
-    },
-
-    onSettled: (_result, _error, _vars, context) => {
-      if (context?.accountGeneration !== getAccountGeneration()) return
-      void queryClient.invalidateQueries({ queryKey: calendarKeys.syncSuggestions() })
-    },
+    ...dismissCalendarSuggestionCallbacks(queryClient, getAccountGeneration),
   })
 
   const accountGeneration = useResetMutationForAccount(mutation.reset)

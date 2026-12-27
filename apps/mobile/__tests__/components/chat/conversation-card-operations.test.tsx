@@ -11,7 +11,14 @@ import { Composer } from '@/components/shell/composer'
 import { usePendingOperationExecution } from '@/hooks/use-pending-operation-execution'
 import { AiConversation } from '@/components/chat/conversation'
 import { useChatStore } from '@/stores/chat-store'
-import { breakdownSubHabits, makeActionResult, makeAgentOperationResult, makeBulkCreateResponse, makeClarificationPreviewMessage, makeHeldHabitMessage } from '@orbit/shared/test-support/chat-fixtures'
+import {
+  cardOperations,
+  deferCardOperation,
+  makeAgentOperationResult,
+  makeHeldHabitMessage,
+  messagesForCardOperations,
+  type CardOperation,
+} from '@orbit/shared/test-support/chat-fixtures'
 vi.mock('expo-crypto', () => ({ randomUUID: () => '11111111-1111-4111-8111-111111111111' }))
 
 vi.mock('react-i18next', () => ({ initReactI18next: { type: '3rdParty', init: () => {} }, useTranslation: () => ({ i18n: { language: 'pt-BR' }, t: (key: string) => key }) }))
@@ -43,52 +50,15 @@ vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: { uses24Ho
 vi.mock('@/components/shell/composer', () => ({ Composer: () => null }))
 vi.mock('@/components/goals/goal-page-overlay', () => ({ GoalPageOverlay: () => null }))
 
-
 type ChatController = Parameters<typeof AiConversation>[0]['chat']
-type CardOperation = 'refresh' | 'revise' | 'breakdown' | 'clarification'
-const cardOperations: CardOperation[] = ['refresh', 'revise', 'breakdown', 'clarification']
-
-function messagesFor(operations: CardOperation[]) {
-  return operations.map((operation) => {
-    if (operation === 'clarification') return makeClarificationPreviewMessage({ id: operation })
-    if (operation === 'breakdown') return makeHeldHabitMessage({ id: operation, pendingOperations: [], actions: [makeActionResult({ type: 'SuggestBreakdown', status: 'Suggestion', suggestedSubHabits: breakdownSubHabits })] })
-    const message = makeHeldHabitMessage({ id: operation })
-    const preview = message.pendingOperations![0]!
-    preview.id = operation
-    const first = preview.items![0]!
-    preview.items = [first, { ...first, itemId: 'second', entityName: 'Second habit', fields: first.fields.map(field => ({ ...field, entityId: 'second', entityName: 'Second habit' })) }]
-    preview.changeTargetCount = 2
-    if (operation === 'refresh') message.pendingOperationStates = { [operation]: { stale: true } }
-    return message
-  })
-}
-
-function successFor(operation: CardOperation) {
-  if (operation === 'breakdown') return makeBulkCreateResponse(['Success', 'Success'])
-  if (operation === 'clarification') return { operation: makeAgentOperationResult('Succeeded', 1) }
-  const preview = messagesFor([operation])[0]!.pendingOperations![0]!
-  return { isSuccess: true, error: null, pendingOperationId: operation, cancelled: false, preview: {
-    items: preview.items!.slice(1), changes: [], changeTargetCount: 1, previewFingerprint: 'updated-preview',
-  } }
-}
-
-function deferOperation(operation: CardOperation) {
-  let resolve!: (response: unknown) => void
-  let reject!: (error: Error) => void
-  const pending = new Promise((finish, fail) => { resolve = finish; reject = fail })
-  mutations[operation].mockReturnValue(pending)
-  return { finish: (failure: boolean) => {
-    if (failure) reject(new Error('Request failed'))
-    else resolve(successFor(operation))
-  } }
-}
+const deferOperation = (operation: CardOperation) => deferCardOperation(mutations, operation, false)
 
 const onExecuted = () => Promise.resolve()
 function CardConversation({ operations }: { operations: CardOperation[] }) {
   const tracked = usePendingOperationExecution({ handleExecutedOperation: onExecuted })
   const [threadScroll] = useState(createChatThreadScroll)
   const [flatListRef] = useState(() => ({ current: null }))
-  const chat = { flatListRef, threadScroll, messages: messagesFor(operations).flatMap(message => [{ id: `${message.id}-user`, role: 'user' as const, content: 'My request', timestamp: message.timestamp, imageUrl: null }, { ...message, toolSteps: [{ domain: 'habits', access: 'write' }] }]),
+  const chat = { flatListRef, threadScroll, messages: messagesForCardOperations(operations).flatMap(message => [{ id: `${message.id}-user`, role: 'user' as const, content: 'My request', timestamp: message.timestamp, imageUrl: null }, { ...message, toolSteps: [{ domain: 'habits', access: 'write' }] }]),
     activeSteps: [], isTyping: false, streamingMessageId: null, showSuggestions: false,
     canShowFollowUps: false, composerProps: { suggestions: [] }, scrollToBottom: () => scrollToEnd(), handleBreakdownConfirmed: vi.fn(), ...tracked,
   } as unknown as ChatController

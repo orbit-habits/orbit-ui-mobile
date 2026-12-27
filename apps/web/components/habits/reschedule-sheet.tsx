@@ -8,6 +8,7 @@ import {
   getFriendlyErrorMessage,
   parseAPIDate,
   buildRescheduleUpdateRequest,
+  resolveRescheduleSheetActions,
 } from '@orbit/shared/utils'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import { Sheet } from '@/components/ui/sheet'
@@ -75,54 +76,37 @@ export function RescheduleSheet({ open, onOpenChange, habit }: Readonly<Reschedu
   }, [closeSheet, handleClosed, habit, suggestion, updateHabit, showError, t])
 
   function renderFooter() {
-    if (hasProAccess && isLoading) return null
+    const actions = resolveRescheduleSheetActions({
+      hasProAccess,
+      isLoading,
+      isPaused,
+      hasError: Boolean(error),
+      hasSuggestion: Boolean(suggestion),
+      isAcceptPending: updateHabit.isPending,
+      t,
+      onUpgrade: () =>
+        closeSheet(() => {
+          handleClosed()
+          router.push('/upgrade')
+        }),
+      onRetry: () => void refetch(),
+      onAccept: () => void handleAccept(),
+    })
+    if (!actions) return null
     const filledVariant = wide ? 'secondary' : 'primary'
-    if (!hasProAccess) {
-      return (
-        <>
-          <PillButton variant="ghost" size="sm" onClick={() => closeSheet()}>
-            {t('habits.reschedule.dismiss')}
-          </PillButton>
-          <PillButton
-            variant={filledVariant}
-            size="sm"
-            onClick={() =>
-              closeSheet(() => {
-                handleClosed()
-                router.push('/upgrade')
-              })
-            }
-          >
-            {t('habits.reschedule.upgrade')}
-          </PillButton>
-        </>
-      )
-    }
-    if (error || (!suggestion && !isPaused)) {
-      return (
-        <>
-          <PillButton variant="ghost" size="sm" onClick={() => closeSheet()}>
-            {t('habits.reschedule.dismiss')}
-          </PillButton>
-          <PillButton variant={filledVariant} size="sm" onClick={() => void refetch()}>
-            {t('habits.reschedule.suggestDate')}
-          </PillButton>
-        </>
-      )
-    }
     return (
       <>
-        <PillButton variant="ghost" size="sm" disabled={updateHabit.isPending} onClick={() => closeSheet()}>
-          {t('habits.reschedule.dismiss')}
+        <PillButton variant="ghost" size="sm" disabled={actions.dismissDisabled} onClick={() => closeSheet()}>
+          {actions.dismissLabel}
         </PillButton>
         <PillButton
           variant={filledVariant}
           size="sm"
-          disabled={!suggestion}
-          loading={updateHabit.isPending}
-          onClick={() => void handleAccept()}
+          disabled={actions.primaryDisabled}
+          loading={actions.primaryLoading}
+          onClick={actions.onPrimary}
         >
-          {t('habits.reschedule.accept')}
+          {actions.primaryLabel}
         </PillButton>
       </>
     )

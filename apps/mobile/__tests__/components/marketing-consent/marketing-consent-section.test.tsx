@@ -1,39 +1,19 @@
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MarketingConsentSection } from '@/components/marketing-consent/marketing-consent-section'
+import { createMarketingConsentTestState } from '@/__tests__/support/marketing-consent-doubles'
 
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key: string) => key,
-    i18n: { language: 'en' },
-  }),
-}))
+const consentState = vi.hoisted(() => ({ current: null as ReturnType<typeof createMarketingConsentTestState> | null }))
+function getConsentState() {
+  consentState.current ??= createMarketingConsentTestState()
+  return consentState.current
+}
 
-const performQueuedApiMutation = vi.fn().mockResolvedValue(undefined)
-vi.mock('@/lib/queued-api-mutation', () => ({
-  performQueuedApiMutation: (input: unknown) => performQueuedApiMutation(input),
-}))
-
-const patchProfile = vi.fn()
-let profileValue: { marketingEmailConsent: boolean | null } | undefined
-vi.mock('@/hooks/use-profile', () => ({
-  useProfile: () => ({ profile: profileValue, patchProfile }),
-}))
-
-vi.mock('@tanstack/react-query', () => ({
-  useMutation: (options: {
-    mutationFn: (vars: boolean) => Promise<unknown>
-    onMutate?: (vars: boolean) => unknown
-    onError?: (err: unknown, vars: boolean, ctx: unknown) => void
-  }) => ({
-    isPending: false,
-    mutate: (vars: boolean) => {
-      const ctx = options.onMutate?.(vars)
-      Promise.resolve(options.mutationFn(vars)).catch((err) =>
-        options.onError?.(err, vars, ctx),
-      )
-    },
-  }),
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }) }))
+vi.mock('@/lib/queued-api-mutation', () => ({ performQueuedApiMutation: (input: unknown) => getConsentState().performQueuedApiMutation(input) }))
+vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: getConsentState().profile, patchProfile: getConsentState().patchProfile }) }))
+vi.mock('@tanstack/react-query', async () => ({
+  useMutation: (await import('@/__tests__/support/marketing-consent-doubles')).createOptimisticBooleanUseMutationMock(),
 }))
 
 vi.mock('@/components/ui/list-row', () => ({
@@ -76,10 +56,7 @@ async function render() {
 
 describe('MarketingConsentSection (mobile)', () => {
   beforeEach(() => {
-    patchProfile.mockClear()
-    performQueuedApiMutation.mockClear()
-    performQueuedApiMutation.mockResolvedValue(undefined)
-    profileValue = { marketingEmailConsent: null }
+    getConsentState().reset()
   })
 
   afterEach(() => {
@@ -90,7 +67,7 @@ describe('MarketingConsentSection (mobile)', () => {
   })
 
   it('asks for an explicit answer when consent has never been decided', async () => {
-    profileValue = { marketingEmailConsent: null }
+    getConsentState().profile = { marketingEmailConsent: null }
     const tree = await render()
     expect(tree.root.findAll((candidate) => candidate.type === 'SwitchStub')).toHaveLength(0)
     expect(
@@ -102,25 +79,25 @@ describe('MarketingConsentSection (mobile)', () => {
   })
 
   it('keeps the default answered settings row', async () => {
-    profileValue = { marketingEmailConsent: false }
+    getConsentState().profile = { marketingEmailConsent: false }
     const tree = await render()
     expect(tree.root.findAll((node) => node.type === 'SettingsRowStub')).toHaveLength(1)
   })
 
   it('reflects explicit consent off', async () => {
-    profileValue = { marketingEmailConsent: false }
+    getConsentState().profile = { marketingEmailConsent: false }
     const tree = await render()
     expect(getSwitch(tree).props.checked).toBe(false)
   })
 
   it('reflects consent on when the profile opted in', async () => {
-    profileValue = { marketingEmailConsent: true }
+    getConsentState().profile = { marketingEmailConsent: true }
     const tree = await render()
     expect(getSwitch(tree).props.checked).toBe(true)
   })
 
   it('opts in through the offline queue and patches optimistically', async () => {
-    profileValue = { marketingEmailConsent: false }
+    getConsentState().profile = { marketingEmailConsent: false }
     const tree = await render()
 
     await TestRenderer.act(async () => {
@@ -128,7 +105,7 @@ describe('MarketingConsentSection (mobile)', () => {
       await Promise.resolve()
     })
 
-    expect(performQueuedApiMutation).toHaveBeenCalledWith(
+    expect(getConsentState().performQueuedApiMutation).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'setMarketingConsent',
         scope: 'profile',
@@ -136,12 +113,12 @@ describe('MarketingConsentSection (mobile)', () => {
         dedupeKey: 'profile-marketing-consent',
       }),
     )
-    expect(patchProfile).toHaveBeenCalledWith({ marketingEmailConsent: true })
+    expect(getConsentState().patchProfile).toHaveBeenCalledWith({ marketingEmailConsent: true })
   })
 
   it('rolls the optimistic patch back when the mutation fails', async () => {
-    profileValue = { marketingEmailConsent: true }
-    performQueuedApiMutation.mockRejectedValueOnce(new Error('network'))
+    getConsentState().profile = { marketingEmailConsent: true }
+    getConsentState().performQueuedApiMutation.mockRejectedValueOnce(new Error('network'))
     const tree = await render()
 
     await TestRenderer.act(async () => {
@@ -150,7 +127,7 @@ describe('MarketingConsentSection (mobile)', () => {
       await Promise.resolve()
     })
 
-    expect(patchProfile).toHaveBeenNthCalledWith(1, { marketingEmailConsent: false })
-    expect(patchProfile).toHaveBeenLastCalledWith({ marketingEmailConsent: true })
+    expect(getConsentState().patchProfile).toHaveBeenNthCalledWith(1, { marketingEmailConsent: false })
+    expect(getConsentState().patchProfile).toHaveBeenLastCalledWith({ marketingEmailConsent: true })
   })
 })

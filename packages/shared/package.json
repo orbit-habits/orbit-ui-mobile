@@ -42,6 +42,7 @@
     "./test-support/validation-fixtures": "./src/test-support/validation-fixtures.ts",
     "./test-support/chat-fixtures": "./src/test-support/chat-fixtures.ts",
     "./test-support/habit-detail-fixtures": "./src/test-support/habit-detail-fixtures.ts",
+    "./test-support/*": "./src/test-support/*.ts",
     "./validation": "./src/validation/index.ts"
   },
   "scripts": {

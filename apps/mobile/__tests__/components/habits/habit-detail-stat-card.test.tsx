@@ -4,9 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactTestRenderer, ReactTestRendererJSON, ReactTestInstance } from 'react-test-renderer'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
-import { makeHabitDetail } from '@orbit/shared/test-support/habit-detail-fixtures'
+import { makeHabitDetail, resetHabitDetailStatCardMocks, type HabitDetailStatCardMockState } from '@orbit/shared/test-support/habit-detail-fixtures'
 import { createMockHabit } from '@orbit/shared/__tests__/factories'
-import { habitMetricsSchema, type HabitDetail, type HabitMetrics } from '@orbit/shared/types/habit'
+import { habitMetricsSchema, type HabitMetrics } from '@orbit/shared/types/habit'
 import { HabitDetailScreen } from '@/components/habits/habit-detail-screen'
 import { Fact } from '@/components/kit/facts'
 import { StatTile } from '@/components/ui/stat-tile'
@@ -31,7 +31,7 @@ vi.mock('@/components/ui/stat-tile', async (original) => ({
   StatTile: vi.fn((props: React.ComponentProps<typeof StatTile>) => React.createElement('StatTile', { ...props })),
 }))
 const mocks = vi.hoisted(() => ({
-  detail: null as HabitDetail | null,
+  detail: null as HabitDetailStatCardMockState['detail'],
   metrics: undefined as HabitMetrics | undefined,
   loading: false,
   error: false,
@@ -56,46 +56,24 @@ vi.mock('@/hooks/use-habit-queries', () => ({
   useHabits: () => ({ data: { habitsById: new Map(mocks.detail && mocks.cleanDays !== null ? [[mocks.detail.id, createMockHabit({ id: mocks.detail.id, isBadHabit: true, cleanDays: mocks.cleanDays })]] : []), topLevelHabits: [] }, isLoading: false, isError: false }),
 }))
 
-vi.mock('@/hooks/use-habit-logging', () => {
-
-return { useSkipHabit: () => ({ mutateAsync: vi.fn(), isPending: false }), useLogHabit: () => ({ mutateAsync: vi.fn() }) }
-})
-
-vi.mock('@/hooks/use-update-habit', () => {
-
-return { useUpdateHabit: () => ({ mutateAsync: vi.fn() }) }
-})
-
-vi.mock('@/hooks/use-update-checklist', () => {
-
-return { useUpdateChecklist: () => ({ mutateAsync: vi.fn() }) }
-})
-
-vi.mock('@/hooks/use-delete-habit', () => {
-
-return { useDeleteHabit: () => ({ mutateAsync: vi.fn() }) }
-})
+vi.mock('@/hooks/use-habit-logging', () => ({ useSkipHabit: () => ({ mutateAsync: vi.fn(), isPending: false }), useLogHabit: () => ({ mutateAsync: vi.fn() }) }))
+vi.mock('@/hooks/use-update-habit', () => ({ useUpdateHabit: () => ({ mutateAsync: vi.fn() }) }))
+vi.mock('@/hooks/use-update-checklist', () => ({ useUpdateChecklist: () => ({ mutateAsync: vi.fn() }) }))
+vi.mock('@/hooks/use-delete-habit', () => ({ useDeleteHabit: () => ({ mutateAsync: vi.fn() }) }))
+vi.mock('@/components/ui/confirm-sheet', () => ({ ConfirmSheet: () => null }))
+vi.mock('@/components/habits/habit-form-fields/habit-emoji-selector', () => ({ HabitEmojiSelector: () => null }))
+vi.mock('@/components/habits/habit-checklist', () => ({ HabitChecklist: () => null }))
+vi.mock('@/components/habits/create-habit-modal', () => ({ CreateHabitModal: () => null }))
+vi.mock('@/components/habits/habit-detail-fields', () => ({ HabitDetailFields: () => null, HabitDetailSchedule: () => null }))
+vi.mock('@/hooks/use-time-format', () => ({ useTimeFormat: () => ({ displayTime: (value: string) => value }) }))
+vi.mock('@/hooks/use-reschedule-suggestion', () => ({ useRescheduleSuggestion: () => ({ suggestion: null, error: null }) }))
+vi.mock('@/hooks/use-app-toast', () => ({ useAppToast: () => ({ showError: vi.fn() }) }))
 vi.mock('@/hooks/use-profile', () => ({
   useProfile: () => ({ profile: { hasProAccess: true, timeZone: 'UTC', language: mocks.language, weekStartDay: 1 } }),
 }))
-vi.mock('@/hooks/use-app-toast', () => ({ useAppToast: () => ({ showError: vi.fn() }) }))
-vi.mock('@/hooks/use-reschedule-suggestion', () => ({ useRescheduleSuggestion: () => ({ suggestion: null, error: null }) }))
-vi.mock('@/hooks/use-time-format', () => ({ useTimeFormat: () => ({ displayTime: (value: string) => value }) }))
-vi.mock('@/components/habits/habit-detail-fields', () => ({ HabitDetailFields: () => null, HabitDetailSchedule: () => null }))
-vi.mock('@/components/habits/create-habit-modal', () => ({ CreateHabitModal: () => null }))
-vi.mock('@/components/habits/habit-checklist', () => ({ HabitChecklist: () => null }))
-vi.mock('@/components/habits/habit-form-fields/habit-emoji-selector', () => ({ HabitEmojiSelector: () => null }))
-vi.mock('@/components/ui/confirm-sheet', () => ({ ConfirmSheet: () => null }))
 
 beforeEach(() => {
-  mocks.detail = { ...makeHabitDetail(), children: [] }
-  mocks.metrics = habitMetricsSchema.parse({ currentStreak: 2, longestStreak: 4, weeklyCompletionRate: 80, monthlyCompletionRate: 74.6, totalCompletions: 2, lastCompletedDate: null })
-  mocks.loading = false
-  mocks.error = false
-  mocks.logs = []
-  mocks.refetchLogs.mockClear()
-  mocks.refetchMetrics.mockClear()
-  mocks.language = 'en'
+  resetHabitDetailStatCardMocks(mocks)
 })
 
 afterEach(() => {

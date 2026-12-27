@@ -1,14 +1,18 @@
 import type { QueryClient } from '@tanstack/query-core'
+import { buildChatMessageWithFileContent } from '../chat'
+import { ChatReplyLifecycle, nextQueuedChatPrompt, resolveChatRequestContext, sendQueuedChatPrompt } from '../chat/prompt-queue'
+import { profileKeys } from '../query/keys'
 import type { ChatStoreState } from '../stores/chat-store'
-import type { ChatClientContext,ChatResponse } from '../types/chat'
+import type { Profile } from '../types/profile'
+import type { ChatClientContext, ChatMessage, ChatResponse } from '../types/chat'
 import { CHAT_STREAM_END_GRACE_MS, chatStreamIdleTimeoutMs } from '../chat/stream-constants'
-import { ChatReplyLifecycle } from '../chat/prompt-queue'
 import type { ChatStreamRequest, ChatStreamResult, PreparedChatTurn, ChatTurnReconciliation, ChatTurnOptions } from '../chat'
 import { loadModule } from '../utils/load-module'
-import { classifySendFailure,reconcileAgentQueries } from './chat-composer-core'
+import { classifySendFailure, reconcileAgentQueries } from './chat-composer-core'
 import type { createChatThreadScroll } from './chat-thread-scroll-core'
 import { getFriendlyErrorMessage } from '../utils/error-utils'
 import { hasComposerContent, type ComposerAttachment } from '../contracts/composer'
+import type { StateHook } from './state-adapter'
 
 export interface ComposerAttempt<Image, Payload> {
   turn?: PreparedChatTurn<Payload>
@@ -262,4 +266,151 @@ export async function retryComposerSend<Attempt extends Pick<ComposerAttempt<unk
   const succeeded = await performSend(attempted, true)
   if (getAccountGeneration() === startingAccountGeneration && succeeded && attempted.clearDraftOnSuccess &&
     attempted.restoredDraftRevision !== null && getChat().draftRevision === attempted.restoredDraftRevision) clearDraft()
+}
+
+export function createUsePrepareChatSend({
+  useRef,
+  useState,
+  useCallback,
+  prepareSendForGeneration,
+}: {
+  useRef: <Value>(initial: Value) => { current: Value }
+  useState: StateHook
+  useCallback: <Fn extends (...args: never[]) => unknown>(fn: Fn, dependencies: readonly unknown[]) => Fn
+  prepareSendForGeneration: (generation: number, reportHistoryFailure: (generation: number) => void) => boolean | Promise<boolean>
+}) {
+  return function usePrepareSend(reportHistoryFailure: (generation: number) => void) {
+    const preparing = useRef(false)
+    const [isPreparing, setIsPreparing] = useState(false)
+    const prepareSend = useCallback((generation: number): boolean | Promise<boolean> => {
+      if (preparing.current) return false
+      const ready = prepareSendForGeneration(generation, reportHistoryFailure)
+      if (typeof ready === 'boolean') return ready
+      preparing.current = true
+      setIsPreparing(true)
+      return ready.finally(() => {
+        preparing.current = false
+        setIsPreparing(false)
+      })
+    }, [reportHistoryFailure])
+    return { prepareSend, isPreparing }
+  }
+}
+
+export function prepareComposerMessageSend<Image>(params: {
+  content: string | undefined
+  requestContext: 'followUp' | Pick<ChatClientContext, 'previousStartingStep' | 'selectedOfferKey'> | undefined
+  contextualRequest: NonNullable<ChatStoreState['contextualSuggestion']> | undefined
+  draft: string
+  selectedTextFile: { name: string; content: string } | null
+  selectedImage: Image | null
+  imagePreview: string | null
+  attachments: readonly ComposerAttachment[]
+  isOnline: boolean
+  dailyBudgetReached: boolean
+  atMessageLimit: boolean
+  t: Translate
+  allowanceText: Translate
+  setSendError: (error: string | null) => void
+  addMessage: (message: ChatMessage) => void
+  scrollToBottom: () => void
+  createMessageId: () => string
+}) {
+  const { messageOrigin, previousStartingStep, selectedOfferKey, sendsComposerDraft } = resolveChatRequestContext(
+    params.content,
+    params.requestContext,
+  )
+  const typedContent = params.content?.trim() ?? params.draft.trim()
+  const messageContent = params.selectedTextFile && sendsComposerDraft
+    ? buildChatMessageWithFileContent({
+      message: typedContent,
+      fileLabel: params.t('chat.fileAttached', { name: params.selectedTextFile.name }),
+      fileContent: params.selectedTextFile.content,
+    })
+    : typedContent
+  if (!hasComposerContent(typedContent, sendsComposerDraft ? params.attachments : [])) return null
+  if (!params.isOnline) {
+    params.setSendError(params.t('shell.composer.offline.reason'))
+    return null
+  }
+  if (params.dailyBudgetReached) return null
+  if (params.atMessageLimit) {
+    params.setSendError(null)
+    params.addMessage({
+      id: params.createMessageId(),
+      role: 'ai',
+      content: params.allowanceText('chat.limitReachedError'),
+      timestamp: new Date(),
+    })
+    params.scrollToBottom()
+    return null
+  }
+  function buildAttempt(
+    consumesComposerDraft: boolean,
+    intendedAccountId: string | null,
+  ): ComposerAttempt<Image, FormData> & { intendedAccountId: string | null }
+  function buildAttempt(consumesComposerDraft: boolean): ComposerAttempt<Image, FormData>
+  function buildAttempt(
+    consumesComposerDraft: boolean,
+    intendedAccountId?: string | null,
+  ): ComposerAttempt<Image, FormData> {
+    return {
+      ...(intendedAccountId !== undefined ? { intendedAccountId } : {}),
+      content: messageContent,
+      draftContent: sendsComposerDraft ? params.draft : typedContent,
+      image: sendsComposerDraft ? params.selectedImage : null,
+      preview: sendsComposerDraft ? params.imagePreview : null,
+      textFile: sendsComposerDraft ? params.selectedTextFile : null,
+      restoreDraftOnFailure: consumesComposerDraft,
+      clearDraftOnSuccess: consumesComposerDraft,
+      restoredDraftRevision: null,
+      messageOrigin,
+      previousStartingStep,
+      selectedOfferKey,
+      contextualRequest: params.contextualRequest,
+    }
+  }
+  return {
+    sendsComposerDraft,
+    buildAttempt,
+  }
+}
+
+export function createUseChatQueueAndRetryState({
+  useCallback,
+  useEffect,
+  useState,
+  getChat,
+}: {
+  useCallback: <Fn extends (...args: never[]) => unknown>(fn: Fn, dependencies: readonly unknown[]) => Fn
+  useEffect: (effect: () => void | (() => void), dependencies: readonly unknown[]) => void
+  useState: StateHook
+  getChat: () => ChatStoreState
+}) {
+  return function useChatQueueAndRetryState<Attempt extends object>(params: {
+    isOnline: boolean
+    atMessageLimit: boolean
+    queryClient: QueryClient
+    isSending: boolean
+    queuePaused: boolean
+    queueReady: boolean
+    queuedPrompts: readonly unknown[]
+    lastFailedSend: Attempt | null
+    retryComposer: ComposerRetryDraft
+  }) {
+    const { isOnline, atMessageLimit, queryClient, isSending, queuePaused, queueReady, queuedPrompts, lastFailedSend, retryComposer } = params
+    const sendQueuedPrompt = useCallback((id: string) => sendQueuedChatPrompt(
+      getChat(), id, isOnline && !atMessageLimit, queryClient.getQueryData<Profile>(profileKeys.detail()),
+    ), [atMessageLimit, isOnline, queryClient])
+
+    useEffect(() => {
+      const nextId = nextQueuedChatPrompt(getChat())
+      if (nextId) void sendQueuedPrompt(nextId)
+    }, [isSending, queuePaused, queueReady, queuedPrompts, sendQueuedPrompt])
+
+    const [failure, setFailure] = useState({ attempt: lastFailedSend, composer: retryComposer })
+    if (failure.attempt !== lastFailedSend) setFailure({ attempt: lastFailedSend, composer: retryComposer })
+    const canRetryLastSend = canRetryComposerSend(lastFailedSend, failure.attempt === lastFailedSend ? failure.composer : retryComposer, { ...retryComposer, isSending })
+    return { sendQueuedPrompt, canRetryLastSend }
+  }
 }

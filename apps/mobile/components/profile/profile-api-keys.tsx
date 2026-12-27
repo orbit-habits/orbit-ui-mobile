@@ -4,9 +4,8 @@ import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import type { ApiKeyCreateRequest, ApiKeyCreateResponse } from '@orbit/shared/types'
-import { getFriendlyErrorMessage, openApiKeyScopeOrStartStepUp, setPendingApiKeyRevoke, submitApiKeyCreation } from '@orbit/shared/utils'
+import { buildApiKeyCreateFlowBindings, confirmRevokeApiKey, getFriendlyErrorMessage, openApiKeyScopeOrStartStepUp, setPendingApiKeyRevoke, submitApiKeyCreation } from '@orbit/shared/utils'
 import type { Profile } from '@orbit/shared/types/profile'
-import { API_KEY_EXPIRY_DEFAULT } from '@orbit/shared/validation'
 import { API } from '@orbit/shared/api'
 import { stepUpMessageResponseSchema } from '@orbit/shared/types/step-up'
 import { PROFILE_SCENES } from '@orbit/shared/utils/profile-scenes'
@@ -183,19 +182,22 @@ export function ProfileApiKeys({ profile, unlocked, top, onBack, onMcp }: Readon
       )}
       {creationMode || createdKey ? (
         <ApiKeyCreateFlow
-          scoped={creationMode === 'scoped'}
-          busy={creating}
-          error={management.createKeyError}
-          isReadOnly={isReadOnly}
-          onReadOnlyChange={setIsReadOnly}
-          expiresAt={expiresAt}
-          timeZone={profile?.timeZone}
-          onExpiryChange={setExpiresAt}
-          createdKey={createdKey}
-          onCreate={(request, onCreateGrantRequired) => createKey({ ...request, isReadOnly }, onCreateGrantRequired)}
-          onCreateGrantRequired={() => { setCreationMode(null); void stepUp.start() }}
-          onCreated={(result) => { setCreationMode(null); setCreatedKey(result) }}
-          onClose={() => { setCreationMode(null); setCreatedKey(null); setExpiresAt(API_KEY_EXPIRY_DEFAULT); retainApiKeyExpiryDraft(API_KEY_EXPIRY_DEFAULT) }}
+          {...buildApiKeyCreateFlowBindings({
+            creationMode,
+            creating,
+            createKeyError: management.createKeyError,
+            isReadOnly,
+            setIsReadOnly,
+            expiresAt,
+            timeZone: profile?.timeZone,
+            setExpiresAt,
+            createdKey,
+            setCreationMode,
+            setCreatedKey,
+            createKey,
+            startStepUp: stepUp.start,
+            retainExpiryDraft: retainApiKeyExpiryDraft,
+          })}
         />
       ) : null}
       {revokingKey ? (
@@ -208,11 +210,7 @@ export function ProfileApiKeys({ profile, unlocked, top, onBack, onMcp }: Readon
             ways={(
               <>
                 <PillButton variant="ink" onPress={() => management.setRevokingKeyId(null)}>{t('orbitMcp.cancel')}</PillButton>
-                <PillButton variant="destructive" onPress={() => {
-                  management.clearRevokeKeyError()
-                  management.revokeKeyMutation.mutate(revokingKey.id)
-                  management.setRevokingKeyId(null)
-                }}>{t('orbitMcp.revoke')}</PillButton>
+                <PillButton variant="destructive" onPress={() => confirmRevokeApiKey(management, revokingKey.id)}>{t('orbitMcp.revoke')}</PillButton>
               </>
             )}
           />

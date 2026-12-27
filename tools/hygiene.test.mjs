@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { execFileSync, spawnSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { after, test } from "node:test"
@@ -122,4 +122,22 @@ test("a .NET repository fails on a .cs file that no project compiles and on a .m
   const { code, hits, output } = hygiene(dir)
   assert.equal(code, 1, output)
   assert.deepEqual(hits.sort(), ["file no project compiles tests/Shared/Lost.cs:1", "file nothing names docs/orphan.md:1", "file nothing names tools/stray.mjs:1"])
+})
+
+test("a worktree of orbit-ui-mobile skips its own tools/retired-names.json", () => {
+  const dir = repository("worktree", {
+    ...app,
+    "package.json": JSON.stringify({ name: "fixture", private: true, type: "module", main: "index.mjs", scripts: { hygiene: "node tools/hygiene.mjs" } }),
+    "tools/hygiene.mjs": "export const marker = 1\n",
+    "tools/retired-names.json": readFileSync(join(dirname(tool), "retired-names.json"), "utf8"),
+  })
+  const { code, hits, output } = hygiene(dir)
+  assert.deepEqual(hits, [], output)
+  assert.equal(code, 0)
+})
+
+test("orbit-ui-mobile has no hygiene hit", () => {
+  const { code, hits, output } = hygiene(join(dirname(tool), ".."))
+  assert.deepEqual(hits, [], output)
+  assert.equal(code, 0)
 })

@@ -15,8 +15,9 @@ const read = (name, otherwise) => (args.includes(`--${name}`) ? args[args.indexO
 const serve = (port) => new Promise((done) => {
   const server = createServer(async (request, response) => {
     const path = normalize(decodeURIComponent(new URL(request.url, "http://localhost").pathname)).replace(/^\/$/, "/index.html")
+    const file = path.startsWith("/packages/scene/src/") ? join(root, "../../..", path) : join(root, path)
     try {
-      const body = await readFile(join(root, path))
+      const body = await readFile(file)
       response.writeHead(200, { "content-type": types[extname(path)] ?? "application/octet-stream" }).end(body)
     } catch {
       response.writeHead(404).end()

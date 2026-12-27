@@ -92,3 +92,18 @@ export { habitListQueryOptions, adjacentHabitDayFilters } from './habit-list'
 export type { HabitListOptions } from './habit-list'
 export { readHabitPage } from './habit-page'
 export { removeCachedHabitDetailChild, restoreCachedDeletedHabits } from './habit-cache'
+export {
+  appendOptimisticTag,
+  applyOptimisticAssignedTags,
+  applyOptimisticTagDelete,
+  applyOptimisticTagUpdate,
+  invalidateTagMutationQueries,
+  restoreTagMutationContext,
+  syncCreatedTagId,
+} from './tag-mutation-cache'
+export {
+  calendarSelectionMutationCallbacks,
+  nextSelectedCalendarIds,
+  readUserCalendarsOrEmpty,
+  type SetSelectedCalendarsContext,
+} from './calendar-selection-cache'

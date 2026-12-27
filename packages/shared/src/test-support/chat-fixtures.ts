@@ -406,3 +406,76 @@ export const deniedBulkCreateReplyFixture: ChatMessage = {
     targetId: null, targetName: null, policyReason: 'invalid_offer', pendingOperationId: null, payload: null,
   }],
 }
+
+export type CardOperation = 'refresh' | 'revise' | 'breakdown' | 'clarification'
+export const cardOperations: CardOperation[] = ['refresh', 'revise', 'breakdown', 'clarification']
+
+export function messagesForCardOperations(operations: CardOperation[]): ChatMessage[] {
+  return operations.map((operation) => {
+    if (operation === 'clarification') return makeClarificationPreviewMessage({ id: operation })
+    if (operation === 'breakdown') {
+      return makeHeldHabitMessage({
+        id: operation,
+        pendingOperations: [],
+        actions: [makeActionResult({ type: 'SuggestBreakdown', status: 'Suggestion', suggestedSubHabits: breakdownSubHabits })],
+      })
+    }
+    const message = makeHeldHabitMessage({ id: operation })
+    const preview = message.pendingOperations![0]!
+    preview.id = operation
+    const first = preview.items![0]!
+    preview.items = [
+      first,
+      {
+        ...first,
+        itemId: 'second',
+        entityName: 'Second habit',
+        fields: first.fields.map((field) => ({ ...field, entityId: 'second', entityName: 'Second habit' })),
+      },
+    ]
+    preview.changeTargetCount = 2
+    if (operation === 'refresh') message.pendingOperationStates = { [operation]: { stale: true } }
+    return message
+  })
+}
+
+export function cardOperationSuccessFor(operation: CardOperation) {
+  if (operation === 'breakdown') return makeBulkCreateResponse(['Success', 'Success'])
+  if (operation === 'clarification') return { operation: makeAgentOperationResult('Succeeded', 1) }
+  const preview = messagesForCardOperations([operation])[0]!.pendingOperations![0]!
+  return {
+    isSuccess: true,
+    error: null,
+    pendingOperationId: operation,
+    cancelled: false,
+    preview: {
+      items: preview.items!.slice(1),
+      changes: [],
+      changeTargetCount: 1,
+      previewFingerprint: 'updated-preview',
+    },
+  }
+}
+
+export function deferCardOperation(
+  mutations: Record<CardOperation, { mockReturnValue: (value: Promise<unknown>) => unknown }>,
+  operation: CardOperation,
+  wrapActionEnvelope = false,
+) {
+  let resolve!: (response: unknown) => void
+  let reject!: (error: Error) => void
+  const pending = new Promise((finish, fail) => {
+    resolve = finish
+    reject = fail
+  })
+  mutations[operation].mockReturnValue(pending)
+  return {
+    finish: (failure: boolean) => {
+      if (failure) reject(new Error('Request failed'))
+      else {
+        const payload = cardOperationSuccessFor(operation)
+        resolve(wrapActionEnvelope && operation !== 'breakdown' ? { ok: true, data: payload } : payload)
+      }
+    },
+  }
+}

@@ -4,9 +4,8 @@
 import { useState, type ReactNode } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import type { FlowStepView } from '@orbit/shared/contracts/flow'
-import { backendFormFieldFocusRequest, resolveBackendFormFieldMessage } from '@orbit/shared/hooks'
-import type { WhenPreview } from '@orbit/shared/hooks/guided-habit-flow-core'
-import { agreeHourArticle, ONBOARDING_STARTERS, formatLocaleDate, buildHabitUnderstandingSentence, createAiAllowanceTranslator, describeDateReadFailure, describeHabitFlowSummary, describeReminderTimes, habitReminderChange, phraseLineKey, proposedWhenChoice, shiftCalendarDate, toTime24, HABIT_TIME_OPTIONS, type HabitFlowAnswerFields, type HabitWhenChoice, type HabitFormCommonProps, type GuidedHabitFlowProps as SharedGuidedHabitFlowProps } from '@orbit/shared/utils'
+import { backendFormFieldFocusRequest, createUseWhenStepController, resolveBackendFormFieldMessage } from '@orbit/shared/hooks'
+import { agreeHourArticle, ONBOARDING_STARTERS, buildHabitUnderstandingSentence, describeHabitFlowSummary, describeReminderTimes, habitReminderChange, phraseLineKey, toTime24, HABIT_TIME_OPTIONS, type HabitFlowAnswerFields, type HabitFormCommonProps, type GuidedHabitFlowProps as SharedGuidedHabitFlowProps } from '@orbit/shared/utils'
 import { formatConjunctionList } from '@orbit/shared/utils/conjunction-list'
 import { MAX_HABIT_TITLE_LENGTH } from '@orbit/shared/validation'
 import type { HabitFormHelpers } from '@/hooks/use-habit-form'
@@ -80,92 +79,33 @@ export function usePhraseView({ flow, formHelpers }: Readonly<ViewInput>): FlowS
   }
 }
 
-const WHEN_REFUSAL_KEYS = {
-  past: 'habits.flow.when.past',
-  unresolved: 'habits.flow.when.unresolved',
-  taskRepeat: 'habits.form.recurrenceRequiresHabit',
-} as const
-
-function scheduleChoice(values: { frequencyUnit?: unknown; isFlexible?: boolean; days?: readonly string[] | null }): 'fixed' | null {
-  return values.frequencyUnit || values.isFlexible || (values.days ?? []).length > 0 ? 'fixed' : null
-}
-
-function whenPreviewWords(preview: WhenPreview | null, locale: string): string | undefined {
-  if (!preview) return undefined
-  return preview.kind === 'repeat' ? preview.text : formatLocaleDate(preview.date, locale, { weekday: 'long', day: 'numeric', month: 'long' })
-}
-
-function whenDraft({ proposed, text, guess, proposedWords }: Readonly<{ proposed: boolean; text: string | null; guess: string | null; proposedWords: string }>) {
-  return { keeping: proposed && text === null, shownText: text ?? (proposed && guess === null ? proposedWords : '') }
-}
+const useWhenStepController = createUseWhenStepController({ useState })
 
 export function useWhenView({ flow, formHelpers }: Readonly<ViewInput>): FlowStepView {
   const t = useTranslations()
   const locale = useLocale()
   const { profile } = useProfile()
-  const allowanceText = createAiAllowanceTranslator(t, profile, locale)
-  const [text, setText] = useState<string | null>(null)
-  const [calendarAsked, setCalendarAsked] = useState(false)
-  const [issue, setIssue] = useState<string | undefined>()
-  const [held, setHeld] = useState<{ step: string; preview: WhenPreview | null } | null>(null)
   const { form } = formHelpers
-  const dueDate = form.watch('dueDate') ?? ''
-  const preview = held?.step === flow.current.step ? held.preview : null
-  const setPreview = (value: WhenPreview | null) => setHeld({ step: flow.current.step, preview: value })
-  const shownDate = preview?.kind === 'date' ? preview.date : dueDate
-  const repeatWords = whenPreviewWords(preview, locale)
   const summary = useSummaryValues(formHelpers)
-  const proposed = flow.proposals.schedule
-  const answered = flow.answers.when || proposed || flow.mode === 'edit'
-  const guess = answered ? proposedWhenChoice({ ...form.watch(), isGeneral: formHelpers.isGeneral }, flow.today ?? undefined) : null
-  const { keeping, shownText } = whenDraft({ proposed, text, guess, proposedWords: summary.when })
-  const dayUnknown = flow.today === null
-  const wordsWait = dayUnknown && !keeping && shownText.trim() !== ''
-  const askOrbit = async (words: string) => {
-    const read = await flow.interpretWhenWords(words)
-    if (read.kind === 'stale') return
-    if (read.kind === 'resolved') { setPreview(null); setIssue(undefined); return }
-    setIssue(read.kind === 'failed' ? describeDateReadFailure(read.error, allowanceText) : t(WHEN_REFUSAL_KEYS[read.kind]))
-  }
-  const typeText = (value: string) => {
-    setText(value)
-    setIssue(undefined)
-    setPreview(flow.previewWhenWords(value))
-  }
-  const dropWords = () => { setText(null); setIssue(undefined); setPreview(null) }
-  const proposedLabel = t('habits.detail.proposed')
-  const day = (offset: number) => (flow.today === null ? undefined : String(Number(shiftCalendarDate(flow.today, offset).slice(8, 10))))
-  const chosenWhen = answered ? guess ?? scheduleChoice(form.watch()) : null
-  const choose = (value: string) => {
-    dropWords()
-    if (value === 'fixed') flow.open('repeat')
-    else flow.answerWhen(value as HabitWhenChoice)
-  }
-  const submitText = () => {
-    if (flow.interpretingDate) return
-    if (keeping || (shownText.trim() === '' && dueDate !== '')) { flow.keepProposedWhen(); return }
-    if (shownText.trim() === '' && chosenWhen) { choose(chosenWhen); return }
-    const refusal = flow.readWhenWords(shownText)
-    if (!refusal) setPreview(null)
-    if (refusal === 'unresolved') { setIssue(undefined); void askOrbit(shownText); return }
-    setIssue(refusal ? t(WHEN_REFUSAL_KEYS[refusal]) : undefined)
-  }
-  const nothingYet = shownText.trim() === '' && !chosenWhen && dueDate === ''
+  const step = useWhenStepController({
+    flow,
+    watchedValues: form.watch(),
+    dueDate: form.watch('dueDate') ?? '',
+    isGeneral: formHelpers.isGeneral,
+    proposedWords: summary.when,
+    locale,
+    profile,
+    t,
+  })
   return {
     question: t('habits.flow.when.question'),
-    options: <Answers label={t('habits.flow.when.question')} value={chosenWhen} onChange={(value, via) => { if (via !== 'arrow') choose(value) }} options={[
-      { value: 'today', label: t('habits.flow.when.today'), hint: day(0), disabled: dayUnknown },
-      { value: 'tomorrow', label: t('habits.flow.when.tomorrow'), hint: day(1), disabled: dayUnknown },
-      { value: 'everyDay', label: t('habits.flow.when.everyDay'), disabled: dayUnknown },
-      { value: 'fixed', label: t('onboarding.flow.guided.mode.fixed') },
-      { value: 'noDate', label: t('habits.flow.when.noDate') },
-    ]} />,
+    options: <Answers label={t('habits.flow.when.question')} value={step.chosenWhen} onChange={(value, via) => { if (via !== 'arrow') step.choose(value) }} options={step.options} />,
     free: <>
-      <Input label={t('habits.flow.when.freeLabel')} name="datePhrase" proposed={keeping && guess === null ? { label: proposedLabel } : undefined} value={shownText} placeholder={t('habits.flow.when.freePlaceholder')} error={issue} hint={issue ? undefined : repeatWords} trailing={flow.interpretingDate ? <span role="status" aria-busy aria-label={t('habits.form.dateInterpreting')}><OrbitMascot size={16} color="var(--fg-3)" reading /></span> : undefined} onChange={typeText} onSubmit={submitText} />
-      {calendarAsked ? <DateField label={t('habits.flow.when.calendar')} value={shownDate} minDate={flow.mode === 'create' ? flow.today ?? undefined : undefined} onChange={(date) => { if (date) { dropWords(); flow.chooseDate(date) } }} /> : null}
+      <Input label={t('habits.flow.when.freeLabel')} name="datePhrase" proposed={step.keeping && step.guess === null ? { label: step.proposedLabel } : undefined} value={step.shownText} placeholder={t('habits.flow.when.freePlaceholder')} error={step.issue} hint={step.issue ? undefined : step.repeatWords} trailing={flow.interpretingDate ? <span role="status" aria-busy aria-label={t('habits.form.dateInterpreting')}><OrbitMascot size={16} color="var(--fg-3)" reading /></span> : undefined} onChange={step.typeText} onSubmit={step.submitText} />
+      {step.calendarAsked ? <DateField label={t('habits.flow.when.calendar')} value={step.shownDate} minDate={flow.mode === 'create' ? flow.today ?? undefined : undefined} onChange={step.chooseCalendarDate} /> : null}
     </>,
-    primary: { next: true, label: t('habits.flow.continue'), onPress: submitText, loading: wordsWait, reserved: nothingYet },
-    secondary: calendarAsked ? undefined : { label: t('nav.calendar'), icon: Calendar, onPress: () => setCalendarAsked(true) },
+    primary: { next: true, label: t('habits.flow.continue'), onPress: step.submitText, loading: step.wordsWait, reserved: step.nothingYet },
+    secondary: step.calendarAsked ? undefined : { label: t('nav.calendar'), icon: Calendar, onPress: () => step.setCalendarAsked(true) },
   }
 }
 

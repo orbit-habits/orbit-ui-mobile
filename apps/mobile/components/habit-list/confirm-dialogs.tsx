@@ -1,88 +1,39 @@
-import { useSheetTokens } from '@/components/kit/paper'
-import { HABIT_SHEET_SCENES } from '@orbit/shared/utils/habit-moments'
 import { useState } from 'react'
-import type { ParentPromptChain } from '@orbit/shared/utils'
-import { Checkbox } from '@/components/ui/checkbox'
-import { PersonalText } from '@/components/ui/personal-text'
 import { StyleSheet, Text, View } from 'react-native'
+import {
+  createUseParentPromptSheet,
+  deleteHabitConfirmMessage,
+  parentPromptMessage,
+  parentPromptRowLabel,
+  type HabitListConfirmDialogsProps,
+} from '@orbit/shared/hooks'
+import { useSheetTokens } from '@/components/kit/paper'
+import { Checkbox } from '@/components/ui/checkbox'
 import { ConfirmSheet } from '@/components/ui/confirm-sheet'
-import { plural } from '@orbit/shared/utils/plural'
+import { PersonalText } from '@/components/ui/personal-text'
 
-interface HabitListConfirmDialogsProps {
-  t: (key: string, params?: Record<string, unknown>) => string
-  showDeleteConfirm: boolean
-  deletePending: boolean
-  deleteHabitName: string
-  deleteDescendantCount: number
-  duplicateHabitName: string | null
-  parentPrompt: ParentPromptChain | null
-  onSelectParentAncestor: (index: number, checked: boolean) => void
-  onConfirmDelete: () => void
-  onCancelDelete: () => void
-  onDeleteClosed: () => void
-  onConfirmDuplicate: () => void
-  onCancelDuplicate: () => void
-  onConfirmParent: () => void
-  onCancelParent: () => void
-}
+const useParentPromptSheet = createUseParentPromptSheet(useState)
 
-function parentPromptMessage(t: HabitListConfirmDialogsProps['t'], mode: ParentPromptChain['mode'], isBadHabit: boolean, name: string) {
-  if (mode === 'skip') return t('habits.autoSkipParentMessage', { name })
-  if (isBadHabit) return t('habits.autoSlipParentMessage', { name })
-  return t('habits.autoLogParentMessage', { name })
-}
-
-function parentPromptRowLabel(t: HabitListConfirmDialogsProps['t'], mode: ParentPromptChain['mode'], isBadHabit: boolean) {
-  if (mode === 'skip') return t('habits.bulkSkipConfirm')
-  if (isBadHabit) return t('habits.autoSlipParentRow')
-  return t('habits.bulkLogConfirm')
-}
-
-function parentPromptCopy(t: HabitListConfirmDialogsProps['t'], prompt: ParentPromptChain | null) {
-  const mode = prompt?.mode ?? 'log'
-  const skip = mode === 'skip'
-  const slip = !skip && prompt?.habit.isBadHabit === true
-  const severalAncestors = prompt !== null && prompt.ancestors.length > 1
-  const ask = parentPromptMessage(t, mode, prompt?.habit.isBadHabit === true, prompt?.habit.title ?? '')
-  const answer = skip ? t('habits.autoSkipParentConfirm') : slip ? t('habits.autoSlipParentConfirm') : t('habits.autoLogParentConfirm')
-  const applyChanges = t('chat.pendingOp.action.applyChanges')
-  const title = skip ? t('habits.autoSkipParentTitle') : slip ? t('habits.autoSlipParentTitle') : t('habits.autoLogParentTitle')
-  if (severalAncestors) return { question: true, severalAncestors, title, message: '', confirmLabel: applyChanges }
-  return { question: false, severalAncestors, title, message: ask, confirmLabel: answer }
-}
-
-function ParentPromptConfirmation({ t, parentPrompt, onSelectParentAncestor, onConfirmParent, onCancelParent }: Readonly<Pick<HabitListConfirmDialogsProps, 't' | 'parentPrompt' | 'onSelectParentAncestor' | 'onConfirmParent' | 'onCancelParent'>>) {
-  const [parentSheet, setParentSheet] = useState({ prompt: parentPrompt, closed: false })
-  if (parentSheet.prompt?.habit.id !== parentPrompt?.habit.id && (!parentSheet.prompt || parentSheet.closed)) {
-    setParentSheet({ prompt: parentPrompt, closed: false })
-  }
-  const sheetPrompt = parentSheet.prompt?.habit.id === parentPrompt?.habit.id ? parentPrompt : parentSheet.prompt
-  const open = parentPrompt !== null && parentSheet.prompt?.habit.id === parentPrompt.habit.id
-  const closed = () => setParentSheet((current) => ({ ...current, closed: true }))
-  const copy = parentPromptCopy(t, sheetPrompt)
+function ParentPromptConfirmation(
+  props: Readonly<Pick<HabitListConfirmDialogsProps, 't' | 'parentPrompt' | 'onSelectParentAncestor' | 'onConfirmParent' | 'onCancelParent'>>,
+) {
   const tokens = useSheetTokens()
+  const { sheetPrompt, sheetKey, showAncestors, sheetProps } = useParentPromptSheet(props)
   return (
-    <ConfirmSheet scene={HABIT_SHEET_SCENES.allDone}
-      key={sheetPrompt?.habit.id ?? 'parent-prompt'}
-      open={open}
-      quickOptions={copy.question}
-      title={copy.title}
-      message={copy.message}
-      confirmLabel={copy.confirmLabel}
-      confirmDisabled={sheetPrompt?.selectedCount === 0}
-      cancelLabel={t('common.notNow')}
-      onCancel={() => { closed(); onCancelParent() }}
-      onCloseComplete={closed}
-      onConfirm={() => { closed(); onConfirmParent() }}
-    >
-      {sheetPrompt && copy.severalAncestors ? (
+    <ConfirmSheet key={sheetKey} {...sheetProps}>
+      {showAncestors && sheetPrompt ? (
         <View style={styles.ancestors}>
           {sheetPrompt.ancestors.map(({ habit, mode }, index) => (
             <View key={habit.id} style={styles.ancestor}>
-              <Checkbox disabled={!open} checked={index < sheetPrompt.selectedCount} onChange={(checked) => onSelectParentAncestor(index, checked)} label={parentPromptMessage(t, mode, habit.isBadHabit, habit.title)} />
+              <Checkbox
+                disabled={!sheetProps.open}
+                checked={index < sheetPrompt.selectedCount}
+                onChange={(checked) => props.onSelectParentAncestor(index, checked)}
+                label={parentPromptMessage(props.t, mode, habit.isBadHabit, habit.title)}
+              />
               <View style={styles.ancestorLabel}>
                 <PersonalText unclamped size="sm" tone="fg1">{habit.title}</PersonalText>
-                <Text style={[styles.action, { color: tokens.fg2 }]}>{parentPromptRowLabel(t, mode, habit.isBadHabit)}</Text>
+                <Text style={[styles.action, { color: tokens.fg2 }]}>{parentPromptRowLabel(props.t, mode, habit.isBadHabit)}</Text>
               </View>
             </View>
           ))}
@@ -92,52 +43,23 @@ function ParentPromptConfirmation({ t, parentPrompt, onSelectParentAncestor, onC
   )
 }
 
-export function HabitListConfirmDialogs({
-  t,
-  showDeleteConfirm,
-  deletePending,
-  deleteHabitName,
-  deleteDescendantCount,
-  duplicateHabitName,
-  parentPrompt,
-  onConfirmDelete,
-  onCancelDelete,
-  onDeleteClosed,
-  onConfirmDuplicate,
-  onCancelDuplicate,
-  onConfirmParent,
-  onSelectParentAncestor,
-  onCancelParent,
-}: Readonly<HabitListConfirmDialogsProps>) {
+export function HabitListConfirmDialogs(props: Readonly<HabitListConfirmDialogsProps>) {
+  const { t } = props
   return (
     <>
+      <ConfirmSheet open={props.duplicateHabitName !== null} quickOptions title={t('habits.duplicateConfirmTitle')} message={t('habits.duplicateConfirmMessage', { name: props.duplicateHabitName ?? '' })} confirmLabel={t('habits.duplicateConfirm')} onCancel={props.onCancelDuplicate} onConfirm={props.onConfirmDuplicate} />
+      <ParentPromptConfirmation t={t} parentPrompt={props.parentPrompt} onSelectParentAncestor={props.onSelectParentAncestor} onConfirmParent={props.onConfirmParent} onCancelParent={props.onCancelParent} />
       <ConfirmSheet
-        open={duplicateHabitName !== null}
-        quickOptions
-        title={t('habits.duplicateConfirmTitle')}
-        message={t('habits.duplicateConfirmMessage', { name: duplicateHabitName ?? '' })}
-        confirmLabel={t('habits.duplicateConfirm')}
-        onCancel={onCancelDuplicate}
-        onConfirm={onConfirmDuplicate}
-      />
-      <ParentPromptConfirmation t={t} parentPrompt={parentPrompt} onSelectParentAncestor={onSelectParentAncestor} onConfirmParent={onConfirmParent} onCancelParent={onCancelParent} />
-      <ConfirmSheet
-        open={showDeleteConfirm}
+        open={props.showDeleteConfirm}
         title={t('habits.deleteConfirmTitle')}
-        message={plural(
-          t('habits.deleteListConfirmMessage', {
-            name: deleteHabitName,
-            count: deleteDescendantCount,
-          }),
-          deleteDescendantCount,
-        )}
+        message={deleteHabitConfirmMessage(t, props.deleteHabitName, props.deleteDescendantCount)}
         confirmLabel={t('habits.deleteHabit')}
         destructive
         confirmImmediately
-        loading={deletePending}
-        onCancel={onCancelDelete}
-        onCloseComplete={onDeleteClosed}
-        onConfirm={onConfirmDelete}
+        loading={props.deletePending}
+        onCancel={props.onCancelDelete}
+        onCloseComplete={props.onDeleteClosed}
+        onConfirm={props.onConfirmDelete}
       />
     </>
   )

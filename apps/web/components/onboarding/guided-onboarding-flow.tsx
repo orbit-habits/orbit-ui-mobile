@@ -5,19 +5,19 @@ import { useSearchParams } from 'next/navigation'
 import { useLocale, useTranslations } from 'next-intl'
 import { MAX_HABIT_INTERVAL_WEEKS, type FrequencyUnit } from '@orbit/shared/types/habit'
 import {
+  buildOnboardingWeekdayOptions,
   createAiAllowanceTranslator,
   canRepeatOnboardingScheduleWeeks,
+  deriveOnboardingCountDeskModel,
   getHabitPhraseTitle,
   getOnboardingScheduleMode,
   isValidReferralCode,
-  EVERY_DAY,
   HABIT_TIME_OPTIONS,
   isOnboardingIntroScreen,
   ONBOARDING_DEFAULT_TIME,
   ONBOARDING_INTRO_SCENES,
   ONBOARDING_MODE_OPTIONS,
   ONBOARDING_STARTERS,
-  ONBOARDING_UNIT_OPTIONS,
   ONBOARDING_WHAT_SCENE,
   onboardingDaysChoice,
   onboardingDayToggles,
@@ -106,8 +106,7 @@ function ModeDesk({ props, t, onMode }: Readonly<{ props: GuidedOnboardingProps;
 function DaysDesk({ props, t, onDone }: Readonly<{ props: GuidedOnboardingProps; t: Translate; onDone: () => void }>) {
   return (
     <Desk note={t('onboarding.flow.when.daysLabel')} ways={<PillButton onClick={onDone}>{t('onboarding.flow.continue')}</PillButton>}>
-      <WeekdayPicker label={t('onboarding.flow.when.daysLabel')} days={props.schedule.days} onToggleDay={props.onToggleDay}
-        dayOptions={EVERY_DAY.map((day) => ({ value: day, label: t(`onboarding.flow.when.days.${day.toLowerCase()}`), accessibleLabel: t(`onboarding.flow.when.daysLong.${day.toLowerCase()}`) }))} />
+      <WeekdayPicker label={t('onboarding.flow.when.daysLabel')} days={props.schedule.days} onToggleDay={props.onToggleDay} dayOptions={buildOnboardingWeekdayOptions(t)} />
       <Answers label={t('onboarding.flow.when.daysLabel')} value={onboardingDaysChoice(props.schedule.days)}
         options={[{ value: 'every', label: t('onboarding.flow.guided.days.everyDay') }, { value: 'weekdays', label: t('onboarding.flow.guided.days.weekdays') }]}
         onChange={(value) => { for (const day of onboardingDayToggles(props.schedule.days, value)) props.onToggleDay(day) }} />
@@ -120,16 +119,11 @@ function DaysDesk({ props, t, onDone }: Readonly<{ props: GuidedOnboardingProps;
 }
 
 function CountDesk({ props, t, kind, onDone }: Readonly<{ props: GuidedOnboardingProps; t: Translate; kind: 'quantity' | 'interval'; onDone: () => void }>) {
-  const count = props.schedule.frequencyQuantity ?? 1
-  const unit = props.schedule.frequencyUnit ?? (kind === 'quantity' ? 'Week' : 'Day')
-  const word = kind === 'quantity' ? t(`onboarding.flow.when.quantityUnit.${unit.toLowerCase()}`, { count }) : undefined
+  const model = deriveOnboardingCountDeskModel(props.schedule, kind, t)
   return (
     <Desk note={t(`onboarding.flow.guided.${kind}.question`)} ways={<PillButton onClick={onDone}>{t('onboarding.flow.continue')}</PillButton>}>
-      <NumberStepper value={count} min={1} unit={word} onChange={props.onQuantity}
-        lessLabel={t(kind === 'quantity' ? 'onboarding.flow.when.quantityLess' : 'onboarding.flow.when.frequencyLess')}
-        moreLabel={t(kind === 'quantity' ? 'onboarding.flow.when.quantityMore' : 'onboarding.flow.when.frequencyMore')} />
-      <Answers<FrequencyUnit> label={t('onboarding.flow.when.frequencyUnitLabel')} value={unit}
-        options={ONBOARDING_UNIT_OPTIONS.map((value) => ({ value, label: t(`onboarding.flow.when.units.${value.toLowerCase()}`) }))} onChange={props.onFrequencyUnit} />
+      <NumberStepper value={model.count} min={1} unit={model.word} onChange={props.onQuantity} lessLabel={model.lessLabel} moreLabel={model.moreLabel} />
+      <Answers<FrequencyUnit> label={t('onboarding.flow.when.frequencyUnitLabel')} value={model.unit} options={model.unitOptions} onChange={props.onFrequencyUnit} />
     </Desk>
   )
 }

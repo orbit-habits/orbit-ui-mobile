@@ -15,7 +15,7 @@ import { ShellWide } from '@/components/shell/shell-wide'
 import { NotificationBellDisplay } from '@/components/navigation/notification-bell'
 import { useShellStore } from '@/stores/shell-store'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
-import { inspectInteractionSurface } from '@/__tests__/support/interaction-surface-geometry'
+import { evaluateInteractionSurface } from '@/__tests__/support/interaction-surface-geometry'
 import { settleAnimations } from '@/e2e/layout/settle-animations'
 import { closeChrome, type registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
 
@@ -86,7 +86,7 @@ export function sidebarBrandAccountGeometry(collapsed: boolean, registerLaunch: 
         for (const control of [theme, bell]) {
           await control.hover()
           await control.evaluate(settleAnimations)
-          const fill = await control.evaluate(inspectInteractionSurface, INTERACTION_FILL_CLEARANCE)
+          const fill = await evaluateInteractionSurface(control, INTERACTION_FILL_CLEARANCE)
           expect(fill.violations).toEqual([])
           if (fill.centering) {
             expect(fill.centering.inline).toBeLessThanOrEqual(0.5)
@@ -207,7 +207,7 @@ async function assertBrandFills(page: Page) {
         await control.focus()
       }
       const reached = await control.evaluate(reachRestingState, state)
-      const fill = await control.evaluate(inspectInteractionSurface, INTERACTION_FILL_CLEARANCE)
+      const fill = await evaluateInteractionSurface(control, INTERACTION_FILL_CLEARANCE)
       expect(reached, `${fill.control} ${state} reached`).toBe(true)
       if (fill.centering) { expect(fill.centering.inline, `${fill.control} ${state}`).toBeLessThanOrEqual(0.5); expect(fill.centering.block, `${fill.control} ${state}`).toBeLessThanOrEqual(0.5) }
       expect(fill.violations, `${fill.control} ${state}`).toEqual([])

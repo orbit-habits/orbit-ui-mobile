@@ -49,3 +49,58 @@ export function rescheduleWay(habit: Readonly<{ isGeneral: boolean; isOverdue?: 
   if (state.readOnly || state.done || habit.isGeneral) return null
   return habit.isOverdue ? 'plan' : 'when'
 }
+
+export function resolveRescheduleSheetActions({
+  hasProAccess,
+  isLoading,
+  isPaused,
+  hasError,
+  hasSuggestion,
+  isAcceptPending,
+  t,
+  onUpgrade,
+  onRetry,
+  onAccept,
+}: {
+  hasProAccess: boolean
+  isLoading: boolean
+  isPaused: boolean
+  hasError: boolean
+  hasSuggestion: boolean
+  isAcceptPending: boolean
+  t: (key: string) => string
+  onUpgrade: () => void
+  onRetry: () => void
+  onAccept: () => void
+}) {
+  if (hasProAccess && isLoading) return null
+  const dismissLabel = t('habits.reschedule.dismiss')
+  if (!hasProAccess) {
+    return {
+      dismissLabel,
+      dismissDisabled: false,
+      primaryLabel: t('habits.reschedule.upgrade'),
+      primaryDisabled: false,
+      primaryLoading: false,
+      onPrimary: onUpgrade,
+    }
+  }
+  if (hasError || (!hasSuggestion && !isPaused)) {
+    return {
+      dismissLabel,
+      dismissDisabled: false,
+      primaryLabel: t('habits.reschedule.suggestDate'),
+      primaryDisabled: false,
+      primaryLoading: false,
+      onPrimary: onRetry,
+    }
+  }
+  return {
+    dismissLabel,
+    dismissDisabled: isAcceptPending,
+    primaryLabel: t('habits.reschedule.accept'),
+    primaryDisabled: !hasSuggestion,
+    primaryLoading: isAcceptPending,
+    onPrimary: onAccept,
+  }
+}

@@ -29,17 +29,15 @@ import { useCreateHabit } from '@/hooks/use-create-habit'
 import { useCreateSubHabit } from '@/hooks/use-create-sub-habit'
 import { useHabitSuggestion } from '@/hooks/use-habit-suggestion'
 import {
-  applyHabitFormMode,
-  buildEmptyHabitFormValues,
+  applyCreateHabitOpenReset,
   applyHabitEmojiSuggestion,
   buildHabitFormPatchFromSuggestion,
   EMPTY_HABIT_FORM_PROPOSAL,
-  buildParentHabitFormState,
   coalesceFormText,
   createHabitFormSuggestionRevision,
   extractBackendErrorCode,
-  getFriendlyErrorMessage,
   getHabitPhraseTitle,
+  reportCreateHabitModalFailure,
   resolveAutoManagedReminderEnabled,
   resolveSupportedLocale,
   toggleSelectedId,
@@ -50,7 +48,6 @@ import {
 } from '@orbit/shared/utils'
 import type { HabitPhraseFormOwnership, HabitResultItem } from '@orbit/shared/utils'
 import { useUIStore } from '@/stores/ui-store'
-import { habitSuggestionCreateValues } from '@orbit/shared/chat'
 import type { HabitSuggestionDraft } from '@orbit/shared/types'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import { MAX_ACTIVE_HABITS, MAX_GOALS_PER_HABIT, habitFormSchema } from '@orbit/shared/validation'
@@ -331,89 +328,41 @@ export function CreateHabitModal({
     if (!open) return
 
     void Promise.resolve().then(() => {
-      const { initialDate, parentHabit, activeView, formHelpers, tags, ...opening } = resetOnOpenRef.current
-      const initialTitle = flowRun === 0 ? opening.initialTitle : ''
-      const initialSuggestion = flowRun === 0 ? opening.initialSuggestion : undefined
-      const fallbackDate = initialDate ?? ''
-
-      setPendingChecklistItem('')
-      setEmojiFailure(null)
-      setCreateBoundary(null)
-      setSaveError(null)
-      setReminderWasManuallyToggled(false)
-      setExpandAdvancedSignal(0)
-      formHelpers.clearBackendErrors()
-      formHelpers.resetModeDrafts()
-      formHelpers.form.reset({ ...buildEmptyHabitFormValues(fallbackDate), title: initialTitle })
-      tags.resetTags()
-      setSelectedGoalIds([])
-      replaceSubHabits([])
-      setReminderTimes([0, 15])
-
-      let initialReminderTimes = [0, 15]
-      let prefill: ReturnType<typeof buildParentHabitFormState> | null = null
-
-      if (parentHabit) {
-        prefill = buildParentHabitFormState(parentHabit, fallbackDate)
-        formHelpers.form.reset(prefill.formValues)
-        applyHabitFormMode(prefill.mode, formHelpers)
-        tags.resetTags(prefill.selectedTagIds)
-        setSelectedGoalIds(prefill.selectedGoalIds)
-        initialReminderTimes = prefill.reminderTimes
-        setReminderTimes(initialReminderTimes)
-      } else if (initialSuggestion) {
-        formHelpers.form.reset(habitSuggestionCreateValues(initialSuggestion))
-        applyHabitFormMode(initialSuggestion.type === 'Task' ? 'oneTime' : 'recurring', formHelpers)
-        initialReminderTimes = initialSuggestion.reminderMinutesBefore === null ? [] : [initialSuggestion.reminderMinutesBefore]
-        setReminderTimes(initialReminderTimes)
-        setReminderWasManuallyToggled(true)
-      } else if (activeView === 'general') {
-        formHelpers.setGeneral()
-      }
-      formHelpers.form.reset(formHelpers.form.getValues())
-
-      setInitialTagIdsSnapshot(
-        JSON.stringify(
-          [...(prefill?.selectedTagIds ?? [])].sort((left, right) =>
-            left.localeCompare(right),
-          ),
-        ),
-      )
-      setInitialGoalIdsSnapshot(
-        JSON.stringify(
-          [...(prefill?.selectedGoalIds ?? [])].sort((left, right) =>
-            left.localeCompare(right),
-          ),
-        ),
-      )
-      setInitialSubHabitsSnapshot(JSON.stringify([]))
-      setInitialReminderTimesSnapshot(
-        JSON.stringify(initialReminderTimes),
-      )
+      const snapshot = applyCreateHabitOpenReset({
+        flowRun,
+        ...resetOnOpenRef.current,
+        resetModalState: () => {
+          setPendingChecklistItem('')
+          setEmojiFailure(null)
+          setCreateBoundary(null)
+          setSaveError(null)
+          setReminderWasManuallyToggled(false)
+          setExpandAdvancedSignal(0)
+        },
+        setSelectedGoalIds,
+        replaceSubHabits: () => replaceSubHabits([]),
+        setReminderTimes,
+        setReminderWasManuallyToggled,
+      })
+      setInitialTagIdsSnapshot(snapshot.tagIds)
+      setInitialGoalIdsSnapshot(snapshot.goalIds)
+      setInitialSubHabitsSnapshot(snapshot.subHabits)
+      setInitialReminderTimesSnapshot(snapshot.reminderTimes)
     })
     // react-doctor-disable-next-line exhaustive-deps -- reset-on-open must run once per open transition only, never re-fire on formHelpers/tags/parentHabit reference churn while already open; latest values are read from resetOnOpenRef, updated every render https://github.com/orbit-habits/orbit-ui-mobile/issues/243
   }, [open, replaceSubHabits, flowRun])
 
   useEffect(() => {
     if (!open) return
-
     const nextReminderEnabled = resolveAutoManagedReminderEnabled({
       dueTime: watchedDueTime,
       scheduledReminderCount: watchedScheduledReminders.length,
       reminderEnabled: watchedReminderEnabled,
       reminderWasManuallyToggled,
     })
-
-    if (
-      nextReminderEnabled === null ||
-      nextReminderEnabled === watchedReminderEnabled
-    ) {
-      return
+    if (nextReminderEnabled !== null && nextReminderEnabled !== watchedReminderEnabled) {
+      formHelpers.form.setValue('reminderEnabled', nextReminderEnabled, { shouldDirty: true })
     }
-
-    formHelpers.form.setValue('reminderEnabled', nextReminderEnabled, {
-      shouldDirty: true,
-    })
   }, [
     formHelpers.form,
     open,
@@ -426,28 +375,20 @@ export function CreateHabitModal({
   const handleReminderEnabledChange = useCallback(
     (nextEnabled: boolean) => {
       setReminderWasManuallyToggled(true)
-      formHelpers.form.setValue('reminderEnabled', nextEnabled, {
-        shouldDirty: true,
-      })
+      formHelpers.form.setValue('reminderEnabled', nextEnabled, { shouldDirty: true })
     },
     [formHelpers.form],
   )
 
-
   const reportCreateFailure = useCallback((error: unknown) => {
-    const code = extractBackendErrorCode(error)
-    if (code === 'HABIT_LIMIT_REACHED' || code === 'PAY_GATE') {
-      setCreateBoundary(code === 'HABIT_LIMIT_REACHED' ? 'habit' : 'pro')
-      return
-    }
-    if (formHelpers.reportBackendErrors(error)) return
-    const message = getFriendlyErrorMessage(
+    reportCreateHabitModalFailure({
       error,
+      isSubHabitMode,
       translate,
-      isSubHabitMode ? 'errors.createSubHabit' : 'errors.createHabit',
-      isSubHabitMode ? 'subHabit' : 'habit',
-    )
-    setSaveError(message)
+      reportBackendErrors: formHelpers.reportBackendErrors,
+      setCreateBoundary,
+      setSaveError,
+    })
   }, [formHelpers, isSubHabitMode, translate])
 
   const submitCreate = useCallback(async (startRequest: () => void, completion?: GuidedHabitCompletion): Promise<SubmitOutcome> => {

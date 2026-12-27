@@ -6,113 +6,55 @@ import { useUIStore } from '@/stores/ui-store'
 import { useEngagementPromptStore } from '@/stores/referral-prompt-store'
 import { MARKETING_CONSENT_MILESTONE_KEY } from '@orbit/shared/stores'
 import { PromptMoment } from '@/components/pro/prompt-moment'
+import { createMarketingConsentTestState } from '@/__tests__/support/marketing-consent-doubles'
+import {
+  createEngagementPromptRenderer,
+  findPromptNodesByType as findByType,
+  resetEngagementPromptStores as resetStores,
+} from '@/__tests__/support/engagement-prompt-harness'
 
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key: string) => key,
-    i18n: { language: 'en' },
-  }),
+const consentState = vi.hoisted(() => ({ current: null as ReturnType<typeof createMarketingConsentTestState> | null }))
+function getConsentState() {
+  consentState.current ??= createMarketingConsentTestState()
+  return consentState.current
+}
+
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }) }))
+vi.mock('@/lib/queued-api-mutation', () => ({ performQueuedApiMutation: (input: unknown) => getConsentState().performQueuedApiMutation(input) }))
+vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: getConsentState().profile, patchProfile: getConsentState().patchProfile }) }))
+vi.mock('@tanstack/react-query', async () => ({
+  useMutation: (await import('@/__tests__/support/marketing-consent-doubles')).createOptimisticBooleanUseMutationMock(),
 }))
-
-const performQueuedApiMutation = vi.fn().mockResolvedValue(undefined)
-vi.mock('@/lib/queued-api-mutation', () => ({
-  performQueuedApiMutation: (input: unknown) => performQueuedApiMutation(input),
-}))
-
-const patchProfile = vi.fn()
-let profileValue: { marketingEmailConsent: boolean | null } | undefined
-vi.mock('@/hooks/use-profile', () => ({
-  useProfile: () => ({ profile: profileValue, patchProfile }),
-}))
-
-vi.mock('@tanstack/react-query', () => ({
-  useMutation: (options: {
-    mutationFn: (vars: boolean) => Promise<unknown>
-    onMutate?: (vars: boolean) => unknown
-    onError?: (err: unknown, vars: boolean, ctx: unknown) => void
-  }) => ({
-    isPending: false,
-    mutate: (vars: boolean) => {
-      const ctx = options.onMutate?.(vars)
-      Promise.resolve(options.mutationFn(vars)).catch((err) =>
-        options.onError?.(err, vars, ctx),
-      )
-    },
-  }),
-}))
-
 vi.mock('@/lib/use-app-theme', () => ({
   useAppTheme: () => ({ currentScheme: 'purple', currentTheme: 'dark' }),
 }))
-
 vi.mock('@/lib/theme', async (original) => ({ ...await original<typeof import('@/lib/theme')>(),
   createTokensV2: () =>
     new Proxy({}, { get: () => '#ffffff' }) as Record<string, string>,
   tintFromPrimary: () => 'rgba(0,0,0,0.15)',
 }))
-
 vi.mock('@/components/ui/sheet', async () => await import('@/__tests__/support/sheet-double'))
-
-vi.mock('@/components/ui/pill-button', () => ({
-  PillButton: ({ children, ...props }: { children: React.ReactNode; [key: string]: unknown }) =>
-    React.createElement('PillButtonStub', { ...props, onPress: props.onClick, accessibilityLabel: props.accessibleName ?? (typeof children === 'string' ? children : undefined) }, children),
+vi.mock('@/components/ui/pill-button', async () => ({
+  PillButton: (await import('@/__tests__/support/engagement-prompt-harness')).renderPillButtonStub,
 }))
 
-const TestRenderer = require('react-test-renderer')
-
-type RenderedNode = {
-  type: unknown
-  props: { onPress?: () => void; accessibilityLabel?: string } & Record<
-    string,
-    unknown
-  >
-}
-type RenderedTree = {
-  root: { findAll: (predicate: (node: RenderedNode) => boolean) => RenderedNode[] }
-  unmount: () => void
-}
-
-let currentTree: RenderedTree | null = null
-
-function findByType(tree: RenderedTree, typeName: unknown) {
-  return tree.root.findAll((node) => node.type === typeName)
-}
-
-function resetStores() {
-  useEngagementPromptStore.setState({
-    promptedMilestoneKeys: [],
-    lastPromptedAtIso: null,
-    homeEntryDismissed: false,
-    armedPrompt: null,
-  })
-  useUIStore.setState({ activeCelebration: null, queuedCelebrations: [], openOverlayIds: [] })
-}
+const promptRenderer = createEngagementPromptRenderer()
+const { TestRenderer } = promptRenderer
 
 describe('MarketingConsentPrompt (mobile)', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     resetStores()
-    patchProfile.mockClear()
-    performQueuedApiMutation.mockClear()
-    profileValue = { marketingEmailConsent: null }
+    getConsentState().reset()
   })
 
   afterEach(() => {
-    if (currentTree) {
-      TestRenderer.act(() => currentTree!.unmount())
-      currentTree = null
-    }
+    promptRenderer.unmount()
     vi.clearAllTimers()
     vi.useRealTimers()
   })
 
-  async function render() {
-    await TestRenderer.act(async () => {
-      currentTree = TestRenderer.create(<MarketingConsentPrompt suppressed={false} />)
-      await Promise.resolve()
-    })
-    return currentTree!
-  }
+  const render = () => promptRenderer.mount(<MarketingConsentPrompt suppressed={false} />)
 
   async function renderArmed() {
     const tree = await render()
@@ -221,7 +163,7 @@ describe('MarketingConsentPrompt (mobile)', () => {
       await Promise.resolve()
     })
 
-    expect(performQueuedApiMutation).toHaveBeenCalledWith(
+    expect(getConsentState().performQueuedApiMutation).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'setMarketingConsent',
         scope: 'profile',
@@ -229,7 +171,7 @@ describe('MarketingConsentPrompt (mobile)', () => {
         dedupeKey: 'profile-marketing-consent',
       }),
     )
-    expect(patchProfile).toHaveBeenCalledWith({ marketingEmailConsent: true })
+    expect(getConsentState().patchProfile).toHaveBeenCalledWith({ marketingEmailConsent: true })
     expect(findByType(tree, PromptMoment)).toHaveLength(0)
   })
 
@@ -245,9 +187,9 @@ describe('MarketingConsentPrompt (mobile)', () => {
       await Promise.resolve()
     })
 
-    expect(performQueuedApiMutation).toHaveBeenCalledWith(
+    expect(getConsentState().performQueuedApiMutation).toHaveBeenCalledWith(
       expect.objectContaining({ payload: { enabled: false } }),
     )
-    expect(patchProfile).toHaveBeenCalledWith({ marketingEmailConsent: false })
+    expect(getConsentState().patchProfile).toHaveBeenCalledWith({ marketingEmailConsent: false })
   })
 })

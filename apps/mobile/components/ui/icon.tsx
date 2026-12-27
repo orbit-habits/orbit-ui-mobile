@@ -1,74 +1,16 @@
-import { OrbitMascotIcon } from '@/components/ui/orbit-mascot'
 import type { ComponentType } from 'react'
 import type { IconProps } from '@orbit/shared/contracts/brand'
 import { View } from 'react-native'
-import {
-  Archive,
-  ArrowsMove,
-  ArrowUpRight,
-  CalendarEvent,
-  Checkbox,
-  ChevronDown,
-  ChevronsDown,
-  ChevronsUp,
-  Clipboard,
-  Copy,
-  Download,
-  Eye,
-  FileText,
-  Flag,
-  Flame,
-  Home,
-  Image,
-  ListTree,
-  Mic,
-  Pencil,
-  Plus,
-  RefreshCw,
-  SkipForward,
-  Snowflake,
-  Subtask,
-  Target,
-  Template,
-  Trash2,
-  Trophy,
-  type IconProps as TablerIconProps,
-  X,
-} from '@/components/ui/icons'
+import { OrbitMascotIcon } from '@/components/ui/orbit-mascot'
+import { Archive, ArrowsMove, ArrowUpRight, CalendarEvent, Checkbox, ChevronDown, ChevronsDown, ChevronsUp, Clipboard, Copy, Download, Eye, FileText, Flag, Flame, Home, Image, ListTree, Mic, Pencil, Plus, RefreshCw, SkipForward, Snowflake, Subtask, Target, Template, Trash2, Trophy, X, type IconProps as TablerIconProps } from '@/components/ui/icons'
 
-type TablerIcon = ComponentType<TablerIconProps>
-
-const ICON_COMPONENTS: Readonly<Record<string, TablerIcon>> = {
-  'arrows-move': ArrowsMove,
-  'calendar-event': CalendarEvent,
-  checkbox: Checkbox,
-  copy: Copy,
-  clipboard: Clipboard,
-  'chevrons-down': ChevronsDown,
-  'chevron-down': ChevronDown,
-  'chevrons-up': ChevronsUp,
-  download: Download,
-  eye: Eye,
-  flag: Flag,
-  archive: Archive,
-  'external-link': ArrowUpRight,
-  home: Home,
-  photo: Image,
-  file: FileText,
-  microphone: Mic,
-  'list-tree': ListTree,
-  plus: Plus,
-  pencil: Pencil,
-  refresh: RefreshCw,
-  'player-skip-forward': SkipForward,
-  snowflake: Snowflake,
-  target: Target,
-  flame: Flame,
-  trophy: Trophy,
-  template: Template,
-  trash: Trash2,
-  subtask: Subtask,
-  x: X,
+const ICON_COMPONENTS: Record<string, ComponentType<TablerIconProps>> = {
+  archive: Archive, 'arrows-move': ArrowsMove, 'calendar-event': CalendarEvent, checkbox: Checkbox, 'chevron-down': ChevronDown,
+  'chevrons-down': ChevronsDown, 'chevrons-up': ChevronsUp, clipboard: Clipboard, copy: Copy, download: Download,
+  'external-link': ArrowUpRight, eye: Eye, file: FileText, flag: Flag, flame: Flame,
+  home: Home, 'list-tree': ListTree, microphone: Mic, pencil: Pencil, photo: Image,
+  'player-skip-forward': SkipForward, plus: Plus, refresh: RefreshCw, snowflake: Snowflake, subtask: Subtask,
+  target: Target, template: Template, trash: Trash2, trophy: Trophy, x: X,
 }
 
 export function Icon({ name, size = 24, strokeWidth = 1.5, filled = false, color, label }: Readonly<IconProps>) {

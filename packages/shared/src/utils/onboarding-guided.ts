@@ -271,3 +271,87 @@ export interface GuidedOnboardingCommonProps extends OnboardingDecisionProps {
   /** The close after Create did not save the habit. The remind step states it with its own failure. */
   leaveFailed: boolean
 }
+
+export interface OnboardingSentenceText {
+  habit: string
+  cadence: string
+  time: string
+}
+
+function lowerOnboardingFirst(title: string, locale: string): string {
+  const [first = '', second = ''] = title
+  if (second !== '' && second === second.toLocaleUpperCase(locale) && second !== second.toLocaleLowerCase(locale)) return title
+  return first.toLocaleLowerCase(locale) + title.slice(1)
+}
+
+export function buildOnboardingSentenceText(
+  schedule: OnboardingSchedule,
+  title: string,
+  format: FlowValueFormat,
+): OnboardingSentenceText {
+  return {
+    habit: lowerOnboardingFirst(title, format.locale),
+    cadence: formatOnboardingCadence(schedule, false, format),
+    time: format.displayTime(schedule.dueTime),
+  }
+}
+
+const ONBOARDING_DETAIL_VIEWS: readonly OnboardingFlowView[] = ['days', 'quantity', 'interval']
+type OnboardingSentenceQuestion = 'mode' | 'days' | 'time' | null
+const ONBOARDING_SENTENCE_QUESTION_KEY: Record<Exclude<OnboardingSentenceQuestion, null>, string> = {
+  mode: 'onboarding.flow.sentence.modeQuestion',
+  days: 'onboarding.flow.when.daysLabel',
+  time: 'onboarding.flow.guided.time.question',
+}
+
+export function deriveOnboardingSentenceView(
+  view: OnboardingFlowView,
+  schedule: OnboardingSchedule,
+  text: OnboardingSentenceText,
+  t: (key: string, values?: Record<string, string>) => string,
+) {
+  const hasTime = Boolean(schedule.dueTime)
+  const daysMissing = view === 'days' && schedule.days.length === 0
+  const question: OnboardingSentenceQuestion = view === 'mode' ? 'mode' : daysMissing ? 'days' : view === 'time' && !hasTime ? 'time' : null
+  const cadenceShown = (view === 'summary' || view === 'time' || ONBOARDING_DETAIL_VIEWS.includes(view)) && !daysMissing
+  const timeShown = view === 'summary' || (view === 'time' && hasTime)
+  const timeText = hasTime ? text.time : t('onboarding.flow.when.anyTime')
+  const cadenceEnd = (timeShown ? (hasTime ? t('onboarding.flow.sentence.timeComma') : ',') : '.') || undefined
+  const label = (part: OnboardingQuestionStep, value: string) =>
+    t('onboarding.flow.sentence.change', { part: t(`onboarding.flow.guided.summary.${part}`), value })
+  return {
+    hasTime,
+    cadenceShown,
+    timeShown,
+    timeText,
+    cadenceEnd,
+    detailActive: ONBOARDING_DETAIL_VIEWS.includes(view),
+    questionKey: question ? ONBOARDING_SENTENCE_QUESTION_KEY[question] : null,
+    label,
+  }
+}
+
+export function buildOnboardingWeekdayOptions(t: (key: string) => string) {
+  return ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map((day) => ({
+    value: day,
+    label: t(`onboarding.flow.when.days.${day.toLowerCase()}`),
+    accessibleLabel: t(`onboarding.flow.when.daysLong.${day.toLowerCase()}`),
+  }))
+}
+
+export function deriveOnboardingCountDeskModel(
+  schedule: OnboardingSchedule,
+  kind: 'quantity' | 'interval',
+  t: (key: string, values?: Record<string, number>) => string,
+) {
+  const count = schedule.frequencyQuantity ?? 1
+  const unit = schedule.frequencyUnit ?? (kind === 'quantity' ? 'Week' : 'Day')
+  return {
+    count,
+    unit,
+    word: kind === 'quantity' ? t(`onboarding.flow.when.quantityUnit.${unit.toLowerCase()}`, { count }) : undefined,
+    lessLabel: t(kind === 'quantity' ? 'onboarding.flow.when.quantityLess' : 'onboarding.flow.when.frequencyLess'),
+    moreLabel: t(kind === 'quantity' ? 'onboarding.flow.when.quantityMore' : 'onboarding.flow.when.frequencyMore'),
+    unitOptions: ONBOARDING_UNIT_OPTIONS.map((value) => ({ value, label: t(`onboarding.flow.when.units.${value.toLowerCase()}`) })),
+  }
+}

@@ -45,3 +45,18 @@ export function createSessionCounter(): SessionCounter {
     },
   }
 }
+
+/**
+ * Creates the session epoch and account generation counters shared by an app workspace.
+ */
+export function createSessionEpoch() {
+  const sessionCounter = createSessionCounter()
+  const accountCounter = createSessionCounter()
+  return {
+    getSessionEpoch: () => sessionCounter.read(),
+    advanceSessionEpoch: () => sessionCounter.advance(),
+    getAccountGeneration: () => accountCounter.read(),
+    advanceAccountGeneration: () => accountCounter.advance(),
+    subscribeToAccountGeneration: (onAccountChange: () => void) => accountCounter.subscribe(onAccountChange),
+  }
+}

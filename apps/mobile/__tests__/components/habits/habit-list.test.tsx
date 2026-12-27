@@ -15,6 +15,13 @@ import { LayoutAnimation, StyleSheet, View, type FlatListProps, type LayoutChang
 import { Shell412 } from '@/components/shell/shell-412'
 import { SHELL_SCROLLER_CLEARANCE } from '@/components/shell/shell-scroller-clearance'
 import { makeMonthlyChildDaySchedule } from '@orbit/shared/test-support/habit-detail-fixtures'
+import {
+  createConcurrentMixedParentHabits,
+  createSelectedDayCompletionHabits,
+  createThreeLevelHistoricalHabits,
+  registerTwoBranchBulkHierarchyNoopSuite,
+} from '@orbit/shared/test-support/habit-list-fixtures'
+import { createIdentityOfflineStateMock, createInMemoryMutationQueueDatabase } from '@/__tests__/support/offline-queue-sqlite-mock'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMockHabit, createMockHabitScheduleChild, createMockHabitScheduleItem } from '@orbit/shared/__tests__/factories'
 import { formatAPIDate, createApiClientError, normalizeHabitQueryData } from '@orbit/shared/utils'
@@ -281,47 +288,7 @@ vi.mock('@/stores/auth-store', () => ({
 }))
 
 vi.mock('expo-sqlite', () => ({
-  openDatabaseSync: () => ({
-    execSync: vi.fn(),
-    getAllSync: <T,>(sql: string) => {
-      if (sql.startsWith('PRAGMA table_info')) return [{ name: 'meta' }] as T[]
-      if (sql.startsWith('SELECT * FROM mutation_queue')) {
-        return Array.from(offlineMocks.rows.values())
-          .sort((first, second) => first.timestamp - second.timestamp) as T[]
-      }
-      return [] as T[]
-    },
-    runSync: (sql: string, params: unknown[] = []) => {
-      if (sql.startsWith('INSERT OR REPLACE INTO mutation_queue')) {
-        const [id, timestamp, type, endpoint, method, payload, retries, maxRetries, meta] = params
-        offlineMocks.rows.set(String(id), {
-          id: String(id),
-          timestamp: Number(timestamp),
-          type: String(type),
-          endpoint: String(endpoint),
-          method: String(method),
-          payload: String(payload),
-          retries: Number(retries),
-          max_retries: Number(maxRetries),
-          meta: typeof meta === 'string' ? meta : null,
-        })
-        return
-      }
-      if (sql === 'DELETE FROM mutation_queue' || sql.startsWith('DELETE FROM mutation_queue WHERE account_id IS ?')) {
-        offlineMocks.rows.clear()
-        return
-      }
-      if (sql.startsWith('DELETE FROM mutation_queue WHERE id = ?')) {
-        offlineMocks.rows.delete(String(params[0]))
-      }
-    },
-    getFirstSync: <T,>(sql: string) => (
-      sql.startsWith('SELECT COUNT(*) as cnt')
-        ? { cnt: offlineMocks.rows.size } as T
-        : null as T
-    ),
-    withTransactionSync: (task: () => void) => task(),
-  }),
+  openDatabaseSync: () => createInMemoryMutationQueueDatabase(offlineMocks.rows),
 }))
 
 vi.mock('@/lib/api-client', () => ({ apiClient: offlineMocks.apiClient }))
@@ -333,14 +300,7 @@ vi.mock('@/lib/query-client', () => ({
   persistQueryCache: () => Promise.resolve(),
   queryClient: { invalidateQueries: () => Promise.resolve(), isMutating: () => 0 },
 }))
-vi.mock('@/lib/offline-state', () => ({
-  clearOfflineEntity: () => Promise.resolve(),
-  getResolvedEntityId: (_entityType: string, id: string) => Promise.resolve(id),
-  markOfflineTombstone: () => Promise.resolve(),
-  resolveOfflineEntity: () => Promise.resolve(),
-  setOfflineEntityStatus: () => Promise.resolve(),
-  upsertOfflineEntity: () => Promise.resolve(),
-}))
+vi.mock('@/lib/offline-state', () => createIdentityOfflineStateMock())
 
 let mockHabitsData = {
   habitsById: new Map<string, NormalizedHabit>(),
@@ -2095,31 +2055,7 @@ describe('HabitList', () => {
 
   it('shows only selected-day completions alongside habits due that day', () => {
     useActualHabitVisibility = true
-    const dueToday = createMockHabit({
-      id: 'due-today',
-      dueDate: '2026-09-15',
-      scheduledDates: ['2026-09-15'],
-      instances: [{ date: '2026-09-15', status: 'Pending', logId: null }],
-    })
-    const completedToday = createMockHabit({
-      id: 'completed-today',
-      frequencyUnit: null,
-      isCompleted: true,
-      isLoggedInRange: true,
-      dueDate: '2026-09-15',
-      scheduledDates: [],
-      instances: [],
-    })
-    const completedEarlier = createMockHabit({
-      id: 'completed-earlier',
-      frequencyUnit: null,
-      isCompleted: true,
-      isLoggedInRange: false,
-      dueDate: '2026-08-01',
-      scheduledDates: [],
-      instances: [],
-    })
-    seedHabits([dueToday, completedToday, completedEarlier])
+    seedHabits(createSelectedDayCompletionHabits().all)
 
     let tree: import('react-test-renderer').ReactTestRenderer
     TestRenderer.act(() => {
@@ -3873,12 +3809,12 @@ describe('HabitList', () => {
     expect(tree.root.findAllByType('ConfirmDialog')).toHaveLength(0)
   })
 
-  it('asks before settling the parent when the last child is marked completed', async () => {
+  async function expectLastChildCompletionPromptsAndSettlesParent(parentOverrides: Partial<NormalizedHabit>) {
     const parent = createMockHabit({
       id: 'parent',
       title: 'Parent',
       hasSubHabits: true,
-      instances: [{ date: TODAY, status: 'Pending', logId: null }],
+      ...parentOverrides,
     })
     const child = createMockHabit({
       id: 'child',
@@ -3918,6 +3854,12 @@ describe('HabitList', () => {
       date: TODAY,
     }])
     expect(tree.root.findAllByType('ConfirmDialog')).toHaveLength(0)
+  }
+
+  it('asks before settling the parent when the last child is marked completed', async () => {
+    await expectLastChildCompletionPromptsAndSettlesParent({
+      instances: [{ date: TODAY, status: 'Pending', logId: null }],
+    })
   })
 
   it('does not settle the parent before the current snapshot reflects the final child completion', async () => {
@@ -3973,7 +3915,9 @@ describe('HabitList', () => {
     expect(tree.root.findAllByType('ConfirmDialog')).toHaveLength(0)
   })
 
-  it('does not settle the parent when a refetch makes a child incomplete while confirmation is open', async () => {
+  async function expectParentConfirmationClearedAfterRefetch(
+    makeRefetched: (parent: NormalizedHabit, child: NormalizedHabit) => NormalizedHabit[],
+  ) {
     const parent = createMockHabit({
       id: 'parent',
       title: 'Parent',
@@ -4008,7 +3952,7 @@ describe('HabitList', () => {
     })
     expect(confirmationSheets(tree, 'habits.autoLogParentTitle')).toHaveLength(1)
     TestRenderer.act(() => {
-      seedHabits([parent, { ...child, isCompleted: false }])
+      seedHabits(makeRefetched(parent, child))
       mockHabitsDataUpdatedAt += 1
       tree.update(renderList())
     })
@@ -4016,54 +3960,17 @@ describe('HabitList', () => {
 
     expect(bulkLogMutateAsync).not.toHaveBeenCalled()
     expect(bulkSkipMutateAsync).not.toHaveBeenCalled()
+  }
+
+  it('does not settle the parent when a refetch makes a child incomplete while confirmation is open', async () => {
+    await expectParentConfirmationClearedAfterRefetch((parent, child) => [parent, { ...child, isCompleted: false }])
   })
 
   it('does not settle a recurring parent logged elsewhere after a refetch', async () => {
-    const parent = createMockHabit({
-      id: 'parent',
-      title: 'Parent',
-      hasSubHabits: true,
-      instances: [{ date: TODAY, status: 'Pending', logId: null }],
-    })
-    const child = createMockHabit({
-      id: 'child',
-      title: 'Child',
-      parentId: 'parent',
-      isCompleted: true,
-    })
-    seedHabits([parent, child])
-    const ref = React.createRef<HabitListHandle>()
-    const renderList = () => (
-      <HabitList
-        ref={ref}
-        view="all"
-        filters={{}}
-        showCompleted
-        onCreatePress={vi.fn()}
-      />
-    )
-    let tree: any
-    TestRenderer.act(() => {
-      tree = createTestTree(renderList())
-    })
-
-    await TestRenderer.act(async () => {
-      ref.current?.checkAndPromptParentLog(child.id)
-      await Promise.resolve()
-    })
-    expect(confirmationSheets(tree, 'habits.autoLogParentTitle')).toHaveLength(1)
-    TestRenderer.act(() => {
-      seedHabits([
-        { ...parent, isCompleted: false, isLoggedInRange: true },
-        child,
-      ])
-      mockHabitsDataUpdatedAt += 1
-      tree.update(renderList())
-    })
-    expect(confirmationSheets(tree, 'habits.autoLogParentTitle')).toHaveLength(0)
-
-    expect(bulkLogMutateAsync).not.toHaveBeenCalled()
-    expect(bulkSkipMutateAsync).not.toHaveBeenCalled()
+    await expectParentConfirmationClearedAfterRefetch((parent, child) => [
+      { ...parent, isCompleted: false, isLoggedInRange: true },
+      child,
+    ])
   })
 
   it.each([
@@ -4203,52 +4110,11 @@ describe('HabitList', () => {
   })
 
   it('settles an overdue parent when the last child is marked completed', async () => {
-    const parent = createMockHabit({
-      id: 'parent',
-      title: 'Parent',
-      hasSubHabits: true,
+    await expectLastChildCompletionPromptsAndSettlesParent({
       isOverdue: true,
       scheduledDates: [],
       instances: [],
     })
-    const child = createMockHabit({
-      id: 'child',
-      title: 'Child',
-      parentId: 'parent',
-      isCompleted: true,
-    })
-    seedHabits([parent, child])
-
-    const ref = React.createRef<HabitListHandle>()
-    let tree: any
-
-    TestRenderer.act(() => {
-      tree = createTestTree(
-        <HabitList
-          ref={ref}
-          view="today"
-          filters={{}}
-          showCompleted
-          onCreatePress={vi.fn()}
-        />,
-      )
-    })
-
-    await TestRenderer.act(async () => {
-      ref.current?.markRecentlyCompleted('child')
-      ref.current?.checkAndPromptParentLog('child')
-      await Promise.resolve()
-    })
-    await TestRenderer.act(async () => {
-      pressConfirm(tree, 'habits.autoLogParentConfirm')
-      await Promise.resolve()
-    })
-
-    expect(bulkLogMutateAsync).toHaveBeenCalledWith([{
-      habitId: 'parent',
-      date: TODAY,
-    }])
-    expect(tree.root.findAllByType('ConfirmDialog')).toHaveLength(0)
   })
 
   it('does not prompt a parent that is only due in the future', () => {
@@ -4292,32 +4158,9 @@ describe('HabitList', () => {
     )
   })
 
-  it('logs the final child and every ancestor on the viewed historical date', async () => {
-    const grandparent = createMockHabit({
-      id: 'grandparent',
-      title: 'Grandparent',
-      hasSubHabits: true,
-      scheduledDates: [YESTERDAY],
-      instances: [{ date: YESTERDAY, status: 'Pending', logId: null }],
-    })
-    const parent = createMockHabit({
-      id: 'parent',
-      title: 'Parent',
-      parentId: 'grandparent',
-      hasSubHabits: true,
-      scheduledDates: [YESTERDAY],
-      instances: [{ date: YESTERDAY, status: 'Pending', logId: null }],
-    })
-    const child = createMockHabit({
-      id: 'child',
-      title: 'Child',
-      parentId: 'parent',
-      scheduledDates: [YESTERDAY],
-    })
-    seedHabits([grandparent, parent, child])
-
+  function mountHistoricalThreeLevelSelectList() {
+    seedHabits(createThreeLevelHistoricalHabits(YESTERDAY).all)
     let tree: any
-
     TestRenderer.act(() => {
       tree = createTestTree(
         <HabitList
@@ -4329,6 +4172,11 @@ describe('HabitList', () => {
         />,
       )
     })
+    return tree
+  }
+
+  it('logs the final child and every ancestor on the viewed historical date', async () => {
+    const tree = mountHistoricalThreeLevelSelectList()
 
     await TestRenderer.act(async () => {
       const childRow = tree.root
@@ -4347,42 +4195,7 @@ describe('HabitList', () => {
   })
 
   it('skips the final child and every ancestor on the viewed historical date', async () => {
-    const grandparent = createMockHabit({
-      id: 'grandparent',
-      title: 'Grandparent',
-      hasSubHabits: true,
-      scheduledDates: [YESTERDAY],
-      instances: [{ date: YESTERDAY, status: 'Pending', logId: null }],
-    })
-    const parent = createMockHabit({
-      id: 'parent',
-      title: 'Parent',
-      parentId: 'grandparent',
-      hasSubHabits: true,
-      scheduledDates: [YESTERDAY],
-      instances: [{ date: YESTERDAY, status: 'Pending', logId: null }],
-    })
-    const child = createMockHabit({
-      id: 'child',
-      title: 'Child',
-      parentId: 'parent',
-      scheduledDates: [YESTERDAY],
-    })
-    seedHabits([grandparent, parent, child])
-
-    let tree: any
-
-    TestRenderer.act(() => {
-      tree = createTestTree(
-        <HabitList
-          isSelectMode view="today"
-          filters={{}}
-          selectedDate={new Date(`${YESTERDAY}T09:00:00Z`)}
-          showCompleted
-          onCreatePress={vi.fn()}
-        />,
-      )
-    })
+    const tree = mountHistoricalThreeLevelSelectList()
 
     await confirmRowSkip(tree, 'child')
     await TestRenderer.act(async () => {
@@ -4485,35 +4298,8 @@ describe('HabitList', () => {
   })
 
   it('queues confirmations when concurrent row skips complete two mixed parents', async () => {
-    const parentA = createMockHabit({
-      id: 'parent-a',
-      title: 'Parent A',
-      hasSubHabits: true,
-      scheduledDates: [TODAY],
-    })
-    const parentB = createMockHabit({
-      id: 'parent-b',
-      title: 'Parent B',
-      hasSubHabits: true,
-      scheduledDates: [TODAY],
-    })
-    const children = [
-      createMockHabit({
-        id: 'logged-a',
-        parentId: parentA.id,
-        isCompleted: true,
-        scheduledDates: [TODAY],
-      }),
-      createMockHabit({ id: 'skipped-a', parentId: parentA.id, scheduledDates: [TODAY] }),
-      createMockHabit({
-        id: 'logged-b',
-        parentId: parentB.id,
-        isCompleted: true,
-        scheduledDates: [TODAY],
-      }),
-      createMockHabit({ id: 'skipped-b', parentId: parentB.id, scheduledDates: [TODAY] }),
-    ]
-    seedHabits([parentA, parentB, ...children])
+    const { parentA, parentB, all } = createConcurrentMixedParentHabits(TODAY)
+    seedHabits(all)
     const resolveSkips: (() => void)[] = []
     skipMutateAsync.mockImplementation(
       () => new Promise<void>((resolve) => resolveSkips.push(resolve)),
@@ -5195,218 +4981,28 @@ describe('HabitList', () => {
       .toEqual([])
   })
 
-  it('writes no parent and no grandparent after converging bulk branches', async () => {
-    const grandparent = createMockHabit({
-      id: 'grandparent',
-      hasSubHabits: true,
-      scheduledDates: [YESTERDAY],
-      instances: [{ date: YESTERDAY, status: 'Pending', logId: null }],
-    })
-    const parentA = createMockHabit({
-      id: 'parent-a',
-      parentId: grandparent.id,
-      hasSubHabits: true,
-      scheduledDates: [YESTERDAY],
-      instances: [{ date: YESTERDAY, status: 'Pending', logId: null }],
-    })
-    const parentB = createMockHabit({
-      id: 'parent-b',
-      parentId: grandparent.id,
-      hasSubHabits: true,
-      scheduledDates: [YESTERDAY],
-      instances: [{ date: YESTERDAY, status: 'Pending', logId: null }],
-    })
-    const leafA = createMockHabit({
-      id: 'leaf-a',
-      parentId: parentA.id,
-      scheduledDates: [YESTERDAY],
-    })
-    const leafB = createMockHabit({
-      id: 'leaf-b',
-      parentId: parentB.id,
-      scheduledDates: [YESTERDAY],
-    })
-    const leaves = [leafA, leafB]
-    seedHabits([grandparent, parentA, parentB, ...leaves])
-    const ref = React.createRef<HabitListHandle>()
-
-    TestRenderer.act(() => {
-      createTestTree(
-        <HabitList
-          ref={ref}
-          view="today"
-          filters={{}}
-          selectedDate={new Date(`${YESTERDAY}T09:00:00Z`)}
-          showCompleted
-          onCreatePress={vi.fn()}
-        />,
-      )
-    })
-
-    await TestRenderer.act(async () => {
-      ref.current?.settleBulkHabitResolutions([
-        { habitId: leafA.id, mode: 'log' },
-        { habitId: leafB.id, mode: 'log' },
-      ], YESTERDAY)
-      await Promise.resolve()
-      await Promise.resolve()
-    })
-
-    const hierarchyMutations = logMutateAsync.mock.calls
-      .map(([input]) => input)
-      .filter(({ habitId }) => [parentA.id, parentB.id, grandparent.id].includes(habitId))
-    expect(hierarchyMutations).toEqual([])
-  })
-
-  it('writes nothing on the hierarchy after a bulk log of two branches', async () => {
-    const grandparent = createMockHabit({
-      id: 'grandparent',
-      hasSubHabits: true,
-      scheduledDates: [YESTERDAY],
-      instances: [{ date: YESTERDAY, status: 'Pending', logId: null }],
-    })
-    const parentA = createMockHabit({
-      id: 'parent-a',
-      parentId: grandparent.id,
-      hasSubHabits: true,
-      scheduledDates: [YESTERDAY],
-      instances: [{ date: YESTERDAY, status: 'Pending', logId: null }],
-    })
-    const parentB = createMockHabit({
-      id: 'parent-b',
-      parentId: grandparent.id,
-      hasSubHabits: true,
-      scheduledDates: [YESTERDAY],
-      instances: [{ date: YESTERDAY, status: 'Pending', logId: null }],
-    })
-    const leafA = createMockHabit({
-      id: 'leaf-a',
-      parentId: parentA.id,
-      scheduledDates: [YESTERDAY],
-    })
-    const leafB = createMockHabit({
-      id: 'leaf-b',
-      parentId: parentB.id,
-      scheduledDates: [YESTERDAY],
-    })
-    seedHabits([grandparent, parentA, parentB, leafA, leafB])
-
-    let rejectParentBMutation: ((reason?: unknown) => void) | undefined
-    const pendingParentBMutation = new Promise<void>((_resolve, reject) => {
-      rejectParentBMutation = reject
-    })
-    logMutateAsync.mockImplementation(({ habitId }: { habitId: string }) => (
-      habitId === parentB.id ? pendingParentBMutation : Promise.resolve()
-    ))
-    const ref = React.createRef<HabitListHandle>()
-
-    TestRenderer.act(() => {
-      createTestTree(
-        <HabitList
-          ref={ref}
-          view="today"
-          filters={{}}
-          selectedDate={new Date(`${YESTERDAY}T09:00:00Z`)}
-          showCompleted
-          onCreatePress={vi.fn()}
-        />,
-      )
-    })
-
-    await TestRenderer.act(async () => {
-      ref.current?.settleBulkHabitResolutions([
-        { habitId: leafA.id, mode: 'log' },
-        { habitId: leafB.id, mode: 'log' },
-      ], YESTERDAY)
-      await Promise.resolve()
-      rejectParentBMutation?.(new Error('rejected'))
-      await Promise.allSettled([pendingParentBMutation])
-      await Promise.resolve()
-    })
-
-    const hierarchyMutations = logMutateAsync.mock.calls
-      .map(([input]) => input)
-      .filter(({ habitId }) => [parentA.id, parentB.id, grandparent.id].includes(habitId))
-    expect(hierarchyMutations).toEqual([])
-  })
-
-  it('writes nothing on the hierarchy after two overlapping bulk calls', async () => {
-    const grandparent = createMockHabit({
-      id: 'grandparent',
-      hasSubHabits: true,
-      scheduledDates: [YESTERDAY],
-      instances: [{ date: YESTERDAY, status: 'Pending', logId: null }],
-    })
-    const parentA = createMockHabit({
-      id: 'parent-a',
-      parentId: grandparent.id,
-      hasSubHabits: true,
-      scheduledDates: [YESTERDAY],
-      instances: [{ date: YESTERDAY, status: 'Pending', logId: null }],
-    })
-    const parentB = createMockHabit({
-      id: 'parent-b',
-      parentId: grandparent.id,
-      hasSubHabits: true,
-      scheduledDates: [YESTERDAY],
-      instances: [{ date: YESTERDAY, status: 'Pending', logId: null }],
-    })
-    const leafA = createMockHabit({
-      id: 'leaf-a',
-      parentId: parentA.id,
-      scheduledDates: [YESTERDAY],
-    })
-    const leafB = createMockHabit({
-      id: 'leaf-b',
-      parentId: parentB.id,
-      scheduledDates: [YESTERDAY],
-    })
-    seedHabits([grandparent, parentA, parentB, leafA, leafB])
-
-    let resolveParentA: (() => void) | undefined
-    let resolveParentB: (() => void) | undefined
-    const pendingParentA = new Promise<void>((resolve) => {
-      resolveParentA = resolve
-    })
-    const pendingParentB = new Promise<void>((resolve) => {
-      resolveParentB = resolve
-    })
-    logMutateAsync.mockImplementation(({ habitId }: { habitId: string }) => {
-      if (habitId === parentA.id) return pendingParentA
-      if (habitId === parentB.id) return pendingParentB
-      return Promise.resolve()
-    })
-    const ref = React.createRef<HabitListHandle>()
-
-    TestRenderer.act(() => {
-      createTestTree(
-        <HabitList
-          ref={ref}
-          view="today"
-          filters={{}}
-          selectedDate={new Date(`${YESTERDAY}T09:00:00Z`)}
-          showCompleted
-          onCreatePress={vi.fn()}
-        />,
-      )
-    })
-
-    await TestRenderer.act(async () => {
-      ref.current?.settleBulkHabitResolutions([{ habitId: leafA.id, mode: 'log' }], YESTERDAY)
-      ref.current?.settleBulkHabitResolutions([{ habitId: leafB.id, mode: 'log' }], YESTERDAY)
-      await Promise.resolve()
-      resolveParentA?.()
-      await pendingParentA
-      await Promise.resolve()
-      resolveParentB?.()
-      await pendingParentB
-      await Promise.resolve()
-    })
-
-    const hierarchyMutations = logMutateAsync.mock.calls
-      .map(([input]) => input)
-      .filter(({ habitId }) => [parentA.id, parentB.id, grandparent.id].includes(habitId))
-    expect(hierarchyMutations).toEqual([])
+  registerTwoBranchBulkHierarchyNoopSuite({
+    date: YESTERDAY,
+    act: (callback) => TestRenderer.act(callback),
+    getLogInputs: () => logMutateAsync.mock.calls.map(([input]) => input),
+    mountHierarchy: ({ all }, logImpl) => {
+      seedHabits(all)
+      if (logImpl) logMutateAsync.mockImplementation(logImpl)
+      const ref = React.createRef<HabitListHandle>()
+      TestRenderer.act(() => {
+        createTestTree(
+          <HabitList
+            ref={ref}
+            view="today"
+            filters={{}}
+            selectedDate={new Date(`${YESTERDAY}T09:00:00Z`)}
+            showCompleted
+            onCreatePress={vi.fn()}
+          />,
+        )
+      })
+      return ref
+    },
   })
 
   it.each(['log', 'skip'] as const)(
@@ -5506,7 +5102,10 @@ describe('HabitList', () => {
     expect(capturedDrillOptions?.recentlyCompletedIds.has(child.id)).toBe(false)
   })
 
-  it('writes no parent after a mixed bulk log and skip', async () => {
+  it.each([
+    ['a mixed bulk log and skip', 'log'],
+    ['two bulk skips of its children', 'skip'],
+  ] as const)('writes no parent after %s', async (_scenario, firstMode) => {
     const parent = createMockHabit({
       id: 'parent',
       hasSubHabits: true,
@@ -5538,57 +5137,7 @@ describe('HabitList', () => {
     })
 
     await TestRenderer.act(async () => {
-      ref.current?.settleBulkHabitResolutions([{ habitId: acceptedChild.id, mode: 'log' }], TODAY)
-      await Promise.resolve()
-    })
-
-    expect(logMutateAsync.mock.calls.filter(([input]) => input.habitId === parent.id))
-      .toHaveLength(0)
-    expect(skipMutateAsync.mock.calls.filter(([input]) => input.habitId === parent.id))
-      .toHaveLength(0)
-
-    await TestRenderer.act(async () => {
-      ref.current?.settleBulkHabitResolutions([{ habitId: rejectedChild.id, mode: 'skip' }], TODAY)
-      await Promise.resolve()
-    })
-
-    expect(logMutateAsync.mock.calls.filter(([input]) => input.habitId === parent.id))
-      .toHaveLength(0)
-  })
-
-  it('writes no parent after two bulk skips of its children', async () => {
-    const parent = createMockHabit({
-      id: 'parent',
-      hasSubHabits: true,
-      instances: [{ date: TODAY, status: 'Pending', logId: null }],
-    })
-    const acceptedChild = createMockHabit({
-      id: 'child-accepted',
-      parentId: parent.id,
-      isCompleted: true,
-    })
-    const rejectedChild = createMockHabit({
-      id: 'child-rejected',
-      parentId: parent.id,
-      isCompleted: false,
-    })
-    seedHabits([parent, acceptedChild, rejectedChild])
-    const ref = React.createRef<HabitListHandle>()
-
-    TestRenderer.act(() => {
-      createTestTree(
-        <HabitList
-          ref={ref}
-          view="today"
-          filters={{}}
-          showCompleted
-          onCreatePress={vi.fn()}
-        />,
-      )
-    })
-
-    await TestRenderer.act(async () => {
-      ref.current?.settleBulkHabitResolutions([{ habitId: acceptedChild.id, mode: 'skip' }], TODAY)
+      ref.current?.settleBulkHabitResolutions([{ habitId: acceptedChild.id, mode: firstMode }], TODAY)
       await Promise.resolve()
     })
 

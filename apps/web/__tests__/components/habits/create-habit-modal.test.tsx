@@ -1038,7 +1038,10 @@ describe('CreateHabitModal', () => {
     expect(proposal).toEqual({ setup: false, checklist: false, subHabits: true, checklistItems: 0, subHabitItems: 1 })
   })
 
-  it('ignores a pending emoji suggestion after the title changes', async () => {
+  it.each([
+    ['emoji', () => mockHabitFormFieldsState.onSuggestEmoji],
+    ['Orbit', () => mockHabitFormFieldsState.onSuggestSetup],
+  ] as const)('ignores a pending %s suggestion after the title changes', async (_kind, readHandler) => {
     let title = 'Run'
     let resolveSuggestion!: (suggestion: HabitSetupSuggestion) => void
     mockFormGetValues.mockImplementation((field?: string) => {
@@ -1051,59 +1054,11 @@ describe('CreateHabitModal', () => {
     }))
 
     renderWithProviders(<CreateHabitModal open={true} onOpenChange={vi.fn()} />)
-    const onSuggestEmoji = mockHabitFormFieldsState.onSuggestEmoji
-    if (!onSuggestEmoji) throw new Error('Expected the suggestion handler')
+    const onSuggest = readHandler()
+    if (!onSuggest) throw new Error('Expected the suggestion handler')
     let proposalPromise!: Promise<HabitFormProposal | null>
     act(() => {
-      proposalPromise = Promise.resolve(onSuggestEmoji())
-    })
-    await waitFor(() => expect(mockSuggestMutateAsync).toHaveBeenCalledOnce())
-    mockFormSetValue.mockClear()
-    mockSetFlexible.mockClear()
-
-    title = 'Walk'
-    act(() => mockHabitFormFieldsState.onSuggestionContextChange?.())
-
-    let proposal: HabitFormProposal | null | undefined
-    await act(async () => {
-      resolveSuggestion({
-        emoji: '🏃',
-        frequencyUnit: 'Week',
-        frequencyQuantity: 2,
-        days: [],
-        isFlexible: true,
-        flexibleTarget: 2,
-        dueTime: '07:00',
-        subHabits: ['Old step'],
-        checklistItems: ['Old checklist'],
-      })
-      proposal = await proposalPromise
-    })
-
-    expect(proposal).toBeNull()
-    expect(mockSetFlexible).not.toHaveBeenCalled()
-    expect(mockFormSetValue).not.toHaveBeenCalled()
-    expect(screen.queryByDisplayValue('Old step')).not.toBeInTheDocument()
-  })
-
-  it('ignores a pending Orbit suggestion after the title changes', async () => {
-    let title = 'Run'
-    let resolveSuggestion!: (suggestion: HabitSetupSuggestion) => void
-    mockFormGetValues.mockImplementation((field?: string) => {
-      if (field === 'title') return title
-      if (field === 'checklistItems') return []
-      return undefined
-    })
-    mockSuggestMutateAsync.mockImplementation(() => new Promise<HabitSetupSuggestion>((resolve) => {
-      resolveSuggestion = resolve
-    }))
-
-    renderWithProviders(<CreateHabitModal open={true} onOpenChange={vi.fn()} />)
-    const onSuggestSetup = mockHabitFormFieldsState.onSuggestSetup
-    if (!onSuggestSetup) throw new Error('Expected the suggestion handler')
-    let proposalPromise!: Promise<HabitFormProposal | null>
-    act(() => {
-      proposalPromise = Promise.resolve(onSuggestSetup())
+      proposalPromise = Promise.resolve(onSuggest())
     })
     await waitFor(() => expect(mockSuggestMutateAsync).toHaveBeenCalledOnce())
     mockFormSetValue.mockClear()

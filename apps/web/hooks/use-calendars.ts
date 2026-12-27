@@ -1,10 +1,14 @@
 'use client'
 
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { calendarKeys } from '@orbit/shared/query'
-import { userCalendarsSchema } from '@orbit/shared/types/calendar'
+import {
+  calendarKeys,
+  calendarSelectionMutationCallbacks,
+  nextSelectedCalendarIds,
+  readUserCalendarsOrEmpty,
+  type SetSelectedCalendarsContext,
+} from '@orbit/shared/query'
 import type { UserCalendar } from '@orbit/shared/types/calendar'
-import { isCalendarSyncNotConnectedMessage } from '@orbit/shared/utils'
 import {
   getUserCalendars as getUserCalendarsAction,
   setSelectedCalendars as setSelectedCalendarsAction,
@@ -23,29 +27,12 @@ interface CalendarsQueryOptions {
 export function useCalendars(options?: CalendarsQueryOptions) {
   return useQuery<UserCalendar[]>({
     queryKey: calendarKeys.calendars(),
-    queryFn: async () => {
-      try {
-        const raw = await getUserCalendarsAction()
-        return userCalendarsSchema.parse(raw)
-      } catch (error) {
-        if (
-          error instanceof Error &&
-          isCalendarSyncNotConnectedMessage(error.message.toLowerCase())
-        ) {
-          return []
-        }
-        throw error
-      }
-    },
+    queryFn: () => readUserCalendarsOrEmpty(getUserCalendarsAction),
     enabled: options?.enabled ?? true,
     staleTime: 30 * 1000,
     gcTime: getQueryGcTime(5 * 60 * 1000),
     refetchOnWindowFocus: true,
   })
-}
-
-interface SetSelectedCalendarsContext {
-  previous: UserCalendar[] | undefined
 }
 
 /**
@@ -62,42 +49,8 @@ export function useSetSelectedCalendars() {
     SetSelectedCalendarsContext
   >({
     mutationFn: async ({ id, isSynced }, intendedAccountId) => {
-      const current =
-        queryClient.getQueryData<UserCalendar[]>(calendarKeys.calendars()) ?? []
-      const selectedIds = current.flatMap((calendar) => {
-        const next = calendar.id === id ? { ...calendar, isSynced } : calendar
-        return next.isSynced ? [next.id] : []
-      })
-      await setSelectedCalendarsAction(selectedIds, intendedAccountId)
+      await setSelectedCalendarsAction(nextSelectedCalendarIds(queryClient, id, isSynced), intendedAccountId)
     },
-
-    onMutate: async ({ id, isSynced }) => {
-      await queryClient.cancelQueries({ queryKey: calendarKeys.calendars() })
-
-      const previous = queryClient.getQueryData<UserCalendar[]>(
-        calendarKeys.calendars(),
-      )
-
-      if (previous) {
-        queryClient.setQueryData<UserCalendar[]>(
-          calendarKeys.calendars(),
-          previous.map((calendar) =>
-            calendar.id === id ? { ...calendar, isSynced } : calendar,
-          ),
-        )
-      }
-
-      return { previous }
-    },
-
-    onError: (_err, _vars, context) => {
-      if (context?.previous) {
-        queryClient.setQueryData(calendarKeys.calendars(), context.previous)
-      }
-    },
-
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: calendarKeys.all })
-    },
+    ...calendarSelectionMutationCallbacks(queryClient),
   })
 }

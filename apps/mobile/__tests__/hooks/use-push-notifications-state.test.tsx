@@ -6,6 +6,13 @@ import * as SecureStore from 'expo-secure-store'
 import { API } from '@orbit/shared/api'
 import { habitKeys, habitListMutationKey, notificationKeys, proactiveKeys } from '@orbit/shared/query'
 import { API_BASE } from '@/lib/api-base'
+import {
+  createAsyncStorageMapMock,
+  createExpoConstantsMock,
+  createExpoDeviceMock,
+  createPushPermissionResponse as createPermissionResponse,
+  createReactNativePushEnvironmentMock,
+} from '@/__tests__/support/push-notification-mocks'
 
 const TestRenderer = require('react-test-renderer')
 const fetchMock = vi.fn<(input: string | URL | Request, init?: RequestInit) => Promise<Response>>()
@@ -48,55 +55,20 @@ vi.mock('expo', async (importOriginal) => ({
   isRunningInExpoGo: () => mocks.expoGo,
 }))
 
-vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: {
-    getItem: vi.fn((key: string) => Promise.resolve(mocks.storage.get(key) ?? null)),
-    setItem: vi.fn((key: string, value: string) => {
-      mocks.storage.set(key, value)
-      return Promise.resolve()
-    }),
-    removeItem: vi.fn((key: string) => {
-      mocks.storage.delete(key)
-      return Promise.resolve()
-    }),
-  },
-}))
+vi.mock('@react-native-async-storage/async-storage', () => createAsyncStorageMapMock(mocks.storage))
 
-vi.mock('react-native', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('react-native')>()
-  return {
-    ...actual,
-    Platform: {
-      ...actual.Platform,
-      get OS() { return mocks.platform },
+vi.mock('react-native', async (importOriginal) =>
+  createReactNativePushEnvironmentMock(
+    await importOriginal<typeof import('react-native')>(),
+    () => mocks.platform,
+    (listener) => {
+      mocks.appState.listeners.add(listener)
+      return () => { mocks.appState.listeners.delete(listener) }
     },
-    AppState: {
-      addEventListener: vi.fn((_eventName: string, listener: (state: string) => void) => {
-        mocks.appState.listeners.add(listener)
-        return {
-          remove: vi.fn(() => {
-            mocks.appState.listeners.delete(listener)
-          }),
-        }
-      }),
-    },
-  }
-})
+  ))
 
-vi.mock('expo-constants', () => ({
-  __esModule: true,
-  default: mocks.constants,
-  appOwnership: mocks.constants.appOwnership,
-  expoConfig: mocks.constants.expoConfig,
-  easConfig: mocks.constants.easConfig,
-}))
-
-vi.mock('expo-device', () => ({
-  __esModule: true,
-  default: mocks.device,
-  get isDevice() { return mocks.device.isDevice },
-}))
-
+vi.mock('expo-constants', () => createExpoConstantsMock(mocks.constants))
+vi.mock('expo-device', () => createExpoDeviceMock(mocks.device))
 vi.mock('expo-router', () => ({
   useRouter: () => router,
   router,
@@ -111,22 +83,10 @@ vi.mock('@/stores/auth-store', () => {
 })
 
 type NotificationsModule = typeof import('expo-notifications')
-type PermissionResponse = Awaited<ReturnType<NotificationsModule['getPermissionsAsync']>>
 type NotificationResponse = NonNullable<ReturnType<NotificationsModule['getLastNotificationResponse']>>
 type UsePushNotificationsHook = typeof import('@/hooks/use-push-notifications')['usePushNotifications']
 type UsePushNotificationsModule = typeof import('@/hooks/use-push-notifications')
 type PushNotificationsResult = ReturnType<UsePushNotificationsHook>
-
-function createPermissionResponse(
-  status: 'granted' | 'denied' | 'undetermined',
-  canAskAgain = true,
-): PermissionResponse {
-  return {
-    status: status as PermissionResponse['status'],
-    granted: status === 'granted',
-    canAskAgain,
-  } as PermissionResponse
-}
 
 function createNotificationResponse(identifier: string, url: string): NotificationResponse {
   return {
