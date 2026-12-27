@@ -5,6 +5,7 @@ import { useUIStore } from '@/stores/ui-store'
 import { subscribeBulkReplaySuccesses } from '@/lib/bulk-replay-events'
 import type { useHabitListAccount,useHabitListQueries,useHabitListVisibility,useHabitRecentCompletions } from './use-habit-list-state'
 import type { HabitListProps } from '../habit-list'
+/** @public packages/shared/src/__tests__/hook-ownership.test.ts reads these to prove that both apps run the one shared queue. */
 export { createParentPromptQueue, transitionParentPromptQueue } from '@orbit/shared/hooks'
 
 const useSharedParentPromptQueue = createUseParentPromptQueue({ useState, useEffect, useLayoutEffect, useRef, useResetOnAccountChange })

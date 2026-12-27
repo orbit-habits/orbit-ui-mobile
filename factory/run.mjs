@@ -18,6 +18,7 @@ import { basename, dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { agentLog, home, isLate, isLost, runAgent, stopAgents } from "./agent.mjs"
 import { dailyCases } from "./daily-cases.mjs"
+import { dailySweep } from "./daily-sweep.mjs"
 import { EVALUATION_KEY } from "./evaluate.mjs"
 import { DRAFT_LABEL, hourlyIntake, modelOf } from "./intake.mjs"
 import { SERVICES, inWindow, nightOf, release } from "./release.mjs"
@@ -932,6 +933,7 @@ async function main(only) {
   let newerSince = null
   let producing = false
   let collecting = false
+  let sweeping = false
   let intaking = false
   const runs = readdirSync(join(ROOT, "runs"))
   // A begun run of a ticket that closed on the way never goes on, so its checkouts go too.
@@ -984,6 +986,11 @@ async function main(only) {
       // It runs beside the tickets and writes its own line, so a missing access or a down API stops nothing else.
       collecting = true
       dailyCases().finally(() => (collecting = false))
+    }
+    if (only === null && !sweeping) {
+      // The stale lines, the unused files and the copies of main. It runs beside the tickets, and each repository with a hit gets one ticket.
+      sweeping = true
+      dailySweep().finally(() => (sweeping = false))
     }
     if (only === null && !intaking) {
       // The mail and the store reviews. It runs beside the tickets, and a missing access writes one line an hour.

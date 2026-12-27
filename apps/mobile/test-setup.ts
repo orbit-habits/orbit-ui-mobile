@@ -1,6 +1,5 @@
 import { createRequire } from 'node:module'
 import { afterEach, beforeEach, vi } from 'vitest'
-import { resetTestFlags } from '@orbit/shared/test-support/flag-state'
 import React from 'react'
 import { guardTestNetwork } from '@orbit/shared/test-support/network-guard'
 
@@ -13,8 +12,6 @@ vi.mock('expo-gl', () => ({ GLView: () => null }))
 
 // WHY: the models are binary files that only the app bundler reads, through the native asset module. https://docs.expo.dev/versions/latest/sdk/asset/
 vi.mock('@/components/scene/scene-assets', () => ({ readHabitFile: () => Promise.resolve(null) }))
-
-afterEach(resetTestFlags)
 
 // WHY: react-test-renderer has no automatic unmount, so a tree left mounted keeps its timers and listeners into later tests https://testing-library.com/docs/react-testing-library/api/#cleanup
 const testRenderer = createRequire(import.meta.url)('react-test-renderer') as typeof import('react-test-renderer')

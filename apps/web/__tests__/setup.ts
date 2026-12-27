@@ -1,7 +1,6 @@
 import '@testing-library/jest-dom/vitest'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { afterEach, beforeAll, vi } from 'vitest'
-import { resetTestFlags } from '@orbit/shared/test-support/flag-state'
 
 vi.mock('server-only', () => ({}))
 vi.mock('@/hooks/use-flag', async () => ({ useFlag: (await import('@orbit/shared/test-support/flag-state')).readTestFlag }))
@@ -12,7 +11,6 @@ if (typeof window !== 'undefined') beforeAll(async () => { await Promise.allSett
 beforeAll(async () => { await (await import('@/lib/on-demand')).loadEveryOnDemand() })
 
 afterEach(async () => {
-  resetTestFlags()
   await vi.dynamicImportSettled()
 })
 

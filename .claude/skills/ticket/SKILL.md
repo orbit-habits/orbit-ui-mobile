@@ -21,6 +21,7 @@ The factory gives one ticket to one agent. The agent reads only the ticket and t
 - The body has these parts: the problem and the words of the owner, what a person does and sees after the change, what stays as it is, the links and the facts that the agent needs, and the paths where you saw the cause.
 - One ticket is one behavior, with every repository that it needs. The same agent changes the API, the web app and the phone app.
 - Split by cause, not by symptom or by repository. Work that needs another ticket first has the line `Blocked by #<number>`.
+- A ticket that retires a name, a tool or a vendor says that its pull request adds the name to `tools/retired-names.json`.
 
 Labels: `Bug`, `Feature` or `Improvement`, and `repo:ui`, `repo:api` or `repo:landing` for the main place. `priority:first` goes to what the owner puts first. `needs:owner` means that only the owner can take the next step, and the factory skips the ticket.
 

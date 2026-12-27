@@ -6,7 +6,7 @@ import type { PendingOperationExecutionResult, PendingOperationStepUpPreparation
 import type { PendingAgentOperation } from '@orbit/shared/types/ai'
 import { usePendingOperationRevision } from '@/hooks/use-pending-operation-revision'
 
-export type { PendingOperationButtonSpec, PendingOperationConfirmSheetProps, PendingOperationVerificationProps } from '@orbit/shared/chat'
+export type { PendingOperationVerificationProps } from '@orbit/shared/chat'
 
 export type PendingOperationCardRenderers = Omit<CoreRenderers<ReactNode>, 'fragment'>
 

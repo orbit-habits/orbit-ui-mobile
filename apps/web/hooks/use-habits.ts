@@ -3,7 +3,6 @@
 export {
   useHabitDetail,
   useHabitLogs,
-  useHabitMetrics,
   useHabits,
 } from './use-habit-queries'
 export { useLogHabit, useSkipHabit } from './use-habit-logging'
