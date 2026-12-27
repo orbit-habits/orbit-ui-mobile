@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -24,6 +24,9 @@ import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch
 vi.mock('next/headers', () => ({ headers: async () => new Headers(), cookies: async () => ({ get: (name: string) => (name === 'auth_token' ? { value: makeAccessToken('account-a') } : undefined), set: vi.fn() }) }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/', useSearchParams: () => new URLSearchParams() }))
 
+const PINNED_TEST_TIME = new Date('2026-09-12T09:00:00.000Z')
+vi.setSystemTime(PINNED_TEST_TIME)
+
 const date = getAccountDay(new Date(), 'UTC')
 const messagesOf = { en, 'pt-BR': ptBr }
 
@@ -35,6 +38,7 @@ function finishedDay(locale: 'en' | 'pt-BR', others: ReturnType<typeof makeHabit
   client.setQueryData(profileKeys.detail(), profile)
   client.setQueryData(habitKeys.count(), 1)
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    vi.setSystemTime(Date.now() + 1)
     const path = input instanceof Request ? input.url : input.toString()
     if (init?.method === 'POST' && path.endsWith(API.habits.log('done-1'))) {
       done = { ...done, isCompleted: false, isLoggedInRange: false, instances: [{ date, status: 'Pending', logId: null }] }
@@ -57,7 +61,8 @@ describe('the finished day of the Today page', () => {
     const source = resolve('app/globals.css')
     stylesheet = (await postcss([tailwind()]).process(readFileSync(source, 'utf8'), { from: source })).css
   })
-  afterEach(() => { cleanup(); vi.unstubAllGlobals(); useUIStore.setState(useUIStore.getInitialState()) })
+  beforeEach(() => vi.setSystemTime(PINNED_TEST_TIME))
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); useUIStore.setState(useUIStore.getInitialState()) })
   afterAll(async () => { await closeChrome(launch) }, 30_000)
 
   it.each(['en', 'pt-BR'] as const)('says the day is done, offers tomorrow and the list, and Orbit celebrates in %s', async (locale) => {

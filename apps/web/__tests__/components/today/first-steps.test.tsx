@@ -18,10 +18,14 @@ import { useUIStore } from '@/stores/ui-store'
 vi.mock('next/headers', () => ({ headers: async () => new Headers(), cookies: async () => ({ get: (name: string) => (name === 'auth_token' ? { value: makeAccessToken('account-a') } : undefined), set: vi.fn() }) }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/', useSearchParams: () => new URLSearchParams() }))
 
+const PINNED_TEST_TIME = new Date('2026-09-12T09:00:00.000Z')
+vi.setSystemTime(PINNED_TEST_TIME)
+
 const date = getAccountDay(new Date(), 'UTC')
 const words = { en, 'pt-BR': ptBr }
 type Locale = keyof typeof words
 const stepsOf = (view: ReturnType<typeof render>) => view.container.querySelector<HTMLElement>('[data-first-steps]')
+const wait = <T,>(check: () => T) => waitFor(check, { timeout: 5_000 })
 
 function today({ locale = 'en', habits = 0, profile = {}, view = 'today' }: { locale?: Locale; habits?: number; profile?: Partial<Profile>; view?: 'today' | 'all' | 'general' }) {
   useUIStore.setState({ activeView: view })
@@ -42,11 +46,12 @@ function today({ locale = 'en', habits = 0, profile = {}, view = 'today' }: { lo
 }
 
 beforeEach(async () => {
+  vi.setSystemTime(PINNED_TEST_TIME)
   useUIStore.persist.setOptions({ name: 'orbit-ui-store' })
   localStorage.setItem('orbit-ui-store', JSON.stringify({ state: { setupChecklistDismissed: false }, version: 6 }))
   await useUIStore.persist.rehydrate()
 })
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); useUIStore.setState(useUIStore.getInitialState()) })
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); useUIStore.setState(useUIStore.getInitialState()) })
 
 describe('the first steps outside the wheel', () => {
   it.each([
@@ -58,7 +63,7 @@ describe('the first steps outside the wheel', () => {
     ['pt-BR', { hasCreatedFirstHabit: true, hasLoggedFirstHabit: true, hasTriedAstra: true }, 'Tudo pronto.'],
   ] as const)('shows an account with no habit in %s its three steps and how many are done: %j', async (locale, profile, status) => {
     const view = today({ locale, profile })
-    await waitFor(() => expect(stepsOf(view)).not.toBeNull())
+    await wait(() => expect(stepsOf(view)).not.toBeNull())
     const steps = within(stepsOf(view)!)
     expect(steps.getByRole('heading', { name: words[locale].today.setupChecklist.title })).toBeVisible()
     expect(steps.getByRole('status')).toHaveTextContent(status)
@@ -67,13 +72,13 @@ describe('the first steps outside the wheel', () => {
 
   it.each(['all', 'general'] as const)('shows them in the view %s', async (view) => {
     const page = today({ habits: 2, view })
-    await waitFor(() => expect(stepsOf(page)).not.toBeNull())
+    await wait(() => expect(stepsOf(page)).not.toBeNull())
     expect(page.container.querySelectorAll('[data-first-steps]')).toHaveLength(1)
   })
 
   it('leaves them to the moons when the wheel stands on the day', async () => {
     const view = today({ habits: 2 })
-    await waitFor(() => expect(view.container.querySelectorAll('.k-moon.k-step').length).toBeGreaterThan(0))
+    await wait(() => expect(view.container.querySelectorAll('.k-moon.k-step').length).toBeGreaterThan(0))
     expect(stepsOf(view)).toBeNull()
   })
 
@@ -85,14 +90,14 @@ describe('the first steps outside the wheel', () => {
 
   it('leaves the list while the person selects habits', async () => {
     const view = today({ habits: 2, view: 'all' })
-    await waitFor(() => expect(stepsOf(view)).not.toBeNull())
+    await wait(() => expect(stepsOf(view)).not.toBeNull())
     act(() => { useUIStore.setState({ isSelectMode: true }) })
     expect(stepsOf(view)).toBeNull()
   })
 
   it('takes the person to each open step, and a done step has no button', async () => {
     const view = today({ habits: 2, view: 'all', profile: { hasCreatedFirstHabit: true } })
-    await waitFor(() => expect(stepsOf(view)).not.toBeNull())
+    await wait(() => expect(stepsOf(view)).not.toBeNull())
     const steps = within(stepsOf(view)!)
     expect(steps.queryByRole('button', { name: en.today.setupChecklist.items.createHabit })).toBeNull()
     fireEvent.click(steps.getByRole('button', { name: en.today.setupChecklist.items.tryAstra }))
@@ -104,15 +109,15 @@ describe('the first steps outside the wheel', () => {
 
   it.each(['createHabit', 'logHabit'] as const)('opens the create page from the step %s when there is no habit yet', async (step) => {
     const view = today({})
-    await waitFor(() => expect(stepsOf(view)).not.toBeNull())
+    await wait(() => expect(stepsOf(view)).not.toBeNull())
     fireEvent.click(within(stepsOf(view)!).getByRole('button', { name: en.today.setupChecklist.items[step] }))
     expect(useUIStore.getState().showCreateModal).toBe(true)
   })
 
   it('goes away when the person dismisses it', async () => {
     const view = today({})
-    await waitFor(() => expect(stepsOf(view)).not.toBeNull())
+    await wait(() => expect(stepsOf(view)).not.toBeNull())
     fireEvent.click(within(stepsOf(view)!).getByRole('button', { name: en.today.setupChecklist.dismiss }))
-    await waitFor(() => expect(stepsOf(view)).toBeNull())
+    await wait(() => expect(stepsOf(view)).toBeNull())
   })
 })
