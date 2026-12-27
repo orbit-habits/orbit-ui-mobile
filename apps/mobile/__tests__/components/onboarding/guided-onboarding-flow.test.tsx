@@ -595,13 +595,15 @@ describe('the one steps window of the guided onboarding', () => {
   })
 })
 
+const WEEKEND_FROM_UTC_MINUS_12_TO_PLUS_14 = new Date('2026-12-26T23:00:00Z')
+
 describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: ptBR }].flatMap((entry) => [true, false].map((guided) => ({ ...entry, guided }))))('a new signed-out Android start with a habit in the device draft, $language, guided $guided', ({ language, messages, guided }) => {
   const flow = messages.onboarding.flow
   const firstQuestion = guided ? flow.guided.what.question : flow.what.title
   let analytics: typeof import('@/lib/posthog')
   let sent: string[]
   beforeEach(async () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-24T15:00:00Z') })
+    vi.useFakeTimers({ toFake: ['Date'], now: WEEKEND_FROM_UTC_MINUS_12_TO_PLUS_14 })
     mocks.language = language
     mocks.isLive = false
     analytics = await vi.importActual<typeof import('@/lib/posthog')>('@/lib/posthog')

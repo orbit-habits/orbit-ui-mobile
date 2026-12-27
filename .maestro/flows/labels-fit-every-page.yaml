@@ -1,0 +1,52 @@
+# A person walks through each tab and each page of Perfil, in English and then in Portuguese, on a phone of 360 by 640.
+# The development build measures each text (`apps/mobile/lib/label-watch.tsx`): no label takes a second line and no app text ends in an ellipsis.
+appId: org.useorbit.app
+---
+- runScript:
+    file: parts/label-check-start.js
+- runScript:
+    file: parts/seed-habits.js
+    env:
+      COUNT: "2"
+      LANGUAGE: en
+- runFlow: parts/sign-in.yaml
+- extendedWaitUntil:
+    visible: "Habit 1"
+    timeout: 60000
+- runFlow: parts/walk-every-page.yaml
+- tapOn: "Profile|Perfil"
+- scrollUntilVisible:
+    element: "Preferences|Preferências"
+    direction: UP
+    timeout: 20000
+- tapOn: "Preferences|Preferências"
+- extendedWaitUntil:
+    visible: "(Change|Mudar): (English|Português)"
+    timeout: 20000
+# The flow walks once in the language that the account has and once in the other one.
+- runFlow:
+    when:
+      visible: "(Change|Mudar): English"
+    commands:
+      - tapOn: "(Change|Mudar): English"
+      - extendedWaitUntil:
+          visible: "Português"
+          timeout: 15000
+      - tapOn: "Português"
+      - evalScript: ${output.switched = true}
+- runFlow:
+    when:
+      visible: "(Change|Mudar): Português"
+      true: ${!output.switched}
+    commands:
+      - tapOn: "(Change|Mudar): Português"
+      - extendedWaitUntil:
+          visible: "English"
+          timeout: 15000
+      - tapOn: "English"
+- waitForAnimationToEnd
+- runFlow: parts/go-back.yaml
+- tapOn: "Today|Hoje"
+- runFlow: parts/walk-every-page.yaml
+- runScript:
+    file: parts/assert-labels-fit.js

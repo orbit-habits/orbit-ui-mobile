@@ -1,0 +1,93 @@
+# Opens each tab, a habit, search, the create screen and the pages of Progresso and Perfil, in the language of the account, and stays on each until the label check judged it.
+# Each text selector holds the English and the Portuguese text.
+appId: org.useorbit.app
+---
+- extendedWaitUntil:
+    visible: "Habit 1"
+    timeout: 30000
+- runScript: let-labels-settle.js
+# On iPhone a tap on the name of the habit in front opens its editor, which the swipe back does not close, so the habit page is judged on Android.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn: "Habit 1"
+      - waitForAnimationToEnd
+      - runScript: let-labels-settle.js
+      - scroll
+      - runScript: let-labels-settle.js
+      - back
+      - waitForAnimationToEnd
+- runFlow:
+    file: visit-page.yaml
+    env:
+      PAGE: "Search|Buscar"
+- tapOn:
+    id: "fab"
+- waitForAnimationToEnd
+- runScript: let-labels-settle.js
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- tapOn: "Close|Fechar"
+- waitForAnimationToEnd
+- tapOn: "Calendar|Calendário"
+- runScript: let-labels-settle.js
+- tapOn: "Progress|Progresso"
+- runScript: let-labels-settle.js
+- scrollUntilVisible:
+    element: "Achievements|Conquistas"
+    timeout: 20000
+- runScript: let-labels-settle.js
+- runFlow:
+    file: visit-page.yaml
+    env:
+      PAGE: "Achievements|Conquistas"
+- tapOn: "Profile|Perfil"
+- scrollUntilVisible:
+    element: "Account|Conta"
+    direction: UP
+    timeout: 20000
+- runScript: let-labels-settle.js
+- runFlow:
+    file: visit-page.yaml
+    env:
+      PAGE: "Account|Conta"
+- runFlow:
+    file: visit-page.yaml
+    env:
+      PAGE: "Preferences|Preferências"
+- runFlow:
+    file: visit-page.yaml
+    env:
+      PAGE: "Orbit"
+- runFlow:
+    file: visit-page.yaml
+    env:
+      PAGE: "Notifications|Notificações"
+- scrollUntilVisible:
+    element: "Orbit Wrapped"
+    timeout: 20000
+- runScript: let-labels-settle.js
+- runFlow:
+    file: visit-page.yaml
+    env:
+      PAGE: "Orbit Wrapped"
+- scrollUntilVisible:
+    element: "Help.*|Ajuda.*"
+    timeout: 20000
+- runFlow:
+    file: visit-page.yaml
+    env:
+      PAGE: "Help.*|Ajuda.*"
+- scrollUntilVisible:
+    element: "About.*|Sobre.*"
+    timeout: 20000
+- runFlow:
+    file: visit-page.yaml
+    env:
+      PAGE: "About.*|Sobre.*"
+- tapOn: "Today|Hoje"
+- runScript: let-labels-settle.js

@@ -164,7 +164,8 @@ function RowAction({ action, tokens, feedback }: Readonly<{ action: ListRowProps
   )
 }
 
-export function ListRow({ ref, ...original }: Readonly<ListRowProps & { ref?: Ref<View> }>) {
+/** `onTitleWraps` tells a list that lays rows side by side when a label title takes a second line. */
+export function ListRow({ ref, onTitleWraps, ...original }: Readonly<ListRowProps & { ref?: Ref<View>; onTitleWraps?: (wrapped: boolean) => void }>) {
   const disclosedProps = useRowDisclosure(original)
   const props = disclosedProps.toggle ? { ...disclosedProps, textMode: 'label' as const } : disclosedProps
   const [titleLayout, setTitleLayout] = useState({ wrapped: false, height: 0 })
@@ -186,7 +187,7 @@ export function ListRow({ ref, ...original }: Readonly<ListRowProps & { ref?: Re
           {renderLeadingIcon(icon, rowColors.iconColor)}
         </View>
       ) : null}
-      <RowTextContent {...props} labelWrapped={labelWrapped} firstLineHeight={titleLayout.height} onTitleLines={({ count, firstLineHeight }) => { const wrapped = count > 1; setTitleLayout((previous) => previous.wrapped === wrapped && previous.height === firstLineHeight ? previous : { wrapped, height: firstLineHeight }) }} trailing={rowTrailing} titleTone={danger ? 'statusBadText' : 'fg1'} />
+      <RowTextContent {...props} labelWrapped={labelWrapped} firstLineHeight={titleLayout.height} onTitleLines={({ count, firstLineHeight }) => { const wrapped = count > 1; onTitleWraps?.(wrapped); setTitleLayout((previous) => previous.wrapped === wrapped && previous.height === firstLineHeight ? previous : { wrapped, height: firstLineHeight }) }} trailing={rowTrailing} titleTone={danger ? 'statusBadText' : 'fg1'} />
       {rowTrailing && props.textMode !== 'label' ? <View data-slot="list-row-trailing" style={[styles.trailing, switchLine]}>{rowTrailing}</View> : null}
       {!readOnly && !props.toggle && props.expanded !== undefined && chevron ? <RowChevron disabled={disabled} tokens={tokens} lineStyle={switchLine} /> : null}
     </PressScale>

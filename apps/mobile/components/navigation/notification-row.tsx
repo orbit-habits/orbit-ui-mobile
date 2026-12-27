@@ -31,7 +31,7 @@ export function NotificationRow({ item, index = 0, onOpen, onDelete }: Readonly<
           <View style={styles.name}><PersonalText testID="notification-title" size="base" leading="readable" weight={unread ? 500 : 400} tone={unread ? 'fg1' : 'fg2'}>{item.title}</PersonalText></View>
           {unread ? <View testID="notification-unread-dot" style={[styles.dot, { backgroundColor: tokens.primaryText }]} /> : null}
         </View>
-        <Text style={[kitType.note, { color: tokens.fg3 }]}>{noticeNote(item.body, age, targetKey ? t(targetKey) : null)}</Text>
+        <Text data-fit="prose" style={[kitType.note, { color: tokens.fg3 }]}>{noticeNote(item.body, age, targetKey ? t(targetKey) : null)}</Text>
       </Press>
       <Press accessibilityRole="button" accessibilityLabel={t('notifications.deleteNotification', { title: item.title })} onPress={() => onDelete(item)} style={styles.delete}>
         <X size={16} color={tokens.fg3} />
