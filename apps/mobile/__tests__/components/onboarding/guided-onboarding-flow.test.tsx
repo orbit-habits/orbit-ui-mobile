@@ -601,7 +601,9 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
   let analytics: typeof import('@/lib/posthog')
   let sent: string[]
   beforeEach(async () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-24T15:00:00Z') })
+    // The "Walk" starter is due on Monday, Wednesday and Friday. Saturday 23:00 UTC is a Saturday or a Sunday in every zone from UTC-12 to UTC+14,
+    // so the last screen is the saved plan in the zone that tools/mobile-saved-plan-weekday.test.mjs picks too.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-26T23:00:00Z') })
     mocks.language = language
     mocks.isLive = false
     analytics = await vi.importActual<typeof import('@/lib/posthog')>('@/lib/posthog')
