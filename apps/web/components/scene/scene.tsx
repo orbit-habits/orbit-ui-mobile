@@ -99,6 +99,7 @@ export function Scene({ spec, talk }: Readonly<{ spec: SceneSpec; talk?: boolean
   useEffect(() => {
     const mark = seat.current
     const host = layer.current
+    const button = touch.current
     if (!mark || !host || !place || hidden) return
     let gone = false
     let stop = () => {}
@@ -114,6 +115,7 @@ export function Scene({ spec, talk }: Readonly<{ spec: SceneSpec; talk?: boolean
       stop()
       live.current?.dispose()
       live.current = null
+      if (button) button.hidden = true
       screen.removeAttribute('data-scene-live')
       delete document.documentElement.dataset.orbitSeat
     }
