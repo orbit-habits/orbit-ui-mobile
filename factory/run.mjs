@@ -633,7 +633,10 @@ async function merge({ ticket, folder, agent, branch, name, number }) {
       say(`#${ticket.number} ${name}#${number} is green with auto-merge on for more than ${STALL_MS / 60_000} min: the factory merges it`)
       await gh(["pr", "merge", String(number), "-R", REPOSITORIES[name], "--squash", "--delete-branch"]).catch((error) => say(`#${ticket.number} ${name}#${number} did not merge: ${error.message.slice(0, 200)}`))
     } else if (!pull.autoMergeRequest) {
-      await gh(["pr", "merge", String(number), "-R", REPOSITORIES[name], "--squash", "--auto", "--delete-branch"])
+      // The last check can turn green in the same moment, and then GitHub refuses the auto-merge. The next round merges it.
+      await gh(["pr", "merge", String(number), "-R", REPOSITORIES[name], "--squash", "--auto", "--delete-branch"]).catch((error) => {
+        if (!error.message.includes("is in clean status")) throw error
+      })
     }
     await sleep(20_000)
   }
