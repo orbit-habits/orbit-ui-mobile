@@ -15,6 +15,7 @@ import type { NormalizedHabit,HabitsFilter,BulkMoveHabitParentResult } from '@or
 import { useUIStore } from '@/stores/ui-store'
 import { CreateHabitModal } from '@/components/habits/create-habit-modal'
 import { RescheduleSheet } from '@/components/habits/reschedule-sheet'
+import { SkipToDaySheet } from '@/components/habits/skip-to-day-sheet'
 import { HabitRow,type HabitRowProps } from '@/components/habits/habit-row'
 import { HabitListSkeleton } from '@/components/habit-list/habit-list-skeleton'
 import { HabitListConfirmDialogs } from './habit-list/confirm-dialogs'
@@ -24,7 +25,7 @@ import { MoveParentDialog } from './habit-list/move-parent-dialog'
 import type { DragItem } from './habit-list/tree-helpers'
 import type { createStyles } from './habit-list/styles'
 import { SearchEmpty } from '@/components/search/search-results'
-import { useHabitListCollapse,useHabitListRoots,useHabitRecentCompletions,useHabitListMoveActions,useHabitListQueries,useHabitListScroll,useHabitListModalState,useHabitListDrill,useHabitListSubHabitActions,useHabitListProgress,useHabitListAccount,useHabitListPresentation,useHabitListItems,useHabitListCollapseState,useHabitListSelectionState,useHabitRecentCompletionState,useHabitListMoveState,useHabitListVisibility,useHabitMoveParentSelection,useHabitListHandle,useHabitRowState,useHabitListRows,type HabitListRow,type HabitRowState } from './habits/use-habit-list-state'
+import { useHabitListCollapse,useHabitListRoots,useHabitRecentCompletions,useHabitListMoveActions,useHabitListQueries,useHabitListScroll,useHabitListModalState,useHabitListDrill,useHabitListSubHabitActions,useHabitListProgress,useHabitListAccount,useHabitListPresentation,useHabitListItems,useHabitListCollapseState,useHabitListSelectionState,useHabitRecentCompletionState,useHabitListMoveState,useHabitListVisibility,useHabitMoveParentSelection,useHabitListHandle,useHabitListRescheduleMove,useHabitRowState,useHabitListRows,type HabitListRow,type HabitRowState } from './habits/use-habit-list-state'
 import { useParentPromptQueue } from './habits/use-parent-prompt-queue'
 import { useHabitListConfirmations } from './habits/use-habit-list-confirmations'
 import { useHabitListDrag } from './habits/use-habit-list-drag'
@@ -291,14 +292,14 @@ export const HabitList = forwardRef<HabitListHandle, HabitListProps>(
 
 export type HabitListHandleInputs = { ref: React.ForwardedRef<HabitListHandle> } & Pick<ReturnType<typeof useHabitListCollapse>, 'allCollapsed' | 'collapseAll' | 'expandAll'> & Pick<ReturnType<typeof useHabitListRoots>, 'allLoadedIds'> & Pick<ReturnType<typeof useHabitRecentCompletions>, 'markRecentlyCompleted'> & Pick<ReturnType<typeof useParentPromptQueue>, 'checkAndPromptParentLog'> & Pick<ReturnType<typeof useParentPromptQueue>, 'settleBulkHabitResolutions'> & Pick<ReturnType<typeof useHabitListMoveActions>, 'openBulkMove'> & Pick<ReturnType<typeof useHabitListQueries>, 'refetch'> & Pick<ReturnType<typeof useHabitListScroll>, 'scrollContainerRef' | 'allListRef' | 'drillListRef'>
 
-type HabitRowActionsInputs = Pick<ReturnType<typeof useParentPromptQueue>, 'handleDirectToggle' | 'skipHabit'> & Pick<ReturnType<typeof useHabitListModalState>, 'setHabitToReschedule' | 'setShowRescheduleSheet'> & Pick<ReturnType<typeof useHabitListCollapse>, 'toggleExpand'> & { confirmations: ReturnType<typeof useHabitListConfirmations> } & Pick<HabitListProps, 'onEditHabit' | 'isSelectMode' | 'onDetailHabit'> & Pick<ReturnType<typeof useHabitListDrill>, 'drill'> & Pick<ReturnType<typeof useHabitListMoveActions>, 'openMoveParentDialog'> & Pick<ReturnType<typeof useHabitListSubHabitActions>, 'startAddSubHabit'> & Pick<ReturnType<typeof useHabitListQueries>, 'toggleSelectMode' | 'toggleSelectionCascade'> & Pick<ReturnType<typeof useHabitListRoots>, 'getDescendantIds'>
+type HabitRowActionsInputs = Pick<ReturnType<typeof useParentPromptQueue>, 'handleDirectToggle' | 'skipHabit'> & Pick<ReturnType<typeof useHabitListModalState>, 'setHabitToReschedule' | 'setShowRescheduleSheet' | 'setHabitToMove'> & Pick<ReturnType<typeof useHabitListCollapse>, 'toggleExpand'> & { confirmations: ReturnType<typeof useHabitListConfirmations> } & Pick<HabitListProps, 'onEditHabit' | 'isSelectMode' | 'onDetailHabit'> & Pick<ReturnType<typeof useHabitListDrill>, 'drill'> & Pick<ReturnType<typeof useHabitListMoveActions>, 'openMoveParentDialog'> & Pick<ReturnType<typeof useHabitListSubHabitActions>, 'startAddSubHabit'> & Pick<ReturnType<typeof useHabitListQueries>, 'toggleSelectMode' | 'toggleSelectionCascade'> & Pick<ReturnType<typeof useHabitListRoots>, 'getDescendantIds'>
 
-function useHabitRowActions({ handleDirectToggle, skipHabit }: Pick<HabitRowActionsInputs, 'handleDirectToggle' | 'skipHabit'>, { setHabitToReschedule, setShowRescheduleSheet }: Pick<HabitRowActionsInputs, 'setHabitToReschedule' | 'setShowRescheduleSheet'>, { toggleExpand }: Pick<HabitRowActionsInputs, 'toggleExpand'>, confirmations: HabitRowActionsInputs['confirmations'], { onEditHabit, isSelectMode, onDetailHabit }: Pick<HabitRowActionsInputs, 'onEditHabit' | 'isSelectMode' | 'onDetailHabit'>, { drill }: Pick<HabitRowActionsInputs, 'drill'>, { openMoveParentDialog }: Pick<HabitRowActionsInputs, 'openMoveParentDialog'>, { startAddSubHabit }: Pick<HabitRowActionsInputs, 'startAddSubHabit'>, { toggleSelectMode, toggleSelectionCascade }: Pick<HabitRowActionsInputs, 'toggleSelectMode' | 'toggleSelectionCascade'>, { getDescendantIds }: Pick<HabitRowActionsInputs, 'getDescendantIds'>) {
+function useHabitRowActions({ handleDirectToggle, skipHabit }: Pick<HabitRowActionsInputs, 'handleDirectToggle' | 'skipHabit'>, { setHabitToReschedule, setShowRescheduleSheet, setHabitToMove }: Pick<HabitRowActionsInputs, 'setHabitToReschedule' | 'setShowRescheduleSheet' | 'setHabitToMove'>, { toggleExpand }: Pick<HabitRowActionsInputs, 'toggleExpand'>, confirmations: HabitRowActionsInputs['confirmations'], { onEditHabit, isSelectMode, onDetailHabit }: Pick<HabitRowActionsInputs, 'onEditHabit' | 'isSelectMode' | 'onDetailHabit'>, { drill }: Pick<HabitRowActionsInputs, 'drill'>, { openMoveParentDialog }: Pick<HabitRowActionsInputs, 'openMoveParentDialog'>, { startAddSubHabit }: Pick<HabitRowActionsInputs, 'startAddSubHabit'>, { toggleSelectMode, toggleSelectionCascade }: Pick<HabitRowActionsInputs, 'toggleSelectMode' | 'toggleSelectionCascade'>, { getDescendantIds }: Pick<HabitRowActionsInputs, 'getDescendantIds'>) {
   const rowActionHandlers: RowActionHandlers = {
     toggle: handleDirectToggle,
     skip: skipHabit,
     reschedule: (habit) => {
-      if (rescheduleWay(habit, { readOnly: false, done: false }) === 'when') { onEditHabit?.(habit, undefined, 'when'); return }
+      if (rescheduleWay(habit, { readOnly: false, done: false }) === 'move') { setHabitToMove(habit); return }
       setHabitToReschedule(habit)
       setShowRescheduleSheet(true)
     },
@@ -537,11 +538,13 @@ function useHabitListModel(parameters: HabitListModelInputs) {
     habitListModalState.setSubHabitParent(null)
     habitListModalState.setShowRescheduleSheet(false)
     habitListModalState.setHabitToReschedule(null)
+    habitListModalState.setHabitToMove(null)
     confirmations.cancelDelete()
     confirmations.cancelDuplicate()
     habitListMoveActions.closeMoveParentDialog()
     parentPromptQueue.dismissParentPrompts()
   })
+  const rescheduleMove = useHabitListRescheduleMove(habitListQueries, habitListAccount, parentPromptQueue, habitListRoots)
   const habitRowActions = useHabitRowActions(parentPromptQueue, habitListModalState, habitListCollapse, confirmations, parameters, habitListDrill, habitListMoveActions, habitListSubHabitActions, habitListQueries, habitListRoots)
   const readRowState = useHabitRowState(habitListCollapseState, habitListSelectionState, habitListProgress, waitsForNextDate)
   const habitRowRendering = useHabitRowRendering(readRowState, habitListAccount, habitListItems, parameters, habitRowActions)
@@ -566,7 +569,7 @@ function useHabitListModel(parameters: HabitListModelInputs) {
     movingHabit: habitListVisibility.movingHabit, selection: habitListSelectionState, items: habitListItems,
     motion: habitListPresentation, empty: habitListEmptyRendering, refresh: habitListRefresh,
     emptyRendering: habitListEmptyRendering, rendering: habitListRendering, parentPrompts: parentPromptQueue,
-    rows: habitRowRendering, rowItems: { rows, ...habitListItemRendering }, subHabits: habitListSubHabitActions }
+    rows: habitRowRendering, rowItems: { rows, ...habitListItemRendering }, subHabits: habitListSubHabitActions, rescheduleMove }
 }
 
 type HabitListScreenState = ReturnType<typeof useHabitListModel>
@@ -574,7 +577,8 @@ type HabitListScreenState = ReturnType<typeof useHabitListModel>
 function HabitListOverlays({ state }: Readonly<{ state: HabitListScreenState }>) {
   const { t, selectedDate } = state.account
   const { parentPrompt, confirmParentSettlement, selectParentAncestor } = state.parentPrompts
-  const { setSubHabitParent, setShowSubHabitModal, setHabitToReschedule, setShowRescheduleSheet, showSubHabitModal, subHabitParent, showRescheduleSheet, habitToReschedule } = state.modals
+  const { setSubHabitParent, setShowSubHabitModal, setHabitToReschedule, setShowRescheduleSheet, showSubHabitModal, subHabitParent, showRescheduleSheet, habitToReschedule, habitToMove, setHabitToMove } = state.modals
+  const { rescheduleNext, moveHabitToDay } = state.rescheduleMove
   const { movingHabitId, moveInventory, bulkMovingIds, selectedMoveParentId, isMovingParent, showMoveParentDialog, moveError, retryMoveInventory } = state.move
   const { movingHabit } = state
   const { canSubmitMoveParent, sharedMoveParentId, inventoryState, moveParentOptions } = state.moveSelection
@@ -601,6 +605,16 @@ function HabitListOverlays({ state }: Readonly<{ state: HabitListScreenState }>)
           if (!open) setHabitToReschedule(null)
         }}
         habit={habitToReschedule}
+      />
+
+      <SkipToDaySheet
+        open={habitToMove !== null}
+        today={state.account.selectedDateStr}
+        title={t('habits.reschedule.toDayTitle')}
+        firstWayLabel={rescheduleNext.label}
+        onClose={() => setHabitToMove(null)}
+        onSkipNextOccurrence={() => { if (habitToMove) void moveHabitToDay(habitToMove, rescheduleNext.date) }}
+        onSkipToDate={(toDate) => { if (habitToMove) void moveHabitToDay(habitToMove, toDate) }}
       />
 
       <HabitListConfirmDialogs

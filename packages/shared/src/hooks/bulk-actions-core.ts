@@ -44,6 +44,16 @@ export function getBulkActionFailures(results: readonly BulkResultItem[]): { ret
   return { retryIds: [...retryIds], reasonKeys: [...reasonKeys] }
 }
 
+/** The notice of a reschedule of one habit when no undo notice came: the reason that the API gave, a phone with no connection, or a lost answer. */
+export function getSingleMoveNoticeKeys(outcome: Readonly<{ results: readonly BulkResultItem[]; ambiguousIds?: readonly string[]; offlineFailureIds?: readonly string[]; undoShown?: boolean }>): string[] {
+  if (outcome.undoShown) return []
+  const { retryIds, reasonKeys } = getBulkActionFailures(outcome.results)
+  if (reasonKeys.length > 0) return reasonKeys
+  if (outcome.offlineFailureIds?.length) return ['habits.bulkBar.offlineFailure']
+  if (retryIds.length > 0 || outcome.ambiguousIds?.length) return ['common.error']
+  return []
+}
+
 export function isBulkCompletionAllowed(
   currentPermission: { completionReadOnly: boolean; selectedDateStr: string },
   date: string,

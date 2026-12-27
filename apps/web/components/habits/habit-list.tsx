@@ -31,7 +31,7 @@ import { useParentPromptQueue } from './use-parent-prompt-queue'
 import { DeferredConfirmDialogs } from './habit-list/deferred-confirm-dialogs'
 import { DeferredModal } from '@/components/ui/deferred-modal'
 import { useHabitListConfirmations,createHabitListSubHabitActions } from './use-habit-list-confirmations'
-import { useHabitListCollapse,useHabitListRoots,useHabitRecentCompletions,useHabitListMoveState,useHabitListQueries,useHabitListModalState,useHabitListProgress,useHabitRecentCompletionState,useHabitListVisibility,useHabitListEditState,useHabitListSurfaceState,useHabitListHandle } from './use-habit-list-state'
+import { useHabitListCollapse,useHabitListRoots,useHabitRecentCompletions,useHabitListMoveState,useHabitListQueries,useHabitListModalState,useHabitListProgress,useHabitRecentCompletionState,useHabitListVisibility,useHabitListEditState,useHabitListSurfaceState,useHabitListHandle,useHabitListRescheduleMove } from './use-habit-list-state'
 import { useHabitListDrag,useHabitListKeyboardReorder } from './use-habit-list-drag'
 import { useResetOnTodayReset } from '@/hooks/use-reset-on-today-reset'
 import { Caption } from '@/components/kit/words'
@@ -47,6 +47,10 @@ const EditHabitModal = dynamic(() =>
 
 const RescheduleSheet = dynamic(() =>
   import('./reschedule-sheet').then((module) => module.RescheduleSheet),
+)
+
+const SkipToDaySheet = dynamic(() =>
+  import('./skip-to-day-sheet').then((module) => module.SkipToDaySheet),
 )
 
 const MoveParentController = dynamic(() =>
@@ -72,6 +76,10 @@ function DeferredEditHabitModal(props: Readonly<ComponentProps<typeof EditHabitM
 
 function DeferredRescheduleSheet(props: Readonly<ComponentProps<typeof RescheduleSheet>>) {
   return <DeferredModal open={props.open}>{props.open ? <RescheduleSheet {...props} /> : null}</DeferredModal>
+}
+
+function DeferredSkipToDaySheet(props: Readonly<ComponentProps<typeof SkipToDaySheet>>) {
+  return <DeferredModal open={props.open}>{props.open ? <SkipToDaySheet {...props} /> : null}</DeferredModal>
 }
 
 function DeferredCreateHabitModal(props: Readonly<ComponentProps<typeof CreateHabitModal>>) {
@@ -165,7 +173,8 @@ export function HabitList({
   const waiting = useDeferredValue(listKey) !== listKey
   useHabitDrillModule(state.queries.childrenByParent.size > 0)
   const { parentPrompt, confirmParentSettlement, selectParentAncestor } = state.parentPrompts
-  const { showEditModal, showSubHabitModal, showRescheduleSheet, habitToEdit, editStartStep, setShowSubHabitModal, setHabitToReschedule, setShowRescheduleSheet, editModalOnSaved, habitToReschedule, subHabitParent } = state.modals
+  const { showEditModal, showSubHabitModal, showRescheduleSheet, habitToEdit, editStartStep, setShowSubHabitModal, setHabitToReschedule, setShowRescheduleSheet, editModalOnSaved, habitToReschedule, subHabitParent, habitToMove, setHabitToMove } = state.modals
+  const { rescheduleNext, moveHabitToDay } = state.rescheduleMove
   const { moveIntent, closeMoveParentPicker } = state.move
   const { handleEditModalOpenChange, editHabitLockedGeneral } = state.edit
   const { renderList } = state.rendering
@@ -192,6 +201,16 @@ export function HabitList({
         if (!open) setHabitToReschedule(null)
       }}
       habit={habitToReschedule}
+    />
+
+    <DeferredSkipToDaySheet
+      open={habitToMove !== null}
+      today={selectedDateStr}
+      title={t('habits.reschedule.toDayTitle')}
+      firstWayLabel={rescheduleNext.label}
+      onClose={() => setHabitToMove(null)}
+      onSkipNextOccurrence={() => { if (habitToMove) void moveHabitToDay(habitToMove, rescheduleNext.date) }}
+      onSkipToDate={(toDate) => { if (habitToMove) void moveHabitToDay(habitToMove, toDate) }}
     />
 
     <DeferredCreateHabitModal
@@ -311,7 +330,7 @@ function createRowActions(latest: RowLatest, { canReorder, canSkip, canReschedul
     onReschedule: canReschedule
       ? () => {
         const { context, habit } = latest()
-        if (rescheduleWay(habit, { readOnly: false, done: false }) === 'when') { openEdit(latest(), isDrillCard, 'when'); return }
+        if (rescheduleWay(habit, { readOnly: false, done: false }) === 'move') { context.setHabitToMove(habit); return }
         context.setHabitToReschedule(habit)
         context.setShowRescheduleSheet(true)
       }
@@ -530,7 +549,7 @@ function renderList(context: HabitListRenderingContext): React.ReactNode {
   </fieldset></TodayLaunchContent></BulkMotionScope></TodayDaySlide></ContentFade>{drill.currentParentId ? null : context.footer}</PageScroll>
 }
 
-type HabitListRenderingContext = Pick<ReturnType<typeof useHabitListModalState>, 'cardSelectedDate' | 'setHabitToEdit' | 'setEditModalOnSaved' | 'setEditStartStep' | 'setShowEditModal' | 'setHabitToReschedule' | 'setShowRescheduleSheet' | 'refusedSubHabitParentId'> & Pick<ReturnType<typeof useHabitListQueries>, 't' | 'displayTime' | 'selectedDateStr' | 'todayStr' | 'locale' | 'isOnline' | 'dndContextId' | 'accountHabitCount' | 'dragAccessibility' | 'habitsQuery' | 'launchFromCache' | 'accountGeneration'> & Pick<ReturnType<typeof useHabitListProgress>, 'getChildrenProgress'> & Pick<ReturnType<typeof useHabitRecentCompletionState>, 'recentlyCompletedIds'> & { drag: ReturnType<typeof useHabitListDrag> } & { isSelectMode: boolean } & Pick<HabitListProps, 'selectedHabitIds' | 'onToggleSelection' | 'onEnterSelectMode' | 'onClearSearch' | 'onCreate' | 'filters' | 'createRefusal' | 'onShowCompleted' | 'onDialScene' | 'footer'> & Pick<ReturnType<typeof useHabitListCollapse>, 'collapsedIds' | 'toggleExpand' | 'dialOpen' | 'toggleDial'> & Pick<ReturnType<typeof useParentPromptQueue>, 'handleDirectToggle' | 'skipFromRow'> & { confirmations: ReturnType<typeof useHabitListConfirmations> } & Pick<ReturnType<typeof useHabitListVisibility>, 'drill' | 'getVisibleChildren' | 'waitsForNextDate'> & Pick<ReturnType<typeof useHabitListMoveState>, 'openMoveParentPicker'> & Pick<ReturnType<typeof createHabitListSubHabitActions>, 'startAddSubHabit'> & Pick<ReturnType<typeof useHabitListEditState>, 'openDetail'> & Pick<ReturnType<typeof useHabitListKeyboardReorder>, 'reorderInstructionsId' | 'moveHabitByKeyboard' | 'canMoveHabit' | 'reorderAnnouncements'> & Pick<ReturnType<typeof useHabitListRoots>, 'habits'> & { searchQuery: string } & { view: HabitView }
+type HabitListRenderingContext = Pick<ReturnType<typeof useHabitListModalState>, 'cardSelectedDate' | 'setHabitToEdit' | 'setEditModalOnSaved' | 'setEditStartStep' | 'setShowEditModal' | 'setHabitToReschedule' | 'setShowRescheduleSheet' | 'setHabitToMove' | 'refusedSubHabitParentId'> & Pick<ReturnType<typeof useHabitListQueries>, 't' | 'displayTime' | 'selectedDateStr' | 'todayStr' | 'locale' | 'isOnline' | 'dndContextId' | 'accountHabitCount' | 'dragAccessibility' | 'habitsQuery' | 'launchFromCache' | 'accountGeneration'> & Pick<ReturnType<typeof useHabitListProgress>, 'getChildrenProgress'> & Pick<ReturnType<typeof useHabitRecentCompletionState>, 'recentlyCompletedIds'> & { drag: ReturnType<typeof useHabitListDrag> } & { isSelectMode: boolean } & Pick<HabitListProps, 'selectedHabitIds' | 'onToggleSelection' | 'onEnterSelectMode' | 'onClearSearch' | 'onCreate' | 'filters' | 'createRefusal' | 'onShowCompleted' | 'onDialScene' | 'footer'> & Pick<ReturnType<typeof useHabitListCollapse>, 'collapsedIds' | 'toggleExpand' | 'dialOpen' | 'toggleDial'> & Pick<ReturnType<typeof useParentPromptQueue>, 'handleDirectToggle' | 'skipFromRow'> & { confirmations: ReturnType<typeof useHabitListConfirmations> } & Pick<ReturnType<typeof useHabitListVisibility>, 'drill' | 'getVisibleChildren' | 'waitsForNextDate'> & Pick<ReturnType<typeof useHabitListMoveState>, 'openMoveParentPicker'> & Pick<ReturnType<typeof createHabitListSubHabitActions>, 'startAddSubHabit'> & Pick<ReturnType<typeof useHabitListEditState>, 'openDetail'> & Pick<ReturnType<typeof useHabitListKeyboardReorder>, 'reorderInstructionsId' | 'moveHabitByKeyboard' | 'canMoveHabit' | 'reorderAnnouncements'> & Pick<ReturnType<typeof useHabitListRoots>, 'habits'> & { searchQuery: string } & { view: HabitView }
 
 function createHabitListRendering(context: HabitListRenderingContext) {
   return { renderList: renderList.bind(null, context) }
@@ -555,6 +574,7 @@ function useHabitListModel(parameters: HabitListModelInputs) {
   const habitListActions = createHabitListSubHabitActions({ ...habitListQueries, ...habitListModalState, ...habitListCollapse })
   const parentPromptQueue = useParentPromptQueue({ additionalHabitsById: habitListVisibility.drill.settlementHabitsById, additionalHabitsUpdatedAtById: habitListVisibility.drill.settlementUpdatedAtById, ...habitListQueries, ...habitListVisibility, ...parameters, ...habitRecentCompletions })
   useHabitListSurfaceState(habitRecentCompletions, confirmations, habitListVisibility, habitListModalState, parentPromptQueue, habitListMoveState, parameters)
+  const rescheduleMove = useHabitListRescheduleMove(habitListQueries, parentPromptQueue, habitListVisibility)
   useHabitListHandle(parameters, habitListCollapse, habitListRoots, habitRecentCompletions, parentPromptQueue, habitListMoveState)
   useResetOnTodayReset(() => {
     habitListCollapse.resetOpen()
@@ -566,6 +586,7 @@ function useHabitListModel(parameters: HabitListModelInputs) {
     habitListModalState.setRefusedSubHabitParentId(null)
     habitListModalState.setShowRescheduleSheet(false)
     habitListModalState.setHabitToReschedule(null)
+    habitListModalState.setHabitToMove(null)
     confirmations.cancelDelete()
     confirmations.cancelDuplicate()
     habitListMoveState.closeMoveParentPicker()
@@ -573,5 +594,5 @@ function useHabitListModel(parameters: HabitListModelInputs) {
   })
   const habitListRendering = createHabitListRendering({ ...habitListModalState, ...habitListQueries, ...habitListProgress, ...habitRecentCompletionState, drag, ...parameters, ...habitListCollapse, ...parentPromptQueue, confirmations, ...habitListVisibility, ...habitListMoveState, ...habitListActions, ...habitListEditState, ...habitListKeyboardReorder, ...habitListRoots })
   return { queries: habitListQueries, modals: habitListModalState, move: habitListMoveState,
-    edit: habitListEditState, parentPrompts: parentPromptQueue, rendering: habitListRendering, drag, confirmations }
+    edit: habitListEditState, parentPrompts: parentPromptQueue, rendering: habitListRendering, drag, confirmations, rescheduleMove }
 }
