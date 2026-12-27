@@ -43,6 +43,8 @@ const STAGED = join(ROOT, "state", "staged.json")
 /** The night of the last try of the production release, and when a release last went to its end. */
 const PRODUCTION = join(ROOT, "state", "production.json")
 const WEEKS = join(ROOT, "state", "weeks.json")
+/** When a ticket that failed two times starts again, by number. */
+const FAILED = join(ROOT, "state", "failed.json")
 const DAY = 86_400_000
 /** agy calls a window empty below half a percent of room, so a week used this far has no room left. */
 const FULL_WEEK = 0.995
@@ -396,7 +398,7 @@ export async function deliver(listed, slot, pool) {
     } else reason = run.failed ?? result?.summary ?? "the agent wrote no result"
     say(`#${ticket.number} attempt ${attempt} failed: ${reason.slice(0, 300)}`)
   }
-  return await hold(ticket, slot, `Two attempts failed. The last reason:\n\n${reason.slice(0, 1500)}`)
+  return await tryAgain(ticket, slot, reason)
 }
 
 /** A change that takes lines out of a test that `main` has. A second agent decides if the test still guards the same thing. */
@@ -613,6 +615,20 @@ async function close(ticket, slot, result) {
   return "done"
 }
 
+/** The tickets that failed two times and still rest. */
+export const failedNow = (failed, now = Date.now()) => Object.entries(failed).filter(([, until]) => until > now).map(([number]) => Number(number))
+
+/** A failure is never a step of the owner. The ticket rests one day, so main can change under it, and then the queue takes it again. */
+async function tryAgain(ticket, slot, reason) {
+  const until = Date.now() + DAY
+  const failed = readJson(FAILED, {})
+  writeFileSync(FAILED, JSON.stringify({ ...Object.fromEntries(failedNow(failed).map((number) => [number, failed[number]])), [ticket.number]: until }))
+  await gh(["issue", "comment", String(ticket.number), "-R", TICKETS, "--body", `Two attempts failed. The factory starts it again after ${brasilia(until)}. The last reason:\n\n${reason.slice(0, 1500)}`])
+  await discard(ticket, slot)
+  return "failed two times and starts again in one day"
+}
+
+/** Only for a step that needs a person: a password, a code or a payment. */
 async function hold(ticket, slot, reason) {
   await gh(["issue", "comment", String(ticket.number), "-R", TICKETS, "--body", reason])
   await gh(["issue", "edit", String(ticket.number), "-R", TICKETS, "--add-label", WAITS])
@@ -823,7 +839,8 @@ async function main(only) {
       return []
     })
     const resting = [...finished].filter(([, until]) => only !== null || until > Date.now()).map(([number]) => number)
-    const queue = queueOf(tickets, new Set([...active.keys(), ...resting]), isBegun).filter((ticket) => only === null || only.includes(ticket.number))
+    const failed = only === null ? failedNow(readJson(FAILED, {})) : []
+    const queue = queueOf(tickets, new Set([...active.keys(), ...resting, ...failed]), isBegun).filter((ticket) => only === null || only.includes(ticket.number))
     if (only === null && Date.now() - codeRead > 300_000) {
       codeRead = Date.now()
       await fetchMain(HERE)
