@@ -37,7 +37,7 @@ for (const language of ['en', 'pt-BR'] as const) {
       }
       for (const path of [...PAGES, `/habits/${id}`]) {
         await page.goto(path)
-        await expect(page.locator('h1, h2, [data-flow-screen]').first()).toBeVisible({ timeout: 30_000 })
+        await expect(page.locator('h1, h2, [data-flow-screen]').filter({ visible: true }).first()).toBeVisible({ timeout: 30_000 })
         await expect(page.locator('[data-page-skeleton], [aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 })
         await look(path)
         const menu = menus[path]
