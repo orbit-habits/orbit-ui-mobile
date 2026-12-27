@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import {
-  changeTimeFieldInput,
   commitTimeFieldPickerDraft,
-  formatTimeFieldInput,
   initialTimeFieldPickerDraft,
   presentTimeFieldValue,
+  readCompleteTypedTime,
+  readTypedTime,
   reconcileTimeFieldInput,
-  parseTypedTimeFieldValue,
   selectTimeFieldHour,
   selectTimeFieldMinute,
   selectTimeFieldPeriod,
+  timeFieldExample,
   toTime24,
 } from '../utils/time-field'
 
@@ -46,42 +46,58 @@ describe('API time conversion', () => {
   })
 })
 
-describe('time field input formatting', () => {
-  it('inserts the separator for a numeric keypad buffer and accepts pasted forms', () => {
-    expect(formatTimeFieldInput('1', '')).toBe('1')
-    expect(formatTimeFieldInput('19', '1')).toBe('19:')
-    expect(formatTimeFieldInput('193', '19:')).toBe('19:3')
-    expect(formatTimeFieldInput('1930', '')).toBe('19:30')
-    expect(formatTimeFieldInput('19:30', '')).toBe('19:30')
-    expect(formatTimeFieldInput('19::', '19:')).toBe('19:')
+const READ_AS_MEANT = [
+  ['730', '07:30'], ['7:30', '07:30'], ['800', '08:00'], ['19h30', '19:30'], ['0730', '07:30'], ['1930', '19:30'],
+  ['19:30', '19:30'], ['7', '07:00'], ['7:30 am', '07:30'], ['7:30 pm', '19:30'], ['19h', '19:00'], ['130', '01:30'],
+] as const
+const REFUSED = ['25:00', '7:75', 'abc'] as const
+
+describe('a typed hour', () => {
+  it.each(READ_AS_MEANT.flatMap(([typed, time]) => (['h23', 'h12'] as const).map((cycle) => [typed, cycle, time] as const)))('reads "%s" on the %s clock as %s', (typed, cycle, time) => {
+    expect(readTypedTime(typed, cycle, '06:00')).toBe(time)
   })
 
-  it('removes the preceding digit when backspace removes the separator', () => {
-    expect(formatTimeFieldInput('19', '19:')).toBe('1')
+  it.each(REFUSED.flatMap((typed) => (['h23', 'h12'] as const).map((cycle) => [typed, cycle] as const)))('refuses "%s" on the %s clock', (typed, cycle) => {
+    expect(readTypedTime(typed, cycle, '18:00')).toBeNull()
   })
 
-  it('leaves invalid drafts visible for validation instead of filtering input', () => {
-    expect(formatTimeFieldInput('time', '')).toBe('time')
-    expect(formatTimeFieldInput('19300', '')).toBe('19300')
+  it('keeps the half of the day of the field on the 12-hour clock when no am or pm is typed, and reads an hour above 12 as a 24-hour time', () => {
+    expect(readTypedTime('730', 'h12', '18:00')).toBe('19:30')
+    expect(readTypedTime('7', 'h12', '18:00')).toBe('19:00')
+    expect(readTypedTime('12', 'h12', '18:00')).toBe('12:00')
+    expect(readTypedTime('12', 'h12', '06:00')).toBe('00:00')
+    expect(readTypedTime('19:30', 'h12', '06:00')).toBe('19:30')
+    expect(readTypedTime('7:30 am', 'h12', '18:00')).toBe('07:30')
+    expect(readTypedTime('730', 'h23', '18:00')).toBe('07:30')
   })
 
-  it('presents and parses both clock cycles while keeping a 24-hour wire value', () => {
+  it('reads am and pm written in other common ways', () => {
+    expect(readTypedTime('9pm', 'h12')).toBe('21:00')
+    expect(readTypedTime('9 p.m.', 'h23')).toBe('21:00')
+    expect(readTypedTime('12 am', 'h12')).toBe('00:00')
+    expect(readTypedTime('13 pm', 'h12')).toBeNull()
+  })
+
+  it('saves only a complete hour while the person types, so 7 can still become 730', () => {
+    expect(readCompleteTypedTime('7', 'h23')).toBeNull()
+    expect(readCompleteTypedTime('73', 'h23')).toBeNull()
+    expect(readCompleteTypedTime('730', 'h23')).toBe('07:30')
+    expect(readCompleteTypedTime('193', 'h23')).toBeNull()
+    expect(readCompleteTypedTime('1930', 'h23')).toBe('19:30')
+    expect(readCompleteTypedTime('7:30 p', 'h12', '06:00')).toBeNull()
+    expect(readCompleteTypedTime('7 pm', 'h12')).toBe('19:00')
+  })
+
+  it('shows the example of its error in the clock of the person', () => {
+    expect(timeFieldExample('h23')).toBe('19:30')
+    expect(timeFieldExample('h12')).toBe('7:30 pm')
+  })
+
+  it('presents both clock cycles while keeping a 24-hour wire value', () => {
     expect(presentTimeFieldValue('19:30', 'h23')).toBe('19:30')
     expect(presentTimeFieldValue('19:30', 'h12')).toBe('7:30 pm')
     expect(presentTimeFieldValue('00:05', 'h12')).toBe('12:05 am')
     expect(presentTimeFieldValue('', 'h12')).toBe('')
-    expect(parseTypedTimeFieldValue('7:30 pm', 'h12')).toBe('19:30')
-    expect(parseTypedTimeFieldValue('12:05 am', 'h12')).toBe('00:05')
-    expect(parseTypedTimeFieldValue('19:30', 'h23')).toBe('19:30')
-    expect(parseTypedTimeFieldValue('19:30', 'h12')).toBeNull()
-    expect(parseTypedTimeFieldValue('25:00', 'h23')).toBeNull()
-  })
-
-  it('keeps typed drafts and emits a wire value only after parsing', () => {
-    expect(changeTimeFieldInput('1930', '', 'h23')).toEqual({ draft: '19:30', parsed: '19:30', clear: false })
-    expect(changeTimeFieldInput('7:30 pm', '', 'h12')).toEqual({ draft: '7:30 pm', parsed: '19:30', clear: false })
-    expect(changeTimeFieldInput('7:', '', 'h12')).toEqual({ draft: '7:', parsed: null, clear: false })
-    expect(changeTimeFieldInput('', '7:30 pm', 'h12')).toEqual({ draft: '', parsed: null, clear: true })
   })
 
   it.each([
@@ -105,16 +121,5 @@ describe('time field input formatting', () => {
     const morning = selectTimeFieldPeriod(minute, 'AM')
     expect(commitTimeFieldPickerDraft(morning)).toBe('08:45')
     expect(selectTimeFieldHour(initial, 9, 'h23').hour24).toBe(9)
-  })
-})
-
-describe('typed time with no minutes', () => {
-  it.each([['9 pm', '21:00'], ['9pm', '21:00'], ['12 am', '00:00'], ['9:05 pm', '21:05']])('reads "%s" as %s', (typed, time) => {
-    expect(parseTypedTimeFieldValue(typed, 'h12')).toBe(time)
-  })
-
-  it('still refuses a number with no half of the day', () => {
-    expect(parseTypedTimeFieldValue('9', 'h12')).toBeNull()
-    expect(parseTypedTimeFieldValue('13 pm', 'h12')).toBeNull()
   })
 })

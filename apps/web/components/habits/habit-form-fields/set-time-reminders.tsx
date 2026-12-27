@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import type { Time24 } from '@orbit/shared/contracts/forms'
 import { createUseSetTimeReminders, reminderAmountText, REMINDER_OFFSET_SIDES, REMINDER_OFFSET_UNITS, type ReminderOffsetSide, type ReminderOffsetUnit, type ReminderTool } from '@orbit/shared/hooks'
+import { useAfterTypedTimes } from '@/hooks/use-after-typed-times'
 import type { ScheduledReminderTime, ScheduledReminderWhen } from '@orbit/shared/types/habit'
 import { agreeHourArticle, formatHabitReminderLabel, goalAmountFromStepper, readTypedNumber } from '@orbit/shared/utils'
 import { Answers } from '@/components/kit/answers'
@@ -27,7 +28,7 @@ function OffsetTool({ onAdd }: Readonly<{ onAdd: (amount: number, unit: Reminder
   const [typed, setTyped] = useState(String(FIRST_AMOUNT))
   const [unit, setUnit] = useState<ReminderOffsetUnit>('min')
   const [side, setSide] = useState<ReminderOffsetSide>('before')
-  const amount = readTypedNumber(typed) ?? 0
+  const amount = readTypedNumber(typed, locale) ?? 0
   const add = () => onAdd(amount, unit, side)
   return <>
     <Caption>{t('habits.form.reminderCustomLabel')}</Caption>
@@ -43,13 +44,14 @@ function ClockTool({ hideDayBefore, onAdd }: Readonly<{ hideDayBefore: boolean; 
   const t = useTranslations()
   const [when, setWhen] = useState<ScheduledReminderWhen>('same_day')
   const [time, setTime] = useState<Time24>(FIRST_CLOCK)
+  const add = useAfterTypedTimes(() => onAdd(when, time))
   return <>
     {hideDayBefore ? null : <Answers label={t('habits.form.scheduledReminder')} value={when} onChange={setWhen} options={[
       { value: 'day_before', label: t('habits.form.scheduledReminderDayBefore') },
       { value: 'same_day', label: t('habits.form.scheduledReminderSameDay') },
     ]} />}
     <ReminderHour label={t('habits.form.scheduledReminderTime')} value={time} onChange={setTime} />
-    <div><ToolPill icon={Plus} onPress={() => onAdd(when, time)}>{t('common.add')}</ToolPill></div>
+    <div><ToolPill icon={Plus} onPress={add}>{t('common.add')}</ToolPill></div>
   </>
 }
 

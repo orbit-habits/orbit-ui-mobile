@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 import type { FlowStepView } from '@orbit/shared/contracts/flow'
 import { backendFormFieldFocusRequest, buildOptionalHostedViews, createGuidedMoreDoorsBuilder, deriveGuidedDurationStep, deriveGuidedEndDateStep, deriveGuidedRepeatStep, getHabitAnchorDay } from '@orbit/shared/hooks'
 import { buildHabitFrequencyUnits, buildHabitUnderstandingLabels, isHabitAiLimitReached, isHabitDailySchedule, toTime24, type HabitFlowStepKey, type HabitRepeatMode } from '@orbit/shared/utils'
-import { hasHabitMonthDaySchedule, MAX_HABIT_DESCRIPTION_LENGTH } from '@orbit/shared/validation'
+import { hasHabitMonthDaySchedule, MAX_HABIT_DESCRIPTION_LENGTH, validateEndTime } from '@orbit/shared/validation'
 import type { HabitFormHelpers } from '@/hooks/use-habit-form'
 import { useHasProAccess, useProfile } from '@/hooks/use-profile'
 import { useTags } from '@/hooks/use-tags'
@@ -164,7 +164,7 @@ function useDurationView({ flow, formHelpers }: Readonly<DetailInput>): FlowStep
     line: t('habits.sentence.lengthChoices'),
     options: <Answers label={t('habits.flow.duration.question')} value={duration.chosen} onChange={duration.choose} options={duration.options} />,
     free: duration.chosen === 'time' ? <TimeField label={t('habits.form.dueEndTime')} value={toTime24(dueEndTime)} error={duration.error ? t(duration.error) : undefined} onChange={setEnd} onClear={() => setEnd('')} /> : undefined,
-    primary: { next: true, label: t('habits.flow.continue'), onPress: () => { if (!duration.error) flow.advance() } },
+    primary: { next: true, label: t('habits.flow.continue'), onPress: () => { if (!validateEndTime(form.getValues('dueTime') ?? '', form.getValues('dueEndTime') ?? '')) flow.advance() } },
   }
 }
 

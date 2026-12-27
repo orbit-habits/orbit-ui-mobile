@@ -237,36 +237,23 @@ describe('form primitives on mobile', () => {
     expect(onChange).toHaveBeenCalledWith(true)
   })
 
-  it('inserts the h23 separator during fresh numeric-keypad entry', () => {
+  it('keeps the digits of a numeric keypad as typed and saves the hour once it is complete', () => {
     const onChange = vi.fn()
     const tree = render(
       <TimeField label="Exact time" value="" onChange={onChange} hourCycle="h23" />,
     )
-    let input = tree.root.findAllByType('TextInput')[0]!
+    const input = () => tree.root.findAllByType('TextInput')[0]!
 
-    expect(prop(input, 'keyboardType')).toBe('number-pad')
-    fireEvent.changeText(input, '1')
-    input = tree.root.findAllByType('TextInput')[0]!
-    expect(prop(input, 'value')).toBe('1')
+    expect(prop(input(), 'keyboardType')).toBe('number-pad')
+    for (const typed of ['1', '19', '193']) {
+      fireEvent.changeText(input(), typed)
+      expect(prop(input(), 'value')).toBe(typed)
+    }
     expect(onChange).not.toHaveBeenCalled()
-    fireEvent.changeText(input, '19')
-    input = tree.root.findAllByType('TextInput')[0]!
-    expect(prop(input, 'value')).toBe('19:')
-    expect(onChange).not.toHaveBeenCalled()
-    fireEvent.changeText(input, '19:3')
-    input = tree.root.findAllByType('TextInput')[0]!
-    expect(prop(input, 'value')).toBe('19:3')
-    expect(onChange).not.toHaveBeenCalled()
-    fireEvent.changeText(input, '19:30')
-    input = tree.root.findAllByType('TextInput')[0]!
-    expect(prop(input, 'value')).toBe('19:30')
+    fireEvent.changeText(input(), '1930')
+    expect(prop(input(), 'value')).toBe('1930')
     expect(onChange).toHaveBeenCalledOnce()
     expect(onChange).toHaveBeenCalledWith('19:30')
-
-    fireEvent.changeText(input, '19:')
-    input = tree.root.findAllByType('TextInput')[0]!
-    fireEvent.changeText(input, '19')
-    expect(prop(tree.root.findAllByType('TextInput')[0]!, 'value')).toBe('1')
   })
 
   it('accepts typed and pasted h23 separators without emitting invalid values', () => {
@@ -274,21 +261,15 @@ describe('form primitives on mobile', () => {
     const tree = render(
       <TimeField label="Exact time" value="" onChange={onChange} hourCycle="h23" />,
     )
-    let input = tree.root.findAllByType('TextInput')[0]!
+    const input = () => tree.root.findAllByType('TextInput')[0]!
 
-    fireEvent.changeText(input, '19')
-    input = tree.root.findAllByType('TextInput')[0]!
-    fireEvent.changeText(input, '19::')
-    expect(prop(tree.root.findAllByType('TextInput')[0]!, 'value')).toBe('19:')
-
-    input = tree.root.findAllByType('TextInput')[0]!
-    fireEvent.changeText(input, '0745')
-    expect(prop(tree.root.findAllByType('TextInput')[0]!, 'value')).toBe('07:45')
+    fireEvent.changeText(input(), '19:')
+    expect(prop(input(), 'value')).toBe('19:')
+    fireEvent.changeText(input(), '0745')
+    expect(prop(input(), 'value')).toBe('0745')
     expect(onChange).toHaveBeenLastCalledWith('07:45')
-
-    input = tree.root.findAllByType('TextInput')[0]!
-    fireEvent.changeText(input, '29:30')
-    expect(prop(tree.root.findAllByType('TextInput')[0]!, 'value')).toBe('29:30')
+    fireEvent.changeText(input(), '29:30')
+    expect(prop(input(), 'value')).toBe('29:30')
     expect(onChange).not.toHaveBeenCalledWith('29:30')
   })
 
@@ -307,6 +288,7 @@ describe('form primitives on mobile', () => {
     void act(() => prop<(value: string) => void>(input, 'onChangeText')('10:'))
     expect(prop(tree.root.findAllByType('TextInput')[0]!, 'value')).toBe('10:')
     void act(() => prop<() => void>(tree.root.findAllByType('TextInput')[0]!, 'onBlur')())
-    expect(prop(tree.root.findAllByType('TextInput')[0]!, 'value')).toBe('7:30 pm')
+    expect(prop(tree.root.findAllByType('TextInput')[0]!, 'value')).toBe('10:')
+    expect(onChange).not.toHaveBeenCalledWith('10:00')
   })
 })

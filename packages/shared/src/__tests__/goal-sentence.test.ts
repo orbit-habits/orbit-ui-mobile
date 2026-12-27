@@ -63,11 +63,11 @@ describe('the sentence of a goal', () => {
 
 describe('the amount of a goal', () => {
   it('reads a typed decimal number with a point or a comma', () => {
-    expect(parseGoalAmount('2.5')).toBe(2.5)
-    expect(parseGoalAmount('2,5')).toBe(2.5)
-    expect(parseGoalAmount('0')).toBeNull()
-    expect(parseGoalAmount('abc')).toBeNull()
-    expect(goalAmountShown('')).toBe(0)
+    expect(parseGoalAmount('2.5', 'en')).toBe(2.5)
+    expect(parseGoalAmount('2,5', 'en')).toBe(2.5)
+    expect(parseGoalAmount('0', 'en')).toBeNull()
+    expect(parseGoalAmount('abc', 'en')).toBeNull()
+    expect(goalAmountShown('', 'en')).toBe(0)
   })
 
   it('steps without floating point noise', () => {

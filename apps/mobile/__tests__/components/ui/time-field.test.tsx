@@ -138,10 +138,10 @@ describe('TimeField', () => {
     { typed: '08:00', expected: '08:00', enabled: true },
     { typed: '8:13 pm', expected: '20:13', enabled: true },
     { typed: '12:00 am', expected: '00:00', enabled: true },
-    { typed: '08:', expected: '', enabled: false },
-    { typed: '25:00', expected: '', enabled: false },
+    { typed: '08:', expected: '08:', enabled: false },
+    { typed: '25:00', expected: '25:00', enabled: false },
     { typed: '', expected: '', enabled: false },
-  ])('reconciles "$typed" when the profile resolves its hour cycle', async ({ typed, expected, enabled }) => {
+  ])('reconciles "$typed" when the profile resolves its hour cycle, and keeps a text that is no hour', async ({ typed, expected, enabled }) => {
     mockUses24HourClock = undefined
     let tree: ReturnType<typeof TestRenderer.create>
     await TestRenderer.act(async () => { await Promise.resolve(); tree = TestRenderer.create(<ProfileTimeFields />) })
@@ -171,7 +171,7 @@ describe('TimeField', () => {
     })
     const input = () => tree.root.findByType('TextInput')
     TestRenderer.act(() => input().props.onFocus())
-    TestRenderer.act(() => input().props.onChangeText('08:00'))
+    TestRenderer.act(() => input().props.onChangeText('08'))
     expect(onChange).not.toHaveBeenCalled()
     mockUses24HourClock = true
     await TestRenderer.act(async () => {
@@ -401,6 +401,23 @@ await Promise.resolve()
     const clear = tree.root.findAllByType(Pressable).find((node: any) => node.props.accessibilityLabel === 'common.clear')
     TestRenderer.act(() => { clear.props.onPress() })
     expect(entry().props.value).toBe('')
+    TestRenderer.act(() => tree.unmount())
+  })
+
+  it('keeps an erased field open and empty while the person types, then reads the new hour', async () => {
+    function Owner() {
+      const [value, setValue] = useState<Time24 | ''>('18:00')
+      return <TimeField value={value} onChange={setValue} onClear={() => setValue('')} />
+    }
+    let tree: any
+    await TestRenderer.act(async () => { await Promise.resolve(); tree = TestRenderer.create(withFocusProvenance(<Owner />)) })
+    const entries = () => tree.root.findAll((node: any) => node.type === 'TextInput')
+    TestRenderer.act(() => { entries()[0].props.onFocus?.({}) })
+    TestRenderer.act(() => { entries()[0].props.onChangeText('') })
+    expect(entries()).toHaveLength(1)
+    expect(entries()[0].props.value).toBe('')
+    TestRenderer.act(() => { entries()[0].props.onChangeText('730') })
+    expect(entries()[0].props.value).toBe('730')
     TestRenderer.act(() => tree.unmount())
   })
 

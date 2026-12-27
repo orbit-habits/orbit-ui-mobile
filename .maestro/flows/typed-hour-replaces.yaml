@@ -1,0 +1,75 @@
+# Ticket 3152: in "Outro horário" a tap selects the old hour, so 730 replaces 18:00 and Continue saves 07:30.
+# An hour that Orbit cannot read stays in the field with how to write it, and Continue does not go on. An erased field stays open.
+# The number keyboard has no ":" key, so the flow types digits only.
+appId: org.useorbit.app
+tags:
+  - regression-android
+  - regression-ios
+---
+- runScript:
+    file: parts/seed-habits.js
+    env:
+      COUNT: 0
+      LANGUAGE: pt-BR
+- runFlow: parts/sign-in.yaml
+- runFlow: parts/open-create.yaml
+- tapOn:
+    id: "input-control"
+- inputText: Ler
+- waitForAnimationToEnd
+- tapOn: "Continuar"
+- extendedWaitUntil:
+    visible:
+      text: "Todo dia"
+      childOf:
+        id: "desk"
+    timeout: 30000
+- tapOn:
+    text: "Todo dia"
+    childOf:
+      id: "desk"
+- extendedWaitUntil:
+    visible:
+      text: "Outro horário"
+      childOf:
+        id: "desk"
+    timeout: 30000
+- tapOn:
+    text: "Outro horário"
+    childOf:
+      id: "desk"
+- extendedWaitUntil:
+    visible:
+      id: "time-field-input"
+      text: "18:00"
+    timeout: 20000
+- tapOn:
+    id: "time-field-input"
+- inputText: "730"
+- extendedWaitUntil:
+    visible:
+      id: "time-field-input"
+      text: "730"
+    timeout: 10000
+- assertNotVisible: ".*18:00730.*"
+- eraseText: 10
+- assertVisible:
+    id: "time-field-input"
+- inputText: "2500"
+- tapOn: "Continuar"
+- extendedWaitUntil:
+    visible: "Escreva a hora assim: 19:30"
+    timeout: 10000
+- assertVisible:
+    id: "time-field-input"
+    text: "2500"
+- assertNotVisible: "Agora não"
+- eraseText: 10
+- inputText: "730"
+- tapOn: "Continuar"
+# The reminder step opens, and the sentence holds the hour that Continue saved.
+- extendedWaitUntil:
+    visible: "Agora não"
+    timeout: 20000
+- assertVisible: "Mudar: 07:30"
+- takeScreenshot: typed-hour-replaces

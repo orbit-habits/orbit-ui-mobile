@@ -20,20 +20,21 @@ interface GuidedGoalEditFlowProps {
 }
 
 function GoalEditRun({ goal, onClose, onSaved, dismissRef }: Readonly<GuidedGoalEditFlowProps & { onSaved: (goal: SavedGoal) => void; dismissRef: { current: (() => void) | null } }>) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const locale = i18n.language
   const translate = (key: string, values?: Record<string, unknown>) => t(key, values)
   const updateGoal = useUpdateGoal()
   const submission = useSubmitHold()
   const flow = useGuidedGoalFlow({ mode: 'edit', fromHabit: false })
   const [formError, setFormError] = useState('')
-  const [draft, setDraft] = useState(() => createGoalEditDraft(goal))
+  const [draft, setDraft] = useState(() => createGoalEditDraft(goal, locale))
   const hints = useStepHints(draft, flow, 'edit')
   const backendErrors = useBackendFieldErrors({ description: draft.description, targetValue: draft.targetValue, unit: draft.unit }, { description: 'Title', targetValue: 'TargetValue', unit: 'Unit' })
   const port = createGoalEditPort(goal, draft, (change) => { hints.clear(); setDraft((current) => ({ ...current, ...change })) })
-  const discard = useDismissGuard({ isDirty: isGoalEditDirty(draft, goal), onDismiss: onClose })
+  const discard = useDismissGuard({ isDirty: isGoalEditDirty(draft, goal, locale), onDismiss: onClose })
   const save = () => submission.run(async (startRequest) => {
-    const error = getGoalEditError(draft)
-    const request = buildGoalUpdateRequest(draft)
+    const error = getGoalEditError(draft, locale)
+    const request = buildGoalUpdateRequest(draft, locale)
     if (error || !request) { if (error) { hints.show(error); flow.open(goalFlowStepOfField(error.field)) } return 'stay' }
     setFormError('')
     startRequest()

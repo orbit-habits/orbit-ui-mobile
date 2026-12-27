@@ -14,7 +14,7 @@ function setup(initialHabitIds: string[] = []) {
   const backend = { fieldErrors: {}, clearBackendErrors: vi.fn(), reportBackendErrors: vi.fn<(error: unknown) => { field: 'description' | 'targetValue' | 'unit' | undefined; handled: boolean }>().mockReturnValue({ field: undefined, handled: false }) }
   const showError = vi.fn()
   const options: GoalCreationOptions = {
-    open: true, initialHabitIds, translate: (key) => key, showError,
+    open: true, initialHabitIds, translate: (key) => key, locale: 'en', showError,
     onClose: vi.fn(), onCreated: vi.fn(), closeSheet: (callback) => { callbacks.push(callback) },
   }
   const useCreation = createUseGoalCreation({

@@ -3,6 +3,7 @@ import { AccessibilityInfo, Keyboard, StyleSheet, TextInput, View, type HostInst
 import { habitFlowScene } from '@orbit/shared/utils/habit-moments'
 import { useTranslation } from 'react-i18next'
 import type { FlowStepView } from '@orbit/shared/contracts/flow'
+import { settleTypedTimes } from '@orbit/shared/hooks'
 import {
   buildHabitSentence, habitSentenceInputFromForm, answeredHabitSentence, habitSentenceStep, habitSentenceWordOfStep, type HabitFlowStepKey, type HabitSentencePiece,
 } from '@orbit/shared/utils'
@@ -75,7 +76,8 @@ function useFocusOnStepChange(step: HabitFlowStepKey) {
 }
 
 function StepAction({ primary }: Readonly<{ primary: NonNullable<FlowStepView['primary']> }>) {
-  const { label, onPress, loading, disabled, reserved, next, hint } = primary
+  const { label, loading, disabled, reserved, next, hint } = primary
+  const onPress = () => { if (settleTypedTimes() !== 'invalid') primary.onPress() }
   const action = next
     ? <NextWay label={label} loading={loading} disabled={disabled} hint={hint} onNext={onPress} />
     : <PillButton variant={primary.variant === 'ghost' ? 'ghost' : 'primary'} loading={loading} disabled={disabled} onPress={onPress}>{label}</PillButton>

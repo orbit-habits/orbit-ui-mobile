@@ -171,6 +171,7 @@
     "selectDate": "Selecionar data",
     "selectedDate": "Data {date}",
     "selectTime": "Selecionar horário",
+    "timeExample": "Escreva a hora assim: {example}",
     "hours": "Horas",
     "minutes": "Minutos",
     "amPm": "AM/PM",

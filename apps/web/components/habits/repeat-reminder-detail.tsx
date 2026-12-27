@@ -2,6 +2,7 @@
 
 import { useTranslations } from 'next-intl'
 import { useRef, useState } from 'react'
+import { useAfterTypedTimes } from '@/hooks/use-after-typed-times'
 import type { HabitLog } from '@orbit/shared/types/calendar'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import { repeatReminderClock, repeatReminderInstant } from '@orbit/shared/utils/repeat-reminders'
@@ -59,9 +60,10 @@ function DoseTimeEditor({ habitId, log, onClose }: Readonly<{ habitId: string; l
     } catch { setError(t('habits.doseSaveError')) }
     finally { saving.current = false }
   }
+  const saveTyped = useAfterTypedTimes(() => { void save() })
   return <Sheet ref={sheetRef} open title={t('habits.takenAtQuestion')} onClose={mutation.isPending ? undefined : onClose} actions={<ActionRow>
     <PillButton size="sm" variant="ghost" disabled={mutation.isPending} onClick={() => closeSheet()}>{t('common.cancel')}</PillButton>
-    <PillButton size="sm" loading={mutation.isPending && !answering} disabled={mutation.isPending} onClick={() => void save()}>{t('common.save')}</PillButton>
+    <PillButton size="sm" loading={mutation.isPending && !answering} disabled={mutation.isPending} onClick={saveTyped}>{t('common.save')}</PillButton>
   </ActionRow>}>
     <div className="flex min-w-0 flex-col gap-3">
       {error ? <p role="alert" className="text-sm text-[var(--status-bad-text)]">{error}</p> : null}

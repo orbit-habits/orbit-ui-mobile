@@ -7,10 +7,10 @@ import {
 
 describe('create goal from habit helpers', () => {
   it('parses numeric target values and rejects invalid input', () => {
-    expect(parseGoalTargetValue('10')).toBe(10)
-    expect(parseGoalTargetValue(' 10.5 ')).toBe(10.5)
-    expect(parseGoalTargetValue('')).toBeNull()
-    expect(parseGoalTargetValue('abc')).toBeNull()
+    expect(parseGoalTargetValue('10', 'en')).toBe(10)
+    expect(parseGoalTargetValue(' 10.5 ', 'en')).toBe(10.5)
+    expect(parseGoalTargetValue('', 'en')).toBeNull()
+    expect(parseGoalTargetValue('abc', 'en')).toBeNull()
   })
 
   it('builds a fallback title when description is empty', () => {

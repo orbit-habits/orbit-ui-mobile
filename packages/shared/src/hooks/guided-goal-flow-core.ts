@@ -80,6 +80,7 @@ export function createUseGoalCreateRun<
     open: boolean
     initialHabitIds?: string[]
     translate: (key: string, values?: Record<string, string | number | Date>) => string
+    locale: string
     showError: (message: string) => void
     closeSheet: (finish: () => void) => void
     onCreated: (goalId: string, habitIds: string[]) => void
@@ -92,11 +93,13 @@ export function createUseGoalCreateRun<
     props,
     onSaved,
     t,
+    locale,
     showError,
   }: {
     props: CreateGoalSheetProps
     onSaved: (goal: SavedCreatedGoal) => void
     t: (key: string, values?: Record<string, string | number | Date>) => string
+    locale: string
     showError: (message: string) => void
   }) {
     const submitted = useRef<Omit<SavedCreatedGoal, 'goalId'>>({ title: '', deadline: '' })
@@ -107,6 +110,7 @@ export function createUseGoalCreateRun<
       open: true,
       initialHabitIds: props.initialHabitIds,
       translate: t,
+      locale,
       showError,
       closeSheet: (finish) => finish(),
       onCreated: (goalId, habitIds) => {
@@ -133,7 +137,7 @@ export function createUseGoalCreateRun<
       chooseType: (type: GoalType) => { if (type !== form.goalType) form.handleTypeChange(type) },
     }
     const create = () => {
-      const error = getGoalFlowStepError('what', form) ?? getGoalFlowStepError('amount', form, 'create', true)
+      const error = getGoalFlowStepError('what', form, locale) ?? getGoalFlowStepError('amount', form, locale, 'create', true)
       if (error) {
         hints.show(error)
         flow.open(goalFlowStepOfField(error.field))

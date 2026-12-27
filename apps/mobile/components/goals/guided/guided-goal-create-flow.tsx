@@ -21,9 +21,10 @@ const useGoalCreateRun = createUseGoalCreateRun({
 })
 
 function GoalCreateRun({ props, onSaved, dismissRef }: Readonly<{ props: CreateGoalSheetProps; onSaved: (goal: SavedGoal) => void; dismissRef: { current: (() => void) | null } }>) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const locale = i18n.language
   const { showError } = useAppToast()
-  const run = useGoalCreateRun({ props, onSaved, t, showError })
+  const run = useGoalCreateRun({ props, onSaved, t, locale, showError })
   const names = useGoalHabitNames(run.form.habitIds, props.fromHabit)
   useEffect(() => { dismissRef.current = run.flow.canGoBack ? run.flow.back : run.requestClose })
   return (

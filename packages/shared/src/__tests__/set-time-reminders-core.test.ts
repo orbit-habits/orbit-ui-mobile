@@ -22,7 +22,7 @@ function openList(start: Partial<Pick<SetTimeRemindersInput, 'hasTime' | 'hideDa
 }
 
 describe('the minutes of an offset', () => {
-  it.each([['1,5', '1,5'], ['1.5', '1.5'], ['1,5,2', '1,52'], ['12', '12'], [',5', ',5'], ['2 h', '2'], ['', '']])('keeps the decimal mark of "%s"', (typed, text) => {
+  it.each([['1,5', '1,5'], ['1.5', '1.5'], ['1,5,2', '1,5,2'], ['1.500', '1.500'], ['12', '12'], [',5', ',5'], ['2 h', '2'], ['', '']])('keeps the marks of "%s"', (typed, text) => {
     expect(reminderAmountText(typed)).toBe(text)
   })
 
