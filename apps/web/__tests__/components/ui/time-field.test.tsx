@@ -49,6 +49,24 @@ function ProfileTimeFields() {
   )
 }
 
+describe('TimeField typed erasing', () => {
+  it('keeps an erased field open and empty while the person types, then reads the new hour', () => {
+    function Owner() {
+      const [value, setValue] = useState<Time24 | ''>('18:00')
+      return <TimeField label="A different time" value={value} onChange={setValue} onClear={() => setValue('')} />
+    }
+    render(<Owner />)
+    const field = screen.getByRole('textbox', { name: 'A different time' })
+    fireEvent.focus(field)
+    fireEvent.change(field, { target: { value: '' } })
+    expect(screen.getByRole('textbox', { name: 'A different time' })).toHaveValue('')
+    fireEvent.change(field, { target: { value: '730' } })
+    expect(screen.getByRole('textbox', { name: 'A different time' })).toHaveValue('730')
+    fireEvent.blur(field)
+    expect(screen.getByRole('textbox', { name: 'A different time' })).toHaveValue('07:30')
+  })
+})
+
 describe('TimeField', () => {
   let browserLaunch: BrowserLaunch | undefined
   let browser: Browser
@@ -68,10 +86,10 @@ describe('TimeField', () => {
     { typed: '08:00', expected: '08:00', enabled: true },
     { typed: '8:13 pm', expected: '20:13', enabled: true },
     { typed: '12:00 am', expected: '00:00', enabled: true },
-    { typed: '08:', expected: '', enabled: false },
-    { typed: '25:00', expected: '', enabled: false },
+    { typed: '08:', expected: '08:', enabled: false },
+    { typed: '25:00', expected: '25:00', enabled: false },
     { typed: '', expected: '', enabled: false },
-  ])('reconciles "$typed" when the profile resolves its hour cycle', ({ typed, expected, enabled }) => {
+  ])('reconciles "$typed" when the profile resolves its hour cycle, and keeps a text that is no hour', ({ typed, expected, enabled }) => {
     uses24HourClock = undefined
     const { rerender } = render(<ProfileTimeFields />)
     const start = screen.getByRole('textbox', { name: 'Start' })
@@ -95,7 +113,7 @@ describe('TimeField', () => {
     const { rerender } = render(<TimeField label="Time" value="" onChange={onChange} />)
     const input = screen.getByRole('textbox', { name: 'Time' })
     fireEvent.focus(input)
-    fireEvent.change(input, { target: { value: '08:00' } })
+    fireEvent.change(input, { target: { value: '08' } })
     expect(onChange).not.toHaveBeenCalled()
     uses24HourClock = true
     rerender(<TimeField label="Time" value="" onChange={onChange} disabled />)

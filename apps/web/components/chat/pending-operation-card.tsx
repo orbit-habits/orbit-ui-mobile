@@ -31,6 +31,7 @@ import { StepUp } from '@/components/ui/step-up'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { addPendingOperationListRow, changePendingOperationListRow, isPendingOperationEditableField, pendingOperationListRows, removePendingOperationListRow } from '@orbit/shared/hooks'
+import { useAfterTypedTimes } from '@/hooks/use-after-typed-times'
 import { XCircle, X, Plus, RefreshCw, Pencil } from '@/components/ui/icons'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { RadioRow } from '@/components/ui/select-check'
@@ -112,7 +113,7 @@ function EditPendingOperationSheet({ item, items, draft, labels, busy, stale, er
     && !(item.placement?.selected === 'new_parent' && field.field === 'parent_habit_id'))
   const showSearch = editableItems.length > PENDING_OPERATION_ITEM_SEARCH_THRESHOLD
   useEffect(() => { if (stale) closeSheet(onClose) }, [stale, closeSheet, onClose])
-  const save = async () => { if (await onSave()) closeSheet(onClose) }
+  const save = useAfterTypedTimes(() => { void onSave().then((saved) => { if (saved) closeSheet(onClose) }) })
   return <Sheet
     ref={sheetRef}
     title={`${labels.editTitle}: ${item.entityName}`}
@@ -120,7 +121,7 @@ function EditPendingOperationSheet({ item, items, draft, labels, busy, stale, er
     onClose={() => { if (!busy) onClose() }}
     actions={<ActionRow>
       <Button size="sm" variant="ghost" disabled={busy} onClick={() => closeSheet(onClose)}>{labels.cancel}</Button>
-      <Button size="sm" disabled={busy} onClick={() => void save()}>{labels.save}</Button>
+      <Button size="sm" disabled={busy} onClick={save}>{labels.save}</Button>
     </ActionRow>}
   >
     <div className="flex flex-col gap-4">

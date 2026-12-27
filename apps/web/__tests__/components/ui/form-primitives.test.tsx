@@ -156,7 +156,7 @@ describe('form primitives on web', () => {
     expect(onChange).toHaveBeenCalledWith(true)
   })
 
-  it('inserts the h23 separator during fresh numeric-keypad entry', async () => {
+  it('keeps the digits of a numeric keypad as typed and saves the hour once it is complete', async () => {
     const user = userEvent.setup()
     const onChange = vi.fn()
     render(<TimeField label="Exact time" value="" onChange={onChange} hourCycle="h23" />)
@@ -167,20 +167,20 @@ describe('form primitives on web', () => {
     expect(input).toHaveValue('1')
     expect(onChange).not.toHaveBeenCalled()
     await user.type(input, '9')
-    expect(input).toHaveValue('19:')
+    expect(input).toHaveValue('19')
     expect(onChange).not.toHaveBeenCalled()
     await user.type(input, '3')
-    expect(input).toHaveValue('19:3')
+    expect(input).toHaveValue('193')
     expect(onChange).not.toHaveBeenCalled()
     await user.type(input, '0')
-    expect(input).toHaveValue('19:30')
+    expect(input).toHaveValue('1930')
     expect(onChange).toHaveBeenCalledOnce()
     expect(onChange).toHaveBeenCalledWith('19:30')
 
     await user.keyboard('{Backspace}{Backspace}')
-    expect(input).toHaveValue('19:')
-    await user.keyboard('{Backspace}')
-    expect(input).toHaveValue('1')
+    expect(input).toHaveValue('19')
+    await user.tab()
+    expect(onChange).toHaveBeenLastCalledWith('19:00')
   })
 
   it('accepts typed and pasted h23 separators without emitting invalid values', async () => {
@@ -197,7 +197,7 @@ describe('form primitives on web', () => {
 
     await user.clear(input)
     await user.paste('0745')
-    expect(input).toHaveValue('07:45')
+    expect(input).toHaveValue('0745')
     expect(onChange).toHaveBeenLastCalledWith('07:45')
 
     await user.clear(input)
@@ -208,7 +208,7 @@ describe('form primitives on web', () => {
     onChange.mockClear()
     await user.clear(input)
     await user.type(input, '2930')
-    expect(input).toHaveValue('29:30')
+    expect(input).toHaveValue('2930')
     expect(onChange).not.toHaveBeenCalled()
   })
 

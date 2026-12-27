@@ -15,6 +15,7 @@ import {
   HOURS_24,
   MINUTES,
   padTimePart,
+  timeFieldExample,
   to12Hour,
   type DayPeriod,
 } from '@orbit/shared/utils'
@@ -144,7 +145,7 @@ function TimeEntry(props: Readonly<TimeEntryProps>) {
             type="text"
             value={inputValue}
             onChange={onChange}
-            onFocus={onFocus}
+            onFocus={(event) => { onFocus(); event.currentTarget.select() }}
             onBlur={onBlur}
             disabled={disabled}
             placeholder={placeholder}
@@ -197,7 +198,6 @@ export function TimeField({
   onChange,
   onClear,
   onTyping,
-  commitTypedClearOnBlur = false,
   placeholder,
   ariaLabel,
   hourCycle,
@@ -216,28 +216,29 @@ export function TimeField({
   const inputId = id ?? generatedId
   const descriptionId = useId()
   const { sheetRef, closeSheet } = useSheetHost()
-  const { inputValue, open, setOpen, pickerDraft, setPickerDraft, beginTyping, changeText, finishTyping, openPicker, applyDraft } = useTimeField({
-    value, hourCycle: resolvedHourCycle, disabled, commitTypedClearOnBlur, onChange, onClear, onTyping, closeSheet,
+  const { inputValue, invalid, open, setOpen, pickerDraft, setPickerDraft, beginTyping, changeText, finishTyping, clearField, openPicker, applyDraft } = useTimeField({
+    value, hourCycle: resolvedHourCycle, disabled, onChange, onClear, onTyping, closeSheet,
   })
 
   const canClear = !disabled && value.length > 0 && onClear != null
   const { hour12, period } = to12Hour(pickerDraft.hour24)
+  const shownError = invalid ? t('common.timeExample', { example: timeFieldExample(resolvedHourCycle) }) : error
 
   return (
-    <div className={`flex w-full flex-col gap-2 ${className}`} data-error={error ? '' : undefined}>
+    <div className={`flex w-full flex-col gap-2 ${className}`} data-error={shownError ? '' : undefined}>
       <TimeEntry
         canClear={canClear}
         clearLabel={t('common.clear')}
         descriptionId={descriptionId}
         disabled={disabled}
-        error={error}
+        error={shownError}
         hint={hint}
         inputId={inputId}
         inputValue={inputValue}
         label={resolvedLabel}
         onBlur={finishTyping}
         onChange={(event) => changeText(event.target.value)}
-        onClear={onClear}
+        onClear={clearField}
         onFocus={beginTyping}
         onOpenPicker={openPicker}
         open={open}

@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import { useTranslations } from 'next-intl'
+import { useLocale, useTranslations } from 'next-intl'
 import { createUseGoalCreateRun, type CreateGoalSheetProps } from '@orbit/shared/hooks'
 import { DiscardChangesSheet } from '@/components/ui/discard-changes-sheet'
 import { FlowScreen } from '@/components/ui/flow-screen'
@@ -24,8 +24,9 @@ const useGoalCreateRun = createUseGoalCreateRun({
 
 function GoalCreateRun({ props, onSaved }: Readonly<{ props: CreateGoalSheetProps; onSaved: (goal: SavedGoal) => void }>) {
   const t = useTranslations()
+  const locale = useLocale()
   const { showError } = useAppToast()
-  const run = useGoalCreateRun({ props, onSaved, t, showError })
+  const run = useGoalCreateRun({ props, onSaved, t, locale, showError })
   const names = useGoalHabitNames(run.form.habitIds, props.fromHabit)
   return (
     <FlowScreen label={t('goals.create')} onDismiss={run.flow.canGoBack ? run.flow.back : run.requestClose}>

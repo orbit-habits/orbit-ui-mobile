@@ -19,8 +19,8 @@ export interface GoalDraftFieldError {
   key: string
 }
 
-export function parseGoalTargetValue(value: string): number | null {
-  return readTypedNumber(value)
+export function parseGoalTargetValue(value: string, locale: string): number | null {
+  return readTypedNumber(value, locale)
 }
 
 export function buildGoalTitle(
@@ -41,11 +41,12 @@ export function getGoalDraftFieldErrorKeys(
   description: string,
   targetValue: string | number | null | undefined,
   unit: string,
+  locale: string,
 ): GoalDraftFieldErrorKeys {
   const errors: GoalDraftFieldErrorKeys = {}
   const parsedTargetValue = typeof targetValue === 'number'
     ? targetValue
-    : parseGoalTargetValue(targetValue ?? '')
+    : parseGoalTargetValue(targetValue ?? '', locale)
   const trimmedDescription = description.trim()
   const trimmedUnit = unit.trim()
   const title = buildGoalTitle(description, targetValue ?? '', unit)
@@ -70,8 +71,9 @@ export function getFirstGoalDraftFieldError(
 
 export function validateGoalProgressInput(
   value: string | number | null | undefined,
+  locale: string,
 ): string | null {
-  return validateGoalProgressValue(typeof value === 'string' ? readTypedNumber(value) : value)
+  return validateGoalProgressValue(typeof value === 'string' ? readTypedNumber(value, locale) : value)
 }
 
 export function isGoalDeadlinePast(

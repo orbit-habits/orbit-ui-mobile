@@ -326,16 +326,16 @@ export {
 } from './client-context'
 export { isVersionBelow } from './version'
 export {
-  changeTimeFieldInput,
   commitTimeFieldPickerDraft,
-  formatTimeFieldInput,
   initialTimeFieldPickerDraft,
   presentTimeFieldValue,
+  readCompleteTypedTime,
+  readTypedTime,
   reconcileTimeFieldInput,
-  parseTypedTimeFieldValue,
   selectTimeFieldHour,
   selectTimeFieldMinute,
   selectTimeFieldPeriod,
+  timeFieldExample,
   toTime24,
 } from './time-field'
 export { buildPreferencePickerModel } from './preference-picker'

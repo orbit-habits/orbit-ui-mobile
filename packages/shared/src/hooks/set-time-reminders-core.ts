@@ -51,11 +51,9 @@ function byDistance(left: number, right: number) {
   return Number(left < 0) - Number(right < 0) || Math.abs(left) - Math.abs(right)
 }
 
-/** The typed amount of an offset: digits and one decimal mark, a comma or a point. */
+/** The typed amount of an offset: its digits and every mark, so `readTypedNumber` reads groups and the decimal mark of the language. */
 export function reminderAmountText(text: string): string {
-  const amount = text.replaceAll(/[^\d,.]/g, '')
-  const afterMark = amount.search(/[,.]/) + 1
-  return amount.slice(0, afterMark) + amount.slice(afterMark).replaceAll(/[,.]/g, '')
+  return text.replaceAll(/[^\d,.]/g, '')
 }
 
 /** The whole minutes of an offset, so one hour and a half is 90. Null when the amount is under a minute or out of the range. */

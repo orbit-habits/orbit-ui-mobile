@@ -118,7 +118,7 @@ function StepDesk({ step, props }: Readonly<{ step: GoalFlowStep; props: GoalSen
     const question = t(streak ? 'goals.form.streakTarget' : 'goals.form.targetValueQuestion')
     return (
       <>
-        <NumberStepper value={goalAmountShown(draft.targetValue)} min={1} lessLabel={t('goals.form.targetLess')} moreLabel={t('goals.form.targetMore')} onChange={(value) => draft.setTargetValue(goalAmountFromStepper(value, locale))} typing={{ text: draft.targetValue, label: question, onText: draft.setTargetValue, onSubmit: () => submit('amount') }} />
+        <NumberStepper value={goalAmountShown(draft.targetValue, locale)} min={1} lessLabel={t('goals.form.targetLess')} moreLabel={t('goals.form.targetMore')} onChange={(value) => draft.setTargetValue(goalAmountFromStepper(value, locale))} typing={{ text: draft.targetValue, label: question, onText: draft.setTargetValue, onSubmit: () => submit('amount') }} />
         {goalStepHintFor(hint, 'targetValue').error ? <ErrorText>{goalStepHintFor(hint, 'targetValue').error ?? ''}</ErrorText> : null}
         {streak ? null : <Input label={t('goals.form.unitQuestion')} hideLabel name="goal-unit" value={draft.unit} maxLength={MAX_GOAL_UNIT_LENGTH} placeholder={t('goals.form.unitPlaceholder')} {...goalStepHintFor(hint, 'unit')} onChange={draft.setUnit} onSubmit={() => submit('amount')} />}
       </>

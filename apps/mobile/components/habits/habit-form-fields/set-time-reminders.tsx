@@ -3,6 +3,7 @@ import { View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import type { Time24 } from '@orbit/shared/contracts/forms'
 import { createUseSetTimeReminders, reminderAmountText, REMINDER_OFFSET_SIDES, REMINDER_OFFSET_UNITS, type ReminderOffsetSide, type ReminderOffsetUnit } from '@orbit/shared/hooks'
+import { useAfterTypedTimes } from '@/hooks/use-after-typed-times'
 import type { ScheduledReminderTime, ScheduledReminderWhen } from '@orbit/shared/types/habit'
 import { agreeHourArticle, formatHabitReminderLabel, goalAmountFromStepper, readTypedNumber } from '@orbit/shared/utils'
 import { Answers } from '@/components/kit/answers'
@@ -27,7 +28,7 @@ function OffsetTool({ onAdd }: Readonly<{ onAdd: (amount: number, unit: Reminder
   const [typed, setTyped] = useState(String(FIRST_AMOUNT))
   const [unit, setUnit] = useState<ReminderOffsetUnit>('min')
   const [side, setSide] = useState<ReminderOffsetSide>('before')
-  const amount = readTypedNumber(typed) ?? 0
+  const amount = readTypedNumber(typed, i18n.language) ?? 0
   const add = guard(() => onAdd(amount, unit, side))
   return <>
     <Caption>{t('habits.form.reminderCustomLabel')}</Caption>
@@ -44,13 +45,14 @@ function ClockTool({ hideDayBefore, onAdd }: Readonly<{ hideDayBefore: boolean; 
   const { guard } = useHabitFormInteraction()
   const [when, setWhen] = useState<ScheduledReminderWhen>('same_day')
   const [time, setTime] = useState<Time24>(FIRST_CLOCK)
+  const add = useAfterTypedTimes(() => onAdd(when, time))
   return <>
     {hideDayBefore ? null : <Answers label={t('habits.form.scheduledReminder')} value={when} onChange={setWhen} options={[
       { value: 'day_before', label: t('habits.form.scheduledReminderDayBefore') },
       { value: 'same_day', label: t('habits.form.scheduledReminderSameDay') },
     ]} />}
     <ReminderHour label={t('habits.form.scheduledReminderTime')} value={time} onChange={setTime} />
-    <View><ToolPill icon={Plus} onPress={guard(() => onAdd(when, time))}>{t('common.add')}</ToolPill></View>
+    <View><ToolPill icon={Plus} onPress={guard(add)}>{t('common.add')}</ToolPill></View>
   </>
 }
 

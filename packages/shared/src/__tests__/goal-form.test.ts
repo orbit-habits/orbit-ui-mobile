@@ -20,10 +20,10 @@ import {
 
 describe('goal form utils', () => {
   it('parses goal target values', () => {
-    expect(parseGoalTargetValue('')).toBeNull()
-    expect(parseGoalTargetValue(' 12.5 ')).toBe(12.5)
-    expect(parseGoalTargetValue('12,5')).toBe(12.5)
-    expect(parseGoalTargetValue('abc')).toBeNull()
+    expect(parseGoalTargetValue('', 'en')).toBeNull()
+    expect(parseGoalTargetValue(' 12.5 ', 'en')).toBe(12.5)
+    expect(parseGoalTargetValue('12,5', 'en')).toBe(12.5)
+    expect(parseGoalTargetValue('abc', 'en')).toBeNull()
   })
 
   it('builds a goal title from description or fallback fields', () => {
@@ -42,15 +42,15 @@ describe('goal form utils', () => {
   })
 
   it('returns every invalid draft field without making a usable fallback description required', () => {
-    expect(getGoalDraftFieldErrorKeys('', '', '')).toEqual({
+    expect(getGoalDraftFieldErrorKeys('', '', '', 'en')).toEqual({
       targetValue: 'goals.form.targetValueRequired',
       unit: 'goals.form.unitRequired',
     })
-    expect(getGoalDraftFieldErrorKeys('', '5', 'days')).toEqual({})
-    expect(getGoalDraftFieldErrorKeys('x'.repeat(MAX_GOAL_TITLE_LENGTH + 1), '5', 'days')).toEqual({
+    expect(getGoalDraftFieldErrorKeys('', '5', 'days', 'en')).toEqual({})
+    expect(getGoalDraftFieldErrorKeys('x'.repeat(MAX_GOAL_TITLE_LENGTH + 1), '5', 'days', 'en')).toEqual({
       description: 'goals.form.titleTooLong',
     })
-    expect(getGoalDraftFieldErrorKeys('', '1'.repeat(MAX_GOAL_TITLE_LENGTH + 1), 'days')).toEqual({
+    expect(getGoalDraftFieldErrorKeys('', '1'.repeat(MAX_GOAL_TITLE_LENGTH + 1), 'days', 'en')).toEqual({
       targetValue: 'goals.form.titleTooLong',
     })
   })
@@ -88,12 +88,12 @@ describe('goal form validation', () => {
     expect(validateGoalProgressValue(-1)).toBe('goals.form.progressValueInvalid')
     expect(validateGoalProgressValue(0)).toBeNull()
 
-    expect(validateGoalProgressInput('')).toBe('goals.form.progressValueInvalid')
-    expect(validateGoalProgressInput('abc')).toBe('goals.form.progressValueInvalid')
-    expect(validateGoalProgressInput(' 12.5 ')).toBeNull()
-    expect(validateGoalProgressInput('2,5')).toBeNull()
-    expect(validateGoalProgressInput(3)).toBeNull()
-    expect(validateGoalProgressInput(null)).toBe('goals.form.progressValueInvalid')
+    expect(validateGoalProgressInput('', 'en')).toBe('goals.form.progressValueInvalid')
+    expect(validateGoalProgressInput('abc', 'en')).toBe('goals.form.progressValueInvalid')
+    expect(validateGoalProgressInput(' 12.5 ', 'en')).toBeNull()
+    expect(validateGoalProgressInput('2,5', 'en')).toBeNull()
+    expect(validateGoalProgressInput(3, 'en')).toBeNull()
+    expect(validateGoalProgressInput(null, 'en')).toBe('goals.form.progressValueInvalid')
   })
 })
 

@@ -53,18 +53,18 @@ describe('goal flow', () => {
 
   it('gives the hint of the current form for an empty or invalid step', () => {
     const empty = { description: ' ', targetValue: '', unit: '' }
-    expect(getGoalFlowStepError('what', empty)).toEqual({ field: 'description', key: 'goals.form.titleRequired' })
-    expect(getGoalFlowStepError('what', { ...empty, description: 'x'.repeat(201) })).toEqual({ field: 'description', key: 'goals.form.titleTooLong' })
-    expect(getGoalFlowStepError('amount', { description: 'Read', targetValue: '0', unit: 'books' })).toEqual({ field: 'targetValue', key: 'goals.form.targetValueRequired' })
-    expect(getGoalFlowStepError('amount', { description: 'Read', targetValue: '12', unit: '' })).toBeNull()
-    expect(getGoalFlowStepError('amount', { description: 'Read', targetValue: '12', unit: '' }, 'create', true)).toEqual({ field: 'unit', key: 'goals.form.unitRequired' })
-    expect(getGoalFlowStepError('amount', { description: 'Read', targetValue: '12', unit: 'books' })).toBeNull()
-    expect(getGoalFlowStepError('deadline', empty)).toBeNull()
+    expect(getGoalFlowStepError('what', empty, 'en')).toEqual({ field: 'description', key: 'goals.form.titleRequired' })
+    expect(getGoalFlowStepError('what', { ...empty, description: 'x'.repeat(201) }, 'en')).toEqual({ field: 'description', key: 'goals.form.titleTooLong' })
+    expect(getGoalFlowStepError('amount', { description: 'Read', targetValue: '0', unit: 'books' }, 'en')).toEqual({ field: 'targetValue', key: 'goals.form.targetValueRequired' })
+    expect(getGoalFlowStepError('amount', { description: 'Read', targetValue: '12', unit: '' }, 'en')).toBeNull()
+    expect(getGoalFlowStepError('amount', { description: 'Read', targetValue: '12', unit: '' }, 'en', 'create', true)).toEqual({ field: 'unit', key: 'goals.form.unitRequired' })
+    expect(getGoalFlowStepError('amount', { description: 'Read', targetValue: '12', unit: 'books' }, 'en')).toBeNull()
+    expect(getGoalFlowStepError('deadline', empty, 'en')).toBeNull()
   })
 
   it('lets an edit keep an empty title, as the edit modal builds one from the target and the unit', () => {
     const empty = { description: '', targetValue: '12', unit: 'books' }
-    expect(getGoalFlowStepError('what', empty, 'edit')).toBeNull()
-    expect(getGoalFlowStepError('what', { ...empty, description: 'x'.repeat(201) }, 'edit')).toEqual({ field: 'description', key: 'goals.form.titleTooLong' })
+    expect(getGoalFlowStepError('what', empty, 'en', 'edit')).toBeNull()
+    expect(getGoalFlowStepError('what', { ...empty, description: 'x'.repeat(201) }, 'en', 'edit')).toEqual({ field: 'description', key: 'goals.form.titleTooLong' })
   })
 })

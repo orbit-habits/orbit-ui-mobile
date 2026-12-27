@@ -285,7 +285,7 @@ vi.mock('@/components/habits/use-linkable-goals', () => ({
 vi.mock('@/components/ui/time-field', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/components/ui/time-field')>()
   return ({
-  TimeField: ({ label, value, onChange, onClear, commitTypedClearOnBlur }: React.ComponentProps<typeof actual.TimeField>) => mocks.realTimeField ? <actual.TimeField commitTypedClearOnBlur={commitTypedClearOnBlur} label={label} value={value} onChange={onChange} onClear={onClear} /> : (
+  TimeField: ({ label, value, onChange, onClear }: React.ComponentProps<typeof actual.TimeField>) => mocks.realTimeField ? <actual.TimeField label={label} value={value} onChange={onChange} onClear={onClear} /> : (
     <div>
       <input aria-label={label} value={value} onChange={(event) => { if (/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(event.target.value)) onChange(event.target.value as Time24) }} />
       <button type="button" onClick={onClear}>clear-time</button>

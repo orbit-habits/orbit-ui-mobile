@@ -27,6 +27,7 @@ import {
   HOURS_24,
   MINUTES,
   padTimePart,
+  timeFieldExample,
   to12Hour,
   type DayPeriod,
 } from '@orbit/shared/utils'
@@ -256,6 +257,8 @@ function TimeEntry({
             accessibilityState={{ disabled }}
             onFocus={onFocus}
             onBlur={onBlur}
+            selectTextOnFocus
+            testID="time-field-input"
             placeholderTextColor={tokens.fg3}
             selectionColor={tokens.primaryText}
             cursorColor={tokens.primaryText}
@@ -305,7 +308,6 @@ export function TimeField({
   onChange,
   onClear,
   onTyping,
-  commitTypedClearOnBlur = false,
   placeholder,
   accessibilityLabel,
   hourCycle,
@@ -323,21 +325,22 @@ export function TimeField({
   const resolvedHourCycle = hourCycle ?? resolvedProfileHourCycle
   const resolvedLabel = label ?? accessibilityLabel ?? placeholder ?? t('common.selectTime')
   const { sheetRef, closeSheet } = useSheetHost()
-  const { inputValue, open, setOpen, pickerDraft, setPickerDraft, beginTyping, changeText, finishTyping, clearField, openPicker, applyDraft } = useTimeField({
-    value, hourCycle: resolvedHourCycle, disabled, commitTypedClearOnBlur, onChange, onClear, onTyping, closeSheet,
+  const { inputValue, invalid, open, setOpen, pickerDraft, setPickerDraft, beginTyping, changeText, finishTyping, clearField, openPicker, applyDraft } = useTimeField({
+    value, hourCycle: resolvedHourCycle, disabled, onChange, onClear, onTyping, closeSheet,
   })
   const [focused, setFocused] = useState(false)
 
   const canClear = !disabled && value.length > 0 && onClear != null
   const { hour12, period } = to12Hour(pickerDraft.hour24)
+  const shownError = invalid ? t('common.timeExample', { example: timeFieldExample(resolvedHourCycle) }) : error
 
   return (
-    <View style={[styles.root, containerStyle]} data-error={error ? '' : undefined}>
+    <View style={[styles.root, containerStyle]} data-error={shownError ? '' : undefined}>
       <TimeEntry
         canClear={canClear}
         clearLabel={t('common.clear')}
         disabled={disabled}
-        error={error}
+        error={shownError}
         focused={focused}
         hint={hint}
         inputValue={inputValue}

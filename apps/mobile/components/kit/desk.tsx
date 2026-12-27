@@ -1,4 +1,4 @@
-import { Children, useEffect, type ReactNode } from 'react'
+import { Children, useEffect, useRef, type ReactNode } from 'react'
 import { ScrollView, StyleSheet, View } from 'react-native'
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -38,20 +38,28 @@ function DeskPaper({ note, ways, children }: Readonly<DeskProps>) {
       <View style={[styles.under, { backgroundColor: tokens.bg }]} />
       <View ref={anchor} collapsable={false} testID="desk" style={[styles.desk, { backgroundColor: tokens.bg, paddingLeft, paddingRight, paddingTop: small ? (typing ? ABOVE_SYSTEM_BAR : SIZES.desk.topSmall) : SIZES.desk.top, paddingBottom: typing ? ABOVE_SYSTEM_BAR + (small ? 0 : below / 2) : Math.max(below, bottom + ABOVE_SYSTEM_BAR), gap: small ? SIZES.desk.gapSmall : SIZES.desk.gap }]}>
         {caption ? <Caption>{caption}</Caption> : null}
-        <DeskScroll basis={`${typing}:${caption ?? ''}`}>{children}</DeskScroll>
+        <DeskScroll basis={`${typing}:${caption ?? ''}`} typing={typing}>{children}</DeskScroll>
         {ways ? <View style={styles.ways}><Ways>{ways}</Ways></View> : null}
       </View>
     </Animated.View>
   )
 }
 
-function DeskScroll({ basis, children }: Readonly<{ basis: string; children: ReactNode }>) {
+function DeskScroll({ basis, typing, children }: Readonly<{ basis: string; typing: boolean; children: ReactNode }>) {
   const { left: paddingLeft, right: paddingRight, small, height } = useScreen()
   const { frame, content, register, end, onLayout, onContentSizeChange } = useWholeRows(`${basis}:${height}`)
+  const scroll = useRef<ScrollView>(null)
+  const contentHeight = useRef(0)
+  const toEnd = () => requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: false }))
+  const follow = (width: number, next: number) => {
+    if (typing && next > contentHeight.current + 0.5) toEnd()
+    contentHeight.current = next
+    onContentSizeChange(width, next)
+  }
   const gap = small ? SIZES.desk.gapSmall : SIZES.desk.gap
   return (
     <View ref={frame} collapsable={false} onLayout={onLayout} style={[styles.answers, { maxHeight: height * DESK_SHARE, marginLeft: -paddingLeft, marginRight: -paddingRight }]}>
-      <ScrollView style={[styles.answers, end === null ? null : { maxHeight: end }]} contentContainerStyle={{ paddingLeft, paddingRight }} onContentSizeChange={onContentSizeChange} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <ScrollView ref={scroll} style={[styles.answers, end === null ? null : { maxHeight: end }]} contentContainerStyle={{ paddingLeft, paddingRight }} onContentSizeChange={follow} onLayout={() => { if (typing) toEnd() }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <View ref={content} collapsable={false} style={{ gap }}>
           <DeskRowsProvider value={register}>{children}</DeskRowsProvider>
         </View>

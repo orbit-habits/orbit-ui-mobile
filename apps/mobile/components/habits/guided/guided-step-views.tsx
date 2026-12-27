@@ -129,6 +129,10 @@ export function useTimeView({ flow, formHelpers }: Readonly<ViewInput>): FlowSte
   const exact = writing || (dueTime !== '' && minutesOfClock(shown) % 30 !== 0)
   const quick = (HABIT_TIME_OPTIONS as readonly string[]).includes(shown) && dueTime !== '' ? shown : null
   const setHour = (value: string) => { flow.touchTime(); formHelpers.form.setValue('dueTime', value, { shouldDirty: true }) }
+  const answer = () => {
+    const settled = formHelpers.form.getValues('dueTime') ?? ''
+    flow.answerTime(settled === '' && flow.answers.time ? null : toTime24(settled) || HOUR_FALLBACK)
+  }
   const pick = (value: string) => {
     if (value === 'exact') { setWriting(true); if (dueTime === '') setHour(shown); return }
     setWriting(false)
@@ -145,8 +149,8 @@ export function useTimeView({ flow, formHelpers }: Readonly<ViewInput>): FlowSte
         { value: 'exact', label: t('habits.flow.time.freeLabel') },
       ]} />
     </>,
-    free: exact ? <TimeField label={t('habits.flow.time.freeLabel')} value={toTime24(dueTime)} onChange={setHour} onClear={() => { setWriting(false); setHour('') }} /> : undefined,
-    primary: { next: true, label: t('habits.flow.continue'), onPress: () => flow.answerTime(none ? null : shown) },
+    free: exact ? <TimeField label={t('habits.flow.time.freeLabel')} value={toTime24(dueTime)} onChange={setHour} onClear={() => setHour('')} /> : undefined,
+    primary: { next: true, label: t('habits.flow.continue'), onPress: answer },
   }
 }
 

@@ -58,6 +58,8 @@ export interface GoalCreationAdapters<Input extends FocusTarget = FocusTarget> {
 
 export interface GoalCreationOptions extends CreateGoalSheetProps {
   translate: Translate
+  /** The language of the person, which decides how a typed target reads. */
+  locale: string
   showError: (message: string) => void
   closeSheet: (afterDismiss: () => void, automatic?: boolean) => void
 }
@@ -96,10 +98,10 @@ export function isGoalDraftDirty(draft: GoalDraft, initialHabitIds: string[]): b
     draft.deadline.length > 0 || draft.habitIds.join() !== initialHabitIds.join()
 }
 
-export function getGoalCreationError(draft: GoalDraft): { key: string; field: GoalField | '_form'; focusField: GoalField | undefined } | null {
-  const key = validateGoalForm(draft.description, parseGoalTargetValue(draft.targetValue), draft.unit)
+export function getGoalCreationError(draft: GoalDraft, locale: string): { key: string; field: GoalField | '_form'; focusField: GoalField | undefined } | null {
+  const key = validateGoalForm(draft.description, parseGoalTargetValue(draft.targetValue, locale), draft.unit)
   if (!key) return null
-  const first = getFirstGoalDraftFieldError(getGoalDraftFieldErrorKeys(draft.description, draft.targetValue, draft.unit))
+  const first = getFirstGoalDraftFieldError(getGoalDraftFieldErrorKeys(draft.description, draft.targetValue, draft.unit, locale))
   const fields: Record<string, GoalField> = {
     'goals.form.titleRequired': 'description', 'goals.form.titleTooLong': 'description',
     'goals.form.targetValueRequired': 'targetValue', 'goals.form.unitRequired': 'unit', 'goals.form.unitTooLong': 'unit',
@@ -115,10 +117,10 @@ export function changeGoalDraftType(draft: GoalDraft, goalType: GoalType, streak
     : { ...draft, goalType, unit: draft.standardUnit ?? '' }
 }
 
-export function buildGoalCreationRequest(draft: GoalDraft): CreateGoalRequest {
+export function buildGoalCreationRequest(draft: GoalDraft, locale: string): CreateGoalRequest {
   return {
     title: buildGoalTitle(draft.description, draft.targetValue, draft.unit),
-    targetValue: parseGoalTargetValue(draft.targetValue) ?? 0,
+    targetValue: parseGoalTargetValue(draft.targetValue, locale) ?? 0,
     unit: draft.unit.trim(),
     type: draft.goalType,
     habitIds: draft.habitIds,
@@ -127,7 +129,7 @@ export function buildGoalCreationRequest(draft: GoalDraft): CreateGoalRequest {
 }
 
 export function createUseGoalCreation<Input extends FocusTarget>({ useState, useRef, useEffect, useDismissGuard, useCreateGoal, useSubmitHold, useBackendFieldErrors, getAccountGeneration }: GoalCreationAdapters<Input>) {
-  return function useGoalCreation({ initialHabitIds = [], translate, showError, closeSheet, onClose, onCreated }: GoalCreationOptions): GoalCreationState<Input> {
+  return function useGoalCreation({ initialHabitIds = [], translate, locale, showError, closeSheet, onClose, onCreated }: GoalCreationOptions): GoalCreationState<Input> {
     const [draft, setDraft] = useState(() => createGoalDraft(initialHabitIds))
     const [selectingHabits, setSelectingHabits] = useState(false)
     const [submitted, setSubmitted] = useState(false)
@@ -147,7 +149,7 @@ export function createUseGoalCreation<Input extends FocusTarget>({ useState, use
     }, [focusRequest])
     const mutation = useCreateGoal()
     const backend = useBackendFieldErrors(draft, { description: 'Title', targetValue: 'TargetValue', unit: 'Unit' })
-    const error = getGoalCreationError(draft)
+    const error = getGoalCreationError(draft, locale)
     const fieldErrors = { ...(submitted && error ? { [error.field]: translate(error.key) } : {}), ...backend.fieldErrors }
     const resetForm = () => {
       setDraft(createGoalDraft(initialHabitIds))
@@ -177,7 +179,7 @@ export function createUseGoalCreation<Input extends FocusTarget>({ useState, use
       const generation = getAccountGeneration()
       startRequest()
       try {
-        const created = await mutation.mutateAsync(buildGoalCreationRequest(draft))
+        const created = await mutation.mutateAsync(buildGoalCreationRequest(draft, locale))
         if (getAccountGeneration() !== generation) return 'stay'
         closeSheet(() => {
           submission.release()

@@ -6,11 +6,11 @@ import { createGoalProgressEntry, createUseGoalProgressEntry, getGoalProgressEnt
 
 describe('goal progress entry', () => {
   it.each(['', '  ', '-1', 'abc', 'Infinity'])('rejects invalid input %j before constructing a request', value => {
-    expect(getGoalProgressEntryRequest(value, 'Retain this', 12)).toEqual({ errorKey: 'goals.form.progressValueInvalid', request: null })
+    expect(getGoalProgressEntryRequest(value, 'Retain this', 12, 'en')).toEqual({ errorKey: 'goals.form.progressValueInvalid', request: null })
   })
 
   it.each([['0', 0], ['7.5', 7.5], ['7,5', 7.5], ['100', 12]] as const)('accepts and caps %s as an absolute value', (value, expected) => {
-    expect(getGoalProgressEntryRequest(value, '  Note  ', 12)).toEqual({ errorKey: null, request: { currentValue: expected, note: 'Note' } })
+    expect(getGoalProgressEntryRequest(value, '  Note  ', 12, 'en')).toEqual({ errorKey: null, request: { currentValue: expected, note: 'Note' } })
   })
 
   it('starts with the decimal mark of the language', () => {
@@ -19,17 +19,17 @@ describe('goal progress entry', () => {
   })
 
   it('permits note-only changes and omits whitespace-only notes', () => {
-    expect(getGoalProgressEntryRequest('3', '  ', 12)).toEqual({ errorKey: null, request: { currentValue: 3, note: undefined } })
-    expect(getGoalProgressEntryRequest('3', 'Note', 12)).toEqual({ errorKey: null, request: { currentValue: 3, note: 'Note' } })
+    expect(getGoalProgressEntryRequest('3', '  ', 12, 'en')).toEqual({ errorKey: null, request: { currentValue: 3, note: undefined } })
+    expect(getGoalProgressEntryRequest('3', 'Note', 12, 'en')).toEqual({ errorKey: null, request: { currentValue: 3, note: 'Note' } })
   })
 
   it('accepts a note at the limit after trimming surrounding whitespace', () => {
     const note = 'a'.repeat(MAX_GOAL_PROGRESS_NOTE_LENGTH)
-    expect(getGoalProgressEntryRequest('7.5', `  ${note}  `, 12)).toEqual({ errorKey: null, request: { currentValue: 7.5, note } })
+    expect(getGoalProgressEntryRequest('7.5', `  ${note}  `, 12, 'en')).toEqual({ errorKey: null, request: { currentValue: 7.5, note } })
   })
 
   it('rejects an over-limit note before constructing a request', () => {
-    expect(getGoalProgressEntryRequest('7.5', 'a'.repeat(MAX_GOAL_PROGRESS_NOTE_LENGTH + 1), 12)).toEqual({ errorKey: 'goals.form.progressNoteTooLong', errorField: 'note', request: null })
+    expect(getGoalProgressEntryRequest('7.5', 'a'.repeat(MAX_GOAL_PROGRESS_NOTE_LENGTH + 1), 12, 'en')).toEqual({ errorKey: 'goals.form.progressNoteTooLong', errorField: 'note', request: null })
   })
 
   it('requests focus only for the submitted invalid field', () => {

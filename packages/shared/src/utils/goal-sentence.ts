@@ -53,7 +53,7 @@ function deadlinePieces(input: GoalSentenceInput, word: WordMaker, text: (value:
 }
 
 function shownAmount({ targetValue, locale }: Pick<GoalSentenceInput, 'targetValue' | 'locale'>): string {
-  const amount = parseGoalAmount(targetValue)
+  const amount = parseGoalAmount(targetValue, locale)
   return amount === null ? goalAmountText(targetValue.trim() || '0', locale) : formatGoalHistoryNumber(amount, locale)
 }
 
@@ -66,7 +66,7 @@ export function buildGoalSentence(input: GoalSentenceInput): GoalSentencePiece[]
   const streak = goalType === 'Streak'
   const word: WordMaker = (id, text, disabled = false) => ({ kind: 'word', id, text, end: '.', disabled })
   const text = (value: string): GoalSentencePiece => ({ kind: 'text', text: value })
-  const amount = streak ? t('goalSentence.streakTarget', { count: readTypedNumber(input.targetValue) ?? 0 }) : `${shownAmount(input)} ${input.unit}`.trim()
+  const amount = streak ? t('goalSentence.streakTarget', { count: readTypedNumber(input.targetValue, input.locale) ?? 0 }) : `${shownAmount(input)} ${input.unit}`.trim()
   const names = input.habitNames?.length ? input.habitNames.join(', ') : t('goalSentence.noHabits')
   const question = step === 'summary' ? undefined : QUESTIONS[step]
   return [

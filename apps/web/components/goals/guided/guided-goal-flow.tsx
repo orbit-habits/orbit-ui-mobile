@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { useTranslations } from 'next-intl'
+import { useLocale, useTranslations } from 'next-intl'
 import type { GuidedGoalFlowNavigation } from '@orbit/shared/hooks'
 import { getGoalFlowStepError, type GoalDraftPort, type GoalFlowStep, type GoalFlowStepError, type GoalStepHint } from '@orbit/shared/utils'
 
@@ -10,10 +10,11 @@ export interface SavedGoal { goalId: string; title: string; deadline: string }
 /** The hint state of the flow: a step validates its answer and shows the hint of the current form beside the field. */
 export function useStepHints(draft: Pick<GoalDraftPort, 'description' | 'targetValue' | 'unit'>, flow: GuidedGoalFlowNavigation, mode: 'create' | 'edit' = 'create') {
   const t = useTranslations()
+  const locale = useLocale()
   const [hint, setHint] = useState<GoalStepHint | null>(null)
   const show = (error: GoalFlowStepError) => setHint((current) => ({ field: error.field, message: t(error.key), request: (current?.request ?? 0) + 1 }))
   const submit = (step: GoalFlowStep) => {
-    const error = getGoalFlowStepError(step, draft, mode, mode === 'edit')
+    const error = getGoalFlowStepError(step, draft, locale, mode, mode === 'edit')
     if (error) { show(error); return }
     setHint(null)
     flow.advance()

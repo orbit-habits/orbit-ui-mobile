@@ -353,7 +353,7 @@ vi.mock('@/components/ui/switch', async (importOriginal) => ({
 vi.mock('@/components/ui/time-field', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/components/ui/time-field')>()
   return ({
-  TimeField: ({ label, value, onChange, onClear, commitTypedClearOnBlur }: React.ComponentProps<typeof actual.TimeField>) => mocks.realTimeField ? <actual.TimeField commitTypedClearOnBlur={commitTypedClearOnBlur} label={label} value={value} onChange={onChange} onClear={onClear} /> : React.createElement('TextInput', {
+  TimeField: ({ label, value, onChange, onClear }: React.ComponentProps<typeof actual.TimeField>) => mocks.realTimeField ? <actual.TimeField label={label} value={value} onChange={onChange} onClear={onClear} /> : React.createElement('TextInput', {
     accessibilityLabel: label,
     value,
     onChangeText: (next: string) => { if (/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(next)) onChange(next as Time24) },

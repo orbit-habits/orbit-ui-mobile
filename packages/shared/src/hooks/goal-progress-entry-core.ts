@@ -40,9 +40,9 @@ export function reduceGoalProgressEntry(state: GoalProgressEntryState, action: G
   }
 }
 
-export function getGoalProgressEntryRequest(value: string, note: string, targetValue: number): { errorKey: string; errorField?: 'note'; request: null } | { errorKey: null; request: UpdateGoalProgressRequest } {
-  const amount = readTypedNumber(value)
-  const errorKey = validateGoalProgressInput(value)
+export function getGoalProgressEntryRequest(value: string, note: string, targetValue: number, locale: string): { errorKey: string; errorField?: 'note'; request: null } | { errorKey: null; request: UpdateGoalProgressRequest } {
+  const amount = readTypedNumber(value, locale)
+  const errorKey = validateGoalProgressInput(value, locale)
   if (errorKey || amount === null) return { errorKey: errorKey ?? 'goals.form.progressValueInvalid', request: null }
   const trimmedNote = note.trim()
   if (trimmedNote.length > MAX_GOAL_PROGRESS_NOTE_LENGTH) return { errorKey: 'goals.form.progressNoteTooLong', errorField: 'note', request: null }
@@ -68,7 +68,7 @@ export function createUseGoalProgressEntry({ useReducer, useRef }: GoalProgressE
   return function useGoalProgressEntry(initialValue: number, targetValue: number, save: (request: UpdateGoalProgressRequest) => Promise<unknown>, refetchDetail: () => Promise<unknown>, locale: string): GoalProgressEntry {
     const [draft, dispatch] = useReducer(reduceGoalProgressEntry, initialValue, (value) => createGoalProgressEntry(value, locale))
     const pending = useRef(false)
-    const parsed = getGoalProgressEntryRequest(draft.value, draft.note, targetValue)
+    const parsed = getGoalProgressEntryRequest(draft.value, draft.note, targetValue, locale)
 
     const noteInvalid = 'errorField' in parsed && parsed.errorField === 'note'
 
@@ -98,7 +98,7 @@ export function createUseGoalProgressEntry({ useReducer, useRef }: GoalProgressE
       setNote: (note: string) => dispatch({ type: 'note', note }),
       errorKey: draft.submitted && !noteInvalid ? parsed.errorKey : null,
       noteErrorKey: draft.submitted && noteInvalid ? parsed.errorKey : null,
-      exceedsTarget: (readTypedNumber(draft.value) ?? 0) > targetValue,
+      exceedsTarget: (readTypedNumber(draft.value, locale) ?? 0) > targetValue,
       isDirty: draft.value !== draft.initialText || draft.note.trim().length > 0,
     }
   }
