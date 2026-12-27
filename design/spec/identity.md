@@ -54,7 +54,7 @@ Priority when two apply: Descansando, Pensando, Feliz, Olhando, Parado.
 
 **Finish it or delete it. Nothing stays at 60%.**
 
-**Wire names.** Old clients and the API read these names, and a person never sees them. They keep their spelling: `proactiveAstraEnabled`, `hasTriedAstra`, the route /api/profile/proactive-astra, `ASTRA_BLOCK_*`, the `setProactiveAstra` offline mutation, `IssuedAstraBlocks`, the `astra_*` flags, the `astra_proactive_item_*` events, `aggregate:astra_ai` and the `set_proactive_astra` MCP tool.
+**Wire names.** Old clients and the API read these names, and a person never sees them. They keep their spelling: `proactiveAstraEnabled`, `hasTriedAstra`, the route /api/profile/proactive-astra, `ASTRA_BLOCK_*`, the `setProactiveAstra` offline mutation, the `astra_*` flags, the `astra_proactive_item_*` events, `aggregate:astra_ai` and the `set_proactive_astra` MCP tool.
 
 ## The accent: warm orange `#C4530F`
 

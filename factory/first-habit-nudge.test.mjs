@@ -44,7 +44,19 @@ const post = async (path, body, token) => {
   return text.startsWith("{") ? JSON.parse(text) : null
 }
 
-/** A person who signs up for the first time: the account row of an earlier run goes away first. */
+const put = async (path, body, token) => {
+  const response = await fetch(`${api}${path}`, {
+    method: "PUT",
+    headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+    body: JSON.stringify(body),
+  })
+  assert.ok(response.ok, `${path} answered ${response.status}: ${await response.text()}`)
+}
+
+/**
+ * A person who signs up for the first time: the account row of an earlier run goes away first.
+ * The web flows sign in as web0 and web1 while this file runs beside them, so these tests use only web2 and web3.
+ */
 async function signUp(email, language = "en") {
   sql(`DELETE FROM "Users" WHERE "Email" = '${email}'`)
   await post("/api/auth/send-code", { email })
@@ -107,7 +119,7 @@ test("an account with no habit and a device gets one message in English, and a r
 })
 
 test("a person who signed up in Portuguese gets the message in Portuguese", { skip: missing }, async () => {
-  const { token, userId } = await signUp(TEST_ACCOUNTS.web0.email, "pt-BR")
+  const { token, userId } = await signUp(TEST_ACCOUNTS.web2.proEmail, "pt-BR")
   await addDevice(token, "portuguese")
   sql(`UPDATE "Users" SET "TimeZone" = '${zoneAt(14)}' WHERE "Id" = '${userId}'`)
   bringForward(await within(20, () => nudgeJob(userId)))
@@ -146,11 +158,15 @@ test("an account that made a habit gets nothing", { skip: missing }, async () =>
 
 test("an account with no device, or with the switch off, gets nothing", { skip: missing }, async () => {
   for (const [email, prepare] of [
-    [TEST_ACCOUNTS.web1.email, async () => {}],
-    [TEST_ACCOUNTS.web1.proEmail, async ({ userId }) => sql(`UPDATE "Users" SET "ProactiveAstraEnabled" = false WHERE "Id" = '${userId}'`)],
+    [TEST_ACCOUNTS.web3.email, async () => {}],
+    [TEST_ACCOUNTS.web3.proEmail, async ({ token, userId }) => {
+      await put("/api/profile/proactive-ai", { enabled: false }, token)
+      assert.equal(sql(`SELECT "ProactiveAiEnabled" FROM "Users" WHERE "Id" = '${userId}'`), "f")
+      assert.equal(sql(`SELECT "ProactiveAstraEnabled" FROM "Users" WHERE "Id" = '${userId}'`), "t", "the API writes only the new column")
+    }],
   ]) {
     const person = await signUp(email)
-    if (email !== TEST_ACCOUNTS.web1.email) await addDevice(person.token, "off")
+    if (email !== TEST_ACCOUNTS.web3.email) await addDevice(person.token, "switched-off")
     await prepare(person)
     sql(`UPDATE "Users" SET "TimeZone" = '${zoneAt(14)}' WHERE "Id" = '${person.userId}'`)
     const jobId = await within(20, () => nudgeJob(person.userId))
