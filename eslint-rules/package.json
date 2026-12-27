@@ -2,7 +2,7 @@
   "name": "@orbit/eslint-rules",
   "version": "0.0.0",
   "private": true,
-  "description": "The local/* ESLint gates that enforce DESIGN.md and the root Code Standards.",
+  "description": "The local/* ESLint gates that enforce DESIGN.md and CODING_STANDARDS.md.",
   "scripts": {
     "test": "vitest run",
     "spacing:generate": "node _spacing-contract.cjs --write",

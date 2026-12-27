@@ -25,7 +25,7 @@ vi.mock('@/lib/motion', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/motion')>()),
   usePrefersReducedMotion: () => motion.reduced,
 }))
-vi.mock('@/lib/plural', () => ({ plural: selectPlural }))
+vi.mock('@orbit/shared/utils/plural', () => ({ plural: selectPlural }))
 
 describe('CelebrationPanel mobile', () => {
   beforeEach(() => {

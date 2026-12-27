@@ -18,7 +18,7 @@ vi.mock('next-intl', () => ({
   useLocale: () => 'en',
 }))
 
-vi.mock('@/lib/plural', () => ({
+vi.mock('@orbit/shared/utils/plural', () => ({
   plural: (text: string) => text,
 }))
 

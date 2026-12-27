@@ -5,7 +5,7 @@ import {
   getNotificationDeleteNoticeSnapshot,
   queuePendingNotificationDelete,
   resetPendingNotificationDeletesForTests,
-} from '@/lib/pending-notification-deletes'
+} from '@orbit/shared/utils/pending-notification-deletes'
 
 const { act, create } = require('react-test-renderer')
 

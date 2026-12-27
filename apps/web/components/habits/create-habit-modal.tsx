@@ -126,7 +126,7 @@ interface CreateHabitModalProps {
   parentHabit?: NormalizedHabit | null
 }
 
-// react-doctor-disable-next-line no-giant-component -- create/sub-habit modal orchestrating the shared form, tag/goal/sub-habit/reminder state, AI-suggest, and dismiss-guard as one flow; extraction deferred to avoid regression without visual QA https://github.com/orbit-habits/orbit-ui-mobile/issues/243
+// react-doctor-disable-next-line no-giant-component -- create and sub-habit modal coordinates the guided form, tag, goal, sub-habit, reminder, AI-suggest, and dismiss-guard state as one flow https://github.com/orbit-habits/orbit-ui-mobile/issues/243
 export function CreateHabitModal({
   open,
   onOpenChange,
@@ -398,7 +398,7 @@ export function CreateHabitModal({
       try {
         const title = data.isGeneral
           ? data.title.trim()
-          : getHabitPhraseTitle(data.title, resolveSupportedLocale(locale), phraseOwnershipRef.current, true)
+          : getHabitPhraseTitle(data.title, resolveSupportedLocale(locale), phraseOwnershipRef.current)
         if (isSubHabitMode) {
           const subRequest = buildSubHabitRequest({ ...data, title }, reminderTimes, tags.selectedTagIds)
           await createSubHabit.mutateAsync({ parentId: parentHabit.id, data: subRequest })

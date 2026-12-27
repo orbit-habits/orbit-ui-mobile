@@ -7,7 +7,7 @@ import { reportsAccountChanged, type ServerActionResult } from '@/app/actions/ac
 import { getHeldAccountId, useAuthStore } from '@/stores/auth-store'
 import { getAccountGeneration } from '@/lib/session-epoch'
 import { translateApiFetchMessage } from '@/lib/api-fetch'
-import { getAccountEventOrigin } from '@/lib/account-event-origin'
+import { getAccountEventOrigin } from '@orbit/shared/query'
 import { useVersionGateStore } from '@/stores/version-gate-store'
 import { reloadStaleBuildOnce } from '@/lib/stale-build-recovery'
 

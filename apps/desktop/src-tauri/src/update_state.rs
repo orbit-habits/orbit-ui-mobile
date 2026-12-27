@@ -325,7 +325,7 @@ impl<T> UpdateState<T> {
             return;
         }
         if self.prompt_pending() {
-            // The native menu is a native confirmation, so it answers the pending dialog and drops the background download reservation (#2056).
+            // The native menu is a native confirmation, so it answers the pending dialog and drops the background download reservation.
             let Some(version) = self.version.clone() else {
                 return;
             };

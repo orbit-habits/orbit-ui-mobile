@@ -79,7 +79,7 @@ export interface GuidedHabitFlowOptions {
   lockedGeneral: boolean | null
   onReminderEnabledChange?: (enabled: boolean) => void
   onSlipAlertEnabledChange?: (enabled: boolean) => void
-  /** The words of the phrase the form applied. The modal removes them from the title it saves, as the full form does. */
+  /** The words of the phrase the form applied. The modal removes them from the title it saves. */
   onPhraseOwnershipChange?: (ownership: HabitPhraseFormOwnership) => void
   locale: string
   timeZone: string | null | undefined
@@ -222,8 +222,8 @@ function clearTypedProposals(proposals: GuidedHabitProposals, read: HabitPhraseR
 }
 
 /**
- * The state of the guided habit flow, shared by web and Android. It is a view over the form state the modal owns,
- * never a second form model: every answer writes the same fields the current form writes, so the request is the
+ * The state of the guided habit flow, shared by web and mobile. It is a view over the form state the modal owns,
+ * never a second form model: every answer writes the modal's habit form fields, so the request is the
  * same. Each app passes its React hooks, its form and its locale. A date typed in the phrase makes a task on that day
  * until a step sets the When. When the phrase loses the date, the date the flow opened with comes back.
  */
@@ -246,7 +246,6 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
       lockedGeneral,
       onReminderEnabledChange,
       onSlipAlertEnabledChange,
-      readsBareInterval: true,
       target: {
         hasSchedule: () => isFlexible || Boolean(frequencyUnit),
         getOwnership: () => ownership.current,
@@ -732,7 +731,7 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
     }, [form, lockedGeneral, switches])
     const answeredController = useAnsweredScheduleController(controller, setProposals, setAnswers, releasePhraseDate, makeHabit, startRepeat)
     const savedTitle = useCallback((title: string, general: boolean) => (
-      mode === 'edit' ? title : general ? title.trim() : getHabitPhraseTitle(title, supportedLocale, ownership.current, true)
+      mode === 'edit' ? title : general ? title.trim() : getHabitPhraseTitle(title, supportedLocale, ownership.current)
     ), [mode, ownership, supportedLocale])
     const shownProposals = useMemo(() => (proposals.time && !watched.dueTime ? { ...proposals, time: false } : proposals), [proposals, watched.dueTime])
 

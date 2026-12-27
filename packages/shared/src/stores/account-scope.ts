@@ -22,3 +22,7 @@ export function createAccountScope(): AccountScope {
     },
   }
 }
+
+export function formatAccountStorageKey(baseKey: string, accountId: string | null): string {
+  return `${baseKey}:${accountId ?? 'signed-out'}`
+}

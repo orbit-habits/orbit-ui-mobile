@@ -30,7 +30,7 @@ afterEach(async () => {
   await vi.dynamicImportSettled()
   const { useAppToastStore } = await import('@/stores/app-toast-store')
   useAppToastStore.setState({ currentToast: null, queue: [] })
-  const { resetPendingNotificationDeletesForTests } = await import('@/lib/pending-notification-deletes')
+  const { resetPendingNotificationDeletesForTests } = await import('@orbit/shared/utils/pending-notification-deletes')
   resetPendingNotificationDeletesForTests()
   await act(async () => { await vi.runAllTimersAsync() })
   vi.restoreAllMocks()
@@ -73,7 +73,7 @@ describe.each(['loading', 'complete'] as const)('document %s', (readyState) => {
 
 it('renders the first failed-delete retry offline and pauses its deadline on hover and focus', async () => {
   const { NotificationDeleteNotice } = await import('@/components/navigation/notification-delete-notice')
-  const { queuePendingNotificationDelete, dismissPendingNotificationDeleteNotice, FAILED_DELETE_NOTICE_LIFE_MS } = await import('@/lib/pending-notification-deletes')
+  const { queuePendingNotificationDelete, dismissPendingNotificationDeleteNotice, FAILED_DELETE_NOTICE_LIFE_MS } = await import('@orbit/shared/utils/pending-notification-deletes')
   const execute = vi.fn().mockRejectedValueOnce(new Error('Offline')).mockResolvedValueOnce(undefined)
   render(<><button type="button">Keep focus</button><NotificationDeleteNotice /></>)
   await waitForFeedbackImport()

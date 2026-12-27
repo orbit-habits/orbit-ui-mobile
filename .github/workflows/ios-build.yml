@@ -3,7 +3,7 @@ name: Mobile iOS Build
 # Compiles the native module graph on main when a native input changes.
 
 on:
-  # A main run saves the compiler cache and the pass marker that pull requests read.
+  # Saves the compiler cache and the pass marker on main.
   push:
     branches: [main]
     paths:
@@ -45,8 +45,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      # The path filter matches the whole pull request diff, so every push of a native change starts this
-      # workflow. A pass recorded for the same native inputs skips the macOS compile.
+      # A pass recorded for the same native inputs skips the macOS compile on push.
       - name: Hash the native inputs
         id: key
         run: echo "value=ios-compile-pass-v1-${{ hashFiles('package.json', 'package-lock.json', 'apps/mobile/package.json', 'apps/mobile/app.json', 'apps/mobile/app.config.js', 'apps/mobile/babel.config.js', 'apps/mobile/metro.config.js', 'apps/mobile/assets/**', 'apps/mobile/locales/**', 'apps/mobile/plugins/**', 'apps/mobile/modules/**', 'apps/mobile/scripts/fix-hoisting.js', 'apps/mobile/__tests__/lib/ios-widget-native.test.ts', 'apps/mobile/__tests__/lib/ios-widget-render.test.ts', 'apps/mobile/__tests__/support/ios-widget-*.swift', '.github/workflows/ios-build.yml') }}" >> "$GITHUB_OUTPUT"
@@ -94,7 +93,7 @@ jobs:
         run: npm ci --prefer-offline --no-audit --fund=false || npm ci --prefer-offline --no-audit --fund=false
       - name: Install the compiler cache
         run: brew install ccache
-      # Keyed on the native inputs only: main saves one entry per input set after a passing compile; a pull request only reads.
+      # Keyed on the native inputs only: main saves one entry per input set after a passing compile.
       - name: Restore compiler outputs
         id: compiler-cache
         uses: actions/cache/restore@v6

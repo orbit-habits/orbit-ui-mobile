@@ -3,7 +3,7 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useTranslations } from 'next-intl'
-import { parseSentence } from '@orbit/shared/utils'
+import { buildUpgradeHref, parseSentence } from '@orbit/shared/utils'
 import { PROFILE_SCENES } from '@orbit/shared/utils/profile-scenes'
 import type { Profile } from '@orbit/shared/types/profile'
 import { PillButton } from '@/components/ui/pill-button'
@@ -49,7 +49,7 @@ export function ProfileAiContent({ profile, patchProfile, top }: Readonly<Profil
   const { config } = useConfig()
   const sentenceKey = config.features.notion_integration?.enabled === true ? 'profile.orbit.sentence' : 'profile.orbit.sentenceNoNotion'
   const pro = Boolean(profile?.hasProAccess)
-  const upgrade = () => router.push('/upgrade?from=%2Fprofile%2Fai')
+  const upgrade = () => router.push(buildUpgradeHref('/profile/ai'))
   if (isSettling || hasReturnError) {
     return (
       <PageScreen top={top} title={t('profile.groups.ai')}>

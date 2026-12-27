@@ -9,6 +9,7 @@ import { ListRow } from '@/components/ui/list-row'
 import { ProBadge } from '@/components/ui/pro-badge'
 import { useProfile } from '@/hooks/use-profile'
 import { useAuthStore } from '@/stores/auth-store'
+import { buildUpgradeHref } from '@orbit/shared/utils'
 import {
   PROFILE_NAV_ITEMS,
   PROFILE_SUBMENUS,
@@ -38,7 +39,7 @@ export function ProfileRows() {
         chevron={false}
         title={t(getProfileNavItemTitleKey(item, 'web'))}
         trailing={item.proBadge && redirectsToUpgrade ? <ProBadge /> : undefined}
-        href={redirectsToUpgrade ? '/upgrade?from=%2Fprofile' : item.route ?? undefined}
+        href={redirectsToUpgrade ? buildUpgradeHref('/profile') : item.route ?? undefined}
         onClick={item.action === 'openWidget' ? () => setShowWidgetInfo(true) : undefined}
       />
     )
@@ -50,7 +51,7 @@ export function ProfileRows() {
     <nav aria-label={t('nav.profile')} data-testid="profile-settings-groups" className="flex min-w-0 flex-col" style={{ gap: 24 }}>
       <div data-testid="profile-settings-group-you" className="k-group">
         {PROFILE_SUBMENUS.map((submenu) => <LeadRow key={submenu.id} href={submenu.route} title={t(submenu.labelKey)} />)}
-        {plan ? <LeadRow href={plan.href && '/upgrade?from=%2Fprofile'} title={t('upgrade.pitchTitle')} value={plan.value} /> : null}
+        {plan ? <LeadRow href={plan.href && buildUpgradeHref('/profile')} title={t('upgrade.pitchTitle')} value={plan.value} /> : null}
       </div>
       <div data-testid="profile-settings-group-more" className="k-duo">
         {more}

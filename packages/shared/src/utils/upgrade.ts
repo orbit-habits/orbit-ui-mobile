@@ -24,6 +24,10 @@ export interface UpgradeDenialInput {
 
 export const DEFAULT_FREE_COLOR_SCHEME: ColorScheme = 'orange'
 
+export function buildUpgradeHref(from?: string): string {
+  return from ? `/upgrade?from=${encodeURIComponent(from)}` : '/upgrade'
+}
+
 function normalizeRequirement(
   requirement: string | null | undefined,
 ): UpgradeEntitlementRequirement | null {

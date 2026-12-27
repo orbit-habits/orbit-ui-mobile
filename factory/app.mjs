@@ -113,7 +113,7 @@ export function must(command, args, options) {
   throw new Error(`${command} ${args.join(" ")}: ${reason.trim().slice(-1500)}`)
 }
 
-/** `must` that leaves the event loop free, so the waits that run beside a long build keep their own clock (#3079). */
+/** `must` that leaves the event loop free, so the waits that run beside a long build keep their own clock. */
 function mustLong(command, args, options) {
   return new Promise((done, fail) => {
     const child = spawn(command, args, { ...options, stdio: ["ignore", "pipe", "pipe"] })
@@ -250,10 +250,7 @@ export async function upServices({ ports }) {
   if (psql(`SELECT 1 FROM pg_database WHERE datname = '${ports.database}'`) !== "1") psql(`CREATE DATABASE ${ports.database}`)
 }
 
-/**
- * The flags that a new database has off and production has on for every person. A renamed flag lists its key and its previous
- * key, so a database of the API before or after the rename gets it.
- */
+/** The flags that a new database has off and production has on for every person. */
 const LIVE_FLAGS = ["ai_block_first", "ai_conversation_recording"]
 export const setFlags = ({ database }, off = []) =>
   psql(`UPDATE "AppFeatureFlags" SET "Enabled" = "Key" NOT IN ('${["", ...off].join("', '")}') WHERE "Key" IN ('${LIVE_FLAGS.join("', '")}')`, database)
@@ -274,7 +271,7 @@ async function upApi(target) {
     await mustLong("dotnet", ["build", "src/Orbit.Api", "-v", "q", "--nologo"], { cwd: api })
     await launchApi(target)
   }
-  // An API that an earlier `up` started and then left at its time limit still has the floor and the flags of the migration (#3078).
+  // An API that an earlier `up` started and then left at its time limit still has the floor and the flags of the migration.
   setFlags(ports)
   // A database with no floor row gets the default floor of the API, which is the development floor.
   if ([DEVELOPMENT_FLOOR, ""].includes(floorOf(ports))) return
@@ -305,13 +302,13 @@ const sentryDsn = (ports) => `http://local@localhost:${ports.sentry}/1`
 async function upSentry(target) {
   const ready = () => answers(`http://localhost:${target.ports.sentry}/transactions`)
   if (tracked(target.state, "sentry") && (await ready())) return
-  // A loaded machine (load average 630) can need more than 30 s to start a node program (#3079).
+  // A loaded machine (load average 630) can need more than 30 s to start a node program.
   await until("The local Sentry", ready, 120, background(target, "sentry", process.execPath, [join(here, "fake-sentry.mjs"), String(target.ports.sentry)], {}))
 }
 
 /**
  * Puts both test accounts of a platform back to a person who finished the first steps and has no data, in English and the theme of the phone.
- * The account reset keeps the language and the theme, and a seed part can change them, so a later flow would open in Portuguese (#3103).
+ * The account reset keeps the language and the theme, and a seed part can change them, so a later flow would open in Portuguese.
  */
 async function freshAccounts({ ports }, platform) {
   forgetSignIns(ports)
@@ -454,7 +451,7 @@ async function startMetro(target) {
       ...process.env,
       ...PHONE_ENV,
       // The dev server serves a lazy import() as a bundle URL under its server root. With the root pinned to apps/mobile,
-      // the chat modules of packages/shared cannot load and the chat panel shows an error (#2958). metro.config.js pins release builds.
+      // the chat modules of packages/shared cannot load and the chat panel shows an error. metro.config.js pins release builds.
       EXPO_NO_METRO_WORKSPACE_ROOT: "0",
       // Keep Metro from generating ignored declarations that alter the factory type check.
       EXPO_NO_TYPESCRIPT_SETUP: "1",
@@ -462,7 +459,7 @@ async function startMetro(target) {
       ORBIT_IOS_APP_STORE_ID: IOS_APP_STORE_ID,
       EXPO_PUBLIC_API_BASE: `http://localhost:${ports.api}`,
       EXPO_PUBLIC_SENTRY_DSN: sentryDsn(ports),
-      // The local API has the same filler Google client, so the Google button opens its page and a flow can finish it (#3098).
+      // The local API has the same filler Google client, so the Google button opens its page and a flow can finish it.
       EXPO_PUBLIC_GOOGLE_CLIENT_ID: "local",
     },
   })
@@ -692,7 +689,7 @@ async function withGooglePage(target, platform, runFlow) {
 const withDeadBundle = (manifest, metroPort, deadPort) => manifest.replace(new RegExp(`(//(?:127\\.0\\.0\\.1|localhost)):${metroPort}/`, "g"), `$1:${deadPort}/`)
 
 // Maestro opens the development build on this loopback fixture, which serves the manifest of Metro with a bundle URL where nothing listens.
-// The iPhone then shows the red screen "Could not connect to development server." of React Native, as when Metro stalls under load (#3100).
+// The iPhone then shows the red screen "Could not connect to development server." of React Native, as when Metro stalls under load.
 async function withDeadDevServer(target, platform, runFlow) {
   if (platform !== "ios") return await runFlow(["-e", "DEAD_SERVER_LINK="])
   const { ports } = target
@@ -737,7 +734,7 @@ async function phoneFlow(target, platform, files) {
 }
 
 /**
- * A flow that picks the next weekday with `parts/next-weekday.js` meets the next month only on the last days of a month (#3113),
+ * A flow that picks the next weekday with `parts/next-weekday.js` meets the next month only on the last days of a month,
  * so on Android the phone moves to the last day of the next month, and the iPhone keeps the real day: each run covers both cases.
  * The phone moves when the flow typed its first text after sign-in, far from the save and from the calendar, because the API keeps
  * its own day: a phone that is ahead of the API at sign-in reads each 15 minute token as expired and refreshes it every 30 seconds.
@@ -776,7 +773,7 @@ export const CLOCK_AHEAD_DAYS = 3
 export const SLOW_REFRESH_MS = 25_000
 
 /**
- * A phone whose clock runs days ahead of the API, with an API under load that answers a refresh after the 10 second wait of the app (#3115).
+ * A phone whose clock runs days ahead of the API, with an API under load that answers a refresh after the 10 second wait of the app.
  * The phone reaches the API through this loopback proxy, which holds each refresh and passes every other request on at once.
  * The simulator has the clock of the Mac, which the other slots share, so the iPhone keeps the real day.
  */
@@ -863,7 +860,7 @@ async function main([command, ...parts]) {
   const target = context()
   if (command === "up") {
     const started = Date.now()
-    // A part that fails first still lets the other part finish, so no `up` leaves the API half built (#3079).
+    // A part that fails first still lets the other part finish, so no `up` leaves the API half built.
     const failed = (await Promise.allSettled([upApi(target), upSentry(target)])).find(({ status }) => status === "rejected")
     if (failed) throw failed.reason
     const [, android, ios] = await Promise.all([

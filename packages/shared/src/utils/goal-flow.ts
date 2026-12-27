@@ -70,8 +70,7 @@ export interface GoalFlowStepError {
 }
 
 /**
- * The hint a step shows on an empty or invalid continue. The same keys the current form shows for the same values:
- * the create sheet requires a title, and the edit modal builds one from the target and the unit when it is empty.
+ * The hint a step shows on an empty or invalid continue: create requires a title, and edit builds one from the target and the unit when it is empty.
  * `complete` is the check before the goal saves: only then an empty unit is a fault.
  */
 export function getGoalFlowStepError(step: GoalFlowStep, draft: GoalFlowStepDraft, mode: GoalFlowOptions['mode'] = 'create', complete = false): GoalFlowStepError | null {

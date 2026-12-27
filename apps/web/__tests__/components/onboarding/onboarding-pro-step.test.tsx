@@ -15,7 +15,7 @@ import en from '@orbit/shared/i18n/en.json'
 import ptBr from '@orbit/shared/i18n/pt-BR.json'
 import { subscriptionPlansFixture } from '@/test-support/hermetic/mock-api/fixtures/subscription-plans'
 import { holdAccount } from '@/__tests__/support/account-change'
-import { plural } from '@/lib/plural'
+import { plural } from '@orbit/shared/utils/plural'
 import { OnboardingProStep, type OnboardingProExit } from '@/components/onboarding/onboarding-pro-step'
 
 const mocks = vi.hoisted(() => ({

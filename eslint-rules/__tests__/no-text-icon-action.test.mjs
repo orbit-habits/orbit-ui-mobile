@@ -11,8 +11,8 @@ const tester = new RuleTester({ languageOptions: { parser, parserOptions: { ecma
 const footerMessages = [require('../../packages/shared/src/i18n/en.json'), require('../../packages/shared/src/i18n/pt-BR.json')]
 
 const sheetCancelOwners = ['web', 'mobile'].flatMap(platform => [
-  ...['ui/confirm-sheet', 'habits/habit-create-actions', 'habits/edit-habit-modal', 'habits/repeat-reminder-detail', 'goals/create-goal-sheet', 'goals/edit-goal-modal', 'goals/goal-detail-drawer/goal-progress-form', 'profile/profile-api-keys', 'referral/referral-drawer', 'chat/pending-operation-card', platform === 'web' ? 'habits/habit-list/move-parent-overlay' : 'habit-list/move-parent-dialog'].map(owner => `/repo/apps/${platform}/components/${owner}.tsx`),
-  ...['edit-name-sheet', 'fresh-start-modal', 'delete-account-modal'].map(owner => `/repo/apps/${platform}/app/(${platform === 'web' ? 'app' : 'tabs'})/profile/_components/${owner}.tsx`),
+  ...['ui/confirm-sheet', 'habits/edit-habit-modal', 'habits/repeat-reminder-detail', 'goals/create-goal-sheet', 'profile/profile-api-keys', 'referral/referral-drawer', 'chat/pending-operation-card', platform === 'web' ? 'habits/habit-list/move-parent-overlay' : 'habit-list/move-parent-dialog'].map(owner => `/repo/apps/${platform}/components/${owner}.tsx`),
+  ...['fresh-start-modal', 'delete-account-modal'].map(owner => `/repo/apps/${platform}/app/(${platform === 'web' ? 'app' : 'tabs'})/profile/_components/${owner}.tsx`),
 ])
 const drawnFooterActions = ['web', 'mobile'].flatMap(platform => [
   { filename: `/repo/apps/${platform}/components/referral/referral-drawer.tsx`, labels: footerMessages.map(messages => messages.referral.drawer.share) },
@@ -26,7 +26,6 @@ tester.run('no-text-icon-action', require('../no-text-icon-action.cjs'), {
     ...drawnFooterActions.flatMap(({ filename, labels }) => labels.map(label => ({ code: `<PillButton size="sm">${label}</PillButton>`, filename }))),
     ...['web', 'mobile'].flatMap(platform => [
       ...['Cancel', 'Cancelar'].map(label => ({ code: `<Button>${label}</Button>`, filename: `/repo/apps/${platform}/components/ui/confirm-sheet.tsx` })),
-      ...['Back', 'Voltar'].map(label => ({ code: `<PillButton>${label}</PillButton>`, filename: `/repo/apps/${platform}/components/ui/pager.tsx` })),
       ...['Share', 'Compartilhar', 'Download', 'Baixar'].map(label => ({ code: `<PillButton>${label}</PillButton>`, filename: `/repo/apps/${platform}/${platform === 'web' ? 'app/(app)/wrapped/_components' : 'components/wrapped'}/wrapped-player.tsx` })),
     ]),
     { code: 'const fixture = <Button>Refresh</Button>', filename: '/repo/apps/web/__tests__/fixture.tsx' },
@@ -44,7 +43,7 @@ tester.run('no-text-icon-action', require('../no-text-icon-action.cjs'), {
     ...drawnFooterActions.filter(({ filename }) => !filename.includes('/referral/')).map(({ filename }) => ({ code: '<PillButton>Cancel</PillButton>', filename, errors: [{ messageId: 'icon' }] })),
     ...['web', 'mobile'].flatMap(platform => [
       { code: '<PillButton>Cancel</PillButton>', filename: `/repo/apps/${platform}/components/ui/other-sheet.tsx`, errors: [{ messageId: 'icon' }] },
-      { code: '<PillButton>Share</PillButton>', filename: `/repo/apps/${platform}/components/ui/pager.tsx`, errors: [{ messageId: 'icon' }] },
+      { code: '<PillButton>Share</PillButton>', filename: `/repo/apps/${platform}/components/ui/confirm-sheet.tsx`, errors: [{ messageId: 'icon' }] },
     ]),
     { code: 'const { t } = useTranslation(); const control = <Pressable>{() => <><Text>{t("common.retry")}</Text></>}</Pressable>', errors: [{ messageId: 'icon' }] },
     ...['Refresh', 'Close', 'Add', 'Edit', 'Delete', 'Share', 'Copy', 'Search', 'Settings', 'More', 'Back', 'Next', 'Previous', 'Expand', 'Atualizar', 'Fechar', 'Adicionar', 'Editar', 'Excluir', 'Apagar', 'Compartilhar', 'Copiar', 'Buscar', 'Configurações', 'Mais', 'Voltar', 'Próximo', 'Anterior', 'Expandir'].map(label => ({ code: `<Button>${label}</Button>`, errors: [{ messageId: 'icon' }] })),

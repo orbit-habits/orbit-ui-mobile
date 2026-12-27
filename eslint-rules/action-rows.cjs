@@ -1,9 +1,6 @@
 const mediumOwners = new Set([
-  'components/habits/habit-create-actions.tsx',
   'components/wrapped/wrapped-cover.tsx',
   'app/(app)/wrapped/_components/wrapped-cover.tsx',
-  'app/(app)/support/_components/support-form.tsx',
-  'app/(app)/support/_components/support-success-state.tsx',
   'app/support.tsx',
 ])
 

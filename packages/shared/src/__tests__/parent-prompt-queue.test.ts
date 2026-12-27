@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { createMockHabit } from '@orbit/shared/__tests__/factories'
-import { computeParentPromptChain, type ParentPromptChain } from '@orbit/shared/utils'
-import { createParentPromptQueue, transitionParentPromptQueue } from '@/components/habits/use-parent-prompt-queue'
+import { createParentPromptQueue, transitionParentPromptQueue } from '../hooks'
+import { computeParentPromptChain, type ParentPromptChain } from '../utils'
+import { createMockHabit } from './factories'
 
 function promptFixture(date = '2026-09-12'): ParentPromptChain {
   const root = createMockHabit({ id: 'root', scheduledDates: [date] })

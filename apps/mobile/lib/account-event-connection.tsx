@@ -2,12 +2,16 @@ import { useEffect, useRef, useState } from 'react'
 import { AppState, type AppStateStatus } from 'react-native'
 import { useQueryClient } from '@tanstack/react-query'
 import {
-  consumeAccountEventStream, invalidateAccountEvent, invalidateAccountQueriesAtFailure, invalidateAccountQueriesBefore,
+  consumeAccountEventStream,
+  getAccountEventOrigin,
+  invalidateAccountEvent,
+  invalidateAccountQueriesAtFailure,
+  invalidateAccountQueriesBefore,
+  setAccountEventOrigin,
 } from '@orbit/shared/query'
 import { useAuthStore } from '@/stores/auth-store'
 import { captureError } from './sentry'
 import { openAccountEventStream } from './account-event-stream'
-import { getAccountEventOrigin, setAccountEventOrigin } from './account-event-origin'
 import { readNativeStart } from './native-start'
 
 // WHY: the native start comes before the JavaScript, and the first account read leaves after this module runs: https://github.com/facebook/react-native/blob/main/packages/react-native/src/private/webapis/performance/ReactNativeStartupTiming.js

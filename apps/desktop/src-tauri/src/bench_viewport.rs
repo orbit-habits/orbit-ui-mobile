@@ -64,7 +64,7 @@ fn fit_page(window: &WebviewWindow, viewport: LogicalSize<f64>) -> tauri::Result
         std::env::var("ORBIT_BENCH_HEIGHT").ok(),
     )
     .map_err(std::io::Error::other)?;
-    // WKWebView bounds include its automatic title-bar inset; use the page's CSS viewport (#1560).
+    // WKWebView bounds include its automatic title-bar inset; use the page's CSS viewport.
     let native = window_size_for_viewport(requested, initial, viewport);
     if requested != viewport {
         window.set_size(native)?;

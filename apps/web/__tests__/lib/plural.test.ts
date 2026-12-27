@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { createTranslator } from 'next-intl'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
-import { plural } from '@/lib/plural'
+import { plural } from '@orbit/shared/utils/plural'
 
 describe('plural', () => {
   it.each([

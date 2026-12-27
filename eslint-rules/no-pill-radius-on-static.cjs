@@ -169,7 +169,7 @@ module.exports = {
     schema: [],
     messages: {
       pillOnStatic:
-        'A pill radius on a static element promises a press that is not there. DESIGN.md keeps radius 999 to `PillButton` and the interactive kit, and "Surface rules" requires controls and content to stay distinct. Use the surface radius, or make this a real control.',
+        'A pill radius on a static element promises a press that is not there. DESIGN.md keeps radius 999 to `PillButton` and the interactive kit, and requires controls and content to stay distinct. Use the surface radius, or make this a real control.',
     },
   },
   create(context) {

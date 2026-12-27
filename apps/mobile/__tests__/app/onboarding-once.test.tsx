@@ -23,7 +23,7 @@ import RootLayout from '@/app/_layout'
 import {
   getNotificationDeleteNoticeSnapshot,
   subscribePendingNotificationDeleteIds,
-} from '@/lib/pending-notification-deletes'
+} from '@orbit/shared/utils/pending-notification-deletes'
 
 const routeState = vi.hoisted(() => ({
   contextEntry: false,

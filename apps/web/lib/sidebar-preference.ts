@@ -28,7 +28,7 @@ function migrateLegacySidebarCollapsed(): boolean {
 /**
  * Reads the saved sidebar preference from the cookie. With no cookie, it moves the value that the
  * old zustand `persist` store kept in `localStorage` key `orbit-shell-store` to the cookie, once,
- * and deletes that key. Remove `migrateLegacySidebarCollapsed` when the old key is gone from the fleet.
+ * and deletes that key.
  * The shell store calls this while its module evaluates: a document that denies the read is reported.
  */
 export function readSidebarCollapsedCookie(): boolean {

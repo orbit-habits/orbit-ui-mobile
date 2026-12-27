@@ -413,7 +413,7 @@ describe.each(locales)('guided onboarding in $locale', ({ locale, messages }) =>
     useOnboardingDraftStore.setState({ introSeen: true })
     mount(locale, messages)
     const phrase = locale === 'en' ? 'Walk every Monday at 18:00' : 'Caminhar toda segunda às 18:00'
-    const created = buildOnboardingHabitInput({ sentence: phrase, locale, emoji: '', reminderEnabled: false, schedule: buildOnboardingScheduleFromPhrase(phrase, locale, true) })
+    const created = buildOnboardingHabitInput({ sentence: phrase, locale, emoji: '', reminderEnabled: false, schedule: buildOnboardingScheduleFromPhrase(phrase, locale) })
     await typePhrase(messages, phrase)
     await act(async () => { press(flow.create) })
     press(flow.back)

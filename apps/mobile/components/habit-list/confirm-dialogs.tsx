@@ -6,7 +6,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { PersonalText } from '@/components/ui/personal-text'
 import { StyleSheet, Text, View } from 'react-native'
 import { ConfirmSheet } from '@/components/ui/confirm-sheet'
-import { plural } from '@/lib/plural'
+import { plural } from '@orbit/shared/utils/plural'
 
 interface HabitListConfirmDialogsProps {
   t: (key: string, params?: Record<string, unknown>) => string

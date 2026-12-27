@@ -2,7 +2,7 @@ name: Desktop Installed Acceptance
 
 on:
   workflow_dispatch:
-  # A main run is the only run of the macOS Developer ID job. The Windows job of a main run reads the pass marker of its pull request.
+  # Runs the macOS Developer ID job and the Windows installed job on main.
   push:
     branches: [main]
     # The installed shell and the harness files it imports; docs and unit tests cannot change its result.
@@ -26,9 +26,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # A pull request runs the Windows job when a file that the job reads changed and no pass exists for those inputs.
-  # The trigger is the shell, the harness and its producer tests, the root manifests and the two local actions.
-  # The key also holds the web app and the shared package that the harness builds and imports, so a later push that changes them runs the job again.
+  # Skips the Windows job on push when a pass already exists for these inputs.
+  # The key also holds the web app and the shared package that the harness builds and imports.
   plan:
     name: Plan desktop acceptance
     runs-on: ubuntu-latest
@@ -66,17 +65,7 @@ jobs:
             echo 'run=false' >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
-            echo 'run=true' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          git diff --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/desktop-paths.txt"
-          # WHY: one awk reads the whole file. A grep pipe into a grep that stops at its first match dies of SIGPIPE under pipefail.
-          if awk '/^apps\/desktop\/|^tools\/desktop-bench\/|^package(-lock)?\.json$|^\.github\/actions\/desktop-(acceptance-setup|nsis-tools)\/|^\.github\/workflows\/desktop-acceptance\.yml$/ && !/^(apps\/desktop|tools\/desktop-bench)\/.*\.md$/ { found = 1 } END { exit !found }' "$RUNNER_TEMP/desktop-paths.txt"; then
-            echo 'run=true' >> "$GITHUB_OUTPUT"
-          else
-            echo 'run=false' >> "$GITHUB_OUTPUT"
-          fi
+          echo 'run=true' >> "$GITHUB_OUTPUT"
 
   installed:
     name: installed (windows-latest)
@@ -116,7 +105,7 @@ jobs:
           save-if: "false"
       - name: Provide the NSIS bundler tools
         uses: ./.github/actions/desktop-nsis-tools
-      # Checks and the web jsdom shards of Unit Tests prove the desktop types and the web bridge on every pull request.
+      # Suites proves the desktop types and the web bridge.
       - name: Test the desktop shell
         run: npm run test -w @orbit/desktop
       - name: Test native context on the runner host
@@ -158,8 +147,6 @@ jobs:
 
   installed-signed:
     name: installed (macos-latest, Developer ID)
-    # A pull request never runs this job, so no fork run takes the signing environment.
-    if: github.event_name != 'pull_request'
     runs-on: macos-latest
     timeout-minutes: 30
     environment:

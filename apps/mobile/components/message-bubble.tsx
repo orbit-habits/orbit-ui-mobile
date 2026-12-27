@@ -1,7 +1,7 @@
 import { ConversationImage } from '@/components/chat/conversation-image'
 import { ConversationReveal } from '@/components/chat/conversation-motion'
 import { useState, useMemo } from "react";
-// react-doctor-disable-next-line rn-prefer-expo-image -- expo-image is not a project dependency; the only <Image> is a transient chat-attachment preview (a per-message URI) where expo-image's disk cache brings no benefit, and adding a native image library is out of scope for a React Doctor burn-down (SDK 57 native-ABI/rebuild risk). https://github.com/orbit-habits/orbit-ui-mobile/issues/243
+// react-doctor-disable-next-line rn-prefer-expo-image -- expo-image is not a project dependency; the only <Image> renders a transient per-message attachment URI where disk caching brings no benefit. https://github.com/orbit-habits/orbit-ui-mobile/issues/243
 import { View, Text, Image, StyleSheet } from "react-native";
 import { useChatNavigation } from "@/hooks/use-chat-navigation";
 import { ArrowUpRight } from "@/components/ui/icons";

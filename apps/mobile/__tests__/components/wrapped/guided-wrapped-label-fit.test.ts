@@ -9,7 +9,6 @@ const WIDTHS = [320, 360, 384, 412] as const
 const CATALOGS = { en, 'pt-BR': ptBR } as const
 const FONTS = {
   title: { family: 'Space Grotesk', size: 28, file: '@expo-google-fonts/space-grotesk/500Medium/SpaceGrotesk_500Medium.ttf' },
-  question: { family: 'Geist', size: 17, file: '@expo-google-fonts/geist/500Medium/Geist_500Medium.ttf' },
   line: { family: 'Geist', size: 16, file: '@expo-google-fonts/geist/400Regular/Geist_400Regular.ttf' },
   option: { family: 'Geist', size: 17, file: '@expo-google-fonts/geist/400Regular/Geist_400Regular.ttf' },
   sheetTitle: { family: 'Geist', size: 22, file: '@expo-google-fonts/geist/500Medium/Geist_500Medium.ttf' },
@@ -48,14 +47,14 @@ const optionWidth = (column: number) => column * OPTION_SHARE - (OPTION_INSET + 
 const cases = WIDTHS.flatMap((width) => (['en', 'pt-BR'] as const).map((locale) => ({ width, locale })))
 
 describe('the guided Wrapped and share labels on Android', () => {
-  it.each(cases)('keeps the cover title, the period question and the Orbit line within two lines and each period on one line at $width in $locale', ({ width, locale }) => {
+  it.each(cases)('keeps the cover title, the cover subtitle and the Orbit line within two lines and each period on one line at $width in $locale', ({ width, locale }) => {
     const copy = CATALOGS[locale].wrapped
     const column = Math.min(BLOCK_MAX, width - SPACING.s16 * 2)
     for (const period of RECAP_SHARE_PERIODS) {
       expect(lineCount(copy.coverTitles[period], column, FONTS.title), copy.coverTitles[period]).toBeLessThanOrEqual(2)
       expect(textWidth(copy.periods[period], FONTS.option), copy.periods[period]).toBeLessThanOrEqual(optionWidth(column))
     }
-    expect(lineCount(copy.periodQuestion, column, FONTS.question), copy.periodQuestion).toBeLessThanOrEqual(2)
+    expect(lineCount(copy.coverSubtitle, Math.min(LINE_MAX, column), FONTS.line), copy.coverSubtitle).toBeLessThanOrEqual(2)
     expect(lineCount(copy.error, Math.min(LINE_MAX, column), FONTS.line), copy.error).toBeLessThanOrEqual(2)
   })
 

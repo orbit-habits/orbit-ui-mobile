@@ -4,9 +4,6 @@ inputs:
   lockfile:
     description: Lockfile whose hash names the cache entry
     default: package-lock.json
-  restore-older-entry:
-    description: The string false restores only the entry of this lockfile, for a job that saves on a miss
-    default: 'true'
 outputs:
   cache-hit:
     description: The string true when the entry of this lockfile was restored
@@ -25,7 +22,7 @@ runs:
       id: directory
       shell: bash
       run: echo "path=$(npm config get cache)" >> "$GITHUB_OUTPUT"
-    # WHY: jobs that save skip prefix fallback so tarballs do not accumulate, and macOS skips the cache because it saved no time.
+    # WHY: macOS skips the cache because it saved no time.
     - name: Restore the npm cache
       id: restore
       if: runner.os != 'macOS'
@@ -36,4 +33,4 @@ runs:
       with:
         path: ${{ steps.directory.outputs.path }}
         key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(inputs.lockfile) }}
-        restore-keys: ${{ inputs.restore-older-entry == 'true' && format('npm-{0}-{1}-', runner.os, runner.arch) || '' }}
+        restore-keys: ${{ format('npm-{0}-{1}-', runner.os, runner.arch) }}

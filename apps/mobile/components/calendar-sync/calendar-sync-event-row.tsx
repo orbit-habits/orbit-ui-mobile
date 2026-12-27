@@ -8,7 +8,7 @@ import { usePaperTokens } from '@/components/kit/paper'
 import { Bell, Check, ChevronDown, X } from '@/components/ui/icons'
 import { useDateFormat } from '@/hooks/use-date-format'
 import { useTimeFormat } from '@/hooks/use-time-format'
-import { plural } from '@/lib/plural'
+import { plural } from '@orbit/shared/utils/plural'
 import {
   formatCalendarSyncRecurrenceWords,
   getCalendarSyncImportIssue,

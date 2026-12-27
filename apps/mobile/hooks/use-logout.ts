@@ -5,7 +5,7 @@ import { getSessionGeneration, useAuthStore } from '@/stores/auth-store'
 /**
  * Signs the user out and routes to the login screen. Navigation lives here (the component
  * layer), not inside the auth store's `logout`: an imperative navigation during store
- * teardown caused a grey-screen crash (#170), so `logout` stays navigation-free.
+ * teardown caused a grey-screen crash, so `logout` stays navigation-free.
  */
 export function useLogout(): (observedCredential?: ReturnType<typeof getSessionGeneration>) => Promise<void> {
   const router = useRouter()

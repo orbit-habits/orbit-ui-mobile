@@ -18,7 +18,6 @@ function hierarchy(text, overrides = {}) {
   return `<?xml version="1.0" encoding="UTF-8"?><hierarchy rotation="0"><node ${Object.entries(attributes).map(([key, value]) => `${key}="${value}"`).join(" ")}/></hierarchy>`
 }
 
-// Accessibility XML from Android Startup run 41954728677, with its update dialog also removed.
 // An Application Not Responding dialog stays on top until a tap lands inside its Wait control.
 // anr.after lists capture counts (default [0]); the dialog opens once per entry, when that many replayed screens have shown.
 // The focus line follows AOSP android15-release: DisplayContent.dump prints "  mCurrentFocus=" + WindowState.toString(),
@@ -78,10 +77,10 @@ function replayBoot(name, screens, logcat = "I ReactNativeJS: Running applicatio
 }
 
 function checkRecordedStartup() {
-  const screen = (name) => readFileSync(join(REPO_ROOT, "tools/__tests__/fixtures", `android-startup-${name}.xml`), "utf8")
+  const screen = (file) => readFileSync(join(REPO_ROOT, "tools/__tests__/fixtures", file), "utf8")
   // Recorded dump of a cold start after clearing storage: the app opens the first intro screen.
-  const onboarding = screen("intro")
-  const blocked = screen("update-required")
+  const onboarding = screen("android-startup-intro.xml")
+  const blocked = screen("android-startup-update-required.xml")
   const ready = replayBoot("ready", [onboarding])
   T("android-boot: the recorded intro screen is the first screen", firstScreenRendered(onboarding, packageName, markers) && ready.status === 0 && ready.verdict.trim() === "passed", ready.verdict + ready.stderr)
   for (const [name, screens] of [["update", [blocked]], ["deferred-update", [onboarding, blocked]]]) {
@@ -95,7 +94,7 @@ function checkRecordedStartup() {
   checkFailedCapture(onboarding)
 }
 
-// Android AAB first screen run 42579171293: uiautomator dump wrote no file, so adb exec-out cat returned this text with status 0.
+// When uiautomator dump writes no file, adb exec-out cat returns this text with status 0.
 const FAILED_CAPTURE = "cat: /sdcard/orbit-boot.xml: No such file or directory\n"
 
 function checkFailedCapture(onboarding) {
@@ -115,7 +114,7 @@ function checkFailedCapture(onboarding) {
   T("android-boot: a malformed real dump never passes", malformed.status !== 0 && malformed.verdict.trim() !== "passed", malformed.verdict + malformed.stderr)
 }
 
-// Accessibility XML from Android Release run 42077921045: a launcher ANR dialog covers the drawing app.
+// A launcher ANR dialog can cover the app during startup.
 function checkApplicationNotResponding(onboarding) {
   const dialog = readFileSync(join(REPO_ROOT, "tools/__tests__/fixtures/android-startup-anr-dialog.xml"), "utf8")
   const wait = notRespondingWaitControl(dialog)

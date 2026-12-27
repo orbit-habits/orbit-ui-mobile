@@ -4,10 +4,20 @@ import { captureError } from '@/lib/sentry'
 import { afterEach, expect, it, vi } from 'vitest'
 import TestRenderer, { act } from 'react-test-renderer'
 import { focusManager, QueryObserver } from '@tanstack/react-query'
-import { calendarKeys, checklistTemplateKeys, gamificationKeys, goalKeys, habitKeys, notificationKeys, profileKeys, tagKeys } from '@orbit/shared/query'
+import {
+  calendarKeys,
+  checklistTemplateKeys,
+  gamificationKeys,
+  getAccountEventOrigin,
+  goalKeys,
+  habitKeys,
+  notificationKeys,
+  profileKeys,
+  setAccountEventOrigin,
+  tagKeys,
+} from '@orbit/shared/query'
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
 import { AccountEventConnection } from '@/lib/account-event-connection'
-import { getAccountEventOrigin, setAccountEventOrigin } from '@/lib/account-event-origin'
 import { QUERY_CACHE_VERSION, queryClient, restoreQueryCache, setQueryCacheScope } from '@/lib/query-client'
 
 const readyFrame = 'event: ready\ndata: {"connectionId":"mobile"}\n\n'

@@ -215,7 +215,6 @@ export function computeParentPromptProgress(
     let loggedDone = 0
     let slippedDone = 0
 
-    // WHY: API dateFrom/user-today populates flexible progress; general habits cannot be skipped. https://linear.app/useorbitai/issue/ORB-86
     const isServerKnownSkip =
       child.isFlexible &&
       child.flexibleTarget != null &&

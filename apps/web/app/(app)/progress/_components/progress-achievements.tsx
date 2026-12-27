@@ -3,7 +3,7 @@
 import type { CSSProperties } from 'react'
 import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
-import { getGamificationLevelTitleKey, splitProgressAchievements } from '@orbit/shared/utils'
+import { buildUpgradeHref, getGamificationLevelTitleKey, splitProgressAchievements } from '@orbit/shared/utils'
 import type { Achievement } from '@orbit/shared/types/gamification'
 import { BigTitle } from '@/components/kit/big-title'
 import { MomentScreen, PageScreen } from '@/components/kit/screens'
@@ -42,7 +42,7 @@ export function AchievementsPage({ access }: Readonly<{ access: GamificationAcce
   const { gamification, available } = access
   const back = <TopBar onBack={() => router.replace('/progress')} backLabel={t('progressScreen.back')} />
   if (!available) {
-    return <MomentScreen bar={false} top={back} scene={{ act: 'cup', options: { target: 'sky', party: false } }} title={t('progressSun.awardsTitle')} line={t('progressScreen.achievements.lockedBody')} ways={<PillLink href="/upgrade?from=%2Fprogress">{t('progressScreen.achievements.lockedAction')}</PillLink>} />
+    return <MomentScreen bar={false} top={back} scene={{ act: 'cup', options: { target: 'sky', party: false } }} title={t('progressSun.awardsTitle')} line={t('progressScreen.achievements.lockedBody')} ways={<PillLink href={buildUpgradeHref('/progress')}>{t('progressScreen.achievements.lockedAction')}</PillLink>} />
   }
   const profile = gamification.profile
   if (!profile) return null

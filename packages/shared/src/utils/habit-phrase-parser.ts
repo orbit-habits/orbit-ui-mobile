@@ -844,14 +844,9 @@ export function readHabitPhrase(text: string, locale: SupportedLocale): HabitPhr
   }
 }
 
-/** The one rule for a repeat in the words: a cadence, or a bare interval such as "every 2 weeks". The guided flow and onboarding both read it here. */
+/** The one rule for a repeat in the words: a cadence, or a bare interval such as "every 2 weeks". The habit flow and onboarding both read it here. */
 export function habitPhraseRepeats(read: Pick<HabitPhraseRead, 'cadence' | 'intervalWeeks'>): boolean {
   return read.cadence !== null || read.intervalWeeks !== null
-}
-
-/** The repeat a habit form takes from the words. Only the guided flow takes a bare interval; the full form applies a cadence alone and keeps the interval words in the title. */
-export function habitPhraseFormRepeats(read: Pick<HabitPhraseRead, 'cadence' | 'intervalWeeks'>, readsBareInterval: boolean): boolean {
-  return readsBareInterval ? habitPhraseRepeats(read) : read.cadence !== null
 }
 
 export function segmentHabitPhrase(text: string, consumed: readonly HabitPhraseToken[]): HabitPhraseSegment[] {

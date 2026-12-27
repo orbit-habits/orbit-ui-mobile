@@ -11,7 +11,7 @@ import { useAuthStore } from '@/stores/auth-store'
 import { buildSessionRefreshHeaders } from '@/lib/session-refresh'
 import { API } from '@orbit/shared/api'
 import { AccountEventConnection } from '@/lib/account-event-connection'
-import { getAccountEventOrigin, setAccountEventOrigin } from '@/lib/account-event-origin'
+import { getAccountEventOrigin, setAccountEventOrigin } from '@orbit/shared/query'
 
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn() }))
 

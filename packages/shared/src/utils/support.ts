@@ -68,7 +68,7 @@ export function getSupportSendReasonKey({
   return null
 }
 
-/** Each subject: the label of the current form, and the shorter quick option of the guided flow, which holds one line at 320. */
+/** Each support subject, with its full label key and its shorter quick-option key that fits one line at 320 px. */
 export const SUPPORT_SUBJECT_OPTIONS = [
   {
     id: 'problem',

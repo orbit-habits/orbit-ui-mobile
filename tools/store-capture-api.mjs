@@ -11,8 +11,8 @@ import { pathToFileURL } from "node:url"
 
 export const STORE_DB = "orbit_store_capture"
 export const STORE_ROLE = "orbit_store_role"
-const DEFAULT_WORKTREE = join(homedir(), ".ecliptic-build", "wt", "orbit-store-api-capture")
-const DEFAULT_LOG = join(homedir(), ".ecliptic-build", "shots", "store-work", "orbit-api.log")
+const DEFAULT_WORKTREE = join(homedir(), ".orbit-build", "wt", "orbit-store-api-capture")
+const DEFAULT_LOG = join(homedir(), ".orbit-build", "shots", "store-work", "orbit-api.log")
 
 const USAGE = `usage: store-capture-api.mjs [--api-dir <dir>] [--worktree <dir>] [--ref <ref>] [--port <port>] [--upstream-port <port>] -- <command> [args...]
 

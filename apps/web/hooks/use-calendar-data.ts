@@ -65,8 +65,7 @@ export function useCalendarData(currentMonth: Date, todayKey?: string) {
   return pickQueryFields(query, ['dayMap', 'error', 'isFetching', 'isLoading', 'refresh'], { loadingDayMap })
 }
 
-/** Calendar entries for an arbitrary contiguous date range, powering the
- *  web-only week and custom-range time-grid views. Disabled in month view. */
+/** Calendar entries for an arbitrary contiguous date range outside month view (week, custom range and agenda). */
 export function useCalendarRange(rangeStart: Date, rangeEnd: Date, enabled = true, todayKey?: string) {
   return useCalendarRangeQuery(
     formatAPIDate(rangeStart),

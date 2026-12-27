@@ -61,7 +61,7 @@ Facts that the code does not hold.
 
 - Staging and production install side by side.
   - The `internal` track builds `org.useorbit.app.staging` ("Orbit Staging"). It is its own Play app with the same testers, and it calls the staging API.
-  - The `production` track builds `org.useorbit.app` and calls the production API. The app is on it since 2026-12-22. The `open` track is from before the launch, and the workflow refuses it.
+  - The `production` track builds `org.useorbit.app` and calls the production API. The `open` track is from before the launch, and the workflow refuses it.
 - The Firebase config for both packages is the `GOOGLE_SERVICES_JSON` secret of the `android-internal` environment. The other tracks use the repository secret.
 - Orbit Staging has its own app signing key. SHA-256: `62:AC:19:77:F5:55:4E:89:4B:09:C3:21:F6:E4:0B:C8:27:77:37:3F:0A:F8:FE:A1:F1:23:CE:67:D2:FD:59:AA`. Each App Link host in its manifest needs that key in `assetlinks.json`.
 - A binary never moves between tracks, because its API base is fixed when the build runs.
@@ -93,7 +93,7 @@ Facts that the code does not hold.
 - Approve the App Link: `adb shell pm set-app-links --package org.useorbit.app STATE_APPROVED app.useorbit.org`.
 - Skip the first run of Chrome. Write `_ --disable-fre --no-default-browser-check --no-first-run` to `/data/local/tmp/chrome-command-line`, then run `adb shell am set-debug-app --persistent com.android.chrome`.
 - To deliver a Google redirect with no password, read `state` from the Custom Tab over `adb forward tcp:9333 localabstract:chrome_devtools_remote`. Inject a link to `https://app.useorbit.org/auth-callback?state=<state>&code=<fake>` through DevTools. Tap the link.
-- A device bug repro may boot a separate throwaway AVD. Never use the owner's `Orbit_Pixel_9_API_35`, never sign in as the owner, and delete the AVD after the proof.
+- A device bug repro may boot a separate throwaway AVD. Never use a personal AVD, never sign in as the owner, and delete the AVD after the proof.
 
 ## Instrumented local build
 

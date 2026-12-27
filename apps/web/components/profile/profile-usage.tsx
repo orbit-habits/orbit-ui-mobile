@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useLocale, useTranslations } from 'next-intl'
 import type { CSSProperties } from 'react'
-import { createAiAllowanceTranslator } from '@orbit/shared/utils'
+import { buildUpgradeHref, createAiAllowanceTranslator } from '@orbit/shared/utils'
 import { getProfileTrialEndHint } from '@orbit/shared/utils/profile-navigation'
 import type { Profile } from '@orbit/shared/types/profile'
 import { Caption } from '@/components/kit/words'
@@ -32,7 +32,7 @@ export function ProfileUsage({ profile }: Readonly<{ profile: Profile }>) {
       {profile.isLifetimePro ? (
         <div className="k-goal">{lane}</div>
       ) : (
-        <Link href="/upgrade?from=%2Fprofile" className="k-goal" aria-label={`${translate('profile.allowance.title')}. ${usage}. ${t('profile.allowance.left', { count: left })}. ${renewal}${t(manage ? 'profile.allowance.manageSubscription' : 'profile.allowance.seePro')}`}>{lane}</Link>
+        <Link href={buildUpgradeHref('/profile')} className="k-goal" aria-label={`${translate('profile.allowance.title')}. ${usage}. ${t('profile.allowance.left', { count: left })}. ${renewal}${t(manage ? 'profile.allowance.manageSubscription' : 'profile.allowance.seePro')}`}>{lane}</Link>
       )}
       {spent ? <Caption>{translate('profile.allowance.spent')}</Caption> : null}
       {trialHint ? <Caption>{trialHint}</Caption> : null}

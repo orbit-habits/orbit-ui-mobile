@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { parseShowGeneralOnTodayPreference } from '@orbit/shared/utils'
-import { getAccountId, useAccountId } from './account-scope'
-import { accountStorageKey } from './account-storage-key'
+import { accountStorageKey, getAccountId, useAccountId } from './account-scope'
 
 const STORAGE_KEY = 'orbit_show_general_on_today'
 const writeListeners = new Set<() => void>()

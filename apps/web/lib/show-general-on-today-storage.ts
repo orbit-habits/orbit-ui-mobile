@@ -1,5 +1,5 @@
 import { parseShowGeneralOnTodayPreference } from '@orbit/shared/utils'
-import { accountStorageKey } from './account-storage-key'
+import { accountStorageKey } from './account-scope'
 
 const STORAGE_KEY = 'orbit_show_general_on_today'
 

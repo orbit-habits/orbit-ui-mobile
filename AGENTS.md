@@ -1,6 +1,6 @@
 # Orbit
 
-Orbit is a personal habit tracker with an AI. This repository holds its apps: `apps/web` (Next.js), `apps/mobile` (Expo, Android and iPhone), `apps/desktop` (Tauri shell of the web app) and `packages/shared` (types, texts, rules and tokens). The API is `orbit-api`. The site is `orbit-landing-page`.
+Orbit is an AI that tracks habits. This repository holds its apps: `apps/web` (Next.js), `apps/mobile` (Expo, Android and iPhone), `apps/desktop` (Tauri shell of the web app), `packages/shared` (types, texts, rules and tokens) and `packages/scene` (3D scene engine). The API is `orbit-api`. The site is `orbit-landing-page`.
 
 ## Run it
 

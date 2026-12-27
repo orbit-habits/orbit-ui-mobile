@@ -70,7 +70,7 @@ Repeat reminders register the `orbit-repeat-reminder` category on macOS and add 
 
 Native settings store the device UUID, account ownership, language and push endpoints, never BFF session credentials. Each attempted renewal is persisted atomically before the API write. Only an accepted registration becomes confirmed. Sign-out revokes both confirmed and uncertain endpoints before clearing sign-in; a failed revocation preserves sign-in for retry. Replacement sessions pause the previous account's native delivery. Native registration and settings commands validate the main window's exact deployed origin as well as its capability.
 
-Server delivery also requires the Apple APNs credentials or the Azure WNS sender credentials described in [the API delivery contract](https://github.com/thomasluizon/orbit-api/pull/922). Unit tests do not establish live delivery without those accounts, provisioning and installed-app acceptance.
+Server delivery also requires the Apple APNs credentials or the Azure WNS sender credentials described in [the API delivery contract](https://github.com/orbit-habits/orbit-api/pull/922). Unit tests do not establish live delivery without those accounts, provisioning and installed-app acceptance.
 
 ## Build
 
@@ -85,7 +85,7 @@ npm run build:staging -w @orbit/desktop -- --no-sign --target aarch64-pc-windows
 
 Build on the target operating system with the matching Rust target installed. macOS produces an app bundle; Windows produces an NSIS installer that installs WebView2 if required. Build output lives under `src-tauri/target/<target>/release/bundle`. `--debug` selects the debug output directory. These development artifacts are unsigned and are not landing-page downloads.
 
-The `Desktop Build` workflow compiles and packages on native runners. A pull request, a `main` push and a manual dispatch each build all four targets. A pull request builds only when it changes `.github/workflows/desktop-build.yml` or a non-Markdown file of `apps/desktop/`, and a recorded pass for the same inputs skips the build. Only a run on `main` saves the Rust compile cache that pull requests read. The workflow uploads macOS bundles as tar archives to preserve executable permissions and uploads Windows installers directly. It never opens the application, signs a release, publishes downloads or changes the web release pipeline.
+The `Desktop Build` workflow compiles and packages on native runners. A `main` push that changes its inputs and a manual dispatch each build all four targets, skipping on push when a recorded pass already exists for the same shell inputs. A run on `main` saves the Rust compile cache. The workflow uploads macOS bundles as tar archives to preserve executable permissions and uploads Windows installers directly. It never opens the application, signs a release, publishes downloads or changes the web release pipeline.
 
 ## Publish an updater release
 
@@ -141,10 +141,6 @@ Vitest validates the merged environment and platform configurations against the 
 
 These tests do not prove operating-system protocol delivery, native menu dispatch, tray interaction, login registration, monitor movement or installed-webview behavior. Those lifecycle checks, Google and email-code sign-in, persistent sessions, habit logging and Orbit streaming still require installed-app acceptance on macOS and Windows. Native menu and webview screen-reader acceptance also remains an installed-app check.
 
-## Remaining desktop work
-
-Tracks #1560. Live native reminder acceptance, landing downloads, installed-app recording and screen-reader acceptance remain separate delivery steps.
-
 ## Web releases and compatibility
 
 The publisher verifies the channel manifest signature and resolves its versioned Git tag before comparing `apps/desktop`, the root package files and the desktop workflows. A missing channel starts at version `0.1.0`; an existing channel advances beyond every reserved version tag. Automatic releases retain the selected web SHA as the immutable artifact tag's target. Channel read failures and missing baseline tags stop publication. Channel jobs are serialized, including manual recovery releases.
@@ -153,4 +149,4 @@ The publisher verifies the channel manifest signature and resolves its versioned
 
 The account-bound checkpoint retains messages, structured reply state, image previews, draft and Orbit visibility. A web-only restart uses session storage. A shell restart uses a one-use local-storage checkpoint so it survives the process exit. Both expire after five minutes, are consumed only for the held account, and are removed on account reset. Storage failure keeps the existing window open with an explicit retry. The persisted native resume location contains only the current same-origin URL without its query and fragment on every route, and is consumed on the next launch.
 
-Rust advertises guarded update support through an origin-scoped initialization flag. Shells without that flag receive web update offers without calling the new command. Their existing native menu remains the shell update path. An already incompatible shell keeps the translated menu instructions after hydration; shells supporting the guarded command can also show the in-app update notice there. A running compatible window retains its content when a release raises the shell floor, until Restart is chosen. Copy in both locales follows the existing update banner and Android action labels. Copy approval through `/second-opinion` belongs to the release coordinator.
+Rust advertises guarded update support through an origin-scoped initialization flag. Shells without that flag receive web update offers without calling the new command. Their existing native menu remains the shell update path. An already incompatible shell keeps the translated menu instructions after hydration; shells supporting the guarded command can also show the in-app update notice there. A running compatible window retains its content when a release raises the shell floor, until Restart is chosen. Copy in both locales follows the existing update banner and Android action labels.

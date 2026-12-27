@@ -1,3 +1,4 @@
+import { resolve } from 'node:path'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, render, renderHook, fireEvent } from '@testing-library/react'
 import { readAppNavigationHistory, updateAppNavigationHistory } from '@/lib/app-navigation-history'
@@ -67,24 +68,26 @@ beforeEach(() => {
 
 afterEach(() => vi.useRealTimers())
 
+const paletteScript = resolve(__dirname, '../../../desktop/src-tauri/src/palette.js')
+
 describe('useKeyboardShortcuts', () => {
   it.each([false, true])('opens from the real desktop menu bridge with a typing target: %s', async (typing) => {
     const view = render(<Harness />)
     if (typing) view.getByTestId('field').focus()
-    await act(async () => { await import('../../../desktop/src-tauri/src/palette.js') })
+    await act(async () => { await import(paletteScript) })
     expect(mockTogglePalette).toHaveBeenCalledExactlyOnceWith()
   })
 
   it('keeps desktop menu palette actions behind the existing modal focus guard', async () => {
     modalFocusOwnerOpen = true
     render(<Harness />)
-    await act(async () => { await import('../../../desktop/src-tauri/src/palette.js') })
+    await act(async () => { await import(paletteScript) })
     expect(mockTogglePalette).not.toHaveBeenCalled()
   })
 
   it('does not open from the desktop menu when shell navigation is disabled', async () => {
     render(<Harness enabled={false} />)
-    await act(async () => { await import('../../../desktop/src-tauri/src/palette.js') })
+    await act(async () => { await import(paletteScript) })
     expect(mockTogglePalette).not.toHaveBeenCalled()
   })
 
@@ -92,14 +95,14 @@ describe('useKeyboardShortcuts', () => {
     paletteOpen = true
     modalFocusOwnerOpen = true
     render(<Harness />)
-    await act(async () => { await import('../../../desktop/src-tauri/src/palette.js') })
+    await act(async () => { await import(paletteScript) })
     expect(mockTogglePalette).toHaveBeenCalledExactlyOnceWith()
   })
 
   it('stops handling native palette requests after the shortcut owner unmounts', async () => {
     const view = render(<Harness />)
     view.unmount()
-    await act(async () => { await import('../../../desktop/src-tauri/src/palette.js') })
+    await act(async () => { await import(paletteScript) })
     expect(mockTogglePalette).not.toHaveBeenCalled()
   })
 

@@ -40,7 +40,7 @@ import {
   queuePendingNotificationDelete,
   resetPendingNotificationDeletesForTests,
   retryFailedNotificationDelete,
-} from '@/lib/pending-notification-deletes'
+} from '@orbit/shared/utils/pending-notification-deletes'
 import { useUIStore } from '@/stores/ui-store'
 import { getAccountId, setAccountId } from '@/lib/account-scope'
 import * as accountScopedState from '@/lib/account-scoped-state'

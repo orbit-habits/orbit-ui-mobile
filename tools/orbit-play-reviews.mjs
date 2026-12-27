@@ -3,9 +3,8 @@
  * The store reviews of Orbit for the hourly intake of the factory (`factory/intake.mjs`). The store keys live only in GitHub
  * Actions, so `orbit-play-reviews.yml` reads the reviews there and uploads them as artifacts, and `reviewCycle` on the Mac
  * starts that workflow, waits for its run and reads the artifacts. Nothing here replies to a review.
- * Restored from `tools/orbit-play-reviews.mjs` at 3d70e9ed6^ (orbit-habits/orbit-tickets#2236).
  *
- * Fields: https://androidpublisher.googleapis.com/$discovery/rest?version=v3 (revision 20261216, read 2026-12-23):
+ * Fields: https://androidpublisher.googleapis.com/$discovery/rest?version=v3:
  * reviews.list (maxResults, token; reviews[].reviewId, authorName, comments[].userComment.text, starRating,
  * reviewerLanguage, lastModified.seconds, lastModified.nanos, appVersionName, androidOsVersion, device; tokenPagination.nextPageToken).
  * https://developers.google.com/android-publisher/reply-to-reviews: the list holds reviews with a comment, created or changed in the last week.

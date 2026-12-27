@@ -6,7 +6,7 @@ import { useTranslations } from 'next-intl'
 import { Bell } from '@/components/ui/icons'
 import { IconButton } from '@/components/ui/icon-button'
 import { useVisibleUnreadCount } from '@/hooks/use-notification-inbox'
-import { plural } from '@/lib/plural'
+import { plural } from '@orbit/shared/utils/plural'
 import { setRouteTransitionIntent } from '@/lib/motion/route-intent'
 import { requestHabitCreateNavigation } from '@/hooks/use-habit-create-navigation-guard'
 

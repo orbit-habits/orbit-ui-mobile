@@ -50,8 +50,7 @@ export const words = (list, on = -1, { to = [], cls = "", none = -1, says = [] }
 /** Doors to other questions, as a grid of icons. `on`: the doors that already have an answer. */
 export const tiles = (list, { on = [] } = {}) => `<div class="tiles">${list.map(([icon, label, to]) => `<button type="button"${go(to)}><span class="pic">${i(icon, 24, 1.6)}${on.includes(to) ? `<i>${i("check", 16, 2.6)}</i>` : ""}</span><span>${label}</span></button>`).join("")}</div>`;
 
-/** The sentence. A word that a person can change is a button. */
-/** A full stop or a comma stays with its word, also when the word breaks in two lines. `many`: a long sentence is smaller on a small phone. */
+/** The sentence. A word that a person can change is a button. A full stop or a comma stays with its word, also when the word breaks in two lines. `many`: a long sentence is smaller on a small phone. */
 export const say = (html, cls = "") => `<p class="say ${html.split('role="button"').length > 3 ? "many" : ""} ${cls}">${html.replace(/(<a role="button" tabindex="0" class="on"(?:(?!<\/a>).)*<\/a>)([.,?])/g, '<span class="tie">$1$2</span>')}</p>`;
 /** The question of now. It stands below what the person already said, and it is a whole question. */
 export const ask = (question) => ` <span class="q">${question}</span>`;
@@ -80,9 +79,9 @@ export const field = (hint, { value = "", icon = "", error = "", on = false, tal
 export const code = (digits = "", bad = false) => `<div class="code${bad ? " bad" : ""}">${Array.from({ length: 6 }, (_, k) => `<span class="${k === digits.length ? "now" : ""}">${digits[k] ?? ""}</span>`).join("")}</div>`;
 
 export const check = (on, name) => `<button type="button" class="check${on ? " on" : ""}" data-check aria-pressed="${Boolean(on)}" aria-label="${name}"><i>${i("check", 15, 3.2)}</i></button>`;
-/** One habit of a list. */
 /** The first letter of a habit with no emoji, in a quiet circle. */
 const letter = (name) => `<span class="letter">${name[0].toUpperCase()}</span>`;
+/** One habit of a list. */
 export const row = ({ letters = false, emoji, name, meta = "", done = false, late = false, to = "habit", kids = "", child = false, more = "", pick = null, mark = true, cls = "" }) => `<div class="row${done ? " done" : ""}${child ? " child" : ""} ${cls}" data-row>${pick === null ? "" : `<span class="dot${pick ? " on" : ""}">${i("check", 14, 3.2)}</span>`}<button type="button" class="open"${go(to)}>${emoji || letters ? `<span class="emo">${emoji || letter(name)}</span>` : ""}<span class="txt"><b>${name}</b>${meta || late ? `<small>${late ? `<em>${t("habits.overdue")}</em>${meta ? " · " : ""}` : ""}${meta}</small>` : ""}</span></button>${kids}${more}${mark ? check(done, name) : ""}</div>`;
 /** One line of a list of settings. */
 export function cell(label, { icon = "", value = "", to = "", on = null, note = "", kind = "", right = "" } = {}) {
@@ -248,7 +247,7 @@ export const HABITS = {
   stretch: { emoji: "🧘", name: () => L("Alongar", "Stretch") },
 };
 export const kid = () => [L("Louça", "Dishes"), L("Roupa", "Laundry"), L("Banheiro", "Bathroom")];
-/** The habits that have an object of the film. */
+/** The habits that have a 3D object. */
 export const OBJECT = { wake: "clock", pill: "bottle", water: "glass", run: "shoe", read: "book", home: "house", plant: "plant" };
 export const habit = (id, more = {}) => { const it = HABITS[id]; return row({ emoji: it.emoji, name: it.name(), meta: it.time ? at(it.time) : it.extra ? it.extra : it.kids ? t("habits.rowProgress", { done: 0, total: it.kids }) : "", ...more }); };
 export const ME = { name: "Marina", mail: () => L("marina@exemplo.com", "marina@example.com") };

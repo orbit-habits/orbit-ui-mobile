@@ -144,11 +144,9 @@ export default [
       "local/no-fullbleed-button": "error",
       "local/no-unjustified-disable": "error",
       // Shared is pure cross-platform TS with no logger and no UI console; any
-      // console usage here reaches both bundles. Web and mobile already carry
-      // this at error; the gap was flagged by the rule-vs-gate audit.
-            "no-console": "error",
+      // console usage here reaches both bundles.
+      "no-console": "error",
 
-      // The #539 gates with a surface in pure data. This package is clean, so they are errors.
       "local/no-decorative-glow": "error",
       "local/no-overshoot-easing": "error",
       "local/no-raw-font-feature-tag": "error",

@@ -5,7 +5,7 @@ import { createGoalStatusActions, type GoalStatusActionsInput } from '@orbit/sha
 import { useAppToast } from '@/hooks/use-app-toast'
 import { useUpdateGoalStatus } from '@/hooks/use-goals'
 
-/** Owns the drawer's goal-status mutations: mark completed, mark abandoned and reactivate. */
+/** Owns goal-status mutations: mark completed, mark abandoned and reactivate. */
 export function useGoalStatusActions(input: GoalStatusActionsInput) {
   const t = useTranslations()
   const { showError } = useAppToast()

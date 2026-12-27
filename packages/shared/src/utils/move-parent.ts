@@ -22,7 +22,7 @@ export interface MoveParentRowProps {
 
 export interface MoveParentPickerProps {
   selectionOnly?: boolean
-  /** The title of a selection-only picker, in the words of the surface that opens it. The full form keeps its field noun. */
+  /** The title of a selection-only picker, in the words of the surface that opens it. */
   selectionTitle?: string
   movingHabitTitle: string | null
   movingHabitCount?: number

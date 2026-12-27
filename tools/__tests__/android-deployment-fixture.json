@@ -1,5 +1,5 @@
 {
-  "provenance": "gh api repos/thomasluizon/orbit-ui-mobile/deployments/7283516196",
+  "provenance": "gh api repos/orbit-habits/orbit-ui-mobile/deployments/7283516196",
   "deployment": {
     "id": 1,
     "task": "android-release",

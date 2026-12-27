@@ -9,7 +9,7 @@ const vitest = join(root, "node_modules", ".bin", "vitest")
 
 /**
  * The time that all the Vitest runs of one guard test share. It only stops a run that hangs: a machine that runs other
- * suites at once makes a healthy run take minutes, and a tighter limit failed the guard there (orbit-tickets#3069).
+ * suites at once makes a healthy run take minutes, and a tighter limit failed the guard there.
  * It stays under the 10 minute job of `guards.yml`, so a hang fails with the output of the run, not as a cancelled job.
  */
 export const HANG_GUARD_MS = 8 * 60_000

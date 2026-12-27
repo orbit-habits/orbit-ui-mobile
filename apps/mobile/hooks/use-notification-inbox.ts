@@ -5,7 +5,7 @@ import { useNotifications, useOlderNotifications } from './use-notifications'
 import {
   getPendingNotificationDeleteIdsSnapshot,
   subscribePendingNotificationDeleteIds,
-} from '@/lib/pending-notification-deletes'
+} from '@orbit/shared/utils/pending-notification-deletes'
 
 function usePendingDeleteIds() {
   return useSyncExternalStore(

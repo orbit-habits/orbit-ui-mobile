@@ -3,6 +3,7 @@
 import { useAccountScopedState } from '@/hooks/use-session-reset'
 import { useTranslations } from 'next-intl'
 import { useRouter, useSearchParams } from 'next/navigation'
+import { buildUpgradeHref } from '@orbit/shared/utils'
 import { notionConnectionLabel } from '@orbit/shared/types/notion-connection'
 import { ListRow } from '@/components/ui/list-row'
 import { SettingsGroup } from '@/components/ui/settings-group'
@@ -14,7 +15,7 @@ export function AiConnections({ hasProAccess, request = 0 }: Readonly<{ hasProAc
   const params = useSearchParams()
   const [callbackFailed, setCallbackFailed] = useAccountScopedState(params.get('notionError') === '1')
   const router = useRouter()
-  const onUpgrade = () => router.push('/upgrade?from=%2Fprofile%2Fai')
+  const onUpgrade = () => router.push(buildUpgradeHref('/profile/ai'))
   const controller = useNotionConnectionController(hasProAccess)
   const [open, setOpen] = useAccountScopedState(false)
   const [launchFailed, setLaunchFailed] = useAccountScopedState(false)

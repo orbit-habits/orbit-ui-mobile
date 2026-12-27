@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from 'react'
 import { useTranslations } from 'next-intl'
 import { useRouter } from 'next/navigation'
+import { buildUpgradeHref } from '@orbit/shared/utils'
 import { PROFILE_SCENES } from '@orbit/shared/utils/profile-scenes'
 import { MomentScreen, SentenceScreen } from '@/components/kit/screens'
 import { Caption } from '@/components/kit/words'
@@ -72,8 +73,8 @@ export function ProfileNotificationsContent({ top }: Readonly<{ top?: ReactNode 
             {pro
               // eslint-disable-next-line local/max-button-words -- Canvas Orbit Perfil draws this label under D42.
               ? <ListRow textMode="label" title={t('profile.proactiveAi.title')} chevron={false} toggle={{ checked: settings.proactiveAiEnabled, pending: settings.proactivePending, onChange: settings.onToggleProactive }} />
-              // eslint-disable-next-line local/max-button-words -- Canvas Orbit Perfil draws this label under D42.
-              : <ListRow textMode="label" title={t('profile.proactiveAi.title')} value={<ProBadge />} chevron={false} onClick={() => router.push('/upgrade?from=%2Fprofile%2Fnotifications')} />}
+              // eslint-disable-next-line local/max-button-words -- Follows the Perfil notifications drawing.
+              : <ListRow textMode="label" title={t('profile.proactiveAi.title')} value={<ProBadge />} chevron={false} onClick={() => router.push(buildUpgradeHref('/profile/notifications'))} />}
             <MarketingConsentSection />
           </SettingsGroup>
           <Caption>{t('profile.settingsRows.remindersNote')}</Caption>

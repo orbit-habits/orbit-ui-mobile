@@ -8,7 +8,7 @@ import {
   recordGoalSeenProgress,
   type GoalSeenProgress,
 } from '@orbit/shared/utils/goal-seen-progress'
-import { accountStorageKey } from '@/lib/account-storage-key'
+import { accountStorageKey } from '@/lib/account-scope'
 
 function writeSeen(seen: GoalSeenProgress) {
   AsyncStorage.setItem(accountStorageKey(GOAL_SEEN_PROGRESS_STORAGE_KEY), JSON.stringify(seen)).catch(() => {

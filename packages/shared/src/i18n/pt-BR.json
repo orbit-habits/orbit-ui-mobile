@@ -91,7 +91,6 @@
     "markRead": "Marcar {title} como lido",
     "deleteAll": "Apagar todos",
     "deleteAllAction": "Apagar",
-    "deleteAllConfirmTitle": "Apagar todos os avisos?",
     "deleteAllConfirmDescription": "{count, plural, =0 {Os # avisos saem da lista.} one {O aviso sai da lista.} other {Os # avisos saem da lista.}} Não há como desfazer.",
     "delete": "Apagar",
     "deleteNotification": "Apagar: {title}",
@@ -732,7 +731,6 @@
     "emptyGeneral": "Nenhuma tarefa sem data",
     "sectionLabel": "Hábitos",
     "frequencyFilter": "Filtrar por frequência",
-    "closeSearch": "Fechar busca",
     "showCompleted": "Mostrar concluídos",
     "showCompletedMenu": "Mostrar concluídos",
     "collapseAll": "Recolher tudo",
@@ -1133,7 +1131,6 @@
       "reminders": "Lembretes",
       "askAiSeedDefault": "Como estou indo no hábito \"{title}\"? Me dá sua análise e uma dica para melhorar.",
       "orbit": {
-        "loadError": "Não consegui carregar este hábito.",
         "slippingLine": "Esse hábito está num ritmo mais devagar. Uma nova data pode caber melhor.",
         "turns": {
           "day": "{done, plural, =0 {Você fez isso em # dos últimos 7 dias.} one {Você fez isso em # dos últimos 7 dias.} other {Você fez isso em # dos últimos 7 dias.}}",
@@ -1389,7 +1386,6 @@
       "allDay": "Dia inteiro",
       "noSetTime": "Sem horário",
       "now": "Agora",
-      "empty": "Nada agendado",
       "moreLabel": "mais {count}"
     },
     "status": {
@@ -1426,8 +1422,7 @@
       "monthEmpty": "Nada marcado em {month}.",
       "monthFuture": "Este mês ainda não chegou.",
       "askDay": "Me fala sobre o dia {date} no meu calendário.",
-      "askMonth": "Me fala sobre {month} no meu calendário.",
-      "loadError": "Não consegui carregar o seu calendário."
+      "askMonth": "Me fala sobre {month} no meu calendário."
     },
     "title": "Google Agenda",
     "fetchingEvents": "Buscando seus eventos...",
@@ -1527,7 +1522,6 @@
     "habitSuggestions": {
       "title": "Ideias de hábitos",
       "add": "Adicionar",
-      "edit": "Editar",
       "tweak": "Ajustar",
       "swap": "Trocar",
       "addNamed": "Adicionar {name}",
@@ -1638,7 +1632,6 @@
       "title": "Ideias",
       "loadError": "As ideias não abriram. Tente de novo.",
       "browse": "Ver ideias",
-      "back": "Voltar à conversa",
       "search": "Buscar ideias",
       "searchQuestion": "Qual ideia você procura?",
       "forYou": "Para você agora",
@@ -3204,7 +3197,6 @@
       "year": "Este foi o seu ano"
     },
     "periodGroup": "Período",
-    "periodQuestion": "Qual período você quer ver?",
     "start": "Começar",
     "close": "Fechar Wrapped",
     "next": "Continuar",
@@ -3255,11 +3247,6 @@
       }
     },
     "player": {
-      "eyebrow": {
-        "week": "Fechamento da semana",
-        "month": "Fechamento do mês",
-        "year": "Fechamento do ano"
-      },
       "window": {
         "week": "Esta semana até hoje",
         "month": "Os últimos 30 dias",
@@ -4831,7 +4818,6 @@
     "shareTitle": "Exportação de dados do Orbit"
   },
   "aiDisclosure": {
-    "isAiLabel": "IA",
     "notMedicalAdvice": "O Orbit é uma IA e pode errar. Isto não é aconselhamento médico ou profissional."
   },
   "milestoneShare": {
@@ -4864,19 +4850,15 @@
   "celebration": {
     "close": "Fechar",
     "streak": {
-      "eyebrow": "Sequência",
       "line": "{count, plural, =0 {Sua sequência chegou a # dias.} one {Sua sequência chegou a # dia.} other {Sua sequência chegou a # dias.}}"
     },
     "goal": {
-      "eyebrow": "Meta",
       "line": "Você concluiu a meta \"{name}\"."
     },
     "level": {
-      "eyebrow": "Nível",
       "line": "Você chegou ao nível {level}."
     },
     "day": {
-      "eyebrow": "Hoje",
       "line": "{count, plural, =0 {O dia ficou completo.} one {Você fez o hábito de hoje.} other {Você fez os # hábitos de hoje.}}"
     }
   },

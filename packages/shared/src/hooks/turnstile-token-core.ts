@@ -210,3 +210,21 @@ export class TurnstileTokenController {
     }
   }
 }
+
+export interface TurnstileTokenHookAdapters {
+  useEffect: (effect: () => void, dependencies: readonly unknown[]) => void
+  useState: <Value>(initial: () => Value) => [Value, (next: Value) => void]
+}
+
+export function createUseTurnstileToken(adapters: TurnstileTokenHookAdapters) {
+  return function useTurnstileToken(siteKey: string | undefined, isOnline: boolean): TurnstileTokenView {
+    const [state, setState] = adapters.useState(createTurnstileTokenState)
+    const [controller] = adapters.useState(() => new TurnstileTokenController(setState))
+
+    adapters.useEffect(() => {
+      if (!isOnline) controller.clear()
+    }, [controller, isOnline])
+
+    return controller.view(state, siteKey)
+  }
+}

@@ -11,7 +11,7 @@ import { NotificationBell } from '@/components/navigation/notification-bell'
 import { NotificationInbox } from '@/components/navigation/notification-inbox'
 import { NotificationDeleteNotice } from '@/components/navigation/notification-delete-notice'
 import { fetchJson } from '@/lib/api-fetch'
-import { resetPendingNotificationDeletesForTests } from '@/lib/pending-notification-deletes'
+import { resetPendingNotificationDeletesForTests } from '@orbit/shared/utils/pending-notification-deletes'
 import { useAppToastStore } from '@/stores/app-toast-store'
 
 const PINNED_TEST_TIME = new Date('2026-09-12T09:00:00.000Z')

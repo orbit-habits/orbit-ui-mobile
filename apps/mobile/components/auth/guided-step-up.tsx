@@ -58,7 +58,7 @@ function exhaustedView(state: Extract<GuidedStepUpState, { kind: 'exhausted' }>,
   }
 }
 
-function successView(state: Extract<GuidedStepUpState, { kind: 'success' }>, t: TFunction, tokens: StepUpTokens, titleDate: string): GuidedStepUpView {
+function successView(state: Extract<GuidedStepUpState, { kind: 'success' }>, t: TFunction, titleDate: string): GuidedStepUpView {
   return {
     step: 'done', question: t('stepUp.successTitle', { date: titleDate }), line: t('stepUp.successBody'), primary: { label: t('stepUp.signOut'), onPress: state.onSignOut },
     body: state.showProNotice ? <Caption>{t('stepUp.successPro', { date: state.deletionDate })}</Caption> : null,
@@ -66,7 +66,7 @@ function successView(state: Extract<GuidedStepUpState, { kind: 'success' }>, t: 
 }
 
 function describeView(state: GuidedStepUpState, t: TFunction, tokens: StepUpTokens, displayDateNumeric: (value: string | null) => string): GuidedStepUpView {
-  if (state.kind === 'success') return successView(state, t, tokens, displayDateNumeric(state.scheduledAt))
+  if (state.kind === 'success') return successView(state, t, displayDateNumeric(state.scheduledAt))
   return state.kind === 'exhausted' ? exhaustedView(state, t) : challengeView(state, t, tokens)
 }
 

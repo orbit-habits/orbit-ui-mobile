@@ -6,7 +6,7 @@
  *   node factory/run.mjs --only <n>,<n>      deliver these tickets, then stop
  *   node factory/run.mjs --status            show what runs now and the last lines of the log
  *
- * One ticket: checkouts, agent, check, proof, push, pull request with auto-merge, done. GitHub merges a green pull request.
+ * One ticket: checkouts, agent, proof, review (when risky), push, pull request with auto-merge, done. GitHub merges a green pull request.
  * A red check goes back to the same agent once. A second red check throws the work away and starts clean with the
  * stronger model. A second failed attempt holds the ticket. The factory asks nobody: an agent takes the option that it recommends.
  */
@@ -142,8 +142,7 @@ const RELEASED = {
 
 /**
  * The `<environment>/<task>` releases that each closed blocker must reach: its `deploy-first:` labels, and the production
- * releases that a line of the ticket waits for. A line that names no blocker waits for each of them. The labels were the only
- * source, and a blocker without them let #2124 start while both stores still served the version before #2123.
+ * releases that a line of the ticket waits for. A line that names no blocker waits for each of them.
  */
 function needsOf({ body, blockedBy }) {
   const closed = (blockedBy?.nodes ?? []).filter((blocker) => blocker.closedAt)
@@ -224,14 +223,14 @@ const redChecks = (pull) => (pull.checks ?? []).filter((check) => check.isRequir
 /** GitHub sometimes leaves a green pull request with auto-merge on unmerged. After this time the factory merges it itself. */
 const STALL_MS = 10 * 60 * 1000
 
-/**
- * `merged`, `closed`, `conflict`, `failed`, `stalled` or `waiting`. Only a required check decides. The stall time starts when
- * auto-merge is on and the last required check has ended, because GitHub merges only after both.
- */
 /** The reason of a failed run for the log: a failed command gives its first line and its error output, never only its long arguments. */
 export const reasonOf = (error) =>
   error.stderr?.trim() ? `${error.message.split("\n")[0].slice(0, 150)}: ${error.stderr.trim().slice(-250)}` : error.message.slice(0, 400)
 
+/**
+ * `merged`, `closed`, `conflict`, `failed`, `stalled` or `waiting`. Only a required check decides. The stall time starts when
+ * auto-merge is on and the last required check has ended, because GitHub merges only after both.
+ */
 export function verdictOf(pull, now = Date.now()) {
   if (pull.state !== "OPEN") return pull.state.toLowerCase()
   if (pull.mergeable === "CONFLICTING") return "conflict"

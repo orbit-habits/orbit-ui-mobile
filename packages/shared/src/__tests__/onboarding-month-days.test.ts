@@ -8,7 +8,7 @@ import { buildOnboardingHabitInput, buildOnboardingScheduleFromPhrase, changeOnb
 import { formatOnboardingCadence, resumeOnboardingFromDraft } from '../utils/onboarding-guided'
 
 const PHRASE = 'Pagar aluguel todo dia 5'
-const schedule = buildOnboardingScheduleFromPhrase(PHRASE, 'pt-BR', true)
+const schedule = buildOnboardingScheduleFromPhrase(PHRASE, 'pt-BR')
 const input = buildOnboardingHabitInput({ sentence: PHRASE, locale: 'pt-BR', emoji: '', reminderEnabled: false, schedule })
 const pt = createTranslator({ locale: 'pt-BR', messages: ptBR })
 const english = createTranslator({ locale: 'en', messages: en })

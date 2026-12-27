@@ -58,7 +58,7 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => mockSearchParams,
 }))
 
-vi.mock('@/lib/plural', () => ({
+vi.mock('@orbit/shared/utils/plural', () => ({
   plural: (text: string, count: number) => resolvePlural(text, count),
 }))
 

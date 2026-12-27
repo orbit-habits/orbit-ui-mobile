@@ -6,7 +6,7 @@ import { buildClientTimeZoneHeaders, createApiClientError, validateApiResponse }
 import { API } from '@orbit/shared/api'
 import { buildAppVersionHeaders } from './app-version'
 import { consumePendingIdempotencyKey } from './idempotency-key'
-import { getAccountEventOrigin } from './account-event-origin'
+import { getAccountEventOrigin } from '@orbit/shared/query'
 import { API_BASE } from './api-base'
 import type { ZodType } from 'zod'
 

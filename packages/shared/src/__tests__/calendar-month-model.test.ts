@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { buildCalendarDayMap, buildCalendarMonthModel } from '@orbit/shared/utils'
-import { createMockHabit } from '../../../../packages/shared/src/__tests__/factories'
+import { buildCalendarDayMap, buildCalendarMonthModel } from '../utils'
+import { createMockHabit } from './factories'
 
 describe('calendar descendant day map and month figures', () => {
   it.each([true, false])('counts an instance-free descendant once, flexible: %s', (isFlexible) => {

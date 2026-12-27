@@ -27,7 +27,7 @@ static void capture(int kind, const unsigned char *bytes, size_t length) {
     event_payload = [NSJSONSerialization JSONObjectWithData:payload options:0 error:nil];
 }
 
-// WHY: The response selectors follow objc2-user-notifications generated UNNotificationResponse, UNNotification, UNNotificationRequest and UNNotificationContent (#1861).
+// WHY: The response selectors follow objc2-user-notifications generated UNNotificationResponse, UNNotification, UNNotificationRequest and UNNotificationContent.
 @interface ResponseEnvelope : NSObject
 @property NSString *actionIdentifier;
 @property NSDictionary *userInfo;

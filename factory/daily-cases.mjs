@@ -1,6 +1,6 @@
 /**
- * Once each day the factory reads the failed AI turns of production and keeps each one as a conversation of the evaluation
- * (orbit-habits/orbit-tickets#3023, #3070). The records hold real words and habits, and this repository is public, so they stay
+ * Once each day the factory reads the failed AI turns of production and keeps each one as a conversation of the evaluation.
+ * The records hold real words and habits, and this repository is public, so they stay
  * in the state folder of this computer: `evals/ai/failed-turns.mjs` writes them, and each evaluation run asks them again.
  *
  * The admin access is a refresh token of an admin account of production. The factory keeps the newest one in

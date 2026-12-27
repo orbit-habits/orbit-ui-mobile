@@ -1,17 +1,9 @@
-'use client'
-
 import { useEffect, useRef } from 'react'
-import { notifyToastNavigation } from '@orbit/shared/hooks'
-import { dismissNotificationDeleteNotices } from '@/lib/pending-notification-deletes'
+import { createUseAppToastNavigation } from '@orbit/shared/hooks'
 import { useAppToastStore } from '@/stores/app-toast-store'
 
-export function useAppToastNavigation(pathname: string | null) {
-  const previousPathname = useRef(pathname)
-  useEffect(() => {
-    if (previousPathname.current === pathname) return
-    previousPathname.current = pathname
-    useAppToastStore.getState().dismissAllToasts()
-    dismissNotificationDeleteNotices()
-    notifyToastNavigation()
-  }, [pathname])
-}
+export const useAppToastNavigation = createUseAppToastNavigation({
+  useEffect,
+  useRef,
+  dismissAllToasts: () => useAppToastStore.getState().dismissAllToasts(),
+})

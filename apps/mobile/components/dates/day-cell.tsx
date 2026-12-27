@@ -6,7 +6,7 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { DayCellProps, DayOutcome } from '@orbit/shared/contracts/dates'
 import { buildDayCellAccessibleName, resolveDayCellOutcome } from '@orbit/shared/utils'
 import {
-  // react-doctor-disable-next-line rn-prefer-reanimated -- WHY: RN Animated supports SVG stroke props while the pinned Reanimated ABI awaits https://github.com/orbit-habits/orbit-ui-mobile/issues/243.
+  // react-doctor-disable-next-line rn-prefer-reanimated -- WHY: RN Animated drives SVG strokeDashoffset directly without a Reanimated SVG adapter https://github.com/orbit-habits/orbit-ui-mobile/issues/243
   Animated,
   Pressable, StyleSheet, Text, View, type AccessibilityState,
 } from 'react-native'

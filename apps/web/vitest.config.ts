@@ -93,7 +93,6 @@ export default defineConfig({
         'app/r/[code]/page.tsx',
         'app/(onboarding)/onboarding/page.tsx',
         'app/not-found.tsx',
-        'app/(chat)/error.tsx',
         'components/motion/route-transition-shell.tsx',
         'components/navigation/navigation-history-tracker.tsx',
         'components/calendar/calendar-week-view.tsx',

@@ -40,7 +40,7 @@ vi.mock('@/app/actions/chat', () => ({
 }))
 
 import { useChatPendingOperations } from '@/hooks/use-chat-pending-operations'
-import { setAccountEventOrigin } from '@/lib/account-event-origin'
+import { setAccountEventOrigin } from '@orbit/shared/query'
 
 function makeExecution(summary: string): AgentExecuteOperationResponse {
   return {

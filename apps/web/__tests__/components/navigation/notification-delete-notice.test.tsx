@@ -6,7 +6,7 @@ import {
   getNotificationDeleteNoticeSnapshot,
   queuePendingNotificationDelete,
   resetPendingNotificationDeletesForTests,
-} from '@/lib/pending-notification-deletes'
+} from '@orbit/shared/utils/pending-notification-deletes'
 
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
 

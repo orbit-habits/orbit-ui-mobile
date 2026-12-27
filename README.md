@@ -1,6 +1,6 @@
 # Orbit
 
-Orbit is a personal habit tracker with an AI. It shows what matters today and keeps the momentum for tomorrow.
+Orbit is an AI that tracks habits. It shows what matters today and keeps the momentum for tomorrow.
 
 The product has habits, streaks, goals, reminders, an AI chat, daily summaries and calendar context. It runs on web, Android, iPhone, iPad, macOS and Windows.
 
@@ -12,6 +12,7 @@ The product has habits, streaks, goals, reminders, an AI chat, daily summaries a
 | `apps/mobile` | Android, iPhone and iPad app | Expo 58, React Native 0.88 |
 | `apps/desktop` | macOS and Windows shell around the web app (see [apps/desktop/README.md](apps/desktop/README.md)) | Tauri 2 |
 | `packages/shared` | Types, API paths, texts, rules and theme tokens | TypeScript, Zod |
+| `packages/scene` | 3D scene engine | Three.js |
 
 The API is in `orbit-api`. The landing page is in `orbit-landing-page`.
 

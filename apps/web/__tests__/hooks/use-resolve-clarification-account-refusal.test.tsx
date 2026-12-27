@@ -9,7 +9,7 @@ vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
 vi.mock('@/hooks/use-app-toast', () => ({ useAppToast: () => ({ showPersistentError: vi.fn() }) }))
 
 import { useResolveClarification } from '@/hooks/use-resolve-clarification'
-import { setAccountEventOrigin } from '@/lib/account-event-origin'
+import { setAccountEventOrigin } from '@orbit/shared/query'
 
 function wrapper({ children }: { children: ReactNode }) {
   return <QueryClientProvider client={new QueryClient({ defaultOptions: { mutations: { retry: false } } })}>{children}</QueryClientProvider>

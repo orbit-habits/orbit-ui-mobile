@@ -247,7 +247,7 @@ vi.mock('@/lib/offline-queue', () => ({
   update: vi.fn(),
 }))
 
-vi.mock('@/lib/plural', () => ({
+vi.mock('@orbit/shared/utils/plural', () => ({
   plural: mocks.plural,
 }))
 

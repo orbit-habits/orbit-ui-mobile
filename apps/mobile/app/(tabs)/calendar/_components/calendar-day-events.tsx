@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input'
 import { ListRow } from '@/components/ui/list-row'
 import { Sheet, useSheetHost } from '@/components/ui/sheet'
 
-import { plural } from '@/lib/plural'
+import { plural } from '@orbit/shared/utils/plural'
 
 export function CalendarDayEvents({ calendarEvents, showEventSource, onOpenImport, onOpenEvents, sheetOnly = false, open: controlledOpen, onClose, t, displayTime }: Readonly<{
   t: TFunction

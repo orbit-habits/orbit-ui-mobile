@@ -62,13 +62,13 @@ reading or changing the rows of another user (IDOR), directly or through an AI o
 
 ## E. Rate limits and resource bounds
 
-- [ ] **Abusable routes are rate-limited.** These are login, signup, password reset and the AI
+- [ ] **Abusable routes are rate-limited.** These are login (send-code and verify-code) and the AI
   chat endpoints. A missing limit on auth is a brute-force surface (**Tier 2**). A missing limit
   on the AI endpoint amplifies cost (**Tier 2**, and **Tier 1** if it can drain the OpenAI budget).
 - [ ] **Request-size limits are in place.** Kestrel allows 10 MB globally and the chat endpoint
   allows 20 MB. An unbounded body is a DoS and cost vector.
 - [ ] **Public unauthenticated write forms carry a bot gate** (CAPTCHA or Cloudflare Turnstile).
-  These are signup, send-code, password reset, the iOS waitlist and any landing form. A rate
+  These are send-code and any landing form. A rate
   limit throttles one IP, and a bot pool walks around it. A missing gate is **Tier 2**.
 - [ ] **Every paid API has a provider-side hard cap and a spend alert.** This covers OpenAI,
   Stripe, FCM and AWS. An application rate limit bounds one caller, and only the provider cap
@@ -126,20 +126,17 @@ User text reaches the model, and the model can call tools that change user data.
 ## I. Auth failure paths and account enumeration
 
 Attackers probe the error path first. Orbit auth is passwordless email code (send-code and
-verify-code) plus password reset, so the leak is which emails have accounts.
+verify-code) plus Google and Apple sign-in, so the leak is which emails have accounts.
 
-- [ ] **A known and an unknown account get the same answer.** Send-code, password reset and
-  signup return the same status, body shape and latency class for a registered and an
-  unregistered email. A difference is account enumeration (**Tier 2**).
+- [ ] **A known and an unknown account get the same answer.** Send-code returns the same status,
+  body shape and latency class for a registered and an unregistered email. A difference is account
+  enumeration (**Tier 2**).
 - [ ] **Repeated failures are throttled per account, not only per IP.** N wrong codes in a row
   back off or close the attempt window for that account. A per-IP limit alone leaves
   distributed brute force open (**Tier 2**).
-- [ ] **Verification and reset tokens are single-use and expire.** A second click on the link
-  is rejected cleanly, with no 500 and no second session. A consumed token that still
+- [ ] **Verification codes are single-use and expire.** A second submission of a code
+  is rejected cleanly, with no 500 and no second session. A consumed code that still
   authenticates is **Tier 1**.
-- [ ] **Signup with an existing email does not confirm the account to an anonymous caller and
-  does not change the existing user** (re-link, overwrite or reset of a field). A change is
-  **Tier 1**.
 
 ## J. Legal and data-handling posture
 

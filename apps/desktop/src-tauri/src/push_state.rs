@@ -165,7 +165,7 @@ impl PushState {
             .any(|pending| pending.owner == owner && pending.registration == registration)
         {
             if self.pending.len() >= 8 {
-                // WHY: revoke marks an uncertain endpoint still needing cleanup, so eviction loses retry state (#1964).
+                // WHY: revoke marks an uncertain endpoint still needing cleanup, so eviction loses retry state.
                 return Err("Too many pending native registrations");
             }
             self.pending.push(PendingRegistration {

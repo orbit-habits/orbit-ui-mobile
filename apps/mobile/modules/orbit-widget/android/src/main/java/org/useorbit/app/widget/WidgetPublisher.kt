@@ -31,7 +31,7 @@ internal class WidgetPublisher(
         check(publishing.get() == true)
         check(!Thread.holdsLock(accountLock))
         val views = synchronized(accountLock) { build() }
-        // WHY: #1656 adapter conversion waits for factory callbacks that take the account lock.
+        // WHY: adapter conversion waits for factory callbacks that take the account lock.
         publishViews(views)
     }
 }

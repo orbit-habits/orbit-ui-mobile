@@ -6,7 +6,6 @@ import { ask, back, bar, bit, btn, cap, cell, check, code, desk, dial, duo, fiel
 export const SCREENS = [];
 export const add = (area, id, name, def) => SCREENS.push({ area, id, name, ...def });
 const next = (to, label = t("common.continue")) => btn(label, { to });
-/** Orbit stands on the desk, and it reads the sentence and then the answers. */
 /** Orbit fills the place above the words. The first argument can name the thing of the sentence. */
 export const reads = (...list) => { const name = typeof list[0] === "string" ? list[0] : ""; return guide(".grow", { name, looks: [...(name ? [] : [[0, 0.05]]), ...list.slice(name ? 1 : 0)] }); };
 

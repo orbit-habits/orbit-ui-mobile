@@ -2,10 +2,9 @@
 /**
  * The App Store customer reviews of Orbit for the hourly intake of the factory (`factory/intake.mjs`). It runs in
  * `orbit-play-reviews.yml`, where the App Store Connect key lives, and reads with GET only: nothing here answers a review.
- * Restored from `tools/orbit-app-store-reviews.mjs` at 3d70e9ed6^ (orbit-habits/orbit-tickets#2236).
  *
- * Fields: App Store Connect API OpenAPI 4.6.1 (https://developer.apple.com/sample-code/app-store-connect/app-store-connect-openapi-specification.zip,
- * read 2026-12-23) and https://developer.apple.com/documentation/appstoreconnectapi/get-v1-apps-_id_-customerreviews:
+ * Fields: App Store Connect API OpenAPI 4.6.1 (https://developer.apple.com/sample-code/app-store-connect/app-store-connect-openapi-specification.zip)
+ * and https://developer.apple.com/documentation/appstoreconnectapi/get-v1-apps-_id_-customerreviews:
  * GET /v1/apps/{id}/customerReviews (limit up to 200, sort -createdDate; data[].id, attributes.rating, title, body,
  * reviewerNickname, createdDate, territory; links.next). A review has no modification time, so a hash of its content
  * makes an edited review a new item.

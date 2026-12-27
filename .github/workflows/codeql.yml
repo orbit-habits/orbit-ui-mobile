@@ -2,9 +2,7 @@ name: CodeQL
 
 # Default setup does not publish Analyze checks on Dependabot pull requests.
 # Advanced setup runs as a standard workflow and gives the analysis token the
-# permission it needs to upload results. The analysis runs once a day on main,
-# because in 50 measured pull requests the pull request check never failed and
-# all 22 alerts were raised on main.
+# permission it needs to upload results once a day on main.
 
 on:
   schedule:
@@ -22,7 +20,7 @@ jobs:
   analyze-javascript-typescript:
     name: Analyze (javascript-typescript)
     runs-on: ubuntu-latest
-    # Each run analyzes the whole tree: 1072 s at worst in 12 measured runs. The limit is 1.5 times that.
+    # Analyzes the whole JavaScript and TypeScript tree.
     timeout-minutes: 27
     permissions:
       security-events: write

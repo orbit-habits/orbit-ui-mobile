@@ -11,7 +11,7 @@ import { proactiveApiResponses } from '@orbit/shared/__tests__/factories'
 import { apiClient, apiClientWithAuthorizingToken } from '@/lib/api-client'
 import { API } from '@orbit/shared/api'
 import { setPendingIdempotencyKey } from '@/lib/idempotency-key'
-import { setAccountEventOrigin } from '@/lib/account-event-origin'
+import { setAccountEventOrigin } from '@orbit/shared/query'
 
 function headersWithRequestId(requestId: string) {
   return {

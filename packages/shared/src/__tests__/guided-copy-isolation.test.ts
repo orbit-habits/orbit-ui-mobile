@@ -10,7 +10,6 @@ function read(words: Words, key: string): unknown {
 
 const BASE_COPY: ReadonlyArray<{ key: string; guidedKey: string; en: string; ptBR: string }> = [
   { key: 'todayAi.offline', guidedKey: 'todayAi.guided.offline', en: 'Orbit needs the internet, but you can still log your habits.', ptBR: 'O Orbit precisa de internet, mas você ainda pode marcar os seus hábitos.' },
-  { key: 'habits.detail.loadError', guidedKey: 'habits.detail.orbit.loadError', en: 'We could not load this habit.', ptBR: 'Não foi possível carregar este hábito.' },
 ]
 
 describe('the words of Orbit stay apart from the plain words', () => {

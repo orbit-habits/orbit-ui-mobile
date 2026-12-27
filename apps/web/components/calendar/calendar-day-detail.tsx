@@ -111,7 +111,7 @@ export function CalendarDayDetail({
           )
         }} />
       </div>
-      {/* eslint-disable-next-line local/max-button-words -- #927 follows the granted calendar drawing. */}
+      {/* eslint-disable-next-line local/max-button-words -- follows the calendar day detail layout. */}
       <ListRow compact href={`/?date=${dateStr}`} accessibilityLabel={t('calendar.goToDay')} icon="external-link" title={t('calendar.goToDay')} textMode="label" chevron={false} />
       <CalendarEventsSection
         key={dateStr}

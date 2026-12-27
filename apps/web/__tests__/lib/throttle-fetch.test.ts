@@ -8,7 +8,7 @@ import { useVersionGateStore } from '@/stores/version-gate-store'
 import { useThrottleStore } from '@/stores/throttle-store'
 import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
 import { getErrorSurface } from '@orbit/shared/utils'
-import { setAccountEventOrigin } from '@/lib/account-event-origin'
+import { setAccountEventOrigin } from '@orbit/shared/query'
 import { installWebLocks } from '@/__tests__/helpers/web-locks'
 
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))

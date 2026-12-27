@@ -21,7 +21,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), back: vi.fn() }),
   useSearchParams: () => new URLSearchParams(),
 }))
-vi.mock('@/lib/plural', () => ({ plural: (value: string) => value }))
+vi.mock('@orbit/shared/utils/plural', () => ({ plural: (value: string) => value }))
 vi.mock('@/hooks/use-go-back-or-fallback', () => ({ useGoBackOrFallback: () => vi.fn() }))
 vi.mock('@/hooks/use-subscription-plans', () => ({
   useSubscriptionPlans: () => ({ plans: null, isLoading: false, isError: false, refetch: vi.fn(), discountedAmount: vi.fn() }),

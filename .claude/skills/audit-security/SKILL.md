@@ -27,8 +27,8 @@ Audit both repositories and file one ticket for each verified risk. Each ticket 
 
 A gate owns the mechanical layer. This audit owns judgement. Do not report any of these:
 
-- An ESLint `local/*` rule, a `guards.yml` step (Dash Ban, Copy Register, Expo SDK Pin, React Doctor) and the `PR Metadata` parity check.
-- A Roslyn `ORBIT0001` to `ORBIT0005` rule. `ORBIT0003` proves that a controller has `[Authorize]` or `[AllowAnonymous]`.
+- An ESLint `local/*` rule or a `tools/guards.mjs` check in `guards.yml` (copy register, dash baseline, empty catch, translation keys, Expo SDK pin, native module copies, API contract).
+- A Roslyn analyzer rule in `orbit-api` that enforces `[Authorize]` or `[AllowAnonymous]` on every controller.
 - The shape of a committed secret. GitGuardian owns it.
 
 When a gate proves presence and judgement proves correctness, audit the judgement half only. Two examples: check that a handler scopes its query to the `userId` of the caller. Check that a key is set globally and does not travel per request into a log.

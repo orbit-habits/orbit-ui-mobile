@@ -1,9 +1,8 @@
 /**
  * The Orbit mailbox (contact@useorbit.org) for the hourly intake of the factory (`factory/intake.mjs`): it reads new mail and
  * saves reply drafts. It never sends: the client has no send operation, so a reply always waits in Drafts for the owner.
- * Restored from `tools/orbit-mail.mjs` and `tools/lib/auto-work-google.mjs` at 3d70e9ed6^ (orbit-habits/orbit-tickets#2236).
  *
- * Fields: https://gmail.googleapis.com/$discovery/rest?version=v1 (revision 20261214, read 2026-12-23):
+ * Fields: https://gmail.googleapis.com/$discovery/rest?version=v1:
  * users.messages.list (q, includeSpamTrash, maxResults, pageToken; messages[].id, nextPageToken), users.messages.get with
  * format=full (id, threadId, internalDate, snippet, payload.headers, payload.parts, body.data, body.attachmentId, body.size),
  * users.messages.attachments.get, users.drafts.list (q) and users.drafts.create ({ message: { threadId, raw } }).
@@ -15,7 +14,7 @@ const KEYCHAIN_SERVICE = "org.useorbit.auto-work.gmail"
 
 export const readGmailCredential = (execute = spawnSync) => {
   const result = execute("/usr/bin/security", ["find-generic-password", "-a", MAILBOX, "-s", KEYCHAIN_SERVICE, "-w"], { encoding: "utf8" })
-  if (result.status !== 0) throw new Error(`the Gmail grant of ${MAILBOX} is not in the Keychain (service ${KEYCHAIN_SERVICE}); authorize it with tools/authorize-orbit-mail.mjs of 3d70e9ed6^`)
+  if (result.status !== 0) throw new Error(`the Gmail grant of ${MAILBOX} is not in the Keychain (service ${KEYCHAIN_SERVICE}); store it with storeGmailCredential`)
   try {
     const credential = JSON.parse(Buffer.from(result.stdout.trim(), "base64").toString("utf8"))
     if (![credential.client_id, credential.client_secret, credential.refresh_token].every((value) => typeof value === "string" && value)) throw new Error()

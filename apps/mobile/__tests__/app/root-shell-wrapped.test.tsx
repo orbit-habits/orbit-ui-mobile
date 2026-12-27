@@ -21,7 +21,7 @@ import {
   queuePendingNotificationDelete,
   resetPendingNotificationDeletesForTests,
   subscribePendingNotificationDeleteIds,
-} from '@/lib/pending-notification-deletes'
+} from '@orbit/shared/utils/pending-notification-deletes'
 
 const preferenceStorage = vi.hoisted(() => new Map<string, string>())
 vi.mock('@react-native-async-storage/async-storage', () => ({ default: {

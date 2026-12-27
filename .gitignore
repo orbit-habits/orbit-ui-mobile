@@ -52,8 +52,7 @@ test-results/
 .tmp/
 temporary screenshots/
 
-# Local diagnostic artifacts stay uncommitted. Visual completion comes from
-# the owner reviewing the running surface on seeded data, not screenshot files.
+# Local diagnostic artifacts
 .artifacts/
 
 # Expo
@@ -78,12 +77,6 @@ apps/mobile/ios/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
-
-.claude/sweeps/
-.claude/drift-review-state.json
-
-# foglamp scan (edit token in scan.lock.json is a secret)
-.foglamp/
 
 # Agent scratch. The patterns keep local git status quiet.
 .tmp-*

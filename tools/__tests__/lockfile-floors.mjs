@@ -103,7 +103,7 @@ export const cases = () => {
     .split("\n")
     .filter(Boolean)
   const missing = REQUIRED_LOCKFILES.filter((file) => !tracked.includes(file))
-  same("git ls-files lists the three lockfiles that the floors read", missing, [])
+  same("git ls-files lists the two lockfiles that the floors read", missing, [])
 
   for (const file of tracked) {
     const below = findBelowFloor(JSON.parse(readFileSync(join(REPO_ROOT, file), "utf8")))

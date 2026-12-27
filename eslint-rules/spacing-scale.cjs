@@ -3,10 +3,7 @@
 // expressions. Unknown logical guards keep both operands reachable. Mutated styles
 // stay silent because their value at the JSX use cannot be established here.
 
-// DESIGN.md "Spacing (base 4)": "The scale is these ten values and nothing else"
-// and 56, which are the values the existing violations cluster around, so there is
-// less to choose wrongly between, and its jumps widen at the top to serve the
-// spacious direction. https://github.com/orbit-habits/orbit-tickets/issues/36
+// Default spacing scale from packages/shared/src/theme/spacing.json.
 const DEFAULT_SCALE = Object.values(require('../packages/shared/src/theme/spacing.json').scale)
 
 const INSET_PROPS = new Set([

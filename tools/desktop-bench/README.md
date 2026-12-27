@@ -15,12 +15,12 @@ Exit code 0 means a pass, 1 means an acceptance failure and 2 means invalid inpu
 
 | job | when it runs | what it runs |
 |---|---|---|
-| `installed (windows-latest)` | a pull request or a push to `main` that changes its inputs, or a dispatch | three platform-gated producer test files, the desktop tests, `cargo test --locked`, an x86 package build and the acceptance |
+| `installed (windows-latest)` | a push to `main` that changes its inputs, or a dispatch | three platform-gated producer test files, the desktop tests, `cargo test --locked`, an x86 package build and the acceptance |
 | `installed (macos-latest, Developer ID)` | a push to `main` that changes its inputs, or a dispatch, through `desktop-staging` | a signed build and the acceptance |
 | `producers (macos-latest)` | a push to `main` that changes its inputs, or a dispatch | every `test-*.ts` file |
 
 The Windows job skips when a pass exists for the same inputs, except on a dispatch.
-The `Checks` job of `test.yml` runs the `test-*.ts` files on Linux, where platform-gated cases skip.
+The `Packages, factory and tools` job of `suites.yml` runs the `test-*.ts` files on Linux through `tools/test-tools.mjs`, where platform-gated cases skip.
 
 ## What a run does
 

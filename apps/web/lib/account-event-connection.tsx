@@ -9,7 +9,7 @@ import {
 import { API } from '@orbit/shared/api'
 import { useAuthStore } from '@/stores/auth-store'
 import { fetchWithUpgradeGuidance, sessionAwareFetch } from './api-fetch'
-import { getAccountEventOrigin, setAccountEventOrigin } from './account-event-origin'
+import { getAccountEventOrigin, setAccountEventOrigin } from '@orbit/shared/query'
 
 // WHY: the page starts at its navigation, and its first account read leaves after this module runs: https://developer.mozilla.org/en-US/docs/Web/API/Performance/timeOrigin
 const APP_START = { startedAt: performance.timeOrigin, firstReadAt: Date.now() }

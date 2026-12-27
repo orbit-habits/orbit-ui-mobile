@@ -257,7 +257,7 @@ class OrbitWidgetFactory(
     private var colorModes: WidgetColorModes = defaultColorModes()
 
     companion object {
-        /** The host comes from the build: `plugins/widget-api-base.js` writes it to the app manifest, as it writes `OrbitWidgetAPIBase` for iOS (#2714). */
+        /** The host comes from the build: `plugins/widget-api-base.js` writes it to the app manifest, as it writes `OrbitWidgetAPIBase` for iOS. */
         private const val API_BASE_KEY = "org.useorbit.app.widget.API_BASE"
         private const val TAG = "OrbitWidget"
         private const val FRESH_WINDOW_MS = 15_000L
@@ -305,7 +305,7 @@ class OrbitWidgetFactory(
             token: String
         ): Int {
             val fallback = fallbackColors(mode).getValue(token)
-            // WHY: #1419 legacy colors describe one appearance of the other widget design.
+            // WHY: unprefixed theme preferences predate mode-qualified light and dark widget colors.
             if (!prefs.getBoolean("theme_mode_preferences", false)) return fallbackColor(mode, token)
             val preferenceKey = "${OrbitWidgetModule.COLOR_KEY_PREFIX}${mode}_$token"
             val value = prefs.getString(preferenceKey, fallback) ?: fallback
@@ -436,7 +436,7 @@ class OrbitWidgetFactory(
 
     override fun onCreate() {}
 
-    // WHY: #1656 a factory callback must return before a provider publish can convert its adapter.
+    // WHY: a factory callback must return before a provider publish can convert its adapter.
     private fun renderWidgets() {
         OrbitWidgetModule.enqueueWidgetUpdate {
             val appWidgetManager = AppWidgetManager.getInstance(context)

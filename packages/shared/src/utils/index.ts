@@ -2,7 +2,7 @@ export { loadModule, MODULE_LOAD_TIMEOUT_MS } from './load-module'
 export { achievementEmoji } from './achievement-emoji'
 export { nextTask } from './next-task'
 export { createStepUpSessionState, type StepUpSessionState } from './step-up-session'
-export { createPendingApiKeyRevoke, type PendingApiKeyRevoke, type PendingApiKeyRevokeStore } from './pending-api-key-revoke'
+export { createPendingApiKeyRevoke, setPendingApiKeyRevoke, takePendingApiKeyRevoke, type PendingApiKeyRevoke, type PendingApiKeyRevokeStore } from './pending-api-key-revoke'
 export { activeApiKeys, prependCreatedApiKey, submitApiKeyCreation, openApiKeyScopeOrStartStepUp, type ApiKeyCreationAdapter } from './api-key-creation'
 export { API_KEY_CREATE_QUESTION_KEYS, API_KEY_SCOPE_OPTIONS, toggleApiKeyScope, apiKeyCreatePosition, apiKeyCreatePrimary, apiKeyTextStepIssue, readApiKeyCreateSubmission } from './api-key-create-flow'
 export type { ApiKeyCreatePosition, ApiKeyCreateStep, ApiKeyCreateSubmission, ApiKeyQuestionStep } from './api-key-create-flow'
@@ -678,6 +678,7 @@ export type {
   WrappedSlide,
 } from './wrapped'
 export {
+  buildUpgradeHref,
   canAccessEntitlement,
   DEFAULT_FREE_COLOR_SCHEME,
   resolveAccessibleColorScheme,

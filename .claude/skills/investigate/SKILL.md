@@ -16,7 +16,7 @@ Diagnose the incident against the real systems. Return the root cause and the mi
 - Name the upstream cause: a missing validator, a nullable that should not be null, contract drift or a migration gap. Add no workaround that hides it.
 - Tie each finding to a Sentry event, a Render log line, a database row or a line of code. If a tool is unreachable, say so. Never invent its output.
 - The Render MCP has no workspace selected: never pick one.
-- When the owner reports a defect again, prove each fix on an Android build, not only on the web.
+- When the owner reports a defect again, prove each fix on mobile, not only on the web.
 
 ## Phase 1: Sentry
 

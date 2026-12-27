@@ -1,11 +1,11 @@
 'use client'
 
 import { useEffect } from 'react'
-import { getTodayBoundary, showsCompletedHabits } from '@orbit/shared/utils'
+import { buildUpgradeHref, getTodayBoundary, showsCompletedHabits } from '@orbit/shared/utils'
 import { useTranslations } from 'next-intl'
 import { usePathname, useRouter } from 'next/navigation'
 import dynamic from 'next/dynamic'
-import { plural } from '@/lib/plural'
+import { plural } from '@orbit/shared/utils/plural'
 import { useOptionalShellChat } from '@/components/chat/chat-composer-context'
 import { ToolPill } from '@/components/kit/tool-pill'
 import { FirstSteps } from '@/components/today/first-steps'
@@ -65,7 +65,7 @@ export function TodayOrganizeTasks({ view, hasProAccess }: Readonly<{ view: Toda
   const proLabel = t('common.proBadge')
   const handlePress = () => {
     if (!hasProAccess) {
-      router.push('/upgrade?from=%2F')
+      router.push(buildUpgradeHref('/'))
       return
     }
     useUIStore.getState().setAiConversationOpen(true)

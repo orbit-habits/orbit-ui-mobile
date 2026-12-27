@@ -179,7 +179,7 @@ if (mode === "--check") {
     console.error(
       "\nSay the plain thing the string does; store copy in natural case (text-transform owns presentation);\n" +
         "ship real strings, never placeholders; accents come from tokens, never raw literals.\n" +
-        "The baseline (tools/copy-baseline.json) may only shrink; the whole-app copy pass (R19) clears it.",
+        "The baseline (tools/copy-baseline.json) may only shrink.",
     )
     process.exit(1)
   }

@@ -7,7 +7,7 @@ import {
   resetPendingNotificationDeletesForTests,
   retryFailedNotificationDelete,
   subscribePendingNotificationDeleteIds,
-} from '@/lib/pending-notification-deletes'
+} from '@orbit/shared/utils/pending-notification-deletes'
 
 describe('pending notification deletes', () => {
   beforeEach(() => {

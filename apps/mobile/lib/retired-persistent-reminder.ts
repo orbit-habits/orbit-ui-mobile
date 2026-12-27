@@ -6,7 +6,7 @@ const RETIRED_CHANNEL_ID = 'persistent-reminder'
 const RETIRED_STORAGE_KEY = 'orbit-persistent-reminder'
 
 /**
- * Removes what the deleted persistent reminder (#963) left on a device that had it switched on:
+ * Removes what the deleted persistent reminder left on a device that had it switched on:
  * the ongoing notification with its last streak, its notification channel, and the stored switch.
  * Nothing else cancels that notification once the feature is gone. Each step runs even when
  * another fails, and every failure is reported.

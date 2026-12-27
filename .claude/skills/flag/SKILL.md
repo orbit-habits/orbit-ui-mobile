@@ -36,12 +36,12 @@ Global enablement and account targeting are additive. Removing one account while
 
 ## Client flags and a new flag
 
-Both platforms call `useFlag('key')` and read the flag that the API resolved. A flag selects a code path inside one build. It never selects an API version. Unknown keys resolve off. Before the config loads, a flag resolves off unless it is on for everyone: `FLAGS_ON_BEFORE_CONFIG_LOADS` in `packages/shared/src/utils/config.ts` lists those flags, so a person never sees the other path first. Add a flag there in the same change that turns it on for everyone. Keep the same key and behavior on web and Android.
+Both platforms call `useFlag('key')` and read the flag that the API resolved. A flag selects a code path inside one build. It never selects an API version. Unknown keys resolve off. Before any config loads, `resolveFlag` in `packages/shared/src/utils/config.ts` answers with the device's last stored value from `lastKnownFlagsOf`, or off when none is stored, so the first frame matches what the person saw last time. Keep the same key and behavior on web and mobile.
 
 To add a flag:
 
 1. Seed a disabled `AppFeatureFlag` in `orbit-api` through a migration, in its own ticket. Deploy the API first, so `/api/config` returns the key before the client ships.
-2. Read `useFlag('key')` in the owning web and Android components. Keep both branches complete.
+2. Read `useFlag('key')` in the owning web and mobile components. Keep both branches complete.
 3. Add Vitest coverage on both platforms for the enabled and the disabled path.
 4. Deploy the clients, then ask `/flag` to enable the feature for exact emails. Verify both platforms before a global rollout.
 5. When the feature is on for everyone, remove the conditional on both platforms. Retire the API flag through a migration after the supported clients no longer read the key.

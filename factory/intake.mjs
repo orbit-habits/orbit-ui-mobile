@@ -4,7 +4,7 @@
  * `orbit-play-reviews.yml`, where the store keys live). A model with no tools classifies each new item with `intake.md`.
  * A bug becomes one Bug ticket, or a comment on the open ticket that already holds it. Every other item from a person gets a
  * reply draft: a Gmail draft for a mail, and for each draft one ticket with the label `reply-draft`, which the factory never
- * takes and `/orbit-factory` lists for the owner. Nothing here sends a mail or posts a store reply (orbit-habits/orbit-tickets#2236).
+ * takes and `/orbit-factory` lists for the owner. Nothing here sends a mail or posts a store reply.
  *
  * `state/intake.json` keeps only ids and times, never the text, the sender or the subject of an item. An item counts as seen
  * once its ticket or draft exists, so a stopped tick files or drafts nothing twice. A failure writes one line to `factory.log`
@@ -20,7 +20,7 @@ import { HERE, REPOSITORIES, ROOT, TICKETS, gh as githubCli, readJson, say } fro
 
 export const HOUR = 3_600_000
 const DAY = 86_400_000
-/** The cleanup that removed the old intake (3d70e9ed6). Mail and reviews from then on reached nobody, so the first tick reads them. */
+/** The timestamp before which no mail or review is read on the first tick. */
 export const FIRST_SINCE = Date.parse("2026-11-21T07:10:32Z")
 export const DRAFT_LABEL = "reply-draft"
 const KINDS = ["bug", "feature request", "question", "billing", "praise", "spam", "noise"]

@@ -183,7 +183,7 @@ class OrbitWidgetModule : Module() {
       // Label the payload with the caller's account, since sign-out can occur during the fetch.
       // Compare accounts so a token refresh keeps the same account's cache.
       synchronized(accountRenderLock) {
-        // WHY: #1419 tokenless legacy calls request a native refresh, never claim payload ownership.
+        // WHY: tokenless calls request a native refresh, never claim payload ownership.
         if (token != null) {
           val session = sessionKey(token)
           if (getToken(context)?.let { sessionKey(it) } == session) {

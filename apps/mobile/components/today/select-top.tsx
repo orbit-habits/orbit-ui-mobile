@@ -5,7 +5,7 @@ import { SIZES } from '@/components/kit/sizes'
 import { TopTool } from '@/components/kit/top-bar'
 import { usePaperTokens } from '@/components/kit/paper'
 import { X } from '@/components/ui/icons'
-import { plural } from '@/lib/plural'
+import { plural } from '@orbit/shared/utils/plural'
 import { kitType } from '@/lib/theme'
 
 /** The top of the page in select mode: cancel at the start, the count, and one control that selects or clears all. */

@@ -12,7 +12,7 @@ import { CalendarSyncBoundary } from '@/app/(tabs)/calendar/_components/calendar
 import { SettingsGroup } from '@/components/ui/settings-group'
 import { ListRow } from '@/components/ui/list-row'
 import { PillButton } from '@/components/ui/pill-button'
-import { plural } from '@/lib/plural'
+import { plural } from '@orbit/shared/utils/plural'
 import type { CalendarEventsResult } from '@/hooks/use-calendar-events'
 import { useSetCalendarAutoSync, useRunCalendarSyncNow } from '@/hooks/use-calendar-auto-sync'
 import { CalendarPickerSection } from '@/components/calendar-sync/calendar-picker-section'

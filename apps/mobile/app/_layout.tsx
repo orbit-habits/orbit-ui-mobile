@@ -67,7 +67,7 @@ import { NotificationDeleteNotice } from '@/components/navigation/notification-d
 import {
   getNotificationDeleteNoticeSnapshot,
   subscribePendingNotificationDeleteIds,
-} from '@/lib/pending-notification-deletes'
+} from '@orbit/shared/utils/pending-notification-deletes'
 import { DestinationTabBar } from '@/components/navigation/destination-tab-bar'
 import { Shell412 } from '@/components/shell/shell-412'
 import { PushHabitCreate } from '@/components/shell/push-habit-create'

@@ -51,7 +51,7 @@ import { captureError } from '@/lib/sentry'
 function useGuidedRunCompletion(conditions: readonly boolean[], usedAiRead: boolean) {
   const completed = conditions.every(Boolean)
   useLayoutEffect(() => {
-    // WHY: a layout effect runs before the passive cleanup of the QuestionFlow this step unmounts, so its tracker reads a completed run, not an abandoned one. https://react.dev/reference/react/useLayoutEffect
+    // WHY: a layout effect runs before the passive cleanup of the GuidedOnboardingFlow this step unmounts, so its tracker reads a completed run, not an abandoned one. https://react.dev/reference/react/useLayoutEffect
     if (completed) captureGuidedFlowCompleted('onboarding', getOnboardingDisplayTotal(), usedAiRead)
   }, [completed, usedAiRead])
 }
@@ -119,7 +119,7 @@ export function OnboardingFlow({ finalStepOnly = false, covered = false }: Reado
 
   async function continueFromWhat(phrase: string, from: OnboardingSuggestionState = suggestionState) {
     if (!phrase.trim()) return
-    const ask = { type: 'ask', phrase, schedule: clampOnboardingRepeatWeeks(buildOnboardingScheduleFromPhrase(phrase, locale, true), isLive) } as const
+    const ask = { type: 'ask', phrase, schedule: clampOnboardingRepeatWeeks(buildOnboardingScheduleFromPhrase(phrase, locale), isLive) } as const
     const { revision } = onboardingSuggestionReducer(from, ask)
     const requested = shouldRequestOnboardingSuggestion({ isLive, atLimit, available: suggestion.available })
     dispatchSuggestion(ask)
@@ -128,7 +128,7 @@ export function OnboardingFlow({ finalStepOnly = false, covered = false }: Reado
     if (!requested) { dispatchSuggestion({ type: 'unread' }); return }
     try {
       const result = await suggestion.mutateAsync({ title: phrase, language: locale })
-      const proposal = buildOnboardingProposal(result, phrase, locale, true)
+      const proposal = buildOnboardingProposal(result, phrase, locale)
       dispatchSuggestion({ type: 'answer', revision, proposal: { ...proposal, schedule: clampOnboardingRepeatWeeks(proposal.schedule, isLive) } })
     } catch {
       dispatchSuggestion({ type: 'fail', revision })

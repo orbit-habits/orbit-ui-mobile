@@ -1,16 +1,20 @@
 # Production and staging environment secrets: RENDER_API_KEY, SMOKE_BOT_BYPASS (optional).
 # Repository secrets: SMOKE_TEST_EMAIL, SMOKE_TEST_CODE,
 # STAGING_SMOKE_TEST_EMAIL, STAGING_SMOKE_TEST_CODE.
-# Repository variables: RENDER_WEB_SERVICE_ID,
+# Repository variables: RENDER_WEB_SERVICE_ID, RENDER_WEB_STAGING_SERVICE_ID,
 # PRODUCTION_WEB_HOST,
-# PRODUCTION_NEXT_PUBLIC_GOOGLE_CLIENT_ID, PRODUCTION_NEXT_PUBLIC_VAPID_PUBLIC_KEY,
-# PRODUCTION_NEXT_PUBLIC_EVENT_API_BASE, PRODUCTION_NEXT_PUBLIC_SITE_URL,
-# PRODUCTION_NEXT_PUBLIC_TURNSTILE_SITE_KEY, PRODUCTION_NEXT_PUBLIC_SENTRY_DSN,
-# PRODUCTION_NEXT_PUBLIC_POSTHOG_KEY.
+# STAGING_NEXT_PUBLIC_APPLE_CLIENT_ID, PRODUCTION_NEXT_PUBLIC_APPLE_CLIENT_ID,
+# STAGING_NEXT_PUBLIC_GOOGLE_CLIENT_ID, PRODUCTION_NEXT_PUBLIC_GOOGLE_CLIENT_ID,
+# STAGING_NEXT_PUBLIC_VAPID_PUBLIC_KEY, PRODUCTION_NEXT_PUBLIC_VAPID_PUBLIC_KEY,
+# STAGING_NEXT_PUBLIC_EVENT_API_BASE, PRODUCTION_NEXT_PUBLIC_EVENT_API_BASE,
+# STAGING_NEXT_PUBLIC_SITE_URL, PRODUCTION_NEXT_PUBLIC_SITE_URL,
+# STAGING_NEXT_PUBLIC_TURNSTILE_SITE_KEY, PRODUCTION_NEXT_PUBLIC_TURNSTILE_SITE_KEY,
+# STAGING_NEXT_PUBLIC_SENTRY_DSN, PRODUCTION_NEXT_PUBLIC_SENTRY_DSN,
+# STAGING_NEXT_PUBLIC_POSTHOG_KEY, PRODUCTION_NEXT_PUBLIC_POSTHOG_KEY.
 # Repository secret: SENTRY_AUTH_TOKEN uploads the web source maps with debug IDs during the image build.
 # The Render service needs a GHCR registry credential and runtime API_BASE.
 name: Release web
-# The title ends with the commit that the run builds when the dispatch names one. The driver reads that commit from the title, because the head of the run is the dispatch ref.
+# The title ends with the commit that the run builds when the dispatch names one, because the head of the run is the dispatch ref.
 run-name: Release web ${{ inputs.environment }} from ${{ inputs.branch }}${{ inputs.sha && format(' at {0}', inputs.sha) || '' }}
 
 on:
@@ -314,7 +318,7 @@ jobs:
           fi
           echo "Staging served $SOURCE_SHA with status ok" >> "$GITHUB_STEP_SUMMARY"
 
-  # PR Tests and Guards on this SHA already prove the desktop types and unit tests, and desktop-release.yml compiles
+  # Main suites and Guards on this SHA already prove the desktop types and unit tests, and desktop-release.yml compiles
   # and verifies every target whenever the shell inputs changed, so no separate desktop build runs here.
   desktop-release:
     needs: [select, admission]

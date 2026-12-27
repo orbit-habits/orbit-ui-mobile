@@ -23,7 +23,7 @@ function blurRadius(value) {
 }
 
 /**
- * DESIGN.md:177 - shadows "model real occlusion under a lifted surface... they are
+ * DESIGN.md: shadows "model real occlusion under a lifted surface... they are
  * never a depth decoration and never carry the accent hue." So the test is not
  * which token was used, it is whether the shadow carries a HUE at all. Every
  * sanctioned shadow (sh-1/sh-2/sh-3, the hairline ring) is pure greyscale.
@@ -73,11 +73,11 @@ module.exports = {
     schema: [],
     messages: {
       noGlowToken:
-        'The `{{token}}` glow token is deleted (DESIGN.md "Bans": no decorative glow). Drop the shadow — a primary fill carries the CTA on its own.',
+        'The `{{token}}` glow token is deleted (DESIGN.md "Bans": no decorative glow). Drop the shadow; a primary fill carries the CTA on its own.',
       noHandRolledGlow:
-        'This re-derives the deleted glow token by hand from `--primary-rgb` (DESIGN.md "Bans": no decorative glow — a softened glow is still a glow). Drop the shadow, or use an inset hairline ring if the element needs an edge.',
+        'This re-derives the deleted glow token by hand from `--primary-rgb` (DESIGN.md "Bans": no decorative glow; a softened glow is still a glow). Drop the shadow, or use an inset hairline ring if the element needs an edge.',
       noGlowProp:
-        'DESIGN.md "Bans": no decorative glow. Drop `glow` from <PillButton> (or pass `glow={false}`) — the primary fill is the emphasis.',
+        'DESIGN.md "Bans": no decorative glow. Drop `glow` from <PillButton> (or pass `glow={false}`); the primary fill is the emphasis.',
     },
   },
   create(context) {
