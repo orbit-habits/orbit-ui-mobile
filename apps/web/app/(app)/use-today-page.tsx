@@ -107,7 +107,7 @@ export function useTodayPage(
     inDrill: listSurfaceOpen,
     hasFetched: data.hasFetched,
     showLoadError: data.showLoadError,
-    habits: data.habitsById.values(),
+    habitsById: data.habitsById,
   }), [activeView, data.habitsById, data.hasFetched, data.showLoadError, isSelectMode, listSurfaceOpen, nav.dateStr, nav.today, search.filtering])
   return {
     activeView,

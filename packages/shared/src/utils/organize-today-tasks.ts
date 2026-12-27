@@ -38,7 +38,8 @@ export interface OrganizeTodayTasksVisibilityInput {
   inDrill: boolean
   hasFetched: boolean
   showLoadError: boolean
-  habits: Iterable<NormalizedHabit>
+  habits?: Iterable<NormalizedHabit>
+  habitsById?: ReadonlyMap<string, NormalizedHabit>
   recentlyCompletedIds?: ReadonlySet<string>
 }
 
@@ -52,10 +53,13 @@ export function shouldShowOrganizeTodayTasks({
   hasFetched,
   showLoadError,
   habits,
+  habitsById,
   recentlyCompletedIds,
 }: OrganizeTodayTasksVisibilityInput): boolean {
   if (activeView !== 'today') return false
   if (!today || dateStr !== today) return false
   if (isSelectMode || isFiltering || inDrill || !hasFetched || showLoadError) return false
-  return countLooseOpenTodayTasks(habits, today, recentlyCompletedIds) >= MIN_LOOSE_TASKS_TO_ORGANIZE
+  const items = habits ?? habitsById?.values()
+  if (!items) return false
+  return countLooseOpenTodayTasks(items, today, recentlyCompletedIds) >= MIN_LOOSE_TASKS_TO_ORGANIZE
 }

@@ -74,6 +74,12 @@ describe('organize-today-tasks', () => {
     }
 
     expect(shouldShowOrganizeTodayTasks(base)).toBe(true)
+    expect(shouldShowOrganizeTodayTasks({
+      ...base,
+      habits: undefined,
+      habitsById: new Map(fiveTasks.map((task) => [task.id, task])),
+    })).toBe(true)
+    expect(shouldShowOrganizeTodayTasks({ ...base, habits: undefined })).toBe(false)
     expect(shouldShowOrganizeTodayTasks({ ...base, habits: fiveTasks.slice(0, 4) })).toBe(false)
     expect(shouldShowOrganizeTodayTasks({ ...base, activeView: 'all' })).toBe(false)
     expect(shouldShowOrganizeTodayTasks({ ...base, activeView: 'general' })).toBe(false)
