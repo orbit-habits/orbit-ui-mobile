@@ -6,12 +6,30 @@ import { rowsEngine } from './rows-engine'
 import type { VirtualRow, VirtualRows, VirtualRowsProps } from './virtual-rows'
 
 type Engine = typeof VirtualRows
+type EngineRequest = Promise<Engine> & { status?: 'pending' | 'fulfilled' | 'rejected'; value?: Engine }
 
-let request: Promise<Engine> | null = null
+let request: EngineRequest | null = null
 
-function loadRows() {
-  request ??= import('./virtual-rows').then((module) => module.VirtualRows, (error: unknown) => {
+// WHY: React requires a render that suspended on use() to call use() again when it replays, even after virtual-rows sets rowsEngine.current. https://react.dev/warnings/conditional-use-of-use
+function loadRows(): Promise<Engine> {
+  if (request?.status === 'rejected') {
+    const failed = request
     request = null
+    return failed
+  }
+  if (request?.status === 'fulfilled' && (!rowsEngine.current || request.value !== rowsEngine.current)) request = null
+  if (!request && rowsEngine.current) {
+    request = Object.assign(Promise.resolve(rowsEngine.current), { status: 'fulfilled' as const, value: rowsEngine.current })
+  }
+  request ??= import('./virtual-rows').then((module) => {
+    rowsEngine.current ??= module.VirtualRows
+    if (request && request.status === undefined) {
+      request.status = 'fulfilled'
+      request.value = module.VirtualRows
+    }
+    return module.VirtualRows
+  }, (error: unknown) => {
+    if (request?.status === undefined) request = null
     throw error
   })
   return request
@@ -32,5 +50,5 @@ export function LateRows<Row extends VirtualRow>(props: Readonly<VirtualRowsProp
   const [drawn, setDrawn] = useState(filled)
   if (filled && !drawn) setDrawn(true)
   if (!filled && !drawn) return null
-  return createElement((rowsEngine.current ?? use(loadRows())) as ComponentType<VirtualRowsProps<Row>>, props)
+  return createElement(use(loadRows()) as ComponentType<VirtualRowsProps<Row>>, props)
 }
