@@ -1,55 +1,69 @@
-import { createElement, Fragment, useState, type ReactElement, type ReactNode } from 'react'
+import { useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import {
-  createHabitListConfirmDialogs,
+  createUseParentPromptSheet,
+  deleteHabitConfirmMessage,
   parentPromptMessage,
   parentPromptRowLabel,
+  type HabitListConfirmDialogsProps,
 } from '@orbit/shared/hooks'
-import type { ParentPromptChain } from '@orbit/shared/utils'
 import { useSheetTokens } from '@/components/kit/paper'
 import { Checkbox } from '@/components/ui/checkbox'
-import { PersonalText } from '@/components/ui/personal-text'
 import { ConfirmSheet } from '@/components/ui/confirm-sheet'
+import { PersonalText } from '@/components/ui/personal-text'
 
-function AncestorList({
-  sheetPrompt,
-  open,
-  t,
-  onSelectParentAncestor,
-}: Readonly<{
-  sheetPrompt: ParentPromptChain
-  open: boolean
-  t: (key: string, params?: Record<string, string | number | Date>) => string
-  onSelectParentAncestor: (index: number, checked: boolean) => void
-}>) {
+const useParentPromptSheet = createUseParentPromptSheet(useState)
+
+function ParentPromptConfirmation(
+  props: Readonly<Pick<HabitListConfirmDialogsProps, 't' | 'parentPrompt' | 'onSelectParentAncestor' | 'onConfirmParent' | 'onCancelParent'>>,
+) {
   const tokens = useSheetTokens()
+  const { sheetPrompt, sheetKey, showAncestors, sheetProps } = useParentPromptSheet(props)
   return (
-    <View style={styles.ancestors}>
-      {sheetPrompt.ancestors.map(({ habit, mode }, index) => (
-        <View key={habit.id} style={styles.ancestor}>
-          <Checkbox
-            disabled={!open}
-            checked={index < sheetPrompt.selectedCount}
-            onChange={(checked) => onSelectParentAncestor(index, checked)}
-            label={parentPromptMessage(t, mode, habit.isBadHabit, habit.title)}
-          />
-          <View style={styles.ancestorLabel}>
-            <PersonalText unclamped size="sm" tone="fg1">{habit.title}</PersonalText>
-            <Text style={[styles.action, { color: tokens.fg2 }]}>{parentPromptRowLabel(t, mode, habit.isBadHabit)}</Text>
-          </View>
+    <ConfirmSheet key={sheetKey} {...sheetProps}>
+      {showAncestors && sheetPrompt ? (
+        <View style={styles.ancestors}>
+          {sheetPrompt.ancestors.map(({ habit, mode }, index) => (
+            <View key={habit.id} style={styles.ancestor}>
+              <Checkbox
+                disabled={!sheetProps.open}
+                checked={index < sheetPrompt.selectedCount}
+                onChange={(checked) => props.onSelectParentAncestor(index, checked)}
+                label={parentPromptMessage(props.t, mode, habit.isBadHabit, habit.title)}
+              />
+              <View style={styles.ancestorLabel}>
+                <PersonalText unclamped size="sm" tone="fg1">{habit.title}</PersonalText>
+                <Text style={[styles.action, { color: tokens.fg2 }]}>{parentPromptRowLabel(props.t, mode, habit.isBadHabit)}</Text>
+              </View>
+            </View>
+          ))}
         </View>
-      ))}
-    </View>
+      ) : null}
+    </ConfirmSheet>
   )
 }
 
-export const HabitListConfirmDialogs = createHabitListConfirmDialogs<ReactNode, ReactElement>({
-  createElement: createElement as Parameters<typeof createHabitListConfirmDialogs<ReactNode, ReactElement>>[0]['createElement'],
-  Fragment,
-  useState,
-  ConfirmSheet: ConfirmSheet as Parameters<typeof createHabitListConfirmDialogs<ReactNode, ReactElement>>[0]['ConfirmSheet'],
-  renderAncestorList: (props) => <AncestorList {...props} />,
-})
+export function HabitListConfirmDialogs(props: Readonly<HabitListConfirmDialogsProps>) {
+  const { t } = props
+  return (
+    <>
+      <ConfirmSheet open={props.duplicateHabitName !== null} quickOptions title={t('habits.duplicateConfirmTitle')} message={t('habits.duplicateConfirmMessage', { name: props.duplicateHabitName ?? '' })} confirmLabel={t('habits.duplicateConfirm')} onCancel={props.onCancelDuplicate} onConfirm={props.onConfirmDuplicate} />
+      <ParentPromptConfirmation t={t} parentPrompt={props.parentPrompt} onSelectParentAncestor={props.onSelectParentAncestor} onConfirmParent={props.onConfirmParent} onCancelParent={props.onCancelParent} />
+      <ConfirmSheet
+        open={props.showDeleteConfirm}
+        title={t('habits.deleteConfirmTitle')}
+        message={deleteHabitConfirmMessage(t, props.deleteHabitName, props.deleteDescendantCount)}
+        confirmLabel={t('habits.deleteHabit')}
+        destructive
+        confirmImmediately
+        loading={props.deletePending}
+        onCancel={props.onCancelDelete}
+        onCloseComplete={props.onDeleteClosed}
+        onConfirm={props.onConfirmDelete}
+      />
+    </>
+  )
+}
 
 const styles = StyleSheet.create({
   ancestors: { gap: 8 },

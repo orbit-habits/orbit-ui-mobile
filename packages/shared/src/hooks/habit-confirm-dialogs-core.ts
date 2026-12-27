@@ -54,65 +54,41 @@ function parentPromptCopy(t: HabitListConfirmDialogsProps['t'], prompt: ParentPr
   return { question: false, severalAncestors, title, message: ask, confirmLabel: answer }
 }
 
-export interface ConfirmSheetAdapterProps<TNode> {
-  scene?: (typeof HABIT_SHEET_SCENES)[keyof typeof HABIT_SHEET_SCENES]
-  open: boolean
-  quickOptions?: boolean
-  title: string
-  message: string
-  confirmLabel: string
-  confirmDisabled?: boolean
-  cancelLabel?: string
-  destructive?: boolean
-  confirmImmediately?: boolean
-  loading?: boolean
-  onCancel: () => void
-  onCloseComplete?: () => void
-  onConfirm: () => void
-  children?: TNode
+export function deleteHabitConfirmMessage(
+  t: HabitListConfirmDialogsProps['t'],
+  deleteHabitName: string,
+  deleteDescendantCount: number,
+): string {
+  return plural(
+    t('habits.deleteListConfirmMessage', {
+      name: deleteHabitName,
+      count: deleteDescendantCount,
+    }),
+    deleteDescendantCount,
+  )
 }
 
-export function createHabitListConfirmDialogs<TNode, TElement extends TNode = TNode>({
-  createElement,
-  Fragment,
-  useState,
-  ConfirmSheet,
-  renderAncestorList,
-}: {
-  createElement: (type: unknown, props?: Record<string, unknown> | null, ...children: TNode[]) => TElement
-  Fragment: unknown
-  useState: StateHook
-  ConfirmSheet: (props: ConfirmSheetAdapterProps<TNode>) => TNode
-  renderAncestorList: (props: {
-    sheetPrompt: ParentPromptChain
-    open: boolean
-    t: HabitListConfirmDialogsProps['t']
-    onSelectParentAncestor: (index: number, checked: boolean) => void
-  }) => TNode
-}) {
-  function ParentPromptConfirmation({
+export function createUseParentPromptSheet(useState: StateHook) {
+  return function useParentPromptSheet({
     t,
     parentPrompt,
-    onSelectParentAncestor,
     onConfirmParent,
     onCancelParent,
-  }: Readonly<Pick<HabitListConfirmDialogsProps, 't' | 'parentPrompt' | 'onSelectParentAncestor' | 'onConfirmParent' | 'onCancelParent'>>): TElement {
+  }: Pick<HabitListConfirmDialogsProps, 't' | 'parentPrompt' | 'onConfirmParent' | 'onCancelParent'>) {
     const [parentSheet, setParentSheet] = useState({ prompt: parentPrompt, closed: false })
     if (parentSheet.prompt?.habit.id !== parentPrompt?.habit.id && (!parentSheet.prompt || parentSheet.closed)) {
       setParentSheet({ prompt: parentPrompt, closed: false })
     }
     const sheetPrompt = parentSheet.prompt?.habit.id === parentPrompt?.habit.id ? parentPrompt : parentSheet.prompt
     const open = parentPrompt !== null && parentSheet.prompt?.habit.id === parentPrompt.habit.id
-    const closed = () => setParentSheet((current) => ({ ...current, closed: true }))
+    const close = () => setParentSheet((current) => ({ ...current, closed: true }))
     const copy = parentPromptCopy(t, sheetPrompt)
-    const child = sheetPrompt && copy.severalAncestors
-      ? [renderAncestorList({ sheetPrompt, open, t, onSelectParentAncestor })]
-      : []
-    return createElement(
-      ConfirmSheet,
-      {
+    return {
+      sheetPrompt,
+      sheetKey: sheetPrompt?.habit.id ?? 'parent-prompt',
+      showAncestors: Boolean(sheetPrompt && copy.severalAncestors),
+      sheetProps: {
         scene: HABIT_SHEET_SCENES.allDone,
-        key: sheetPrompt?.habit.id ?? 'parent-prompt',
         open,
         quickOptions: copy.question,
         title: copy.title,
@@ -120,68 +96,10 @@ export function createHabitListConfirmDialogs<TNode, TElement extends TNode = TN
         confirmLabel: copy.confirmLabel,
         confirmDisabled: sheetPrompt?.selectedCount === 0,
         cancelLabel: t('common.notNow'),
-        onCancel: () => { closed(); onCancelParent() },
-        onCloseComplete: closed,
-        onConfirm: () => { closed(); onConfirmParent() },
+        onCancel: () => { close(); onCancelParent() },
+        onCloseComplete: close,
+        onConfirm: () => { close(); onConfirmParent() },
       },
-      ...child,
-    )
-  }
-
-  return function HabitListConfirmDialogs({
-    t,
-    showDeleteConfirm,
-    deletePending,
-    deleteHabitName,
-    deleteDescendantCount,
-    duplicateHabitName,
-    parentPrompt,
-    onConfirmDelete,
-    onCancelDelete,
-    onDeleteClosed,
-    onConfirmDuplicate,
-    onCancelDuplicate,
-    onConfirmParent,
-    onSelectParentAncestor,
-    onCancelParent,
-  }: Readonly<HabitListConfirmDialogsProps>): TElement {
-    return createElement(
-      Fragment,
-      null,
-      createElement(ConfirmSheet, {
-        open: duplicateHabitName !== null,
-        quickOptions: true,
-        title: t('habits.duplicateConfirmTitle'),
-        message: t('habits.duplicateConfirmMessage', { name: duplicateHabitName ?? '' }),
-        confirmLabel: t('habits.duplicateConfirm'),
-        onCancel: onCancelDuplicate,
-        onConfirm: onConfirmDuplicate,
-      }),
-      createElement(ParentPromptConfirmation, {
-        t,
-        parentPrompt,
-        onSelectParentAncestor,
-        onConfirmParent,
-        onCancelParent,
-      }),
-      createElement(ConfirmSheet, {
-        open: showDeleteConfirm,
-        title: t('habits.deleteConfirmTitle'),
-        message: plural(
-          t('habits.deleteListConfirmMessage', {
-            name: deleteHabitName,
-            count: deleteDescendantCount,
-          }),
-          deleteDescendantCount,
-        ),
-        confirmLabel: t('habits.deleteHabit'),
-        destructive: true,
-        confirmImmediately: true,
-        loading: deletePending,
-        onCancel: onCancelDelete,
-        onCloseComplete: onDeleteClosed,
-        onConfirm: onConfirmDelete,
-      }),
-    )
+    }
   }
 }

@@ -13,6 +13,6 @@ export const {
   useRef,
   useState,
   useSyncExternalStore,
-  getAccountGeneration,
-  subscribeToAccountGeneration,
+  getAccountGeneration: () => getAccountGeneration(),
+  subscribeToAccountGeneration: (listener) => subscribeToAccountGeneration(listener),
 })

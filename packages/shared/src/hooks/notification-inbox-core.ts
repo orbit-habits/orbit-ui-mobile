@@ -34,14 +34,14 @@ interface NotificationInboxAdapters<TQuery extends NotificationQueryResult> {
     getSnapshot: () => Snapshot,
     getServerSnapshot?: () => Snapshot,
   ) => Snapshot
-  useNotifications: () => TQuery
-  useOlderNotifications: (data: NotificationsResponse | undefined) => OlderNotificationsView
+  useReadNotifications: () => TQuery
+  useReadOlderNotifications: (data: NotificationsResponse | undefined) => OlderNotificationsView
 }
 
 export function createNotificationInboxHooks<TQuery extends NotificationQueryResult>({
   useSyncExternalStore,
-  useNotifications,
-  useOlderNotifications,
+  useReadNotifications,
+  useReadOlderNotifications,
 }: NotificationInboxAdapters<TQuery>) {
   function usePendingDeleteIds() {
     return useSyncExternalStore(
@@ -52,13 +52,13 @@ export function createNotificationInboxHooks<TQuery extends NotificationQueryRes
   }
 
   function useVisibleUnreadCount(): number {
-    const { notifications, unreadCount } = useNotifications()
+    const { notifications, unreadCount } = useReadNotifications()
     return getNotificationInboxState(notifications, unreadCount, usePendingDeleteIds()).visibleUnreadCount
   }
 
   function useNotificationInbox() {
-    const query = useNotifications()
-    const older = useOlderNotifications(query.data)
+    const query = useReadNotifications()
+    const older = useReadOlderNotifications(query.data)
     const pendingDeleteIds = usePendingDeleteIds()
     return pickQueryFields(query, ['data', 'error', 'errorUpdateCount', 'isError', 'isFetching', 'isLoading', 'isPending', 'isSuccess', 'refetch', 'unreadCount'], {
       notifications: older.items,

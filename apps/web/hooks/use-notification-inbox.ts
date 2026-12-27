@@ -6,6 +6,6 @@ import { useNotifications, useOlderNotifications } from './use-notifications'
 
 export const { useVisibleUnreadCount, useNotificationInbox } = createNotificationInboxHooks({
   useSyncExternalStore,
-  useNotifications,
-  useOlderNotifications,
+  useReadNotifications: () => useNotifications(),
+  useReadOlderNotifications: (data) => useOlderNotifications(data),
 })

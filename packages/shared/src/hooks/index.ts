@@ -84,9 +84,11 @@ export {
   type AiSettingsController,
 } from './ai-settings-core'
 export {
-  createHabitListConfirmDialogs,
+  createUseParentPromptSheet,
+  deleteHabitConfirmMessage,
   parentPromptMessage,
   parentPromptRowLabel,
+  type HabitListConfirmDialogsProps,
 } from './habit-confirm-dialogs-core'
 export {
   buildGuidedMoreDoors,

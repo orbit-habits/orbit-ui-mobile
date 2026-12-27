@@ -812,7 +812,7 @@ export { buildSearchEntries, buildSearchMatchLines, buildSearchSections, buildSe
 
 export { HABIT_CREATE_OVERLAY_ID, buildHabitCreateHref, resolveHabitCreateReturnPath, type HabitCreateRouteInput } from './habit-create-navigation'
 
-export { createIconGlyphResolver, DESTINATION_ICONS, SHELL_DESTINATION_IDS, getDestinationForCommand } from './destination-icons'
+export { DESTINATION_ICONS, SHELL_DESTINATION_IDS, getDestinationForCommand } from './destination-icons'
 export type { DestinationIconName } from './destination-icons'
 
 export { updateScrollToTopState, type ScrollToTopState } from './scroll-to-top'
