@@ -545,6 +545,7 @@ export function KeyboardAwareSheetScrollView({
 function KeyboardAwareFlatListInner<ItemT>(
   {
     keyboardVerticalOffset = 0,
+    keyboardDismissMode = 'on-drag',
     keyboardShouldPersistTaps = 'handled',
     ...props
   }: Readonly<KeyboardAwareFlatListProps<ItemT>>,
@@ -563,6 +564,7 @@ function KeyboardAwareFlatListInner<ItemT>(
       <FlatList
         {...props}
         {...keyboardScrollProps}
+        keyboardDismissMode={keyboardDismissMode}
         keyboardShouldPersistTaps={keyboardShouldPersistTaps}
       />
     </KeyboardAwareContext.Provider>

@@ -15,10 +15,12 @@ interface FocusCaptureEvent {
 
 type FocusCaptureViewProps = ViewProps & {
   onFocusCapture?: (event: FocusCaptureEvent) => void
+  onBlurCapture?: (event: FocusCaptureEvent) => void
+  onBlur?: (event: FocusCaptureEvent) => void
 }
 
 const PreviousFocusTargetContext = createContext<(() => number | null) | null>(null)
-const CurrentFocusTargetContext = createContext<(() => number | null) | null>(null)
+const ActiveFocusTargetContext = createContext<(() => number | null) | null>(null)
 
 export function FocusProvenanceView({
   children,
@@ -26,24 +28,33 @@ export function FocusProvenanceView({
 }: Readonly<ViewProps & { children: ReactNode }>) {
   const currentTargetRef = useRef<number | null>(null)
   const previousTargetRef = useRef<number | null>(null)
+  const activeTargetRef = useRef<number | null>(null)
   const getPreviousTarget = useCallback(() => previousTargetRef.current, [])
-  const getCurrentTarget = useCallback(() => currentTargetRef.current, [])
+  const getActiveTarget = useCallback(() => activeTargetRef.current, [])
   const recordFocusTarget = useCallback((event: FocusCaptureEvent) => {
     previousTargetRef.current = currentTargetRef.current
     currentTargetRef.current = event.nativeEvent.target
+    activeTargetRef.current = event.nativeEvent.target
+  }, [])
+  const clearActiveTarget = useCallback((event: FocusCaptureEvent) => {
+    if (activeTargetRef.current === event.nativeEvent.target) {
+      activeTargetRef.current = null
+    }
   }, [])
   const focusCaptureProps: FocusCaptureViewProps = {
     ...props,
     onFocusCapture: recordFocusTarget,
+    onBlurCapture: clearActiveTarget,
+    onBlur: clearActiveTarget,
   }
 
   return (
     <PreviousFocusTargetContext.Provider value={getPreviousTarget}>
-      <CurrentFocusTargetContext.Provider value={getCurrentTarget}>
+      <ActiveFocusTargetContext.Provider value={getActiveTarget}>
         <View {...focusCaptureProps}>
           {children}
         </View>
-      </CurrentFocusTargetContext.Provider>
+      </ActiveFocusTargetContext.Provider>
     </PreviousFocusTargetContext.Provider>
   )
 }
@@ -53,10 +64,10 @@ export function usePreviousFocusTarget() {
 }
 
 export function useOverlayFocus(open: boolean) {
-  const getCurrentTarget = useContext(CurrentFocusTargetContext)
+  const getActiveTarget = useContext(ActiveFocusTargetContext)
   useEffect(() => {
     if (!open) return
-    const target = getCurrentTarget?.() ?? null
+    const target = getActiveTarget?.() ?? null
     const previousOverlay = useUIStore.getState().openOverlayIds.at(-1)
     return () => {
       if (target === null) return
@@ -66,5 +77,5 @@ export function useOverlayFocus(open: boolean) {
         UIManager.measure(target, (_x, _y, width) => { if (Number.isFinite(width)) AccessibilityInfo.setAccessibilityFocus(target) })
       }, 50)
     }
-  }, [getCurrentTarget, open])
+  }, [getActiveTarget, open])
 }

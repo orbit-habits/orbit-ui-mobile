@@ -123,15 +123,15 @@ it('resumes the follow rules when the card input loses focus', async () => {
   }
 })
 
-it('defaults keyboardShouldPersistTaps to handled and keeps a value from the caller', async () => {
-  const persistTaps = async (value?: 'always' | 'never') => {
+it('defaults keyboardShouldPersistTaps to handled and keyboardDismissMode to on-drag, and keeps values from the caller', async () => {
+  const listProps = async (taps?: 'always' | 'never', dismiss?: 'none' | 'interactive') => {
     let tree!: ReactTestRenderer
-    await act(() => { tree = create(<KeyboardAwareFlatList data={[]} renderItem={() => null} keyboardShouldPersistTaps={value} />) })
-    const taps = tree.root.findAll(node => node.type === FlatList)[0]!.props.keyboardShouldPersistTaps
+    await act(() => { tree = create(<KeyboardAwareFlatList data={[]} renderItem={() => null} keyboardShouldPersistTaps={taps} keyboardDismissMode={dismiss} />) })
+    const props = tree.root.findAll(node => node.type === FlatList)[0]!.props
     await act(() => tree.unmount())
-    return taps
+    return { taps: props.keyboardShouldPersistTaps, dismiss: props.keyboardDismissMode }
   }
-  expect(await persistTaps()).toBe('handled')
-  expect(await persistTaps('always')).toBe('always')
-  expect(await persistTaps('never')).toBe('never')
+  expect(await listProps()).toEqual({ taps: 'handled', dismiss: 'on-drag' })
+  expect(await listProps('always', 'none')).toEqual({ taps: 'always', dismiss: 'none' })
+  expect(await listProps('never', 'interactive')).toEqual({ taps: 'never', dismiss: 'interactive' })
 })
