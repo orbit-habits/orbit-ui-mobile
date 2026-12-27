@@ -1,0 +1,9 @@
+# Opens the page that PAGE names, lets the label check judge its top and its end, and goes back.
+appId: org.useorbit.app
+---
+- tapOn: ${PAGE}
+- waitForAnimationToEnd
+- runScript: let-labels-settle.js
+- scroll
+- runScript: let-labels-settle.js
+- runFlow: go-back.yaml

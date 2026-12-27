@@ -65,12 +65,12 @@ export function PersonalText({ children, lines: lineLimit = 2, expanded = false,
   }
   const measuringStyle = [declared ? typeStyle(typography) : null, styles.measurement]
   if ((singleToken || lineLimit === 1) && !expanded && onClampedChange) return <View ref={accessibilityRef} accessible accessibilityRole={props.accessibilityRole} accessibilityLabel={props.accessibilityLabel ?? children} style={styles.container}>
-    <NativeText accessible={false} importantForAccessibility="no-hide-descendants" style={measuringStyle} onTextLayout={measure} textBreakStrategy="simple" android_hyphenationFrequency="none">{children}</NativeText>
+    <NativeText data-measure accessible={false} importantForAccessibility="no-hide-descendants" style={measuringStyle} onTextLayout={measure} textBreakStrategy="simple" android_hyphenationFrequency="none">{children}</NativeText>
     <Text {...typography} pressTint={pressTint} fit="user" accessibilityLabel={children} {...props} accessible={false}>{children}</Text>
   </View>
   if ((singleToken || lineLimit === 1) && !expanded) return <Text {...typography} pressTint={pressTint} fit="user" accessibilityLabel={children} {...props}>{children}</Text>
   return <View ref={accessibilityRef} testID={props.testID} style={styles.container} accessible accessibilityRole={props.accessibilityRole} accessibilityLanguage={props.accessibilityLanguage} accessibilityHint={props.accessibilityHint} accessibilityLabel={props.accessibilityLabel ?? children}>
-    {!singleToken ? <NativeText {...props} accessible={false} importantForAccessibility="no-hide-descendants" style={measuringStyle} numberOfLines={undefined} ellipsizeMode="clip" textBreakStrategy="simple" android_hyphenationFrequency="none" onTextLayout={measure}>{children}</NativeText> : null}
+    {!singleToken ? <NativeText {...props} data-measure accessible={false} importantForAccessibility="no-hide-descendants" style={measuringStyle} numberOfLines={undefined} ellipsizeMode="clip" textBreakStrategy="simple" android_hyphenationFrequency="none" onTextLayout={measure}>{children}</NativeText> : null}
     {visibleLines.map((line, index) => expanded
       ? <ScrollView key={index} horizontal><Text {...typography} pressTint={pressTint} leading={visible.leading} fit="user" {...props} accessible={false} legacyStyle={visible.style}>{line}</Text></ScrollView>
       : <Text {...typography} pressTint={pressTint} leading={visible.leading} fit="user" {...props} key={index} accessible={false} legacyStyle={visible.style}>{line}</Text>)}
