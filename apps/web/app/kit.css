@@ -37,6 +37,8 @@
 .k-sky { position:relative; flex:none; }
 .k-sky.k-grow { flex:1; }
 .k-scroll { position:relative; flex:1; min-height:0; overflow:hidden auto; padding:10px var(--screen-margin) 110px; scrollbar-width:none; overscroll-behavior:contain; }
+[data-shell-scroller] .k-scroll { overflow:visible; overscroll-behavior:auto; }
+[data-shell-scroller] [data-page-viewport] .k-scroll { overflow:hidden auto; }
 .k-ask+.k-scroll { margin-top:10px; }
 .k-scroll::-webkit-scrollbar { display:none; }
 .k-scroll.k-bare { padding-bottom:28px; }
