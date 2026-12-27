@@ -1,6 +1,6 @@
 'use client'
 
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { useLocale, useTranslations } from 'next-intl'
 import { ShareCardEntryButton } from '@/components/share/share-card-entry-button'
@@ -26,7 +26,13 @@ const TITLE = '[data-slot="list-row-title"]'
 function useTitlesFitTwoColumns(locale: string, rows: number) {
   const grid = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
+  const [fonts, setFonts] = useState(0)
   const [wrapsAt, setWrapsAt] = useState<string | null>(null)
+  useEffect(() => {
+    const loaded = () => setFonts((count) => count + 1)
+    document.fonts.addEventListener('loadingdone', loaded)
+    return () => document.fonts.removeEventListener('loadingdone', loaded)
+  }, [])
   useLayoutEffect(() => {
     const element = grid.current
     if (!element) return
@@ -35,12 +41,12 @@ function useTitlesFitTwoColumns(locale: string, rows: number) {
       setWidth(now)
       if (element.dataset.columns === '1') return
       const wraps = [...element.querySelectorAll(TITLE)].some((title) => title.getBoundingClientRect().height > parseFloat(getComputedStyle(title).lineHeight) * 1.5)
-      if (wraps) setWrapsAt(`${now}:${locale}`)
+      if (wraps) setWrapsAt(`${now}:${locale}:${fonts}`)
     }
     const stops = [element, ...element.querySelectorAll(TITLE)].map((watched) => observeResize(watched, check))
     return () => { for (const stop of stops) stop() }
-  }, [locale, rows])
-  return { grid, oneColumn: wrapsAt === `${width}:${locale}` }
+  }, [locale, rows, fonts])
+  return { grid, oneColumn: wrapsAt === `${width}:${locale}:${fonts}` }
 }
 
 /** The four places that change Orbit and the plan as large words, and every other way out of the profile as small words in two columns when each label fits on one line, else in one column (`DESIGN.md`, Perfil). */
