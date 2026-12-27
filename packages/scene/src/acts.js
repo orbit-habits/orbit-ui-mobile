@@ -15,12 +15,14 @@ const add = ([x, y, z = 0], dx = 0, dy = 0, dz = 0) => [x + dx, y + dy, z + dz];
 const around = (s, from, looks, t, every) => { if (!looks.length) return [0.55 * Math.sin(t * 0.55), -0.12 + 0.2 * Math.sin(t * 0.37)]; const l = looks[Math.floor(Math.max(0, t) / every) % looks.length]; return typeof l[0] === "number" ? l : toward(from, s.at(...l)); };
 /**
  * Orbit leaves its seat for the bar when the seat leaves the top of the screen, and it comes back with the seat. The way is one jump.
- * `low` says that the seat is gone, and `target` is where Orbit stands then. It gives the place of Orbit on the way.
+ * `low` says that the seat is gone, and `target` is where Orbit stands then. It gives the place of Orbit on the way. A still picture
+ * (the flat Orbit, reduced motion, a slow device) always shows the same second, so there the jump would never leave its start: Orbit is at once at the end.
  */
 const toBar = (s) => {
   let base = false, told = null, leap = null, last = null;
   return (t, low, target) => {
     if (last && low !== base) leap = { from: last, t };
+    if (s.exact) leap = null;
     base = low;
     if (base !== told) s.emit("home", (told = base));
     const air = leap ? span(t, leap.t, leap.t + 0.55) : 1;
