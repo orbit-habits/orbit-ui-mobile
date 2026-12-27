@@ -1,0 +1,31 @@
+# A person scrolls Profile down to Sign out, taps the Profile tab that is already open, and the page stands at its top again.
+# The line of AI messages is the first row of the page. iOS still reports it while it is scrolled up under the name, so the flow asks for the line below "Orbit Pro", the plan of the trial account under the name.
+appId: org.useorbit.app
+---
+- runFlow:
+    file: parts/sign-in.yaml
+- tapOn:
+    id: "tab-perfil-inactive"
+- extendedWaitUntil:
+    visible:
+      text: "(Today.s|This week.s) messages.*|Mensagens (hoje|da semana).*"
+      below: "Orbit Pro"
+    timeout: 30000
+# A busy phone can read a swipe that starts on a row as a tap, so each swipe starts in the empty right margin of the page.
+- repeat:
+    times: 4
+    commands:
+      - swipe:
+          start: 97%,70%
+          end: 97%,25%
+- assertVisible: "Sign out|Sair"
+- assertNotVisible:
+    text: "(Today.s|This week.s) messages.*|Mensagens (hoje|da semana).*"
+    below: "Orbit Pro"
+- tapOn:
+    id: "tab-perfil-current"
+- extendedWaitUntil:
+    visible:
+      text: "(Today.s|This week.s) messages.*|Mensagens (hoje|da semana).*"
+      below: "Orbit Pro"
+    timeout: 10000

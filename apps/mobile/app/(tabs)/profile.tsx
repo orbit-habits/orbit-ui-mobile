@@ -38,6 +38,7 @@ export default function ProfileScreen() {
       title={title}
       scene={{ act: 'perch', options: { target: 'lane', x: 1, size: 0.46, looks: [['lane', 0.5, 0.5], ['cell', 0.3, 0.5, 0], ['cell', 0.3, 0.5, 2]] } }}
       talk
+      rootId="perfil"
     >
       <View testID="profile-content" style={styles.content}>
         {!profile ? <InlineLoadError message={t('errors.loadProfile')} onRetry={() => void refetch()} /> : null}
