@@ -9,8 +9,7 @@ import { CalendarOrbitLine, type CalendarOrbitLineProps } from '@/app/(app)/cale
 import { useChatStore } from '@/stores/chat-store'
 import { useUIStore } from '@/stores/ui-store'
 
-const state = vi.hoisted(() => ({ flag: true, profile: {} as Record<string, unknown>, reducedMotion: false }))
-vi.mock('@/hooks/use-flag', () => ({ useFlag: () => state.flag }))
+const state = vi.hoisted(() => ({ profile: {} as Record<string, unknown>, reducedMotion: false }))
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: state.profile }) }))
 
 const TODAY = '2026-11-13'
@@ -45,7 +44,6 @@ function renderLine(lineProps: CalendarOrbitLineProps, locale: 'en' | 'pt-BR' = 
 
 const fetchSpy = vi.fn()
 beforeEach(() => {
-  state.flag = true
   state.reducedMotion = false
   state.profile = { ...createMockProfile(), aiMessagesUsed: 0, aiMessagesLimit: 50, hasProAccess: true }
   stubMatchMedia()

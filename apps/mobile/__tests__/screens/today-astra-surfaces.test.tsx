@@ -198,7 +198,7 @@ describe('mobile Today Astra owned surfaces', () => {
     mocks.proactiveItem = proactive ? createMockProactiveItem({ text: 'Day complete' }) : null
     let tree!: ReturnType<typeof TestRenderer.create>
     await TestRenderer.act(() => { tree = createTestTree(<TodayScreen />) })
-    const line = () => tree.root.findAll(node => node.props.accessibilityLabel === (proactive ? 'Day complete' : en.summary.freePrompt))
+    const line = () => tree.root.findAll(node => node.props.accessibilityLabel === (proactive ? 'Day complete' : en.summary.guided.freePrompt))
     try {
       expect(line().length).toBeGreaterThan(0)
       const habit = mocks.habit
@@ -214,7 +214,7 @@ describe('mobile Today Astra owned surfaces', () => {
     mocks.hasProAccess = false
     let tree!: GeometryTree
     await TestRenderer.act(() => { tree = TestRenderer.create(inClient(<TodayScreen />)) })
-    const upgrade = () => tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityLabel === en.summary.freePrompt)
+    const upgrade = () => tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityLabel === en.summary.guided.freePrompt)
     try {
       expect(upgrade()).toHaveLength(1)
       await TestRenderer.act(() => {
@@ -238,7 +238,7 @@ describe('mobile Today Astra owned surfaces', () => {
     let tree!: GeometryTree
     await TestRenderer.act(() => { tree = TestRenderer.create(inClient(<TodayScreen />)) })
     try {
-      const upgrade = tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityLabel === en.summary.freePrompt)
+      const upgrade = tree.root.findAll((node) => typeof node.type === 'string' && node.props.accessibilityLabel === en.summary.guided.freePrompt)
       expect(upgrade).toHaveLength(0)
       expect(tree.root.findAll((node) => node.props.accessibilityLabel === 'Check in').length).toBeGreaterThan(0)
     } finally { await TestRenderer.act(() => tree.unmount()) }
@@ -269,7 +269,7 @@ describe('mobile Today Astra owned surfaces', () => {
         expectSlot('Check in')
         mocks.proactiveItem = null
         await TestRenderer.act(() => tree.update(inClient(<TodayScreen />)))
-        expectSlot(en.summary.freePrompt)
+        expectSlot(en.summary.guided.freePrompt)
         mocks.hasProAccess = true
         await TestRenderer.act(() => tree.update(inClient(<TodayScreen />)))
         expect(measure().has('line')).toBe(false)

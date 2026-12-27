@@ -4,7 +4,6 @@ import { NextIntlClientProvider } from 'next-intl'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { createMockRecap, createMockRetrospectiveMetrics } from '@orbit/shared/__tests__/factories'
-import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 import { motionDurations, motionPresets } from '@orbit/shared/theme'
 import type { RecapSharePeriod } from '@orbit/shared/utils'
 

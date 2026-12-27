@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next'
 import { API } from '@orbit/shared/api'
 import { hasOpenPromptBlockingOverlay } from '@orbit/shared/stores'
 import { useProfile } from '@/hooks/use-profile'
-import { useFlag } from '@/hooks/use-flag'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
 import { PromptMoment } from '@/components/pro/prompt-moment'
 import { useSheetPresence } from '@/components/ui/sheet-presence'
@@ -17,7 +16,6 @@ export function CalendarImportPrompt({ suppressed }: Readonly<{ suppressed: bool
   const router = useRouter()
   const pathname = usePathname()
   const { profile, invalidate } = useProfile()
-  const guidedFlows = useFlag('orbit_guided_flows')
   const accountId = useAccountId()
   const [dismissal, setDismissal] = useState<{ accountId: string | null } | null>(null)
   const dismissed = dismissal !== null && dismissal.accountId === accountId
@@ -89,7 +87,7 @@ export function CalendarImportPrompt({ suppressed }: Readonly<{ suppressed: bool
         unregisterOpenOverlay(promptId)
         void dismissPrompt()
       }}
-      title={t(guidedFlows ? 'onboarding.wizard.calendarQuestion' : 'onboarding.wizard.calendarTitle')}
+      title={t('onboarding.wizard.calendarQuestion')}
       sentence={t('onboarding.wizard.calendarDescription')}
       primaryLabel={t('onboarding.wizard.calendarButton')}
       onPrimary={handleImport}

@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { API } from '@orbit/shared/api'
 import { habitKeys } from '@orbit/shared/query'
 import { createMockHabitScheduleItem, createMockProfile, createMockRetrospectiveMetrics } from '@orbit/shared/__tests__/factories'
-import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { ProgressContent } from '@/app/(app)/progress/_components/progress-content'
@@ -45,8 +44,7 @@ function renderIn(locale: keyof typeof catalogs) {
 
 
 describe('Progresso root habits to avoid', () => {
-  it.each([['en', true, '10 days without a slip'], ['pt-BR', false, '10 dias sem deslize']] as const)('lists each one with its clean days and its route in %s, guided %s', async (locale, guided, value) => {
-    if (guided) enableTestFlags('orbit_guided_flows')
+  it.each([['en', '10 days without a slip'], ['pt-BR', '10 dias sem deslize']] as const)('lists each one with its clean days and its route in %s', async (locale, value) => {
     renderIn(locale)
     expect(await screen.findByRole('link', { name: `Sugar, ${value}` })).toHaveAttribute('href', '/habits/sugar')
     expect(screen.getByLabelText(catalogs[locale].progressScreen.sections.avoid)).toBeInTheDocument()

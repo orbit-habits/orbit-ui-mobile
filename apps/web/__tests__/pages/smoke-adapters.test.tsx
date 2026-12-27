@@ -41,7 +41,6 @@ const mocks = vi.hoisted(() => ({
     recordCompletion: vi.fn(), finishOnboarding: vi.fn(),
   },
   loadingToday: false,
-  guided: false,
   phraseRead: vi.fn(),
   saved: { id: 'habit-9', title: 'Smoke guided', isGeneral: false, dueDate: '2026-11-14', dueTime: null, frequencyUnit: null, frequencyQuantity: null, isFlexible: false } as Record<string, unknown>,
   emptyToday: false,
@@ -122,7 +121,6 @@ vi.mock('@/components/onboarding/retained-onboarding-overlay', () => ({
 vi.mock('@/components/shell/composer', () => ({ Composer: () => null }))
 vi.mock('@/components/gamification/celebration-panel', () => ({ CelebrationPanel: () => null }))
 vi.mock('@/lib/api-fetch-i18n-provider', () => ({ ApiFetchI18nProvider: () => null }))
-vi.mock('@/hooks/use-flag', () => ({ useFlag: () => mocks.guided }))
 vi.mock('@/hooks/use-habit-phrase-read', () => ({ useHabitPhraseRead: () => ({ mutateAsync: mocks.phraseRead, isPending: false }) }))
 vi.mock('@/hooks/use-date-interpretation', () => ({ useDateInterpretation: () => ({ mutateAsync: vi.fn(), isPending: false }) }))
 vi.mock('@/hooks/use-config', () => ({ useConfig: () => ({ config: appConfigSchema.parse(createMockConfigResponse()) }) }))
@@ -274,7 +272,6 @@ beforeEach(() => {
   mocks.router.replace.mockReset()
   mocks.pathname = '/'
   mocks.loadingToday = false
-  mocks.guided = false
   mocks.phraseRead.mockResolvedValue(null)
   mocks.emptyToday = false
   mocks.wide = false
@@ -367,7 +364,6 @@ describe.each(['en', 'pt-BR'] as const)('production smoke adapters in %s', (loca
     mocks.profile!.marketingEmailConsent = null
     if (entry === 'checkout') mocks.pathname = '/upgrade'
     if (entry === 'create') {
-      mocks.guided = true
       mocks.create.mockResolvedValue({ id: 'habit-9' })
     }
     const page = new SmokeDomPage(() => mocks.pathname)
@@ -455,7 +451,6 @@ describe.each(['en', 'pt-BR'] as const)('production smoke adapters in %s', (loca
 
   it.each([false, true])('creates from the real zero-habit Today state without a FAB, wide=%s', async (wide) => {
     mocks.wide = wide
-    mocks.guided = true
     mocks.create.mockResolvedValue({ id: 'habit-9' })
     mocks.profile = createMockProfile({
       hasCompletedOnboarding: true, hasImportedCalendar: true, hasSeenImportPrompt: true,
@@ -560,7 +555,6 @@ describe.each(['en', 'pt-BR'] as const)('production smoke adapters in %s', (loca
   })
 
   it('drives the guided create flow the page shows and saves one task', async () => {
-    mocks.guided = true
     mocks.create.mockResolvedValue({ id: 'habit-9' })
     mount(<HabitCreation />, locale)
     await createSmokeHabit(new SmokeDomPage(() => mocks.pathname) as unknown as Page, 'Smoke guided task')
@@ -574,7 +568,6 @@ describe.each(['en', 'pt-BR'] as const)('production smoke adapters in %s', (loca
   it('returns only after the create route closes, on the day the account shows when UTC is a day ahead', async () => {
     const saved = mocks.saved
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-26T02:00:00Z') })
-    mocks.guided = true
     mocks.profile = createMockProfile({ hasCompletedOnboarding: true, hasImportedCalendar: true, hasSeenImportPrompt: true, timeZone: 'America/Sao_Paulo' })
     mocks.create.mockImplementation(async (input: { dueDate: string }) => {
       mocks.saved = { ...saved, dueDate: input.dueDate }
@@ -592,7 +585,6 @@ describe.each(['en', 'pt-BR'] as const)('production smoke adapters in %s', (loca
   })
 
   it('drives the guided create flow for a repeating habit', async () => {
-    mocks.guided = true
     mocks.create.mockResolvedValue({ id: 'habit-9' })
     mocks.saved = { ...mocks.saved, frequencyUnit: 'Day', frequencyQuantity: 1 }
     mount(<HabitCreation />, locale)
@@ -614,7 +606,6 @@ describe.each(['en', 'pt-BR'] as const)('production smoke adapters in %s', (loca
     ['a time', { dueTime: '10:30' }, 'habit'],
     ['a time and a repeat', { dueTime: '10:30', frequencyUnit: 'Day', frequencyQuantity: 1 }, 'habit'],
   ] as const)('answers every step the phrase reader opens when it reads %s for a %s', async (_read, patch, itemType) => {
-    mocks.guided = true
     mocks.create.mockResolvedValue({ id: 'habit-9' })
     mocks.phraseRead.mockResolvedValue(phraseRead(patch))
     mount(<HabitCreation />, locale)
@@ -629,7 +620,6 @@ describe.each(['en', 'pt-BR'] as const)('production smoke adapters in %s', (loca
   })
 
   it('finds the checkout button of the guided plan question outside the plan cards', async () => {
-    mocks.guided = true
     const messages = locale === 'en' ? en : ptBR
     function GuidedCheckout() {
       const t = useTranslations()

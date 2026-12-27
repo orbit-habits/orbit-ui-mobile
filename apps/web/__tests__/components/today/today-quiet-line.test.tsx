@@ -1,9 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { resetTestFlags } from '@orbit/shared/test-support/flag-state'
 import { TodayQuietLine } from '@/components/today/today-quiet-line'
 
-afterEach(resetTestFlags)
 
 describe('the quiet line of Today', () => {
   it('is one button named by its sentence, described by its destination, and presses to its owner', () => {

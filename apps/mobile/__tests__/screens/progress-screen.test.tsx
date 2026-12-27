@@ -194,7 +194,6 @@ vi.mock('react-native-draggable-flatlist', () => {
   return { default: List, NestableDraggableFlatList: List, NestableScrollContainer: React.forwardRef((props: React.ComponentProps<typeof ReactNative.ScrollView>, ref: React.ForwardedRef<ReactNative.ScrollView>) => <ReactNative.ScrollView ref={ref} {...props} />) }
 })
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => mocks.account }))
-vi.mock('@/hooks/use-flag', () => ({ useFlag: () => false }))
 vi.mock('@/hooks/use-goals', () => ({
   useCreateGoal: () => mocks.create,
   useGoals: () => mocks.goals,

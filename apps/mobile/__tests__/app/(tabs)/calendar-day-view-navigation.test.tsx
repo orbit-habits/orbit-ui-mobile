@@ -28,7 +28,6 @@ let autoSyncQueryOptions: {
 let calendarDayMap = new Map<string, CalendarDayEntry[]>()
 const mockLogHabit = vi.fn(async () => {})
 vi.mock('@/hooks/use-calendars', () => ({ useCalendars: () => ({ data: [] }) }))
-vi.mock('@/hooks/use-flag', () => ({ useFlag: () => false }))
 vi.mock('expo-router', () => ({
   useIsFocused: () => true,
   useRouter: () => ({ push: mockPush, replace: vi.fn(), back: vi.fn() }),

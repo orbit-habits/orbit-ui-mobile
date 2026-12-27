@@ -218,9 +218,9 @@ describe('last known flags of the device', () => {
   }
 
   it('starts from the flags of an earlier launch before any request ends', () => {
-    const cache = createConfigCache(vi.fn(), undefined, createFlagStorage(JSON.stringify({ orbit_guided_flows: false })))
+    const cache = createConfigCache(vi.fn(), undefined, createFlagStorage(JSON.stringify({ offline_mode: false })))
     expect(cache.getSnapshot().config).toBeUndefined()
-    expect(cache.getSnapshot().flags).toEqual({ orbit_guided_flows: false })
+    expect(cache.getSnapshot().flags).toEqual({ offline_mode: false })
     expect(cache.getServerSnapshot().flags).toBeUndefined()
   })
 
@@ -230,21 +230,21 @@ describe('last known flags of the device', () => {
     cache.setAccount('account-a')
     expect(cache.getSnapshot().flags).toBeUndefined()
     await cache.fetch(cache.getSnapshot(), async () => enabledResponse())
-    expect(JSON.parse(flagStorage.read() ?? '{}')).toMatchObject({ offline_mode: true, orbit_guided_flows: false })
+    expect(JSON.parse(flagStorage.read() ?? '{}')).toEqual({ offline_mode: true })
     cache.setAccount('account-b')
     expect(cache.getSnapshot().config).toBeUndefined()
     expect(cache.getSnapshot().flags).toBeUndefined()
   })
 
   it('keeps the stored flags through the first sign-in of a launch', () => {
-    const cache = createConfigCache(vi.fn(), undefined, createFlagStorage(JSON.stringify({ orbit_guided_flows: false })))
+    const cache = createConfigCache(vi.fn(), undefined, createFlagStorage(JSON.stringify({ offline_mode: false })))
     cache.setAccount('account-a')
-    expect(cache.getSnapshot().flags).toEqual({ orbit_guided_flows: false })
+    expect(cache.getSnapshot().flags).toEqual({ offline_mode: false })
   })
 
   it('reports a stored value that is not a flag record and starts without flags', () => {
     const report = vi.fn()
-    const cache = createConfigCache(report, undefined, createFlagStorage('{"orbit_guided_flows":"yes"}'))
+    const cache = createConfigCache(report, undefined, createFlagStorage('{"offline_mode":"yes"}'))
     expect(cache.getSnapshot().flags).toBeUndefined()
     expect(report).toHaveBeenCalledTimes(1)
   })

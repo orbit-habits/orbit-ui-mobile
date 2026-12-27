@@ -8,7 +8,6 @@ import type { CalendarView } from '@orbit/shared/utils/calendar-navigation'
 import { buildCalendarOrbitRequest, formatAPIDate, formatCalendarOrbitLine, resolveCalendarOrbitLine, type CalendarMonthDisplayState, type CalendarOrbitLine as CalendarOrbitLineModel } from '@orbit/shared/utils'
 import { Press } from '@/components/kit/press'
 import { kitType, type AppTokensV2 } from '@/lib/theme'
-import { useFlag } from '@/hooks/use-flag'
 import { useOffline } from '@/hooks/use-offline'
 import { useProfile } from '@/hooks/use-profile'
 import { useChatStore } from '@/stores/chat-store'
@@ -54,12 +53,8 @@ function useOrbitRestReason(): string | undefined {
   return rest ? t(rest) : undefined
 }
 
-/** The Orbit line of Calendário: Orbit at 48 and one fact about the selected day or the shown month. A press opens the conversation with that period offered above the composer. With the guided flows off, Calendário has no line. */
+/** The Orbit line of Calendário: Orbit at 48 and one fact about the selected day or the shown month. A press opens the conversation with that period offered above the composer. */
 export function CalendarOrbitLine(props: Readonly<CalendarOrbitLineProps>) {
-  return useFlag('orbit_guided_flows') ? <CalendarOrbitLineRow {...props} /> : null
-}
-
-function CalendarOrbitLineRow(props: Readonly<CalendarOrbitLineProps>) {
   const { t, i18n } = useTranslation()
   const line = useCalendarOrbitLine(props)
   const reason = useOrbitRestReason()

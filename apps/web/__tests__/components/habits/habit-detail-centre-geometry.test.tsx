@@ -7,7 +7,6 @@ import postcss from 'postcss'
 import tailwind from '@tailwindcss/postcss'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
-import { resetTestFlags } from '@orbit/shared/test-support/flag-state'
 import { HabitDetailResultDialog } from '@/components/habits/habit-detail-result'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
@@ -25,7 +24,7 @@ describe('habit detail centred blocks in Chromium', () => {
     const source = resolve('app/globals.css')
     stylesheet = (await postcss([tailwind()]).process(readFileSync(source, 'utf8'), { from: source })).css
   })
-  afterEach(() => { cleanup(); resetTestFlags(); vi.unstubAllGlobals() })
+  afterEach(() => { cleanup(); vi.unstubAllGlobals() })
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
 
   async function measure(width: number, selector: string, freeSelector?: string) {

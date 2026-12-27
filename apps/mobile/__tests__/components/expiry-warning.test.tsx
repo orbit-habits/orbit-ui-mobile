@@ -1,5 +1,4 @@
 import React from 'react'
-import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppState, StyleSheet, type AppStateStatus } from 'react-native'
 import { I18nextProvider } from 'react-i18next'
@@ -231,7 +230,7 @@ describe('ExpiryWarning', () => {
     expect(StyleSheet.flatten(hostNodes(instance, 'View')[1]!.props.style)).toMatchObject({ borderRadius: radius.xl })
   })
 
-  it.each(['dark', 'light'] as const)('draws the notice hairline inside the edge, so the copy starts at the 12 by 8 padding of its web twin, in %s', async (mode) => {
+  it.each(['dark', 'light'] as const)('draws the notice hairline inside the edge, so Orbit starts at the 12 by 8 padding of its web twin and the copy follows it, in %s', async (mode) => {
     mocks.theme.currentTheme = mode
     const instance = await renderExpiredWarning()
     const overdue = createTokensV2('orange', mode).statusOverdue
@@ -239,7 +238,9 @@ describe('ExpiryWarning', () => {
     expectInsetHairlineRing(hostNodes(instance, 'View')[1]!.props.style as never, `rgba(${red}, ${green}, ${blue}, 0.28)`)
     const measured = measureProfileRow((instance as TestInstance & { toJSON: () => never }).toJSON(), 412, 1)
     const copy = measured.texts.find((text) => text.label === i18n.t('auth.sessionRefreshFailed'))!
-    expect(copy.left, 'the copy starts 12 dp inside the banner, which sits 12 dp inside the screen, as its web twin').toBe(12 + 12)
+    const orbit = measured.boxes.find((box) => box.testID === 'session-notice-orbit')!
+    expect(orbit.left, 'Orbit starts 12 dp inside the banner, which sits 12 dp inside the screen, as its web twin').toBe(12 + 12)
+    expect(copy.left, 'the copy starts 12 dp after Orbit').toBe(orbit.right + 12)
   })
 
   it.each([
@@ -343,9 +344,11 @@ describe('ExpiryWarning', () => {
 
   it('refreshes on foreground return and removes its timer and listener on unmount', async () => {
     let onChange!: (state: AppStateStatus) => void
-    const remove = vi.fn()
+    const removes: ReturnType<typeof vi.fn>[] = []
     vi.spyOn(AppState, 'addEventListener').mockImplementation((_event, listener) => {
       onChange = listener
+      const remove = vi.fn()
+      removes.push(remove)
       return { remove }
     })
     AppState.currentState = 'background'
@@ -360,7 +363,8 @@ describe('ExpiryWarning', () => {
     tree = null
     await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
     expect(mocks.refreshSession).toHaveBeenCalledOnce()
-    expect(remove).toHaveBeenCalledOnce()
+    expect(removes.length).toBeGreaterThan(0)
+    for (const remove of removes) expect(remove).toHaveBeenCalledOnce()
   })
 
   it('refreshes a valid token inside the warning window without signing out', async () => {
@@ -425,17 +429,15 @@ describe('ExpiryWarning', () => {
     expect(hostNodes(instance, 'View')).toHaveLength(0)
   })
 
-  it.each([false, true])('keeps the message and its action, and shows Orbit in Parado only with the guided flows on (%s)', async (guided) => {
-    if (guided) enableTestFlags('orbit_guided_flows')
+  it('keeps the message and its action, and shows Orbit in Parado', async () => {
     const instance = await renderExpiredWarning()
     expect(renderedText(instance)).toContain(i18n.t('auth.sessionRefreshFailed'))
     expect(action(instance, i18n.t('auth.refresh'))).toBeDefined()
     const rigs = instance.root.findAll((node) => typeof node.type === 'string' && node.props['data-orbit-face'] === 'rig')
-    expect(rigs.map((node) => node.props['data-orbit-state'] as string)).toEqual(guided ? ['parado'] : [])
+    expect(rigs.map((node) => node.props['data-orbit-state'] as string)).toEqual(['parado'])
   })
 
-  it.each([[false, 'running'], [true, 'still']] as const)('draws Orbit with reduced motion %s as %s, with the guided flows on', async (reducedMotion, loop) => {
-    enableTestFlags('orbit_guided_flows')
+  it.each([[false, 'running'], [true, 'still']] as const)('draws Orbit with reduced motion %s as %s', async (reducedMotion, loop) => {
     motionState.reducedMotion = reducedMotion
     reanimatedTestState.reducedMotion = reducedMotion
     try {

@@ -1,7 +1,6 @@
 import React from 'react'
 import type { ReactTestInstance } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
-import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 import { MoveParentDialog, type MoveParentOption } from '@/components/habit-list/move-parent-dialog'
 
 const TestRenderer: typeof import('react-test-renderer') = require('react-test-renderer')
@@ -29,7 +28,6 @@ const radios = (tree: ReturnType<typeof TestRenderer.create>): ReactTestInstance
 
 describe('Android move-parent dialog as one question', () => {
   it('names the screen for the move and asks where the habit goes once, with the destinations as the options', () => {
-    enableTestFlags('orbit_guided_flows')
     const { tree, props } = renderDialog()
     expect(screenLabel(tree)).toBe('habits.moveParent.title')
     expect(questionTitles(tree)).toHaveLength(1)
@@ -43,7 +41,6 @@ describe('Android move-parent dialog as one question', () => {
   })
 
   it('keeps the confirm way on the page and the back button in the top bar', () => {
-    enableTestFlags('orbit_guided_flows')
     const { tree, props } = renderDialog({ selectedMoveParentId: 'other' })
     expect(buttonsNamed(tree, 'common.back').length).toBeGreaterThan(0)
     expect(buttonsNamed(tree, 'habits.moveParent.confirm').length).toBeGreaterThan(0)
@@ -52,14 +49,12 @@ describe('Android move-parent dialog as one question', () => {
   })
 
   it('names the group of habits under the question for a bulk move', () => {
-    enableTestFlags('orbit_guided_flows')
     const { tree } = renderDialog({ movingHabitTitle: null, movingHabitCount: 3 })
     expect(screenLabel(tree)).toBe('habits.moveParent.titleMany')
     expect(questionTitles(tree)).toHaveLength(1)
   })
 
   it('keeps the parent picker of the editor as it is', () => {
-    enableTestFlags('orbit_guided_flows')
     const { tree } = renderDialog({ selectionOnly: true })
     expect(screenLabel(tree)).toBe('habits.form.parentHabit')
     expect(questionTitles(tree)).toHaveLength(1)

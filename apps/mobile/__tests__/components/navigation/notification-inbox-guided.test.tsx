@@ -121,7 +121,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-describe('the Android Avisos inbox with the guided flows off', () => {
+describe('the Android Avisos inbox', () => {
   it('renders the current rows: no row motion, no settle layer and a dot only on an unread row', () => {
     mount()
     expect(rowNames()).toEqual(['First. unread', 'Second. unread', 'Third. read'])

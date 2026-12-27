@@ -174,7 +174,7 @@ describe('web Today Astra owned surfaces', () => {
     mocks.hasProAccess = false
     mocks.proactiveItem = proactive ? createMockProactiveItem({ text: 'Day complete' }) : null
     const page = render(<TodayPageClient initialToday={mocks.view.nav.today} initialHabits={null} />)
-    const line = () => screen.queryByRole(proactive ? 'button' : 'link', { name: proactive ? 'Day complete' : 'summary.freePrompt' })
+    const line = () => screen.queryByRole(proactive ? 'button' : 'link', { name: proactive ? 'Day complete' : 'summary.guided.freePrompt' })
     expect(line()).toBeInTheDocument()
     const habit = mocks.view.data.habitsById.get('habit-1')!
     mocks.view.data.habitsById = new Map([[habit.id, { ...habit, isLoggedInRange: true }]])
@@ -187,7 +187,7 @@ describe('web Today Astra owned surfaces', () => {
   it.each(['past day', 'create', 'select', 'list', 'first load', 'load error'])('withholds the reachable daily summary during %s', (state) => {
     mocks.hasProAccess = false
     const page = render(<TodayPageClient initialToday="2026-08-29" initialHabits={null} />)
-    expect(screen.getByRole('link', { name: 'summary.freePrompt' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'summary.guided.freePrompt' })).toBeInTheDocument()
     if (state === 'past day') mocks.view.nav.dateStr = '2026-08-28'
     mocks.view.showCreateModal = state === 'create'
     mocks.view.isSelectMode = state === 'select'
@@ -196,14 +196,14 @@ describe('web Today Astra owned surfaces', () => {
     mocks.view.data.isFetching = state === 'first load'
     mocks.view.data.showLoadError = state === 'load error'
     page.rerender(<TodayPageClient initialToday="2026-08-29" initialHabits={null} />)
-    expect(screen.queryByRole('link', { name: 'summary.freePrompt' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'summary.guided.freePrompt' })).not.toBeInTheDocument()
   })
 
   it('gives the unread check-in the only insight slot ahead of the free summary', () => {
     mocks.hasProAccess = false
     mocks.proactiveItem = createMockProactiveItem({ text: 'Check in' })
     render(<TodayPageClient initialToday="2026-08-29" initialHabits={null} />)
-    expect(screen.queryByText('summary.freePrompt')).not.toBeInTheDocument()
+    expect(screen.queryByText('summary.guided.freePrompt')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Check in' })).toBeInTheDocument()
   })
 
@@ -369,10 +369,10 @@ describe('web Today Astra owned surfaces', () => {
     render(<TodayPageClient initialToday="2026-08-29" initialHabits={null} />)
 
     if (visible) {
-      expect(screen.getByText('todayAstra.returningElapsed:3', { exact: false })).toBeInTheDocument()
-      expect(screen.getByRole('link', { name: 'todayAstra.returningElapsed:3' })).toHaveAttribute('href', '/progress')
+      expect(screen.getByText('todayAstra.guided.returning', { exact: false })).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'todayAstra.guided.returning' })).toHaveAttribute('href', '/progress')
     } else {
-      expect(screen.queryByText('todayAstra.returningElapsed:3', { exact: false })).not.toBeInTheDocument()
+      expect(screen.queryByText('todayAstra.guided.returning', { exact: false })).not.toBeInTheDocument()
     }
     vi.useRealTimers()
   })

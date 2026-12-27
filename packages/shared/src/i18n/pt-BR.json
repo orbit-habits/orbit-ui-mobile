@@ -347,7 +347,6 @@
     "returningBounded": "Você concluiu um hábito pela última vez há mais de 30 dias.",
     "viewProgress": "Ver o meu progresso",
     "offline": "O Orbit precisa de internet, mas você ainda pode marcar os seus hábitos.",
-    "offlineLog": "Salvo neste aparelho. O Orbit sincroniza quando você se reconectar.",
     "guided": {
       "offline": "Preciso de conexão para conversar.",
       "returning": "Guardei seu progresso do jeito que você deixou.",
@@ -3393,7 +3392,6 @@
     "error": "Não consegui carregar o resumo. Tente de novo.",
     "retry": "Tentar de novo",
     "upgrade": "Fazer upgrade",
-    "freePrompt": "No Pro, você recebe um resumo diário dos seus hábitos.",
     "guided": {
       "freePrompt": "O Pro traz um resumo diário dos seus hábitos."
     }
@@ -3683,7 +3681,6 @@
       }
     },
     "wizard": {
-      "calendarTitle": "Importar agenda",
       "calendarQuestion": "Importar agenda?",
       "calendarDescription": "Já tem eventos no Google Agenda? Importe como hábitos no Orbit de uma vez só.",
       "calendarButton": "Importar agenda",

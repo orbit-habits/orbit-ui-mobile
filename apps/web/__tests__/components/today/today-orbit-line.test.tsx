@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createMockProactiveItem } from '@orbit/shared/__tests__/factories'
-import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 import { formatAPIDateInTimeZone } from '@orbit/shared/utils'
 import { TodayAstra } from '@/components/today/today-astra'
 import { useUIStore } from '@/stores/ui-store'
@@ -32,14 +31,12 @@ describe('web Orbit line on Hoje', () => {
   afterEach(cleanup)
 
   it('draws the sentence only, as the one control that names itself by the sentence, with Orbit standing in the scene', () => {
-    enableTestFlags('orbit_guided_flows')
     const { container } = renderLine()
     expect(mascot(container)).toBeNull()
     expect(screen.getByRole('button', { name: 'Check in' })).toHaveAccessibleDescription('todayAstra.openConversation')
   })
 
   it('shows a first person reason while offline, and the press still opens the conversation', () => {
-    enableTestFlags('orbit_guided_flows')
     mocks.online = false
     const { container } = renderLine()
     expect(mascot(container)).toBeNull()
@@ -48,7 +45,6 @@ describe('web Orbit line on Hoje', () => {
   })
 
   it('shows the rest sentence at the message limit', () => {
-    enableTestFlags('orbit_guided_flows')
     mocks.profile = { ...mocks.profile, aiMessagesUsed: 5 }
     const { container } = renderLine()
     expect(mascot(container)).toBeNull()
@@ -56,25 +52,10 @@ describe('web Orbit line on Hoje', () => {
   })
 
   it('shows the sentence with no count of days for a gap beyond the window, and it opens Progresso', () => {
-    enableTestFlags('orbit_guided_flows')
     mocks.proactive = false
     mocks.profile = { ...mocks.profile, lastCompletionDate: beyondTheWindow() }
     renderLine()
     expect(screen.getByRole('link', { name: 'todayAstra.guided.returning' })).toHaveAttribute('href', '/progress')
     expect(screen.queryByText('todayAstra.returningBounded')).not.toBeInTheDocument()
-  })
-
-  it('keeps the bounded sentence for a gap beyond the window while the flag is off', () => {
-    mocks.proactive = false
-    mocks.profile = { ...mocks.profile, lastCompletionDate: beyondTheWindow() }
-    renderLine()
-    expect(screen.getByRole('link', { name: 'todayAstra.returningBounded' })).toHaveAttribute('href', '/progress')
-  })
-
-  it('keeps the proactive sentence while the flag is off', () => {
-    mocks.online = false
-    const { container } = renderLine()
-    expect(mascot(container)).toBeNull()
-    expect(screen.getByRole('button', { name: 'Check in' })).toBeInTheDocument()
   })
 })

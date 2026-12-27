@@ -13,10 +13,7 @@ const mocks = vi.hoisted(() => ({
   profile: undefined as Record<string, unknown> | undefined,
   pathname: '/',
   push: vi.fn(),
-  guided: false,
 }))
-
-vi.mock('@/hooks/use-flag', () => ({ useFlag: () => mocks.guided }))
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
@@ -129,12 +126,10 @@ describe('CalendarImportPrompt gating', () => {
     expect(sheetCount(renderPrompt())).toBe(1)
   })
 
-  it.each([[false, 'onboarding.wizard.calendarTitle'], [true, 'onboarding.wizard.calendarQuestion']])('titles the prompt as a question in the person\'s words with orbit_guided_flows %s', (guided, title) => {
+  it('titles the prompt as a question in the person\'s words', () => {
     mocks.profile = baseProfile()
-    mocks.guided = guided
     const tree = renderPrompt()
-    expect(tree.root.findAll((node: any) => node.props.accessibilityRole === 'header' && node.props.accessibilityLabel === title)).not.toHaveLength(0)
-    mocks.guided = false
+    expect(tree.root.findAll((node: any) => node.props.accessibilityRole === 'header' && node.props.accessibilityLabel === 'onboarding.wizard.calendarQuestion')).not.toHaveLength(0)
   })
 
   it('says its copy once and offers Import and Later as the only ways, Later as plain words', () => {

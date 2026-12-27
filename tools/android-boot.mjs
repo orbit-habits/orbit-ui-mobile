@@ -20,8 +20,7 @@ const USAGE = `usage: android-boot.mjs --apk <universal.apk> --package <applicat
   Clear app storage and cold start once. Require the signed-out first screen,
   a surviving process after a settle period and no app-UID fatal logcat entries.
   The first screen counts as rendered when the ${QUESTION_FLOW_ID} resource id is
-  visible. The onboarding without that frame counts when its title or its input
-  label is visible, because the keyboard can clip either one.
+  visible.
   Dismiss another process's Application Not Responding dialog with its Wait
   control inside the startup deadline and a 30 second settle deadline; the
   app's own dialog fails the boot. A screen capture without a hierarchy root
@@ -109,9 +108,7 @@ async function infrastructure(args) {
 export function startupLabels() {
   const translations = ["en", "pt-BR"].map((locale) => JSON.parse(readFileSync(join(ROOT, "packages/shared/src/i18n", `${locale}.json`), "utf8")))
   return {
-    // With the flag `orbit_guided_flows` off the onboarding draws no QuestionFlow frame. Its autofocused input opens the
-    // keyboard, which can clip either the title or the input label on the CI emulator.
-    firstScreen: [QUESTION_FLOW_ID, ...translations.flatMap((locale) => [locale.onboarding.flow.what.title, locale.onboarding.flow.what.label])],
+    firstScreen: [QUESTION_FLOW_ID],
     updateRequired: translations.map((locale) => locale.forceUpdate.title),
   }
 }

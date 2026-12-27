@@ -78,7 +78,6 @@ import { resolveShellChrome, isShareableAchievement, SHELL_ROOT_PATHS } from '@o
 import { AccountEventConnection } from '@/lib/account-event-connection'
 import { isPublicPath } from '@/lib/public-paths'
 import { useHasSessionCookie } from '@/lib/session-cookie-provider'
-import { useFlag } from '@/hooks/use-flag'
 
 export default function AppLayout({
   children,
@@ -497,7 +496,6 @@ function GlobalOverlays({
   onDismissImportPrompt: () => void
 }>) {
   const t = useTranslations()
-  const guidedFlows = useFlag('orbit_guided_flows')
   const gamification = useGamificationProfile(canViewGamification)
   const { clearLevelUp, leveledUp, newLevel } = gamification
 
@@ -574,7 +572,7 @@ function GlobalOverlays({
         ref={calendarSheetRef}
         scene={{ act: 'chain', options: { target: 'sky', state: 'join', size: 0.85 } }}
         onClose={() => (onCalendarPromptOpenChange)(false)}
-        title={t(guidedFlows ? 'onboarding.wizard.calendarQuestion' : 'onboarding.wizard.calendarTitle')}
+        title={t('onboarding.wizard.calendarQuestion')}
         sentence={t('onboarding.wizard.calendarDescription')}
         primaryLabel={t('onboarding.wizard.calendarButton')}
         onPrimary={onCalendarImport}

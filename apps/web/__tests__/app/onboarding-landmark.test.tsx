@@ -5,10 +5,7 @@ import { NextIntlClientProvider } from 'next-intl'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import en from '@orbit/shared/i18n/en.json'
 
-const mocks = vi.hoisted(() => ({ guided: false }))
-
 vi.mock('next/navigation', async (importOriginal) => ({ ...await importOriginal<typeof import('next/navigation')>(), useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), useSearchParams: () => new URLSearchParams(), usePathname: () => '/onboarding' }))
-vi.mock('@/hooks/use-flag', () => ({ useFlag: () => mocks.guided }))
 vi.mock('@/lib/providers', () => ({ Providers: ({ children }: { children: ReactNode }) => <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider> }))
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: undefined, refetch: vi.fn() }) }))
 vi.mock('@/hooks/use-onboarding-suggestion', () => ({ useOnboardingSuggestion: () => ({ available: false, mutateAsync: vi.fn(), verification: null, cancel: vi.fn() }) }))
@@ -63,10 +60,7 @@ describe('the one main landmark of /onboarding, through the real layout, shells 
     useOnboardingDraftStore.getState().reset()
     useOnboardingDraftStore.setState({ onboardingLocallyDone: false, introSeen: false })
   })
-  afterEach(() => {
-    cleanup()
-    mocks.guided = false
-  })
+  afterEach(cleanup)
 
   it('holds exactly one main landmark on every step and on the done screen', async () => {
     renderOnboardingRoute()
@@ -90,8 +84,7 @@ describe('the one main landmark of /onboarding, through the real layout, shells 
     expectOneMainLandmarkOutsideTheDialog('the done screen')
   })
 
-  it.each([false, true])('holds exactly one main landmark, on the page shell, when retained onboarding opens over a destination (guided flag %s, which no longer picks another flow)', async (guided) => {
-    mocks.guided = guided
+  it('holds exactly one main landmark, on the page shell, when retained onboarding opens over a destination', async () => {
     renderRetainedOnboarding()
     const onboarding = await dialog()
 
@@ -105,8 +98,7 @@ describe('the one main landmark of /onboarding, through the real layout, shells 
     expectOneMainLandmarkOutsideTheDialog('the done screen')
   })
 
-  it('holds exactly one main landmark on the intro, on the first question and on the done screen with the guided flag on', async () => {
-    mocks.guided = true
+  it('holds exactly one main landmark on the intro, on the first question and on the done screen', async () => {
     renderOnboardingRoute()
     const onboarding = await dialog()
 

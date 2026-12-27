@@ -3,7 +3,6 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { QueryClient, QueryClientProvider, focusManager } from '@tanstack/react-query'
 import { notificationKeys } from '@orbit/shared/query'
 import { createMockNotification } from '@orbit/shared/__tests__/factories'
-import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 import { resolveMotionPreset } from '@orbit/shared/theme'
 import type { NotificationItem } from '@orbit/shared/types/notification'
 import en from '@orbit/shared/i18n/en.json'
@@ -105,7 +104,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-describe('the Avisos inbox with the guided flows off', () => {
+describe('the count of the Avisos bell', () => {
   it('shows the count of the bell with no roll', () => {
     const { container } = mount()
     seed(three().map((item) => ({ ...item, isRead: true })).slice(0, 2).concat(createMockNotification({ id: 'third', title: 'Third', isRead: false })))
@@ -118,8 +117,6 @@ describe('the Avisos inbox with the guided flows off', () => {
 })
 
 describe('the Avisos inbox on the Orbit logic', () => {
-  beforeEach(() => enableTestFlags('orbit_guided_flows'))
-
   it('opens one detail for a double press on a row, with view, mark as read and delete', () => {
     seed([createMockNotification({ id: 'habit', title: 'Walk', isRead: false, url: '/habits/abc', habitId: 'abc' })])
     mount()

@@ -10,7 +10,7 @@ import { holdAccount } from '@/__tests__/support/account-change'
 const mocks = vi.hoisted(() => ({
   push: vi.fn(), completed: vi.fn(), event: vi.fn(), suggest: vi.fn(), subscribe: vi.fn(), requestPermission: vi.fn(),
   createHabit: vi.fn(), updateHabit: vi.fn(), recordCompletion: vi.fn(), finishOnboarding: vi.fn(), deferPush: vi.fn(),
-  plan: 'Pro' as 'Pro' | 'Free', online: true, suggestionAvailable: false, flag: false,
+  plan: 'Pro' as 'Pro' | 'Free', online: true, suggestionAvailable: false,
   allowance: { aiMessagesLimit: 5, aiMessagesUsed: 0, aiMessagesPeriod: 'day' as 'day' | 'week' },
 }))
 
@@ -31,7 +31,6 @@ vi.mock('@/hooks/use-push-notification-preferences', () => ({
 vi.mock('@/lib/actions/profile', () => ({ updateTimezone: vi.fn() }))
 vi.mock('@/lib/posthog', async (importOriginal) => ({ ...await importOriginal<typeof import('@/lib/posthog')>(), captureGuidedFlowCompleted: mocks.completed, captureGuidedFlowEvent: mocks.event }))
 vi.mock('@/components/onboarding/onboarding-pro-step', () => ({ OnboardingProStep: () => <p data-testid="pro-step">pro</p> }))
-vi.mock('@/hooks/use-flag', () => ({ useFlag: () => mocks.flag }))
 vi.mock('@/components/onboarding/onboarding-actions-context', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/components/onboarding/onboarding-actions-context')>(),
   useLiveOnboardingActions: () => actions(),
@@ -113,7 +112,6 @@ beforeEach(() => {
   mocks.allowance = { aiMessagesLimit: 5, aiMessagesUsed: 0, aiMessagesPeriod: 'day' }
   mocks.online = true
   mocks.suggestionAvailable = false
-  mocks.flag = false
   mocks.createHabit.mockResolvedValue({ id: 'habit-1', title: 'Walk' })
   mocks.updateHabit.mockResolvedValue(undefined)
   mocks.recordCompletion.mockResolvedValue(undefined)
@@ -663,8 +661,7 @@ describe('retained onboarding', () => {
     )
   }
 
-  it.each([{ flag: true }, { flag: false }])('mounts the guided flow for the signed-in account with orbit_guided_flows $flag, as the flag no longer picks another flow', async ({ flag }) => {
-    mocks.flag = flag
+  it('mounts the guided flow for the signed-in account', async () => {
     useOnboardingDraftStore.setState({ introSeen: false })
     mountRetained(false)
     await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(plain(en.onboarding.flow.guided.intro.talk.title)))
@@ -672,7 +669,6 @@ describe('retained onboarding', () => {
   })
 
   it('keeps the final-step-only mode on the Pro step', async () => {
-    mocks.flag = true
     mountRetained(true)
     expect(await screen.findByTestId('pro-step')).toBeInTheDocument()
   })

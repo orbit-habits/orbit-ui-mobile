@@ -17,7 +17,6 @@ interface TestTree {
 const { create } = require('react-test-renderer') as { create: (element: React.ReactNode) => TestTree }
 
 vi.mock('@/hooks/use-calendars', () => ({ useCalendars: () => ({ data: [] }) }))
-vi.mock('@/hooks/use-flag', () => ({ useFlag: () => false }))
 vi.mock('expo-router', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
   usePathname: () => '/calendar',
@@ -119,7 +118,8 @@ describe('Calendar week scroll ownership', () => {
     __setTouchMode(false)
     await act(() => { tree = create(<CalendarScreen />) })
     const headerOf = () => tree!.root.findAll((node) => node.type === 'View' && node.props.testID === 'calendar-header-group')[0]!
-    const buttonsOf = (header: TestNode) => header.findAll((node) => node.type === 'Pressable' && node.props.accessibilityRole === 'button')
+    const lineOf = (header: TestNode) => header.findAll((node) => node.type === 'View' && node.props.testID === 'calendar-orbit-line').flatMap((line) => line.findAll((node) => node.type === 'Pressable'))
+    const buttonsOf = (header: TestNode) => header.findAll((node) => node.type === 'Pressable' && node.props.accessibilityRole === 'button' && !lineOf(header).includes(node))
     const header = headerOf()
     const headerButtons = buttonsOf(header)
     expect(headerButtons).toHaveLength(3)

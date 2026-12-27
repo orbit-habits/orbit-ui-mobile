@@ -49,7 +49,7 @@ function configureSummaryState(state: string) {
     if (state === 'no profile') mocks.profile = null
     const absent = ['disabled', 'none', 'no profile', 'past', 'suppressed'].includes(state)
     const sentence = state === 'loading' ? 'summary.loading' : ['error', 'retrying'].includes(state) ? 'summary.error'
-      : state === 'free' ? 'summary.freePrompt' : 'Seu dia começou com uma caminhada.'
+      : state === 'free' ? 'summary.guided.freePrompt' : 'Seu dia começou com uma caminhada.'
   return { absent, sentence }
 }
 

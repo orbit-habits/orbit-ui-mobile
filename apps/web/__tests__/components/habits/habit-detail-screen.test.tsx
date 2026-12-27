@@ -13,7 +13,6 @@ import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import type { Time24 } from '@orbit/shared/contracts/forms'
-import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { createApiClientError, formatAPIDate, formatLocaleDate, formatLocaleDateTime, isHabitSlipping, normalizeHabitQueryData } from '@orbit/shared/utils'
@@ -702,8 +701,7 @@ describe('HabitDetailScreen', () => {
     expect(mocks.rescheduleOptions.every((options) => !options.enabled)).toBe(true)
   })
 
-  it('writes the slipping line in the first person while the guided flows are on', () => {
-    enableTestFlags('orbit_guided_flows')
+  it('writes the slipping line in the first person', () => {
     openRescueGate()
     render(<HabitDetailScreen habitId="habit-1" />)
     fireEvent.click(screen.getByRole('button', { name: 'habits.reschedule.dismiss' }))

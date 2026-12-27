@@ -9,8 +9,7 @@ import { CalendarOrbitLine, type CalendarOrbitLineProps } from '@/app/(tabs)/cal
 import { useChatStore } from '@/stores/chat-store'
 import { useUIStore } from '@/stores/ui-store'
 
-const state = vi.hoisted((): { flag: boolean; online: boolean; locale: 'en' | 'pt-BR'; profile: Record<string, unknown> } => ({ flag: true, online: true, locale: 'en', profile: {} }))
-vi.mock('@/hooks/use-flag', () => ({ useFlag: () => state.flag }))
+const state = vi.hoisted((): { online: boolean; locale: 'en' | 'pt-BR'; profile: Record<string, unknown> } => ({ online: true, locale: 'en', profile: {} }))
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: state.profile }) }))
 vi.mock('@/hooks/use-offline', () => ({ useOffline: () => ({ isOnline: state.online }) }))
 vi.mock('react-i18next', async () => {
@@ -64,7 +63,6 @@ function host(root: TestNode, testID: string): TestNode | undefined {
 }
 
 beforeEach(() => {
-  state.flag = true
   state.online = true
   state.locale = 'en'
   state.profile = { ...createMockProfile(), aiMessagesUsed: 0, aiMessagesLimit: 50, hasProAccess: true }
@@ -73,12 +71,6 @@ beforeEach(() => {
 })
 
 describe('the Calendário Orbit line on Android', () => {
-  it('is absent with the guided flows off, so Calendário keeps its current form', () => {
-    state.flag = false
-    const tree = render(<CalendarOrbitLine {...props()} />)
-    expect(host(tree.root, 'calendar-orbit-line')).toBeUndefined()
-  })
-
   it.each([
     ['en', 'The 13th: 1 of 3 done.'],
     ['pt-BR', 'Dia 13: 1 de 3 feitos.'],

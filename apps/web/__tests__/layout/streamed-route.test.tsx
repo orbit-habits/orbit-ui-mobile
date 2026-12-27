@@ -169,7 +169,7 @@ describe('layout streamed route navigation', () => {
 
   it('installs the hydration probe before navigation and waits for full hydration on an app document only', async () => {
     const appDocument = recordedNavigation(`${LAYOUT_ORIGIN}/`)
-    await registered.page!({ page: appDocument.page, javaScriptEnabled: true, deviceFlags: { orbit_guided_flows: false } }, async (page) => { await page.goto('/') })
+    await registered.page!({ page: appDocument.page, javaScriptEnabled: true, deviceFlags: { offline_mode: false } }, async (page) => { await page.goto('/') })
     expect(appDocument.steps).toEqual(['flags', 'probe', 'goto', 'hydration'])
 
     const staticFixture = recordedNavigation('http://orbit-layout.test/sign-in-gap-fixture')

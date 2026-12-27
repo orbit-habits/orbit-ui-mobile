@@ -1,7 +1,6 @@
 import type { ReactElement } from 'react'
 import { StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { motionDurations } from '@orbit/shared/theme'
 import { TodayQuietLine } from '@/components/today/today-quiet-line'
 import { withTimingCalls } from '@/test-mocks/react-native-reanimated'
@@ -29,7 +28,6 @@ function hostByTestId(root: TestNode, testID: string): TestNode {
 
 const flat = <T,>(node: TestNode) => StyleSheet.flatten(node.props.style as StyleProp<T>)
 
-beforeEach(() => { enableTestFlags('orbit_guided_flows') })
 afterEach(() => { motion.reduced = false; withTimingCalls.length = 0 })
 
 describe('the quiet line of Orbit under the day row', () => {

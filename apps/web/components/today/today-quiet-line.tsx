@@ -3,7 +3,6 @@
 import { useId, useState } from 'react'
 import Link from 'next/link'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useFlag } from '@/hooks/use-flag'
 
 interface TodayQuietLineProps {
   text: string
@@ -22,7 +21,6 @@ const LINE_CLASS = 'today-quiet-line block w-full min-h-[44px] py-1 text-start t
 /** What Orbit has to say about the day, as quiet text in the dock under the dial, with the margin of the dock. Orbit itself stands in the scene. */
 export function TodayQuietLine({ text, destination, href, onPress, disabled = false, busy = false, announce = false, loading = false }: Readonly<TodayQuietLineProps>) {
   const destinationId = useId()
-  const guided = useFlag('orbit_guided_flows')
   const [shown, setShown] = useState(text)
   const [changes, setChanges] = useState(0)
   if (shown !== text) {
@@ -31,7 +29,7 @@ export function TodayQuietLine({ text, destination, href, onPress, disabled = fa
   }
   const sentence = loading
     ? <span data-summary-skeleton aria-hidden="true" className="flex min-h-[2lh] w-2/3 items-center"><Skeleton variant="fill" grouped /></span>
-    : <span key={changes} className="today-quiet-sentence line-clamp-2 min-h-[2lh]" data-sentence-change={guided && changes > 0 ? '' : undefined} aria-live={announce ? 'polite' : undefined}>{text}</span>
+    : <span key={changes} className="today-quiet-sentence line-clamp-2 min-h-[2lh]" data-sentence-change={changes > 0 ? '' : undefined} aria-live={announce ? 'polite' : undefined}>{text}</span>
   return <div data-today-astra-slot aria-busy={busy || undefined}>
     {href
       ? <Link className={LINE_CLASS} href={href} aria-label={text} aria-describedby={destinationId}>{sentence}</Link>

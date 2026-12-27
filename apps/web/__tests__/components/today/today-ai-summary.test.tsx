@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
-import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 import { TodayAISummary } from '@/components/today/today-ai-summary'
 import { useUIStore } from '@/stores/ui-store'
 import { useChatStore } from '@/stores/chat-store'
@@ -95,16 +94,8 @@ describe('daily summary on Hoje', () => {
   it('routes free accounts to Pro without requesting a summary', () => {
     mocks.profile = createMockProfile({ hasProAccess: false })
     render(<TodayAISummary date="2026-08-29" />)
-    expect(screen.getByRole('link', { name: 'summary.freePrompt' })).toHaveAttribute('href', '/upgrade')
+    expect(screen.getByRole('link', { name: 'summary.guided.freePrompt' })).toHaveAttribute('href', '/upgrade')
     expect(mocks.useSummary).not.toHaveBeenCalled()
-  })
-
-  it.each([[false, 'summary.freePrompt', 'summary.guided.freePrompt'], [true, 'summary.guided.freePrompt', 'summary.freePrompt']])('reads the free prompt of its own copy set with the guided flows %s', (guided, shown, hidden) => {
-    if (guided) enableTestFlags('orbit_guided_flows')
-    mocks.profile = createMockProfile({ hasProAccess: false })
-    render(<TodayAISummary date="2026-08-29" />)
-    expect(screen.getByRole('link', { name: shown })).toHaveAttribute('href', '/upgrade')
-    expect(screen.queryByRole('link', { name: hidden })).not.toBeInTheDocument()
   })
 
   it.each(['disabled', 'profile pending'])('withholds the summary when %s', (state) => {

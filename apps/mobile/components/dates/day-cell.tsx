@@ -13,7 +13,6 @@ import {
 import Svg, { Circle } from 'react-native-svg'
 import Reanimated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated'
 import { usePressValue } from '@/components/motion/press-value'
-import { useFlag } from '@/hooks/use-flag'
 import { toAnimatedEasing, usePrefersReducedMotion } from '@/lib/motion'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
@@ -24,9 +23,7 @@ const AnimatedCircle = Animated.createAnimatedComponent(Circle)
 const PressView = Reanimated.createAnimatedComponent(View)
 
 function PartialArc({ size, stroke, fraction, color }: Readonly<{ size: number; stroke: number; fraction: number; color: string }>) {
-  const guided = useFlag('orbit_guided_flows')
   const reducedMotion = usePrefersReducedMotion()
-  const still = !guided || reducedMotion
   const radius = (size - stroke) / 2
   const circumference = 2 * Math.PI * radius
   const target = circumference * (1 - fraction)
@@ -36,14 +33,14 @@ function PartialArc({ size, stroke, fraction, color }: Readonly<{ size: number; 
     if (shown.current === target) return undefined
     shown.current = target
     offset.stopAnimation()
-    if (still) {
+    if (reducedMotion) {
       offset.setValue(target)
       return undefined
     }
     const sweep = Animated.timing(offset, { toValue: target, duration: motionDurations.slow, easing: toAnimatedEasing(motionEasings.standard), useNativeDriver: false })
     sweep.start()
     return () => sweep.stop()
-  }, [offset, still, target])
+  }, [offset, reducedMotion, target])
   return <AnimatedCircle testID="day-arc" cx={size / 2} cy={size / 2} r={radius} fill="none" stroke={color} strokeDasharray={[circumference, circumference]} strokeDashoffset={offset}
     strokeLinecap="round" strokeWidth={stroke} rotation={-90} origin={`${size / 2}, ${size / 2}`} />
 }
