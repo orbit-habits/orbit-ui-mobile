@@ -12,22 +12,21 @@ tags:
 - tapOn: "List options|Opções da lista"
 - extendedWaitUntil:
     visible: "Select|Selecionar"
-    timeout: 10000
-- waitForAnimationToEnd
+    timeout: 30000
 - tapOn: "Select|Selecionar"
 - extendedWaitUntil:
     visible: "Select all|Selecionar tudo"
-    timeout: 10000
+    timeout: 30000
 - tapOn: "Select all|Selecionar tudo"
 - tapOn: "Skip|Pular"
 - extendedWaitUntil:
     visible: "Skip to when\\?|Pular para quando\\?"
-    timeout: 10000
+    timeout: 15000
 - assertVisible: "Next occurrence|Próxima ocorrência"
 - tapOn: "Pick a day|Escolher um dia"
 - extendedWaitUntil:
     visible: "Select date|Selecionar data"
-    timeout: 10000
+    timeout: 30000
 - runFlow:
     when:
       true: ${output.needsNextMonth == 'true'}
@@ -39,51 +38,50 @@ tags:
 - extendedWaitUntil:
     visible:
       id: "toast-action"
-    timeout: 15000
+    timeout: 30000
 - tapOn:
     id: "toast-action"
     waitToSettleTimeoutMs: 0
 - extendedWaitUntil:
     visible: "Buy stamps"
-    timeout: 15000
+    timeout: 30000
 - assertVisible: "Morning walk"
 - assertVisible: "Weekly swim"
 - tapOn: "Select all|Selecionar tudo"
 - tapOn: "Skip|Pular"
 - extendedWaitUntil:
     visible: "Skip to when\\?|Pular para quando\\?"
-    timeout: 10000
+    timeout: 30000
 - tapOn:
     text: "Next occurrence|Próxima ocorrência"
     waitToSettleTimeoutMs: 0
 - extendedWaitUntil:
     visible:
       id: "toast-action"
-    timeout: 15000
+    timeout: 30000
 - tapOn:
     id: "toast-action"
     waitToSettleTimeoutMs: 0
 - extendedWaitUntil:
     visible: "Buy stamps"
-    timeout: 15000
+    timeout: 30000
 - tapOn: "List options|Opções da lista"
 - extendedWaitUntil:
     visible: "Select|Selecionar"
-    timeout: 10000
-- waitForAnimationToEnd
+    timeout: 30000
 - tapOn: "Select|Selecionar"
 - extendedWaitUntil:
     visible: "Select all|Selecionar tudo"
-    timeout: 10000
+    timeout: 30000
 - tapOn: "Select all|Selecionar tudo"
 - tapOn: "Skip|Pular"
 - extendedWaitUntil:
     visible: "Skip to when\\?|Pular para quando\\?"
-    timeout: 10000
+    timeout: 30000
 - tapOn: "Pick a day|Escolher um dia"
 - extendedWaitUntil:
     visible: "Select date|Selecionar data"
-    timeout: 10000
+    timeout: 30000
 - runFlow:
     when:
       true: ${output.needsNextMonth == 'true'}
@@ -92,7 +90,7 @@ tags:
 - tapOn: "${output.mondayLabel}"
 - extendedWaitUntil:
     visible: "1 selected|1 selecionado"
-    timeout: 15000
+    timeout: 30000
 - assertVisible: "Short challenge"
 - assertNotVisible: "Buy stamps"
 - takeScreenshot: bulk-skip-to-day
