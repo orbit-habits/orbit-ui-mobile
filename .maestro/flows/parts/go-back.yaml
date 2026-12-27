@@ -1,0 +1,15 @@
+# Goes back one page: the back key on Android, the back arrow at the left of the top line on iPhone, where a page with a form takes no swipe back.
+appId: org.useorbit.app
+---
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - back
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          point: "9%,8%"
+- waitForAnimationToEnd

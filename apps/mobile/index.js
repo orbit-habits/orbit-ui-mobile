@@ -1,3 +1,5 @@
+// WHY: the label check wraps `Text` and `Pressable` of react-native before any other module reads them.
+import "./lib/label-watch-start";
 import { LogBox } from "react-native";
 import "@formatjs/intl-getcanonicallocales/polyfill.js";
 import "@formatjs/intl-locale/polyfill.js";

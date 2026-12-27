@@ -54,7 +54,7 @@ export function SelectTop({ count, allSelected, onClose, onSelectAll, onDeselect
     <TopBar
       views={<span className="-ms-3 flex items-center">
         <button type="button" className="k-ib" aria-label={t('common.cancel')} onClick={onClose}><X size={20} strokeWidth={2} aria-hidden="true" /></button>
-        <b className="k-top-title k-pick-title" role="status" aria-live="polite">{plural(t('common.selected', { n: count }), count)}</b>
+        <b className="k-top-title k-pick-title" data-fit="label" role="status" aria-live="polite">{plural(t('common.selected', { n: count }), count)}</b>
       </span>}
       tools={<button type="button" className="k-quiet" onClick={allSelected ? onDeselectAll : onSelectAll}>{allSelected ? t('common.deselectAll') : t('common.selectAll')}</button>}
     />

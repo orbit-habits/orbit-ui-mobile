@@ -26,7 +26,7 @@ export function TopBar({ onBack, backLabel, onClose, closeLabel, views, title, t
     <TopLine>
       {onBack ? <TopTool label={backLabel ?? ''} onPress={onBack}><ArrowLeft size={24} strokeWidth={2} color={tokens.fg1} /></TopTool> : null}
       {onClose ? <TopTool label={closeLabel ?? ''} onPress={onClose}><X size={24} strokeWidth={2} color={tokens.fg1} /></TopTool> : null}
-      {views || title ? <View style={styles.views}>{views ?? <Text accessibilityLiveRegion="polite" numberOfLines={1} maxFontSizeMultiplier={KIT_FONT_SCALE} style={[kitType.section, { color: tokens.fg1 }]}>{title}</Text>}</View> : <View style={styles.gap} />}
+      {views || title ? <View style={styles.views}>{views ?? <Text data-fit="label" accessibilityLiveRegion="polite" maxFontSizeMultiplier={KIT_FONT_SCALE} style={[kitType.section, { color: tokens.fg1 }]}>{title}</Text>}</View> : <View style={styles.gap} />}
       {tools}
     </TopLine>
   )

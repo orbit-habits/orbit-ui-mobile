@@ -227,6 +227,7 @@ to { stroke-dashoffset:0; }
 .k-cell.k-lead1 { min-height:54px; }
 .k-duo { display:grid; grid-template-columns:minmax(0,42fr) minmax(0,54fr); gap:0 12px; }
 @media (max-width: 21.5rem) { .k-duo { grid-template-columns:minmax(0,1fr); } }
+.k-duo.k-duo-one { grid-template-columns:minmax(0,1fr); }
 .k-duo .k-cell { min-height:52px; gap:10px; }
 .k-duo .k-cell .k-txt b { font-size:15px; line-height:1.2; }
 .k-switch { position:relative; flex:none; width:44px; height:26px; border-radius:13px; background:var(--track-empty); transition:background .2s; }
@@ -562,7 +563,7 @@ button.k-band { width: calc(100% + var(--screen-margin) * 2); text-align: start;
 .k-cell .k-i { transition: rotate .2s; }
 .k-switch i { display: block; }
 .k-screen:not([data-screen="moment"]) > .k-top { position: sticky; top: 0; background: var(--bg); }
-.k-top-title { flex: 1; min-width: 0; padding-inline-start: 12px; font: 600 1.375rem/1.15 var(--font-display); letter-spacing: -.035em; color: var(--title); outline: none; overflow: hidden; text-overflow: ellipsis; }
+.k-top-title { flex: 1; min-width: 0; padding-inline-start: 12px; font: 600 1.375rem/1.15 var(--font-display); letter-spacing: -.035em; color: var(--title); outline: none; overflow-wrap: break-word; }
 .k-top[data-back] .k-top-title { padding-inline-start: 0; }
 .k-top-title.k-pick-title { font-family: inherit; font-size: 15px; font-weight: 600; line-height: 21px; letter-spacing: 0; padding-inline-start: 0; }
 .k-top-views { flex: 1; min-width: 0; padding-inline: 12px 4px; }
