@@ -88,7 +88,7 @@ export function readProducerFile(commit, path) {
   }
   if (!rawHostDown) {
     try {
-      return curl([`https://raw.githubusercontent.com/thomasluizon/orbit-api/${commit}/${path}`])
+      return curl([`https://raw.githubusercontent.com/orbit-habits/orbit-api/${commit}/${path}`])
     } catch (error) {
       if (!hostIsDown(error)) throw error
       rawHostDown = true

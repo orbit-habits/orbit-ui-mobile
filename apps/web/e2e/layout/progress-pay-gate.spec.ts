@@ -36,7 +36,7 @@ for (const locale of ['en', 'pt-BR'] as const) {
         await expect(page.getByText(words.progressScreen.window.lockedBody, { exact: true })).toBeVisible()
         await expect(unlock).toHaveAttribute('href', '/upgrade?from=%2Fprogress')
         await expect(page.getByRole('progressbar')).toHaveCount(0)
-        // WHY: a failed query retries queryRetryDelay(0) = 1000 ms after its failure, so a retry of this pay gate arrives inside this window. https://github.com/thomasluizon/orbit-tickets/issues/2074
+        // WHY: a failed query retries queryRetryDelay(0) = 1000 ms after its failure, so a retry of this pay gate arrives inside this window. https://github.com/orbit-habits/orbit-tickets/issues/2074
         const retryWindowMs = Math.max(1, 3000 - (performance.now() - respondedAt))
         await expect(page.waitForRequest(retrospectiveRoute, { timeout: retryWindowMs })).rejects.toThrow('Timeout')
         expect(requests).toBe(1)

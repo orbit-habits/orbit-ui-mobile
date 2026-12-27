@@ -61,7 +61,7 @@ export function Sheet({ title, kind, titleMode = 'label', accessibleTitle, acces
   const panelRef = useRef<HTMLDivElement>(null)
   const onBodyFocus = useSheetBodyFocusVisibility(virtualizedBody)
   const [presented, setPresented] = useState(true)
-  // WHY: A pointer-down menu can mount this sheet before its opening release. https://github.com/thomasluizon/orbit-tickets/issues/577
+  // WHY: A pointer-down menu can mount this sheet before its opening release. https://github.com/orbit-habits/orbit-tickets/issues/577
   const [pointerDismissalReady, setPointerDismissalReady] = useState(false)
   const [modalFocusOwnerActive, setModalFocusOwnerActive] = useState(true)
   const overlayId = useId()

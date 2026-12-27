@@ -70,7 +70,7 @@ export function Content({ id, items = [], onSelect, title, shortTitle, titleMode
       restoreAnchoredFocus()
       return
     }
-    // WHY: Radix retains its Escape listener during the closed menu's exit animation. https://github.com/thomasluizon/orbit-tickets/issues/1839
+    // WHY: Radix retains its Escape listener during the closed menu's exit animation. https://github.com/orbit-habits/orbit-tickets/issues/1839
     event.preventDefault()
     dismissTopOverlay('escape')
   }

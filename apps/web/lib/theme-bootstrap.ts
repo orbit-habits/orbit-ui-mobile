@@ -49,7 +49,7 @@ export function buildThemeBootstrapScript(initialTheme: ThemeMode | null): strin
         meta.setAttribute('content', canvases[activeScheme][themeName])
       })
     } catch {
-      /* WHY: The server markup of the html element already holds the initial theme class and variables, so a failed script leaves them in place: https://github.com/thomasluizon/orbit-tickets/issues/2704 */
+      /* WHY: The server markup of the html element already holds the initial theme class and variables, so a failed script leaves them in place: https://github.com/orbit-habits/orbit-tickets/issues/2704 */
     }
   `
 }

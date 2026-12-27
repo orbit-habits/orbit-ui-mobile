@@ -341,7 +341,7 @@ function useHabitRowMenu({ habit, actions, completionReadOnly, isSelectMode, lea
   return { menuVisible, menuItems, hasMenuActions, menuByLongPress, openMenu: () => setMenuVisible(true), activation, skipPress, exitStyle, handleMenuPress, handleMenuOpenChange, handleMenuSelect }
 }
 
-// react-doctor-disable-next-line no-many-boolean-props -- private row-internal component; the flags are independent render inputs from the parent list, not a combinatorial public API https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+// react-doctor-disable-next-line no-many-boolean-props -- private row-internal component; the flags are independent render inputs from the parent list, not a combinatorial public API https://github.com/orbit-habits/orbit-ui-mobile/issues/243
 export const HabitRow = memo(function HabitRow({
   habit,
   selectedDate,

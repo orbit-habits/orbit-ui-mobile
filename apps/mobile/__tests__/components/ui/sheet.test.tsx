@@ -5,13 +5,15 @@ import { controlStyle } from '../../support/press-feedback'
 import { deliverTitleLines } from '../../support/sheet-title-layout'
 import { kitType } from '@/lib/theme'
 import React, { createRef } from 'react'
-import { AccessibilityInfo, Pressable, StyleSheet, Text } from 'react-native'
+import { AccessibilityInfo, Pressable, StyleSheet, Text, TextInput } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TrueSheet } from '@lodev09/react-native-true-sheet'
 import {
   __setWindowDimensions,
   __resetTestHostConfig,
   __setScrollToImpl,
+  __focusHost,
+  __getFocusedNativeTag,
 } from '../../../test-mocks/react-native'
 import { Sheet, useSheetHost, type SheetHandle } from '@/components/ui/sheet'
 import { NotificationDetailModal } from '@/components/navigation/notification-detail-modal'
@@ -846,6 +848,46 @@ describe('Sheet close path (mobile)', () => {
 
     expect(dismiss).toHaveBeenCalledTimes(1)
     expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('blurs a focused page input on open, blurs a focused sheet input on close, and does not return accessibility focus to a blurred input', async () => {
+    vi.useFakeTimers()
+    const restoreFocus = vi.spyOn(AccessibilityInfo, 'setAccessibilityFocus')
+    let tree: any
+    function Host() {
+      const [open, setOpen] = React.useState(false)
+      const { sheetRef, closeSheet } = useSheetHost()
+      return <OverlayHost>
+        <TextInput accessibilityLabel="Composer" />
+        <Pressable accessibilityLabel="Edit" onPress={() => setOpen(true)}><Text>Edit</Text></Pressable>
+        {open ? <Sheet ref={sheetRef} open onClose={() => setOpen(false)}>
+          <TextInput accessibilityLabel="Sheet title" />
+          <Pressable accessibilityLabel="Save" onPress={() => closeSheet()}><Text>Save</Text></Pressable>
+        </Sheet> : null}
+      </OverlayHost>
+    }
+    await TestRenderer.act(() => { tree = TestRenderer.create(withFocusProvenance(<Host />)) })
+    try {
+      const composer = tree.root.find((node: any) => node.type === 'TextInput' && node.props.accessibilityLabel === 'Composer')
+      const edit = tree.root.find((node: any) => node.type === 'Pressable' && node.props.accessibilityLabel === 'Edit')
+      await TestRenderer.act(() => { focusHost(tree, composer); __focusHost(composer.props.__nativeTag) })
+      expect(__getFocusedNativeTag()).toBe(composer.props.__nativeTag)
+      await TestRenderer.act(() => { edit.props.onPress() })
+      expect(__getFocusedNativeTag()).toBeNull()
+      const sheetInput = tree.root.find((node: any) => node.type === 'TextInput' && node.props.accessibilityLabel === 'Sheet title')
+      const save = tree.root.find((node: any) => node.type === 'Pressable' && node.props.accessibilityLabel === 'Save')
+      await TestRenderer.act(() => { focusHost(tree, sheetInput); __focusHost(sheetInput.props.__nativeTag) })
+      expect(__getFocusedNativeTag()).toBe(sheetInput.props.__nativeTag)
+      await TestRenderer.act(() => { save.props.onPress() })
+      expect(__getFocusedNativeTag()).toBeNull()
+      await TestRenderer.act(() => { didDismiss.complete() })
+      await TestRenderer.act(() => { vi.advanceTimersByTime(50) })
+      expect(restoreFocus).not.toHaveBeenCalled()
+    } finally {
+      await TestRenderer.act(() => { tree.unmount() })
+      restoreFocus.mockRestore()
+      vi.useRealTimers()
+    }
   })
 })
 

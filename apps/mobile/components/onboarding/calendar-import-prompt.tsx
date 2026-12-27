@@ -45,7 +45,7 @@ export function CalendarImportPrompt({ suppressed }: Readonly<{ suppressed: bool
         dedupeKey: 'calendar-dismiss-prompt',
       })
     } catch {
-      // WHY: A failed save leaves the server flag false, so a later app start offers this prompt again: https://github.com/thomasluizon/orbit-tickets/issues/2704
+      // WHY: A failed save leaves the server flag false, so a later app start offers this prompt again: https://github.com/orbit-habits/orbit-tickets/issues/2704
     } finally {
       invalidate()
     }

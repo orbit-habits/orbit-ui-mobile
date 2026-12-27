@@ -193,7 +193,7 @@ export function useSpeechToText() {
     return () => {
       clearTimer()
       if (isRecordingRef.current) void stopNativeRecording().catch(() => {
-        // WHY: This stop runs as the hook unmounts, so no screen is left to show a failure: https://github.com/thomasluizon/orbit-tickets/issues/2704
+        // WHY: This stop runs as the hook unmounts, so no screen is left to show a failure: https://github.com/orbit-habits/orbit-tickets/issues/2704
       })
     }
   }, [clearTimer, stopNativeRecording])

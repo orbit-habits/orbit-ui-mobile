@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { createVitest } from 'vitest/node'
 import config from '../vitest.config'
 
-/* WHY: https://github.com/thomasluizon/orbit-tickets/issues/2469
+/* WHY: https://github.com/orbit-habits/orbit-tickets/issues/2469
    The Mobile unit shard step has a 660 s limit and a 440 s target. It missed both when test files loaded the 6258 icon modules of @tabler/icons-react-native separately.
    The SSR dependency optimizer bundles the package into one module (https://vitest.dev/config/deps#deps-optimizer).
    Step `Run mobile shard with coverage` on test.yml, before:

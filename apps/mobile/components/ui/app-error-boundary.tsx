@@ -71,7 +71,7 @@ function FailureMoment({ countdown, waiting, retrying, requestId, onRetry }: Rea
 export function AppErrorScreen({ error, retry, standalone = false }: ErrorScreenProps) {
   'use no memo' // WHY: React Compiler would cache the theme and the copy of the first render. https://react.dev/reference/react-compiler/directives/use-no-memo
   const { isOnline } = useOffline()
-  // WHY: The root error screen must render even if theme state is missing: https://github.com/thomasluizon/orbit-tickets/issues/1737
+  // WHY: The root error screen must render even if theme state is missing: https://github.com/orbit-habits/orbit-tickets/issues/1737
   const runtimeTheme = getRuntimeTheme() as ReturnType<typeof getRuntimeTheme> | undefined
   const tokens = createTokensV2('orange', runtimeTheme?.themeMode === 'light' ? 'light' : 'dark')
   const { requestId, retryAt } = getErrorSurface(error)

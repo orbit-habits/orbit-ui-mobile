@@ -1,9 +1,10 @@
-# A person asks Orbit for a new title and edits it on the card at 360 by 640, so the keyboard opens.
-# Since #3855 the card edits through its pencil button, which opens a sheet with the title. Save stays whole above the keyboard while the title is typed,
-# Save keeps the typed title on the card, and Approve saves it.
-# https://github.com/thomasluizon/orbit-tickets/issues/2985
+# A person asks Orbit for a new title, drags the conversation so the keyboard closes, opens the edit sheet and cancels,
+# then opens it again, edits the title above the keyboard, saves, and approves without the keyboard opening over the card again.
+# https://github.com/orbit-habits/orbit-tickets/issues/2985
+# https://github.com/orbit-habits/orbit-tickets/issues/3133
 appId: org.useorbit.app
 tags:
+  - regression-android
   - regression-ios
 ---
 - runScript:
@@ -17,7 +18,7 @@ tags:
     visible: "What would you like to do.|O que você quer fazer."
     timeout: 60000
 - tapOn: "What would you like to do.|O que você quer fazer."
-# Only Android reads the focus of a field to Maestro.
+# Only Android reads the focus of a field to Maestro; iOS exposes the keyboard view.
 - runFlow:
     when:
       platform: Android
@@ -25,19 +26,31 @@ tags:
       - assertVisible:
           text: "What would you like to do.|O que você quer fazer."
           focused: true
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible:
+          id: "inputView"
 - inputText: Rename Habit 1 to Morning walk
 - tapOn: "Send|Enviar"
-# The new card opens at its first line and the composer keeps the keyboard open, so the answers of the card sit under the composer. The person scrolls the conversation,
-# which closes the keyboard, until the whole pencil button stands above the composer. No hideKeyboard: on Android it sends Back and leaves the page.
+# Dragging the conversation closes the keyboard and leaves the composer unfocused, so the whole row of answers stands above the composer.
 - extendedWaitUntil:
     visible:
       id: "pending-band"
     timeout: 120000
+- waitForAnimationToEnd
+- swipe:
+    start: 50%, 35%
+    end: 50%, 20%
+- waitForAnimationToEnd
 - runFlow:
     when:
       platform: Android
     commands:
-      # The pencil is 44 dp, so 132 px at the 480 dpi of the test phone. Android gives a button under the composer its cut height, so a shorter one is not whole yet.
+      - assertVisible:
+          text: "What would you like to do.|O que você quer fazer."
+          focused: false
       - scrollUntilVisible:
           element:
             text: "Edit|Editar"
@@ -48,11 +61,40 @@ tags:
     when:
       platform: iOS
     commands:
+      - assertNotVisible:
+          id: "inputView"
       - scrollUntilVisible:
           element: "Edit|Editar"
           direction: DOWN
 # iOS reads the old and the new title of the card as one label, with no-break spaces.
 - assertVisible: "(Habit.1.)?Morning walk"
+# Cancel closes the edit sheet without giving focus back to the composer or opening the keyboard over the answers.
+- tapOn: "Edit|Editar"
+- extendedWaitUntil:
+    visible: "(Edit|Editar): Habit 1"
+    timeout: 10000
+- tapOn: "Cancel|Cancelar"
+- extendedWaitUntil:
+    notVisible: "(Edit|Editar): Habit 1"
+    timeout: 10000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          text: "What would you like to do.|O que você quer fazer."
+          focused: false
+      - assertVisible:
+          id: "block-frame-action-row"
+          height: 132
+          tolerance: 3
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertNotVisible:
+          id: "inputView"
 - tapOn: "Edit|Editar"
 - extendedWaitUntil:
     visible: "(Edit|Editar): Habit 1"
@@ -84,8 +126,7 @@ tags:
 - assertVisible:
     text: "Save|Salvar"
     id: "button-primary-sm"
-# Save closes the sheet, keeps the typed title on the card, and Approve saves it. On iOS the sheet stayed on screen after Save and took every tap,
-# because the save unmounted the presented sheet (https://github.com/thomasluizon/orbit-tickets/issues/3132).
+# Save closes the sheet, keeps the typed title on the card, and leaves the keyboard closed so Approve is reachable with no drag.
 - tapOn: "Save|Salvar"
 - extendedWaitUntil:
     notVisible: "(Edit|Editar): Habit 1"
@@ -94,32 +135,40 @@ tags:
     visible: "(.*Habit.1.)?Evening walk"
     timeout: 10000
 - assertVisible: ".*(Edited|Editado).*"
+- waitForAnimationToEnd
 - runFlow:
     when:
       platform: Android
     commands:
-      # The keyboard can open again when the sheet closes, over the answers of the card, so the person scrolls to the whole row (44 dp, 132 px) again.
-      - scrollUntilVisible:
-          element:
-            id: "block-frame-action-row"
-            height: 132
-            tolerance: 3
-          direction: DOWN
+      - assertVisible:
+          text: "What would you like to do.|O que você quer fazer."
+          focused: false
+      - assertVisible:
+          id: "block-frame-action-row"
+          height: 132
+          tolerance: 3
 - runFlow:
     when:
       platform: iOS
     commands:
-      # The composer takes the focus back when the sheet closes, and iOS reads a button under the keyboard as visible, so the person drags the conversation, which closes the keyboard.
-      - waitForAnimationToEnd
-      - swipe:
-          start: 50%, 35%
-          end: 50%, 20%
-      - waitForAnimationToEnd
-      - scrollUntilVisible:
-          element: "Approve|Aprovar"
-          direction: DOWN
+      - assertNotVisible:
+          id: "inputView"
 - tapOn: "Approve|Aprovar"
 - extendedWaitUntil:
     visible: "Done|Concluído|Feito"
     timeout: 60000
 - assertVisible: "Evening walk"
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          text: "What would you like to do.|O que você quer fazer."
+          focused: false
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertNotVisible:
+          id: "inputView"

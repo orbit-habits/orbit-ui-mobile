@@ -58,7 +58,7 @@ const controls: [string, () => ReactElement, (page: Page) => Locator][] = [
     (page) => page.getByRole('link', { name: 'Open the billing portal in your browser', exact: true })],
   ['a personal radio row', () => <RadioGroup aria-label="Item"><RadioRow label="Read before bed" textMode="personal" onSelect={vi.fn()} /></RadioGroup>,
     (page) => page.getByRole('radio', { name: 'Read before bed', exact: true })],
-  // WHY: these ten scale their whole 48px target. The scale removes 0.96px at each edge, which is under 1px, so a press at the exact edge keeps its click. Each case guards that band. https://github.com/thomasluizon/orbit-tickets/issues/2096
+  // WHY: these ten scale their whole 48px target. The scale removes 0.96px at each edge, which is under 1px, so a press at the exact edge keeps its click. Each case guards that band. https://github.com/orbit-habits/orbit-tickets/issues/2096
   ['an icon button', () => <IconButton label="Select all" onClick={vi.fn()}><X size={20} aria-hidden="true" /></IconButton>,
     (page) => page.getByRole('button', { name: 'Select all', exact: true })],
   ['the habit row disclosure', () => <HabitRow habit={createMockHabit({ title: 'Read' })} structuralColumn hasChildren actions={{ onDetail: vi.fn(), onToggleExpand: vi.fn() }} />,
@@ -88,7 +88,7 @@ describe('press hit target in Chromium', () => {
     const page = await browser.newPage({ viewport: { width: 412, height: 915 }, reducedMotion: 'no-preference' })
     try {
       await page.setContent(`<style>${stylesheet} body{padding:16px} *,*::before,*::after{transition:none !important}</style><main>${markupOf(control())}</main>`)
-      // WHY: static markup never runs the tray's entrance animation, so the tray is set to its settled state. https://github.com/thomasluizon/orbit-tickets/issues/2096
+      // WHY: static markup never runs the tray's entrance animation, so the tray is set to its settled state. https://github.com/orbit-habits/orbit-tickets/issues/2096
       await page.evaluate(() => document.querySelectorAll<HTMLElement>('[data-testid="bulk-action-bar"]').forEach((bar) => { bar.style.transform = 'none'; bar.style.opacity = '1' }))
       const card = locate(page)
       await card.scrollIntoViewIfNeeded()

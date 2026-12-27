@@ -40,7 +40,7 @@ export function useGamificationProfile(enabled = true) {
     earnedAchievements,
     lockedAchievements,
     achievementsByCategory,
-    // react-doctor-disable-next-line exhaustive-deps -- profile aliases query.data and is already in deps; react-doctor does not resolve the alias; https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+    // react-doctor-disable-next-line exhaustive-deps -- profile aliases query.data and is already in deps; react-doctor does not resolve the alias; https://github.com/orbit-habits/orbit-ui-mobile/issues/243
   } = useMemo(() => deriveGamificationProfileState(profile), [profile])
 
   const { leveledUp, newLevel, newAchievements, crossedStreakMilestones, clearLevelUp } = useGamificationMilestones(profile)
@@ -84,7 +84,7 @@ export function useStreakFreeze(
 
   const state = useMemo(
     () => deriveStreakFreezeState(streakInfo, profile),
-    // react-doctor-disable-next-line exhaustive-deps -- streakInfo aliases streakQuery.data and is already in deps; react-doctor does not resolve the alias; https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+    // react-doctor-disable-next-line exhaustive-deps -- streakInfo aliases streakQuery.data and is already in deps; react-doctor does not resolve the alias; https://github.com/orbit-habits/orbit-ui-mobile/issues/243
     [streakInfo, profile],
   )
 

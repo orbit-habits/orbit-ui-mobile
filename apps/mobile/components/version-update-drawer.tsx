@@ -67,7 +67,7 @@ function useUpdateSnooze(offeredVersion: string | null) {
     setDismissedVersion(versionCode)
     const stored = Platform.OS === 'android' ? JSON.stringify(next) : String(next.until)
     AsyncStorage.setItem(SNOOZE_STORAGE_KEY, stored).catch(() => {
-      // WHY: The snooze holds in memory, so a lost write only shows the sheet again after a restart: https://github.com/thomasluizon/orbit-tickets/issues/2704
+      // WHY: The snooze holds in memory, so a lost write only shows the sheet again after a restart: https://github.com/orbit-habits/orbit-tickets/issues/2704
     })
   }, [versionCode])
   return {

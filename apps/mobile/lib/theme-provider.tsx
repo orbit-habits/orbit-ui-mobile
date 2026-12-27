@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import {
-  // react-doctor-disable-next-line rn-prefer-reanimated -- Deliberate React Native Animated API; migrating to reanimated risks the pinned worklets 0.10.0 / reanimated 4.5.0 ABI (SDK 57) and would require rewriting the shared lib/motion.ts Animated helpers + cross-component Animated.Value props. https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+  // react-doctor-disable-next-line rn-prefer-reanimated -- Deliberate React Native Animated API; migrating to reanimated risks the pinned worklets 0.10.0 / reanimated 4.5.0 ABI (SDK 57) and would require rewriting the shared lib/motion.ts Animated helpers + cross-component Animated.Value props. https://github.com/orbit-habits/orbit-ui-mobile/issues/243
   Animated,
   Appearance,
   StyleSheet,
@@ -185,7 +185,7 @@ export function ThemeProvider({
       void Promise.resolve().then(() => setCurrentTheme(detected))
       patchProfile({ themePreference: detected })
       persistThemePreference(detected).catch(() => {
-        // WHY: The server profile keeps no theme preference on failure, so the next mount seeds it again: https://github.com/thomasluizon/orbit-tickets/issues/2704
+        // WHY: The server profile keeps no theme preference on failure, so the next mount seeds it again: https://github.com/orbit-habits/orbit-tickets/issues/2704
       })
     }
   }, [captureTheme, profile, patchProfile])

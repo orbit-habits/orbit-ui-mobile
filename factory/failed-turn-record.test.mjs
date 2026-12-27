@@ -6,7 +6,7 @@ import { after, before, test } from "node:test"
 import { fileURLToPath } from "node:url"
 import { context, psql, TEST_CODE } from "./app.mjs"
 
-// A failed AI turn of a named account is kept for review (thomasluizon/orbit-tickets#2880), on the real API, database and admin read.
+// A failed AI turn of a named account is kept for review (orbit-habits/orbit-tickets#2880), on the real API, database and admin read.
 // web1 is the account that the setting names, web0 is the admin who reads, and neither of the other test accounts is named.
 const here = dirname(fileURLToPath(import.meta.url))
 const { ports, api: apiCheckout } = context()

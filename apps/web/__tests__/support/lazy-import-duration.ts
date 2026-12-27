@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 import { delayLazyModules } from './delay-lazy-modules.mjs'
-// WHY: the collection pays the cold transform and package load, so a timed import pays only the evaluation and the delay. https://github.com/thomasluizon/orbit-tickets/issues/2553
+// WHY: the collection pays the cold transform and package load, so a timed import pays only the evaluation and the delay. https://github.com/orbit-habits/orbit-tickets/issues/2553
 import '@/components/ui/dropdown-menu-content'
 
 const realNow = performance.now.bind(performance)

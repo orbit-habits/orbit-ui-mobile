@@ -465,7 +465,7 @@ function AccountAutomaticEffectsContent({ profile }: Readonly<{ profile: ReturnT
   return null
 }
 
-// react-doctor-disable-next-line no-many-boolean-props -- private layout-internal overlay aggregator, not a reusable API; the flags are independent render gates, not a combinatorial surface https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+// react-doctor-disable-next-line no-many-boolean-props -- private layout-internal overlay aggregator, not a reusable API; the flags are independent render gates, not a combinatorial surface https://github.com/orbit-habits/orbit-ui-mobile/issues/243
 function GlobalOverlays({
   profile,
   canViewGamification,

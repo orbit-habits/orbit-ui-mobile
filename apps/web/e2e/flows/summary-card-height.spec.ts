@@ -2,7 +2,7 @@ import { test, expect } from './support'
 
 test.use({ person: 'pro' })
 
-// WHY: the line under the dial keeps the room of its wait, so the habit on the dial stays where it is while the sentence arrives. https://github.com/thomasluizon/orbit-tickets/issues/3698
+// WHY: the line under the dial keeps the room of its wait, so the habit on the dial stays where it is while the sentence arrives. https://github.com/orbit-habits/orbit-tickets/issues/3698
 test('the summary sentence is visible under the dial and arrives without moving the habit on the dial', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 700 })
   expect((await page.request.put('/api/calendar/dismiss')).ok()).toBe(true)

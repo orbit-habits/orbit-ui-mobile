@@ -90,6 +90,9 @@ export function agentEnvironment(base, extra) {
 }
 
 const LIMIT_TEXT = /(usage|rate|weekly|session|5-hour) limit|limit (reached|resets)|out of (credits|usage)|too many requests|RESOURCE_EXHAUSTED|quota (is |has been )?(exhausted|exceeded|reached)/i
+/** A login that ended is a problem of the account, so another account takes the ticket. It never costs the ticket one of its attempts. */
+const SIGNED_OUT_TEXT = /Failed to authenticate|OAuth (session|token) (has )?expired|Invalid API key|Please run \/login/i
+const rests = (text) => LIMIT_TEXT.test(text) || SIGNED_OUT_TEXT.test(text)
 const REST_MS = 30 * 60 * 1000
 const LOST = new RegExp(`${OFFLINE.source}|API Error: (5\\d\\d|Connection)|overloaded|stream disconnected|MODEL_CAPACITY_EXHAUSTED|\\(code (404|5\\d\\d)\\)`, "i")
 
@@ -135,7 +138,7 @@ export function readEvents(engine, lines, now = Date.now()) {
     }
   }
   if (result.failed === null) result.restUntil = null
-  else if (result.restUntil === null && LIMIT_TEXT.test(result.failed)) result.restUntil = now + REST_MS
+  else if (result.restUntil === null && rests(result.failed)) result.restUntil = now + REST_MS
   return result
 }
 
@@ -267,7 +270,7 @@ export function runAgent({ account, model, effort, cwd, prompt, session = null, 
       const result = readEvents(account.engine, [...lines, rest])
       if (late) result.failed = `stopped after ${minutes} minutes`
       else if (code !== 0 && !silent && result.failed === null) result.failed = errors.trim() || `exit ${code}`
-      if (result.failed && result.restUntil === null && LIMIT_TEXT.test(errors)) result.restUntil = Date.now() + REST_MS
+      if (result.failed && result.restUntil === null && rests(errors)) result.restUntil = Date.now() + REST_MS
       const quota = account.engine === "agy" ? readAgyQuota(model) : null
       if (result.failed && quota?.restUntil) result.restUntil = quota.restUntil
       const week = account.engine === "codex" ? weekOfSession(account.home, result.session ?? session) : quota?.week

@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import type { JwtSessionPayload } from './jwt-session'
 import { captureError } from './sentry'
 
-// WHY: a phone clock ahead of the API read each fresh token as expired and refreshed it every 30 seconds: https://github.com/thomasluizon/orbit-tickets/issues/3115
+// WHY: a phone clock ahead of the API read each fresh token as expired and refreshed it every 30 seconds: https://github.com/orbit-habits/orbit-tickets/issues/3115
 const OFFSET_KEY = 'orbit:server-clock-offset'
 
 let offsetMs = 0

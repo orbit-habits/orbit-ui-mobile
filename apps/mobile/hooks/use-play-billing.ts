@@ -167,7 +167,7 @@ async function verifyOwnedPurchases(purchases: Purchase[], isCurrent: () => bool
   for (const owned of purchases) {
     if (!isCurrent()) break
     try {
-      // react-doctor-disable-next-line async-await-in-loop -- Store transaction acknowledgements mutate the billing client and must settle sequentially. https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+      // react-doctor-disable-next-line async-await-in-loop -- Store transaction acknowledgements mutate the billing client and must settle sequentially. https://github.com/orbit-habits/orbit-ui-mobile/issues/243
       if (await verifyStorePurchase(owned, isCurrent)) restored = true
       else failed = true
     } catch {

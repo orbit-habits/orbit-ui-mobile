@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ProgressBarProps } from '@orbit/shared/contracts/display'
 import { motionDurations, motionEasings } from '@orbit/shared/theme'
 import {
-  // react-doctor-disable-next-line rn-prefer-reanimated -- RN Animated with useNativeDriver drives the bar scaleX on the UI thread already; Reanimated 4.x migration deferred (worklets 0.10.0 ABI-pinned to the SDK 57 set, needs on-device QA) https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+  // react-doctor-disable-next-line rn-prefer-reanimated -- RN Animated with useNativeDriver drives the bar scaleX on the UI thread already; Reanimated 4.x migration deferred (worklets 0.10.0 ABI-pinned to the SDK 57 set, needs on-device QA) https://github.com/orbit-habits/orbit-ui-mobile/issues/243
   Animated,
   StyleSheet,
   View,

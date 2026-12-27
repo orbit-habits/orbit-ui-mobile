@@ -202,7 +202,7 @@ async function readEvents(
   try {
     for (;;) {
       if (signal.aborted) return 'closed'
-      // WHY: The transport rejects pending reads on connection loss; parsing and handlers still report. https://github.com/thomasluizon/orbit-tickets/issues/1728
+      // WHY: The transport rejects pending reads on connection loss; parsing and handlers still report. https://github.com/orbit-habits/orbit-tickets/issues/1728
       const chunk = await reader.read().catch(() => null)
       if (!chunk) return 'interrupted'
       if (chunk.done || !streamIsActive(signal)) return 'closed'

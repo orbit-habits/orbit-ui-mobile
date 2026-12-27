@@ -1,6 +1,6 @@
 # Producer fixtures
 
-The catalog and complete documents come from `thomasluizon/orbit-api` commit
+The catalog and complete documents come from `orbit-habits/orbit-api` commit
 `84b8829f24fc258a744a3cc9d26f52407eb53f99`. Document JSON is compacted without
 changing any values. They are external interface evidence, never runtime inputs.
 

@@ -69,7 +69,7 @@ export function TodayQuietLine({ text, destination, role = 'button', onPress, di
 
 const SENTENCE_SIZE = 15
 const SENTENCE_LINE = SENTENCE_SIZE * 1.4
-// WHY: a one line sentence keeps the room of two lines, as the wait does, so the habit row below never moves when the sentence arrives https://github.com/thomasluizon/orbit-tickets/issues/3698
+// WHY: a one line sentence keeps the room of two lines, as the wait does, so the habit row below never moves when the sentence arrives https://github.com/orbit-habits/orbit-tickets/issues/3698
 const SENTENCE_ROOM = SENTENCE_LINE * 2
 
 const styles = StyleSheet.create({

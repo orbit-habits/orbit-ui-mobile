@@ -56,7 +56,7 @@ export function useProfile(options?: { enabled?: boolean; initialData?: Profile 
     if (!accountReady || !profile) return
     syncThemeFromProfile(profile.themePreference)
     detectAndSaveThemeIfNeeded(profile.themePreference)
-    // react-doctor-disable-next-line exhaustive-deps -- profile selects query.data or initialData and is already in deps; react-doctor does not resolve the derived value; https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+    // react-doctor-disable-next-line exhaustive-deps -- profile selects query.data or initialData and is already in deps; react-doctor does not resolve the derived value; https://github.com/orbit-habits/orbit-ui-mobile/issues/243
   }, [
     accountReady,
     profile,
@@ -68,7 +68,7 @@ export function useProfile(options?: { enabled?: boolean; initialData?: Profile 
     if (!accountReady || !profileLanguage || profileLanguage === locale) return
     writeLocaleCookie(profileLanguage)
     globalThis.location.reload()
-    // react-doctor-disable-next-line exhaustive-deps -- profileLanguage aliases profile.language and is already in deps; react-doctor does not resolve the alias; https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+    // react-doctor-disable-next-line exhaustive-deps -- profileLanguage aliases profile.language and is already in deps; react-doctor does not resolve the alias; https://github.com/orbit-habits/orbit-ui-mobile/issues/243
   }, [accountReady, profileLanguage, locale])
 
   const invalidate = useCallback(() => {

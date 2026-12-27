@@ -90,7 +90,7 @@ export default function SupportScreen() {
         }
       })
       .catch(() => {
-        // WHY: readStoredSupportDraft reports its own failure, and a draft that does not parse is caught above: https://github.com/thomasluizon/orbit-tickets/issues/2704
+        // WHY: readStoredSupportDraft reports its own failure, and a draft that does not parse is caught above: https://github.com/orbit-habits/orbit-tickets/issues/2704
       })
     return () => {
       isMounted = false

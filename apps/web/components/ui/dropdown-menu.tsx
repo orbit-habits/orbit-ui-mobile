@@ -58,7 +58,7 @@ export function Trigger({ ref, onPointerEnter, onFocus, onClick, ...props }: Tri
   return <Primitive.Trigger ref={composedRef} id={triggerId} aria-controls={open ? contentId : undefined} {...props} data-menu-trigger=""
     onClick={(event) => {
       onClick?.(event)
-      // Virtual activation has no pointer or key event for the primitive: https://github.com/thomasluizon/orbit-tickets/issues/577
+      // Virtual activation has no pointer or key event for the primitive: https://github.com/orbit-habits/orbit-tickets/issues/577
       if (event.detail === 0 && !props.disabled && !event.defaultPrevented) changeOpen(!open)
     }}
     onPointerEnter={(event) => { void loadContent().catch(captureException); onPointerEnter?.(event) }}

@@ -93,7 +93,7 @@ export function useHabitListDrag(collapse: HabitListDragInputs['collapse'], item
       try {
         await reorderHabitsMutation.mutateAsync({ positions })
       } catch {
-        // WHY: The reorder mutation puts the old order back on failure, which shows it to the user: https://github.com/thomasluizon/orbit-tickets/issues/2704
+        // WHY: The reorder mutation puts the old order back on failure, which shows it to the user: https://github.com/orbit-habits/orbit-tickets/issues/2704
       } finally {
         if (orderAtDropRef.current === orderAtDrop) {
           orderAtDropRef.current = null
@@ -101,7 +101,7 @@ export function useHabitListDrag(collapse: HabitListDragInputs['collapse'], item
         }
       }
     },
-    // react-doctor-disable-next-line exhaustive-deps -- getChildren/habitsById are extracted habitsQuery members already listed; the analyzer wants the qualified paths but the aliases track them https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+    // react-doctor-disable-next-line exhaustive-deps -- getChildren/habitsById are extracted habitsQuery members already listed; the analyzer wants the qualified paths but the aliases track them https://github.com/orbit-habits/orbit-ui-mobile/issues/243
     [activeDragItemsRef, getChildren, habitsById, reorderHabitsMutation, restoreCollapsedStateAfterDrag],
   )
   return { activeDragItems, isDraggingList, prepareDrag, handleDragEnd }

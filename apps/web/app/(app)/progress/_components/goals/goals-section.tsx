@@ -24,13 +24,13 @@ interface GoalsSectionProps {
   onOpenGoal: (goalId: string) => void
 }
 
-// WHY: the list remounts when the goal page goes back, so the goal that opened is kept for the session to give focus back. https://github.com/thomasluizon/orbit-tickets/issues/480
+// WHY: the list remounts when the goal page goes back, so the goal that opened is kept for the session to give focus back. https://github.com/orbit-habits/orbit-tickets/issues/480
 const OPENED_GOAL_KEY = 'orbit-goal-opened'
 
 const laneHeight = ({ goal, index }: { goal: Goal; index: number }, room: RowRoom) => goalLaneHeight({ title: goal.title, index, abandoned: goal.status === 'Abandoned' }, room)
 
 function useReorderAnnouncements() {
-  // WHY: Repeated text must move between mounted regions so assistive technology sees a DOM change. https://github.com/thomasluizon/orbit-tickets/issues/480
+  // WHY: Repeated text must move between mounted regions so assistive technology sees a DOM change. https://github.com/orbit-habits/orbit-tickets/issues/480
   const [announcements, setAnnouncements] = useState<readonly [string, string]>(['', ''])
   const announce = (message: string) => { setAnnouncements(([first]) => first === '' ? [message, ''] : ['', message]) }
   return { announcements, announce }

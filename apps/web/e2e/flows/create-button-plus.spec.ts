@@ -28,9 +28,9 @@ for (const viewport of [{ width: 360, height: 640 }, { width: 390, height: 844 }
       expect((await page.request.put('/api/calendar/dismiss')).ok()).toBe(true)
       expect((await page.request.post('/api/habits', { data: { title: 'Walk', frequencyUnit: 'Day', frequencyQuantity: 1 } })).ok()).toBe(true)
       await page.goto('/')
-      // WHY: on the Today view Orbit stands on the dial. It waits on the create button on the pages of a list, such as the All view. https://github.com/thomasluizon/orbit-tickets/issues/3771
+      // WHY: on the Today view Orbit stands on the dial. It waits on the create button on the pages of a list, such as the All view. https://github.com/orbit-habits/orbit-tickets/issues/3771
       await page.getByRole('radio', { name: 'All', exact: true }).click()
-      // WHY: while the All list loads, its skeleton has an Orbit of its own on the create button, and the list that replaces it brings Orbit there again, so the seat counts only once the list is there. https://github.com/thomasluizon/orbit-tickets/issues/3112
+      // WHY: while the All list loads, its skeleton has an Orbit of its own on the create button, and the list that replaces it brings Orbit there again, so the seat counts only once the list is there. https://github.com/orbit-habits/orbit-tickets/issues/3112
       await expect(page.getByRole('group', { name: en.habits.sectionLabel, exact: true }).getByRole('button', { name: /^Walk(,|$)/ })).toBeVisible({ timeout: 60_000 })
       await expect(page.locator('html')).toHaveAttribute('data-orbit-seat', 'plus', { timeout: 60_000 })
       const { talk, create } = await pressPoints(page)

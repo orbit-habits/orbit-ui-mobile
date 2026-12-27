@@ -126,7 +126,7 @@ interface CreateHabitModalProps {
   parentHabit?: NormalizedHabit | null
 }
 
-// react-doctor-disable-next-line no-giant-component -- create/sub-habit modal orchestrating the shared form, tag/goal/sub-habit/reminder state, AI-suggest, and dismiss-guard as one flow; extraction deferred to avoid regression without visual QA https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+// react-doctor-disable-next-line no-giant-component -- create/sub-habit modal orchestrating the shared form, tag/goal/sub-habit/reminder state, AI-suggest, and dismiss-guard as one flow; extraction deferred to avoid regression without visual QA https://github.com/orbit-habits/orbit-ui-mobile/issues/243
 export function CreateHabitModal({
   open,
   onOpenChange,
@@ -324,7 +324,7 @@ export function CreateHabitModal({
         reminderTimes: JSON.stringify(initialReminderTimes),
       })
     })
-    // react-doctor-disable-next-line exhaustive-deps -- reset-on-open must run once per open transition only, never re-fire on formHelpers/tags/parentHabit reference churn while already open; latest values are read from resetOnOpenRef, updated every render https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+    // react-doctor-disable-next-line exhaustive-deps -- reset-on-open must run once per open transition only, never re-fire on formHelpers/tags/parentHabit reference churn while already open; latest values are read from resetOnOpenRef, updated every render https://github.com/orbit-habits/orbit-ui-mobile/issues/243
   }, [open, replaceSubHabits, flowRun])
 
   useEffect(() => {

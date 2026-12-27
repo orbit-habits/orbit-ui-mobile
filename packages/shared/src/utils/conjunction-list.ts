@@ -7,7 +7,7 @@ export function formatConjunctionList(values: readonly string[], locale: string)
     return new ListFormat(locale, { style: 'long', type: 'conjunction' }).format(values)
   }
 
-  // WHY: Android Hermes lacks ListFormat, so shared callers also work before polyfill startup. https://github.com/thomasluizon/orbit-tickets/issues/32
+  // WHY: Android Hermes lacks ListFormat, so shared callers also work before polyfill startup. https://github.com/orbit-habits/orbit-tickets/issues/32
   const canonicalLocale = Intl.getCanonicalLocales(locale)[0]!
   const patterns = canonicalLocale.startsWith('pt') ? ptBR.listFormatting : en.listFormatting
   if (values.length < 2) return values[0] ?? ''

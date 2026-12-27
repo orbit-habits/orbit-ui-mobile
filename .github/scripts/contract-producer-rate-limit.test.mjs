@@ -70,7 +70,7 @@ test("the pinned API is read after GitHub answers 429 Too Many Requests", async 
     const result = await resolvePinnedContract(github.scratch)
     assert.equal(result.code, 0, result.stderr)
     assert.equal(result.stdout, "Orbit.Api | v1-r2")
-    assert.ok(github.requests.every((url) => url.startsWith("/thomasluizon/orbit-api/")), github.requests.join("\n"))
+    assert.ok(github.requests.every((url) => url.startsWith("/orbit-habits/orbit-api/")), github.requests.join("\n"))
   } finally {
     github.close()
   }

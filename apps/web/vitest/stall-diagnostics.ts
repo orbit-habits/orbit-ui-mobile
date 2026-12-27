@@ -40,7 +40,7 @@ function createPoolWorker(options: PoolOptions, timeoutMs: number) {
           && typeof message.orbitPhase === 'string') this.update(message.orbitPhase)
         else if (typeof message === 'object' && message !== null && '__vitest_worker_response__' in message && 'type' in message
           && (message.type === 'testfileFinished' || message.type === 'stopped')) {
-          // WHY: a stop that passes prints no other line, and Chromium runs one file at a time, so this adds one line for each file. https://github.com/thomasluizon/orbit-tickets/issues/2634
+          // WHY: a stop that passes prints no other line, and Chromium runs one file at a time, so this adds one line for each file. https://github.com/orbit-habits/orbit-tickets/issues/2634
           if (message.type === 'stopped' && this.options.project.name === 'chromium') this.options.project.vitest.logger.log(this.describe('stopped'))
           this.clearTimers()
         }

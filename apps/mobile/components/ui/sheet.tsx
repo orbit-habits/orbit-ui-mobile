@@ -3,11 +3,12 @@ import { ActionRow } from './action-row'
 import { MotionPressable as Pressable } from '@/components/ui/motion-pressable'
 import { PressScale } from '@/components/motion/press-scale'
 import { usePressValue } from '@/components/motion/press-value'
-import { useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react'
+import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react'
 import type { Rect } from '@orbit/scene'
 import { SHEET_SCENE, type SheetProps } from '@orbit/shared/contracts/overlay'
 import { DESK_RADIUS, PADDING, SPACING, SHEET_BODY_INSETS, SHELL_CONTENT_MAX_WIDTH } from '@orbit/shared/theme'
 import { getPrefersReducedMotion, usePrefersReducedMotion } from '@/lib/motion'
+import { blurFocusedInputIfSame, currentFocusedInput, dismissFocusedInput } from '@/lib/focused-field'
 import { TrueSheet, type DidPresentEvent } from '@lodev09/react-native-true-sheet'
 import { AccessibilityInfo, Platform, StyleSheet, Text, View, experimental_LayoutConformance as LayoutConformance, type LayoutChangeEvent, type ScrollView, type NativeSyntheticEvent, type NativeScrollEvent } from 'react-native'
 import { useOverlayFocus } from './focus-provenance-view'
@@ -51,7 +52,7 @@ export interface SheetHandle {
 /**
  * The one close path a sheet host may use. Direct navigation from a presented TrueSheet requires the react-native-screens patch (https://sheet.lodev09.com/guides/navigation).
  * This app ships without it, so dismiss before navigating and never flip the open state directly.
- * The all-Modals claim was an inference: `main`'s `anchored-menu.tsx`, absent from this branch, raced render-phase `setState` with queued async `setState` at mount (thomasluizon/orbit-tickets#134; fixed in thomasluizon/orbit-ui-mobile#1041).
+ * The all-Modals claim was an inference: `main`'s `anchored-menu.tsx`, absent from this branch, raced render-phase `setState` with queued async `setState` at mount (orbit-habits/orbit-tickets#134; fixed in orbit-habits/orbit-ui-mobile#1041).
  * Apply D136: "Reproduce a device bug on the exact shipped build before calling it fixed."
  */
 export function useSheetHost() {
@@ -108,6 +109,14 @@ function RoomAnchor() {
   return <View ref={useSceneAnchor('room')} collapsable={false} style={{ height: SHEET_ROOM }} />
 }
 
+// WHY: UIKit and TrueSheet remember a focused field behind a dimmed sheet and restore it on dismiss, opening the keyboard over the page https://github.com/lodev09/react-native-true-sheet/blob/v4.0.1/android/src/main/java/com/lodev09/truesheet/TrueSheetViewController.kt#L1377-L1386
+function useDismissBackgroundInput() {
+  const [focusedBeforeSheet] = useState(currentFocusedInput)
+  useLayoutEffect(() => {
+    blurFocusedInputIfSame(focusedBeforeSheet)
+  }, [focusedBeforeSheet])
+}
+
 function SheetSurface({
   title,
   titleMode = 'label',
@@ -135,6 +144,7 @@ function SheetSurface({
     () => createTokensV2(currentScheme, currentTheme),
     [currentScheme, currentTheme],
   )
+  useDismissBackgroundInput()
   useOverlayFocus(true)
   const insets = useSafeAreaInsets()
   const { height, width, margin } = useScreen()
@@ -217,6 +227,7 @@ function SheetSurface({
 
   const requestClose = useCallback((exitAction?: () => void, onRejected?: () => void) => {
     if (closeCompletedRef.current) return
+    dismissFocusedInput()
     exitActionRef.current = exitAction ?? null
     if (waitsForActionsRef.current && !presentationRequestedRef.current) {
       handleDidDismiss()

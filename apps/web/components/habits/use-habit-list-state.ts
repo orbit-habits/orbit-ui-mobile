@@ -158,7 +158,7 @@ export function useHabitListCollapse({ habitsById, childrenByParent }: Pick<Habi
   const allCollapsed = expandableIds.length > 0 && expandableIds.every((id) => (dialView ? !dialOpen.has(id) : collapsedIds.has(id)))
 
   useEffect(() => {
-    // react-doctor-disable-next-line no-pass-data-to-parent, no-pass-live-state-to-parent, no-prop-callback-in-effect -- allCollapsed is derived from both collapsedIds (local) and expandableIds (data-driven); the parent toolbar must reflect it, and no single event handler covers the data-driven changes, so a notify-effect is the correct channel https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+    // react-doctor-disable-next-line no-pass-data-to-parent, no-pass-live-state-to-parent, no-prop-callback-in-effect -- allCollapsed is derived from both collapsedIds (local) and expandableIds (data-driven); the parent toolbar must reflect it, and no single event handler covers the data-driven changes, so a notify-effect is the correct channel https://github.com/orbit-habits/orbit-ui-mobile/issues/243
     onAllCollapsedChange?.(allCollapsed)
   }, [allCollapsed, onAllCollapsedChange])
 
@@ -184,7 +184,7 @@ type HabitListRootsInputs = Pick<ReturnType<typeof useHabitListQueries>, 'topLev
 export function useHabitListRoots({ topLevelHabits }: Pick<HabitListRootsInputs, 'topLevelHabits'>, { view, showCompleted, onAllLoadedIdsChange }: Pick<HabitListRootsInputs, 'view' | 'showCompleted' | 'onAllLoadedIdsChange'>, { recentlyCompletedIds }: Pick<HabitListRootsInputs, 'recentlyCompletedIds'>, { visibility, getVisibleChildren }: Pick<HabitListRootsInputs, 'visibility' | 'getVisibleChildren'>) {
   const habits = useMemo(() => {
     return filterHabitViewRoots(topLevelHabits, view, showCompleted, recentlyCompletedIds, visibility)
-    // react-doctor-disable-next-line exhaustive-deps -- topLevelHabits is destructured from the query data every render and already listed; the memo keys off the resolved array, not data.topLevelHabits https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+    // react-doctor-disable-next-line exhaustive-deps -- topLevelHabits is destructured from the query data every render and already listed; the memo keys off the resolved array, not data.topLevelHabits https://github.com/orbit-habits/orbit-ui-mobile/issues/243
   }, [topLevelHabits, view, showCompleted, recentlyCompletedIds, visibility])
 
   const allLoadedIds = useMemo(() => {

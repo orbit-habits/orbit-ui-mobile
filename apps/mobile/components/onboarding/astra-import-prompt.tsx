@@ -65,7 +65,7 @@ export function AstraImportPrompt({ suppressed }: Readonly<{ suppressed: boolean
         dedupeKey: 'profile-import-prompt-dismiss',
       })
     } catch {
-      // WHY: A failed save leaves the server flag false, so a later app start can offer this prompt again: https://github.com/thomasluizon/orbit-tickets/issues/2704
+      // WHY: A failed save leaves the server flag false, so a later app start can offer this prompt again: https://github.com/orbit-habits/orbit-tickets/issues/2704
     }
   }, [accountId, patchProfile])
 

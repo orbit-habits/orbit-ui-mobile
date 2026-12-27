@@ -44,7 +44,7 @@ export function useWrapped(period: RecapSharePeriod, options: UseWrappedOptions 
   })
 
   const recap = query.data ?? null
-  // react-doctor-disable-next-line exhaustive-deps -- recap aliases query.data and is already in deps; react-doctor does not resolve the alias; https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+  // react-doctor-disable-next-line exhaustive-deps -- recap aliases query.data and is already in deps; react-doctor does not resolve the alias; https://github.com/orbit-habits/orbit-ui-mobile/issues/243
   const slides = useMemo(() => (recap ? buildWrappedSlides(recap) : []), [recap])
   const isEmpty = recap ? isRecapShareEmpty(recap.metrics, recap.goalCompletions) : false
 
@@ -66,7 +66,7 @@ export function useWrapped(period: RecapSharePeriod, options: UseWrappedOptions 
     }
     storage.setItem(scopedKey, '1')
     reportEvent(ACHIEVEMENT_EVENT_KEYS.wrappedViewed)
-    // react-doctor-disable-next-line exhaustive-deps -- recap aliases query.data and is already in deps; react-doctor does not resolve the alias; https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+    // react-doctor-disable-next-line exhaustive-deps -- recap aliases query.data and is already in deps; react-doctor does not resolve the alias; https://github.com/orbit-habits/orbit-ui-mobile/issues/243
   }, [accountId, active, period, recap, isEmpty, reportEvent])
 
   return {

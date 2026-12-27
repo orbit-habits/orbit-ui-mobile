@@ -23,7 +23,7 @@ export async function resolveHabitLogDate(
   try {
     profile = await fetchProfile()
   } catch (error) {
-    /** https://github.com/thomasluizon/orbit-tickets/issues/1928: leave an unresolved account day to the server. */
+    /** https://github.com/orbit-habits/orbit-tickets/issues/1928: leave an unresolved account day to the server. */
     captureError(error)
   }
   account.assertCurrent()
