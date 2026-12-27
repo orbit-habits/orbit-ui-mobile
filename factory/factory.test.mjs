@@ -188,6 +188,13 @@ test("a met limit rests the account until the reset that the engine names", () =
   assert.equal(codex.restUntil, 30 * 60 * 1000)
 })
 
+test("an expired login rests the account, so the ticket goes to another account and keeps its attempts", () => {
+  const failed = "Failed to authenticate: OAuth session expired and could not be refreshed"
+  const signedOut = readEvents("claude", [JSON.stringify({ type: "result", session_id: "s", is_error: true, result: failed })], 0)
+  assert.equal(signedOut.restUntil, 30 * 60 * 1000)
+  assert.equal(signedOut.failed, failed)
+})
+
 test("a lost network or a busy model server does not end the work", () => {
   assert.equal(isLost("API Error: Can't reach the API server \u2014 check your internet or DNS (ENOTFOUND)"), true)
   assert.equal(isLost("API Error: 529 overloaded_error"), true)
