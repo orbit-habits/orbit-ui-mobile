@@ -102,16 +102,17 @@ describe('proactive conversation', () => {
   })
 
   it.each([
-    ['offline', false, 0, 'shell.composer.offline.reason'],
-    ['limit', true, 5, 'shell.composer.limit.reason'],
-  ])('keeps the line available and explains the disabled action at %s', async (_scenario, online, used, reason) => {
+    ['offline', false, 0, 'shell.composer.offline.reason', 'todayAstra.guided.offline'],
+    ['limit', true, 5, 'shell.composer.limit.reason', 'conversation.restLimit'],
+  ])('says why Orbit rests and explains the disabled action at %s', async (_scenario, online, used, reason, rest) => {
     mocks.online = online
     mocks.used = used
     const { render, client } = setup()
     client.setQueryData(proactiveKeys.current(), item)
     const send = vi.fn()
     const tree = await render(<><TodayAstra today={item.localDate} isTodaySelected suppressed={false} /><ProactiveAction isOnline={mocks.online} item={item} acted={false} onSend={send} /></>)
-    expect(button(tree, item.text).props.disabled).not.toBe(true)
+    expect(button(tree, item.text)).toBeUndefined()
+    expect(button(tree, rest).props.disabled).not.toBe(true)
     expect(button(tree, item.actionLabel).props.disabled).toBe(true)
     expect(button(tree, item.actionLabel).props.accessibilityHint).toBe(reason)
     await press(tree, item.actionLabel)

@@ -94,7 +94,7 @@ describe('Today day motion', () => {
     }))
   })
 
-  it('uses signed eight pixel entrances for forward and backward days', async () => {
+  it('slides twelve pixels from the side of the new day for forward and backward days', async () => {
     let tree!: ReturnType<typeof TestRenderer.create>
     await TestRenderer.act(() => {
       tree = TestRenderer.create(<MotionHarness date="2026-09-03" />)
@@ -105,8 +105,8 @@ describe('Today day motion', () => {
       tree.update(<MotionHarness date="2026-09-04" />)
     })
     expect(mocks.timingCalls).toEqual([
-      { from: 8, to: 0, duration: 220 },
-      { from: 0.9, to: 1, duration: 220 },
+      { from: 12, to: 0, duration: 220 },
+      { from: 0, to: 1, duration: 220 },
     ])
 
     mocks.timingCalls.length = 0
@@ -114,8 +114,8 @@ describe('Today day motion', () => {
       tree.update(<MotionHarness date="2026-09-02" />)
     })
     expect(mocks.timingCalls).toEqual([
-      { from: -8, to: 0, duration: 220 },
-      { from: 0.9, to: 1, duration: 220 },
+      { from: -12, to: 0, duration: 220 },
+      { from: 0, to: 1, duration: 220 },
     ])
   })
 
@@ -129,7 +129,7 @@ describe('Today day motion', () => {
     await TestRenderer.act(() => {
       tree.update(<MotionHarness date="2026-09-04" />)
     })
-    expect(mocks.values.slice(0, 2).map((value) => value.current)).toEqual([0.9, 8])
+    expect(mocks.values.slice(0, 2).map((value) => value.current)).toEqual([0, 12])
 
     mocks.reducedMotion = true
     mocks.timing.mockClear()

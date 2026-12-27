@@ -45,7 +45,10 @@ function setup() {
   return { client, wrapper: ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> }
 }
 
-afterEach(() => onlineManager.setOnline(true))
+afterEach(() => {
+  vi.restoreAllMocks()
+  onlineManager.setOnline(true)
+})
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -85,17 +88,19 @@ describe('proactive conversation', () => {
   })
 
   it.each([
-    ['offline', false, 0, 'shell.composer.offline.reason'],
-    ['limit', true, 5, 'shell.composer.limit.reason'],
-  ])('keeps the line and explains the disabled action at %s', async (_scenario, online, used, reason) => {
+    ['offline', false, 0, 'shell.composer.offline.reason', 'todayAstra.guided.offline'],
+    ['limit', true, 5, 'shell.composer.limit.reason', 'conversation.restLimit'],
+  ])('says why Orbit rests and explains the disabled action at %s', async (_scenario, online, used, reason, rest) => {
     mocks.online = online
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(online)
     mocks.used = used
     const { wrapper, client } = setup()
     client.setQueryData(proactiveKeys.current(), item)
     useChatStore.getState().openProactiveItem(item)
     const send = vi.fn()
     render(<><TodayAstra today={item.localDate} isTodaySelected suppressed={false} /><ProactiveAction isOnline={mocks.online} item={item} acted={false} onSend={send} /></>, { wrapper })
-    expect(screen.getByRole('button', { name: item.text })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: item.text })).toBeNull()
+    expect(screen.getByRole('button', { name: rest })).toBeEnabled()
     const action = screen.getByRole('button', { name: item.actionLabel })
     expect(action).toBeDisabled()
     expect(action).toHaveAccessibleDescription(reason)
