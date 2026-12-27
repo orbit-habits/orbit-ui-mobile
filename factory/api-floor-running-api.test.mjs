@@ -15,7 +15,7 @@ const target = context()
 const { ports } = target
 const apiOrigin = `http://localhost:${ports.api}`
 const DEVELOPMENT_APP = "1.1.4"
-const FLAG = "ai_change_plan"
+const FLAG = "ai_block_first"
 
 const missing = !existsSync(join(target.api, "src", "Orbit.Api"))
   ? "the API checkout is not next to this one"
@@ -82,4 +82,27 @@ test("up sets the version floor and the flags on an API that an earlier up left 
   assert.equal(flagOn(), true, `${FLAG} must be on after up`)
   const signIn = await sendCodeFromDevelopmentApp()
   assert.equal(signIn.status, 200, `app ${DEVELOPMENT_APP} must get a sign-in code after up: ${signIn.status} ${signIn.body}`)
+})
+
+// Ticket 2226: the API retired the flag of the old AI path. A database of the old API holds the row and its account targets,
+// and the migration of the new API deletes both when `up` starts it.
+const RETIRED_FLAG = "ai_change_plan"
+const retiredRows = () => [
+  psql(`SELECT count(*) FROM "AppFeatureFlags" WHERE "Key" = '${RETIRED_FLAG}'`, ports.database),
+  psql(`SELECT count(*) FROM "AppFeatureFlagAccounts" WHERE "FlagKey" = '${RETIRED_FLAG}'`, ports.database),
+]
+
+test("up deletes the row and the account targets of the retired ai_change_plan flag", { skip: missing, timeout: 900_000 }, () => {
+  const first = app("up", "web")
+  assert.equal(first.status, 0, first.stdout + first.stderr)
+  stop(target, "api")
+  psql(`INSERT INTO "AppFeatureFlags" ("Key", "Enabled", "PlanRequirement", "Description", "UpdatedAtUtc") VALUES ('${RETIRED_FLAG}', true, NULL, 'On for every account', now()) ON CONFLICT ("Key") DO NOTHING`, ports.database)
+  psql(`INSERT INTO "AppFeatureFlagAccounts" ("FlagKey", "UserId", "CreatedAtUtc") SELECT '${RETIRED_FLAG}', "Id", now() FROM "Users" ON CONFLICT DO NOTHING`, ports.database)
+  psql(`DELETE FROM "__EFMigrationsHistory" WHERE "MigrationId" LIKE '%_RemoveAiChangePlanFlag'`, ports.database)
+  assert.equal(retiredRows()[0], "1", "the database of the old API holds the flag row")
+  assert.notEqual(retiredRows()[1], "0", "the database of the old API holds account targets of the flag")
+
+  const up = app("up", "web")
+  assert.equal(up.status, 0, up.stdout + up.stderr)
+  assert.deepEqual(retiredRows(), ["0", "0"], `up must leave no row of ${RETIRED_FLAG}`)
 })
