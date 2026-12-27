@@ -1,0 +1,114 @@
+# Ticket 3153: a new habit or goal keeps what the person typed across app termination, and sub-habits, checklist steps, tags and goal unit need fewer presses.
+appId: org.useorbit.app
+---
+- runFlow: parts/sign-in.yaml
+- runFlow: parts/open-create.yaml
+- tapOn:
+    id: "input-control"
+- inputText: Morning routine
+- tapOn: "Continue|Continuar"
+- runFlow: parts/finish-create.yaml
+- tapOn: "More options|Mais opções"
+- extendedWaitUntil:
+    visible: "Checklist"
+    timeout: 15000
+- tapOn: "Checklist"
+- extendedWaitUntil:
+    visible: "Add an item|Adicionar item"
+    timeout: 15000
+- tapOn: "Add an item|Adicionar item"
+- inputText: Open curtains
+- tapOn: "Continue|Continuar"
+- extendedWaitUntil:
+    visible: "Sub-habits.*|Sub-hábitos.*"
+    timeout: 15000
+- tapOn: "Sub-habits.*|Sub-hábitos.*"
+- extendedWaitUntil:
+    visible: "Add sub-habit|Adicionar sub-hábito"
+    timeout: 15000
+- tapOn: "Add sub-habit|Adicionar sub-hábito"
+- inputText: Drink water
+- pressKey: Enter
+- inputText: Stretch
+- pressKey: Enter
+# The third sub-habit row stays empty, and the system ends the app process.
+- stopApp
+- runScript:
+    file: parts/dev-client-link.js
+- retry:
+    maxRetries: 2
+    commands:
+      - openLink: ${output.link}
+      - extendedWaitUntil:
+          visible:
+            id: "fab"
+          timeout: 120000
+- runFlow: parts/open-create.yaml
+- assertVisible: "Morning routine"
+# The restored step opens the keyboard, which moves the Continue arrow while it rises.
+- waitForAnimationToEnd
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn: "Continue|Continuar"
+      - extendedWaitUntil:
+          visible: "Create habit|Criar hábito"
+          timeout: 15000
+- tapOn: "Create habit|Criar hábito"
+- extendedWaitUntil:
+    visible: "View today's habits|Ver hábitos de hoje"
+    timeout: 30000
+- tapOn: "View today's habits|Ver hábitos de hoje"
+- extendedWaitUntil:
+    visible: "Morning routine(, .*)?"
+    timeout: 20000
+# Goal amount asks for the unit on its step, and keeps the draft when the app ends.
+- tapOn: "Progress|Progresso"
+- extendedWaitUntil:
+    visible: "Goals.*|Metas.*"
+    timeout: 30000
+- tapOn: "Goals.*|Metas.*"
+- extendedWaitUntil:
+    visible: "Create goal|Criar meta"
+    timeout: 30000
+- tapOn: "Create goal|Criar meta"
+- extendedWaitUntil:
+    visible: "What is your goal.*|Qual é a sua meta.*"
+    timeout: 30000
+- inputText: Read books
+- tapOn: "Continue|Continuar"
+- extendedWaitUntil:
+    visible: "One more|Mais um"
+    timeout: 15000
+- tapOn: "One more|Mais um"
+# The amount reads 1 before Continue, as a person sees it change.
+- extendedWaitUntil:
+    visible: "1"
+    timeout: 15000
+- tapOn: "Continue|Continuar"
+- assertVisible: "Set the unit|Defina a unidade"
+- inputText: books
+- stopApp
+- retry:
+    maxRetries: 2
+    commands:
+      - openLink: ${output.link}
+      - extendedWaitUntil:
+          visible: "Progress|Progresso"
+          timeout: 120000
+- tapOn: "Progress|Progresso"
+- extendedWaitUntil:
+    visible: "Goals.*|Metas.*"
+    timeout: 30000
+- tapOn: "Goals.*|Metas.*"
+- extendedWaitUntil:
+    visible: "Create goal|Criar meta"
+    timeout: 30000
+- tapOn: "Create goal|Criar meta"
+- extendedWaitUntil:
+    visible: "Read books"
+    timeout: 30000
+- tapOn: "Continue|Continuar"
+- extendedWaitUntil:
+    visible: "books"
+    timeout: 15000

@@ -43,7 +43,7 @@ export interface TagRequests {
   changeNewTagName: (name: string) => void
   changeEditTagName: (name: string) => void
   discardEditor: () => void
-  createNewTag: () => Promise<void>
+  createNewTag: () => Promise<boolean>
   saveEditedTag: () => Promise<void>
   deleteExistingTag: (id: string) => Promise<void>
 }
@@ -67,17 +67,22 @@ export function createTagRequests(input: TagRequestInput): TagRequests {
       setEditTagHint(undefined)
       tags.cancelEditTag()
     },
-    createNewTag: () => input.createHold.run(async (startRequest) => {
-      const validationError = validateTagForm(tags.newTagName, tags.newTagColor)
-      if (validationError) { setNewTagHint(translate(validationError)); return 'stay' }
-      startRequest()
-      try {
-        await tags.createAndSelectTag((name, color) => input.createTag(name, color))
-      } catch (error: unknown) {
-        if (!newTagErrors.reportBackendErrors(error).handled) setNewTagHint(hintOf(error))
-      }
-      return 'stay'
-    }),
+    createNewTag: async () => {
+      let created = false
+      await input.createHold.run(async (startRequest) => {
+        const validationError = validateTagForm(tags.newTagName, tags.newTagColor)
+        if (validationError) { setNewTagHint(translate(validationError)); return 'stay' }
+        startRequest()
+        try {
+          await tags.createAndSelectTag((name, color) => input.createTag(name, color))
+          created = true
+        } catch (error: unknown) {
+          if (!newTagErrors.reportBackendErrors(error).handled) setNewTagHint(hintOf(error))
+        }
+        return 'stay'
+      })
+      return created
+    },
     saveEditedTag: () => input.renameHold.run(async (startRequest) => {
       startRequest()
       try {
@@ -97,4 +102,20 @@ export function createTagRequests(input: TagRequestInput): TagRequests {
       }
     },
   }
+}
+
+/** Continue on the tag step: a typed new tag is created and selected before the flow goes on, and the step stays with the error when that fails. */
+export function continueWithTypedTag(
+  tags: Pick<TagRequestSelection, 'newTagName' | 'setNewTagName'>,
+  createNewTag: () => Promise<boolean>,
+  onContinue: () => void,
+): void {
+  if (tags.newTagName.trim().length === 0) {
+    if (tags.newTagName.length > 0) tags.setNewTagName('')
+    onContinue()
+    return
+  }
+  void createNewTag().then((created) => {
+    if (created) onContinue()
+  })
 }

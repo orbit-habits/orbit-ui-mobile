@@ -105,6 +105,10 @@ export function buildSubHabitRequest(
   return req
 }
 
+export function filledSubHabitTitles(subHabits: readonly string[]): string[] {
+  return subHabits.filter((value) => value.trim().length > 0)
+}
+
 export function buildCreateHabitRequest(
   data: HabitFormData,
   reminderTimes: number[],
@@ -130,7 +134,7 @@ export function buildCreateHabitRequest(
   if (data.checklistItems.length) req.checklistItems = data.checklistItems
   if (tagIds.length) req.tagIds = tagIds
   if (goalIds.length) req.goalIds = goalIds
-  const filtered = subHabits.filter((s) => s.trim())
+  const filtered = filledSubHabitTitles(subHabits)
   if (filtered.length) req.subHabits = filtered
   return req
 }

@@ -6,6 +6,7 @@ import { MAX_HABIT_INTERVAL_WEEKS, type ChecklistItem, type FrequencyUnit, type 
 import { habitPhraseRepeats, type HabitPhraseRead, type HabitPhraseSpan, type HabitPhraseToken } from './habit-phrase-parser'
 import type { HabitFormData } from '../validation/habit-form'
 import type { HabitFlowStepKey } from './habit-flow-navigation'
+import type { HabitFlowAnswers } from './habit-flow'
 import {
   validateGoalSelection,
   validateHabitForm,
@@ -62,31 +63,32 @@ export const HABIT_REMINDER_PRESETS = [
   { value: 1440, key: 'habits.form.reminder1day' },
 ] as const
 
-export function normalizeHabitFormData(values: Partial<HabitFormData>): HabitFormData {
+export function normalizeHabitFormData(values?: Partial<HabitFormData>): HabitFormData {
+  const source = values ?? {}
   return {
-    itemType: values.itemType,
-    datePhrase: values.datePhrase,
-    dateIssue: values.dateIssue,
-    title: values.title ?? '',
-    description: values.description ?? '',
-    emoji: values.emoji ?? '',
-    frequencyUnit: values.frequencyUnit ?? null,
-    frequencyQuantity: values.frequencyQuantity ?? null,
-    intervalWeeks: values.intervalWeeks ?? 1,
-    days: values.days ?? [],
-    monthDays: values.monthDays ?? [],
-    isBadHabit: values.isBadHabit ?? false,
-    isGeneral: values.isGeneral ?? false,
-    isFlexible: values.isFlexible ?? false,
-    dueDate: values.dueDate ?? '',
-    dueTime: values.dueTime ?? '',
-    dueEndTime: values.dueEndTime ?? '',
-    endDate: values.endDate ?? '',
-    repeatReminder: values.repeatReminder,
-    reminderEnabled: values.reminderEnabled ?? false,
-    scheduledReminders: values.scheduledReminders ?? [],
-    slipAlertEnabled: values.slipAlertEnabled ?? false,
-    checklistItems: values.checklistItems ?? [],
+    itemType: source.itemType,
+    datePhrase: source.datePhrase,
+    dateIssue: source.dateIssue,
+    title: source.title ?? '',
+    description: source.description ?? '',
+    emoji: source.emoji ?? '',
+    frequencyUnit: source.frequencyUnit ?? null,
+    frequencyQuantity: source.frequencyQuantity ?? null,
+    intervalWeeks: source.intervalWeeks ?? 1,
+    days: source.days ?? [],
+    monthDays: source.monthDays ?? [],
+    isBadHabit: source.isBadHabit ?? false,
+    isGeneral: source.isGeneral ?? false,
+    isFlexible: source.isFlexible ?? false,
+    dueDate: source.dueDate ?? '',
+    dueTime: source.dueTime ?? '',
+    dueEndTime: source.dueEndTime ?? '',
+    endDate: source.endDate ?? '',
+    repeatReminder: source.repeatReminder,
+    reminderEnabled: source.reminderEnabled ?? false,
+    scheduledReminders: source.scheduledReminders ?? [],
+    slipAlertEnabled: source.slipAlertEnabled ?? false,
+    checklistItems: source.checklistItems ?? [],
   }
 }
 
@@ -258,9 +260,17 @@ export interface GuidedHabitCompletion {
   usedAiRead: boolean
 }
 
+export interface GuidedHabitFlowInitialDraftState {
+  answers: HabitFlowAnswers
+  deliberateType?: 'task' | 'habit' | null
+  phraseOwnership?: HabitPhraseFormOwnership
+}
+
 export interface GuidedHabitFlowProps<FormHelpers, Fields, Notice> {
   mode?: 'create' | 'edit'
   startStep?: HabitFlowStepKey
+  initialDraftState?: GuidedHabitFlowInitialDraftState
+  onFlowStateChange?: (state: { answers: HabitFlowAnswers; deliberateType: 'task' | 'habit' | null }) => void
   formHelpers: FormHelpers
   fields: Fields
   lockedGeneral: boolean | null

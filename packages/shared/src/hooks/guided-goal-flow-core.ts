@@ -78,6 +78,7 @@ export function createUseGoalCreateRun<
   useGuidedGoalFlow: (options: GoalFlowOptions) => GuidedGoalFlowNavigation
   useGoalCreation: (options: {
     open: boolean
+    fromHabit?: CreateGoalSheetProps['fromHabit']
     initialHabitIds?: string[]
     translate: (key: string, values?: Record<string, string | number | Date>) => string
     locale: string
@@ -108,6 +109,7 @@ export function createUseGoalCreateRun<
     const flow = useGuidedGoalFlow({ mode: 'create', fromHabit })
     const form = useGoalCreation({
       open: true,
+      fromHabit: props.fromHabit,
       initialHabitIds: props.initialHabitIds,
       translate: t,
       locale,
@@ -137,7 +139,7 @@ export function createUseGoalCreateRun<
       chooseType: (type: GoalType) => { if (type !== form.goalType) form.handleTypeChange(type) },
     }
     const create = () => {
-      const error = getGoalFlowStepError('what', form, locale) ?? getGoalFlowStepError('amount', form, locale, 'create', true)
+      const error = getGoalFlowStepError('what', form, locale) ?? getGoalFlowStepError('amount', form, locale)
       if (error) {
         hints.show(error)
         flow.open(goalFlowStepOfField(error.field))

@@ -54,6 +54,13 @@ export interface GoalCreationAdapters<Input extends FocusTarget = FocusTarget> {
   useSubmitHold: () => SubmitHold
   useBackendFieldErrors: (values: GoalFields, names: Record<GoalField, string>) => GoalBackendErrors
   getAccountGeneration: () => number
+  useAccountId?: () => string | null
+  /** The account time zone. The draft read works out today when it runs, so a cached render never keeps an old day. */
+  useTimeZone?: () => string | null | undefined
+  readDraft?: (accountId: string | null, timeZone: string | null | undefined) => GoalDraft | null
+  loadDraft?: (accountId: string | null, timeZone: string | null | undefined) => Promise<GoalDraft | null>
+  writeDraft?: (accountId: string | null, draft: GoalDraft) => void
+  clearDraft?: (accountId: string | null) => void
 }
 
 export interface GoalCreationOptions extends CreateGoalSheetProps {
@@ -128,15 +135,28 @@ export function buildGoalCreationRequest(draft: GoalDraft, locale: string): Crea
   }
 }
 
-export function createUseGoalCreation<Input extends FocusTarget>({ useState, useRef, useEffect, useDismissGuard, useCreateGoal, useSubmitHold, useBackendFieldErrors, getAccountGeneration }: GoalCreationAdapters<Input>) {
-  return function useGoalCreation({ initialHabitIds = [], translate, locale, showError, closeSheet, onClose, onCreated }: GoalCreationOptions): GoalCreationState<Input> {
-    const [draft, setDraft] = useState(() => createGoalDraft(initialHabitIds))
+export function createUseGoalCreation<Input extends FocusTarget>({
+  useState, useRef, useEffect, useDismissGuard, useCreateGoal, useSubmitHold, useBackendFieldErrors, getAccountGeneration,
+  useAccountId, useTimeZone, readDraft, loadDraft, writeDraft, clearDraft,
+}: GoalCreationAdapters<Input>) {
+  return function useGoalCreation({ open, fromHabit, initialHabitIds = [], translate, locale, showError, closeSheet, onClose, onCreated }: GoalCreationOptions): GoalCreationState<Input> {
+    const accountId = useAccountId?.() ?? null
+    const timeZone = useTimeZone?.()
+    const usesDraft = open && !fromHabit && initialHabitIds.length === 0
+    const [initialStored] = useState(() => usesDraft && accountId ? readDraft?.(accountId, timeZone) ?? null : null)
+    const [draft, setDraft] = useState(() => initialStored ?? createGoalDraft(initialHabitIds))
     const [selectingHabits, setSelectingHabits] = useState(false)
     const [submitted, setSubmitted] = useState(false)
     const [formError, setFormError] = useState('')
     const [focusRequest, setFocusRequest] = useState<{ field: GoalField } | null>(null)
-    const [showFollowUps, setShowFollowUps] = useState(false)
+    const [showFollowUps, setShowFollowUps] = useState(() => initialStored ? hasGoalFollowUpAnswer(initialStored) : false)
+    const [persistence] = useState(() => ({
+      edited: false,
+      hydratedAccount: initialStored ? accountId : null,
+      saveActive: Boolean(usesDraft && accountId && (initialStored !== null || !loadDraft)),
+    }))
     const updateDraft = (change: Partial<GoalDraft>) => {
+      persistence.edited = true
       setDraft((current) => ({ ...current, ...change }))
       if (hasGoalFollowUpAnswer({ ...draft, ...change })) setShowFollowUps(true)
     }
@@ -147,6 +167,43 @@ export function createUseGoalCreation<Input extends FocusTarget>({ useState, use
       const targets = { description: descriptionRef, targetValue: targetRef, unit: unitRef }
       if (focusRequest) targets[focusRequest.field].current?.focus()
     }, [focusRequest])
+    useEffect(() => {
+      if (!usesDraft || !accountId) return
+      if (persistence.hydratedAccount === accountId) {
+        persistence.saveActive = true
+        return
+      }
+      const syncStored = readDraft?.(accountId, timeZone) ?? null
+      if (syncStored) {
+        persistence.hydratedAccount = accountId
+        if (!persistence.edited) {
+          setDraft(syncStored)
+          setShowFollowUps(hasGoalFollowUpAnswer(syncStored))
+        }
+        persistence.saveActive = true
+        return
+      }
+      if (!loadDraft) {
+        persistence.hydratedAccount = accountId
+        persistence.saveActive = true
+        return
+      }
+      const targetAccount = accountId
+      void loadDraft(targetAccount, timeZone).then((loaded) => {
+        if (persistence.hydratedAccount === targetAccount) return
+        persistence.hydratedAccount = targetAccount
+        if (loaded && !persistence.edited) {
+          setDraft(loaded)
+          setShowFollowUps(hasGoalFollowUpAnswer(loaded))
+        }
+        persistence.saveActive = true
+      })
+    }, [accountId, persistence, timeZone, usesDraft])
+    useEffect(() => {
+      if (!usesDraft || !accountId || !persistence.saveActive) return
+      if (isGoalDraftDirty(draft, [])) writeDraft?.(accountId, draft)
+      else clearDraft?.(accountId)
+    }, [accountId, draft, persistence, usesDraft])
     const mutation = useCreateGoal()
     const backend = useBackendFieldErrors(draft, { description: 'Title', targetValue: 'TargetValue', unit: 'Unit' })
     const error = getGoalCreationError(draft, locale)
@@ -159,6 +216,8 @@ export function createUseGoalCreation<Input extends FocusTarget>({ useState, use
       backend.clearBackendErrors()
     }
     const dismiss = () => {
+      persistence.saveActive = false
+      if (usesDraft) clearDraft?.(accountId)
       const generation = getAccountGeneration()
       closeSheet(() => {
         if (getAccountGeneration() !== generation) return
@@ -181,6 +240,8 @@ export function createUseGoalCreation<Input extends FocusTarget>({ useState, use
       try {
         const created = await mutation.mutateAsync(buildGoalCreationRequest(draft, locale))
         if (getAccountGeneration() !== generation) return 'stay'
+        persistence.saveActive = false
+        if (usesDraft) clearDraft?.(accountId)
         closeSheet(() => {
           submission.release()
           if (getAccountGeneration() !== generation) return
@@ -209,8 +270,9 @@ export function createUseGoalCreation<Input extends FocusTarget>({ useState, use
       setTargetValue: (targetValue: string) => updateDraft({ targetValue }),
       setUnit: (unit: string) => updateDraft({ unit }),
       setDeadline: (deadline: string) => updateDraft({ deadline }),
-      setHabitIds: (habitIds: string[]) => setDraft((current) => ({ ...current, habitIds })),
+      setHabitIds: (habitIds: string[]) => { persistence.edited = true; setDraft((current) => ({ ...current, habitIds })) },
       handleTypeChange: (goalType: GoalType) => {
+        persistence.edited = true
         setShowFollowUps(true)
         setDraft((current) => changeGoalDraftType(current, goalType, translate('goals.form.streakUnit')))
       },

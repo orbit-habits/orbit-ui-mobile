@@ -31,7 +31,12 @@ export function useTagStepActions(tags: TagSelectionState, { title, description 
   const pending = createHold.waiting || renameHold.waiting || createTag.isPending || updateTag.isPending || deleteTag.isPending
   const newTagErrors = useBackendFieldErrors({ name: tags.newTagName }, { name: 'Name' })
   const editTagErrors = useBackendFieldErrors({ name: tags.editTagName }, { name: 'Name' })
-  const [newTagHint, setNewTagHint] = useAccountScopedState<string | undefined>(undefined)
+  const [newTagHint, setNewTagHintState] = useAccountScopedState<string | undefined>(undefined)
+  const [hintFocusRequest, setHintFocusRequest] = useAccountScopedState(0)
+  const setNewTagHint = useCallback((hint: string | undefined) => {
+    setNewTagHintState(hint)
+    if (hint) setHintFocusRequest((request) => request + 1)
+  }, [setHintFocusRequest, setNewTagHintState])
   const [editTagHint, setEditTagHint] = useAccountScopedState<string | undefined>(undefined)
   const [deleteError, setDeleteError] = useAccountScopedState<string | null>(null)
   const suggestions = useTagSuggestions({
@@ -63,7 +68,7 @@ export function useTagStepActions(tags: TagSelectionState, { title, description 
     renaming: renameHold.waiting,
     suggestions,
     newTagError: newTagErrors.fieldErrors.name ?? newTagHint,
-    newTagFocusRequest: newTagErrors.focusRequest,
+    newTagFocusRequest: newTagErrors.focusRequest + hintFocusRequest,
     editTagError: editTagErrors.fieldErrors.name ?? editTagHint,
     editTagFocusRequest: editTagErrors.focusRequest,
     deleteError,

@@ -172,6 +172,7 @@ export {
   buildSubHabitRequest,
   buildUpdateHabitRequest,
   buildRescheduleUpdateRequest,
+  filledSubHabitTitles,
 } from './habit-request-builders'
 export type { HabitFormData } from './habit-request-builders'
 export {
@@ -960,3 +961,6 @@ export { createGoalStatusActions, type GoalStatusActionsInput } from './goal-sta
 export { goalAmountFromStepper, goalAmountShown, goalAmountText, parseGoalAmount, readTypedNumber } from './goal-amount'
 export { GOAL_HISTORY_PREVIEW, goalAmounts, goalClimb, goalDeadlineWords, goalFigures, goalHabitWords, goalHistoryRows, goalListDeadlineWords, goalNumber, goalPaceKey } from './goal-page-model'
 export { buildHabitDetailMenuItems, type HabitDetailMenuInput } from './habit-detail-menu'
+export * from './creation-draft-storage'
+export * from './creation-draft-keys'
+export type { GuidedHabitFlowInitialDraftState } from './habit-form-helpers'

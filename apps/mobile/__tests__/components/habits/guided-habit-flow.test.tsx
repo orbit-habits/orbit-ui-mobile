@@ -1408,7 +1408,7 @@ describe('the answers of the habit flow keep what the person chose', () => {
     tree.unmount()
   })
 
-  it('asks before a typed checklist item goes away with Back', async () => {
+  it('keeps a typed checklist item in the list with Back, without a discard question', async () => {
     const tree = renderNavigation(<Harness mode="edit" subHabits={false} initial={STORED} />)
     await tap(tree, flowCopy().more)
     await tap(tree, moreRow('checklist'))
@@ -1416,8 +1416,9 @@ describe('the answers of the habit flow keep what the person chose', () => {
     const input = tree.hosts().find((node) => (node.props as { placeholder?: string }).placeholder === field && typeof (node.props as { onChangeText?: unknown }).onChangeText === 'function')!
     await act(async () => { (input.props as unknown as { onChangeText: (value: string) => void }).onChangeText('Water'); await Promise.resolve() })
     await tap(tree, flowCopy().back)
-    expect(control(tree, copy().common.keepEditing)).toBeDefined()
-    expect(showing(tree, flowCopy().optional.checklist)).toBe(true)
+    expect(control(tree, copy().common.keepEditing)).toBeUndefined()
+    expect(showing(tree, flowCopy().optional.checklist)).toBe(false)
+    expect((helpers().form.getValues('checklistItems') ?? []).map((item) => item.text)).toEqual(['Water'])
     tree.unmount()
   })
 

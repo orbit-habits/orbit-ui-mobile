@@ -123,19 +123,32 @@ describe('the checklist step on Android', () => {
     tree.unmount()
   })
 
-  it.each([['Continuar'], ['Não']])('asks before %s leaves a typed step that is not added, keeps the step on Keep editing and drops it on Discard', async (leave) => {
+  it('adds a typed step on Continuar and Voltar without a discard prompt, appends it after a template, and keeps Não as no steps', async () => {
     const onContinue = vi.fn()
+    state.templates = [template('t1', 'Treino', 'Alongar')]
     const tree = renderNavigation(<Harness onContinue={onContinue} />)
     await typeInto(tree, i18n.t('habits.form.checklistPlaceholder'), 'Separar a roupa')
-    await tap(tree, leave)
-    expect(onContinue).not.toHaveBeenCalled()
-    await tap(tree, i18n.t('common.keepEditing'))
-    expect(valueOf(named(tree, i18n.t('habits.form.checklistPlaceholder'))[0]!) ?? valueOf(named(tree, i18n.t('habits.form.checklistPlaceholder')).find((node) => valueOf(node) !== undefined)!)).toBe('Separar a roupa')
-    await tap(tree, leave)
-    await tap(tree, i18n.t('common.discardChangesAction'))
+    await tap(tree, 'Não')
     expect(onContinue).toHaveBeenCalledTimes(1)
-    expect(valueOf(named(tree, i18n.t('habits.form.checklistPlaceholder')).find((node) => valueOf(node) !== undefined)!)).toBe('')
     expect(state.items).toEqual([])
+    expect(valueOf(named(tree, i18n.t('habits.form.checklistPlaceholder')).find((node) => valueOf(node) !== undefined)!)).toBe('')
+
+    await typeInto(tree, i18n.t('habits.form.checklistPlaceholder'), 'Beber água')
+    await tap(tree, 'Usar modelo')
+    await tap(tree, 'Treino, 1')
+    expect(state.items).toEqual(items('Alongar', 'Beber água'))
+
+    await typeInto(tree, i18n.t('habits.form.checklistPlaceholder'), 'Correr')
+    await tap(tree, 'Continuar')
+    expect(onContinue).toHaveBeenCalledTimes(2)
+    expect(state.items).toEqual(items('Alongar', 'Beber água', 'Correr'))
+    expect(valueOf(named(tree, i18n.t('habits.form.checklistPlaceholder')).find((node) => valueOf(node) !== undefined)!)).toBe('')
+
+    await typeInto(tree, i18n.t('habits.form.checklistPlaceholder'), 'Guardar tênis')
+    const backDone = vi.fn()
+    await act(async () => { state.view?.leave?.(backDone); await Promise.resolve() })
+    expect(backDone).toHaveBeenCalledTimes(1)
+    expect(state.items).toEqual(items('Alongar', 'Beber água', 'Correr', 'Guardar tênis'))
     tree.unmount()
   })
 

@@ -52,15 +52,21 @@ describe.each(['en', 'pt-BR'] as const)('the tag step in %s', (locale) => {
     expect(selected()).toBe('created')
   })
 
-  it('asks before it leaves a typed tag name behind, and continues after a discard', async () => {
+  it('creates and selects a typed tag on Continue, or stays with the field error when creation fails', async () => {
     const onContinue = vi.fn()
+    tagStepState.create.mockRejectedValueOnce({ errors: { Name: ['Duplicate tag'] } })
     render(<TagStepHarness onContinue={onContinue} />)
-    fireEvent.change(screen.getByRole('textbox', { name: text.habits.form.newTag }), { target: { value: 'Saúde' } })
+    const field = screen.getByRole('textbox', { name: text.habits.form.newTag })
+    fireEvent.change(field, { target: { value: 'Saúde' } })
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: text.habits.flow.continue })) })
     expect(onContinue).not.toHaveBeenCalled()
-    await act(async () => { fireEvent.click(await screen.findByRole('button', { name: text.common.discardChangesAction })) })
+    await waitFor(() => expect(field).toHaveAccessibleDescription('Duplicate tag'))
+
+    tagStepState.create.mockResolvedValueOnce({ id: 'created' })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: text.habits.flow.continue })) })
     await waitFor(() => expect(onContinue).toHaveBeenCalledTimes(1))
-    expect(screen.getByRole('textbox', { name: text.habits.form.newTag })).toHaveValue('')
+    expect(selected()).toBe('created')
+    expect(field).toHaveValue('')
   })
 
   it('changes the Orbit line to the items of the pressed tag with no request', () => {

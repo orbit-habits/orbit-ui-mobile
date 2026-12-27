@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import type { FlowStepView } from '@orbit/shared/contracts/flow'
-import { hasTagDraftChanges } from '@orbit/shared/hooks'
+import { continueWithTypedTag, hasTagDraftChanges } from '@orbit/shared/hooks'
 import type { HabitTag, NormalizedHabit } from '@orbit/shared/types/habit'
 import { buildTagLineItems, leadingQuickOptions } from '@orbit/shared/utils'
 import { MAX_TAG_NAME_LENGTH } from '@orbit/shared/validation'
@@ -72,8 +72,8 @@ function TagStepFree({ tags, actions, managing, onPressTag }: Readonly<{ tags: T
 function useTagEditorGuard(tags: TagSelectionState, actions: TagStepActions) {
   const next = useRef<() => void>(() => {})
   const initialName = actions.availableTags.find((tag) => tag.id === tags.editingTagId)?.name ?? ''
-  const dirty = tags.newTagName.length > 0 || hasTagDraftChanges({ ...tags, showNewTag: false }, initialName)
-  const guard = useDismissGuard({ isDirty: dirty, onDismiss: () => { actions.discardEditor(); tags.setNewTagName(''); next.current() } })
+  const dirty = hasTagDraftChanges({ ...tags, showNewTag: false }, initialName)
+  const guard = useDismissGuard({ isDirty: dirty, onDismiss: () => { actions.discardEditor(); next.current() } })
   return {
     leave: (then: () => void) => { next.current = then; guard.requestDismiss() },
     sheet: <DiscardChangesSheet open={guard.showDiscardDialog} onKeepEditing={guard.cancelDismiss} onDiscard={guard.confirmDismiss} />,
@@ -94,16 +94,17 @@ export function useTagStepView({ tags, title, description, open, onContinue }: R
   const line = useTagLine(open ? pressedTagId : null, actions.availableTags)
   const pressTag = (tagId: string) => { setHeld(leading); tags.toggleTag(tagId); setPressedTagId(tagId) }
   const editor = useTagEditorGuard(tags, actions)
+  const continueStep = () => editor.leave(() => continueWithTypedTag(tags, actions.createNewTag, onContinue))
   return {
     question: t('habits.flow.optional.tags'),
     line,
-    options: <Answers multiple label={t('habits.flow.optional.tags')} value={[...selected]} onChange={(value) => { if (value === NO_TAG) editor.leave(() => { tags.resetTags([]); onContinue() }); else pressTag(value) }} options={[
+    options: <Answers multiple label={t('habits.flow.optional.tags')} value={[...selected]} onChange={(value) => { if (value === NO_TAG) editor.leave(() => { actions.discardEditor(); tags.resetTags([]); onContinue() }); else pressTag(value) }} options={[
       ...leadingQuickOptions(actions.availableTags, leading, QUICK_TAGS).map((tag) => ({ value: tag.id, label: tag.name, swatch: tag.color, disabled: !selected.has(tag.id) && tags.atTagLimit })),
       { value: NO_TAG, label: t('habits.flow.tags.none') },
     ]} />,
     free: <><TagStepFree tags={tags} actions={actions} managing={managing} onPressTag={pressTag} />{editor.sheet}</>,
     leave: editor.leave,
-    primary: { next: true, label: t('habits.flow.continue'), onPress: () => editor.leave(onContinue) },
+    primary: { next: true, label: t('habits.flow.continue'), loading: actions.creating, onPress: continueStep },
     secondary: actions.availableTags.length > 0 ? { label: t('habits.sentence.manageTags'), icon: Tag, onPress: () => setManaging((open) => !open) } : undefined,
   }
 }

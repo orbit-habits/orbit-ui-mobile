@@ -20,15 +20,20 @@ export default function HabitCreateRoute() {
   const params = useLocalSearchParams<{ title?: string | string[]; date?: string | string[]; from?: string | string[]; origin?: string | string[]; recovery?: string | string[] }>()
   const router = useRouter()
   const { t } = useTranslation()
-  const drop = useOfflineSyncStore((state) => state.drops.find((entry) => entry.id === firstParam(params.recovery)))
+  const recoveryId = firstParam(params.recovery)
+  const drop = useOfflineSyncStore((state) => state.drops.find((entry) => entry.id === recoveryId))
   const conversation = firstParam(params.origin) === 'conversation'
+  const from = firstParam(params.from)
+  const routeDate = resolveHabitDetailRouteDate(params.date)
+  const fromSpecificDate = Boolean(routeDate && from !== '/')
   function back() {
     if (conversation) useUIStore.getState().setAiConversationOpen(true)
     if (router.canGoBack()) router.back()
-    else router.replace(resolveHabitCreateReturnPath(firstParam(params.from)))
+    else router.replace(resolveHabitCreateReturnPath(from))
   }
   const recoveryMessage = drop ? getRecoveryMessage(drop.mutation, drop.itemName ?? getDroppedItemName(drop.mutation) ?? t('common.syncEntity.habits'), t) : undefined
   return <CreateHabitModal open presentation="screen" deferFields leaveGuard={NativeHabitCreateGuard} fromConversation={conversation}
-    initialTitle={firstParam(params.title)} initialDate={resolveHabitDetailRouteDate(params.date)} recoveryMessage={recoveryMessage}
+    ownContent={fromSpecificDate || Boolean(recoveryId)}
+    initialTitle={firstParam(params.title)} initialDate={routeDate} recoveryMessage={recoveryMessage}
     onClose={back} onCreated={drop ? () => useOfflineSyncStore.getState().dismissDrop(drop.id) : undefined} />
 }

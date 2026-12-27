@@ -3,6 +3,7 @@ import { setEngagementPromptAccountScope } from '@/stores/referral-prompt-store'
 import { setUIAccountScope } from '@/stores/ui-store'
 import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
 import { getAccountId, setAccountId } from './account-scope'
+import { preloadCreationDrafts } from './creation-draft-storage'
 import { clearCompactedCreatesForUndo } from './offline-mutations'
 
 let scopeTransition = 0
@@ -27,6 +28,8 @@ export async function startAccountScopedSession(
       _hasHydrated,
     })
   } else {
+    await preloadCreationDrafts(accountId)
+    if (!isCurrent()) return
     if (!preserveAnonymousDraft) await useOnboardingDraftStore.persist.rehydrate()
     if (!isCurrent()) return
     useOnboardingDraftStore.getState().setAccountScope(accountId, preserveAnonymousDraft)

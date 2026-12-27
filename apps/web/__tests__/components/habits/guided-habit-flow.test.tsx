@@ -1305,15 +1305,16 @@ describe('the answers of the habit flow keep what the person chose', () => {
     expect(state.upgrade).toHaveBeenCalledOnce()
   })
 
-  it('asks before a typed checklist item goes away with Back', async () => {
+  it('keeps a typed checklist item in the list with Back, without a discard question', async () => {
     render(<Harness mode="edit" subHabits={false} initial={STORED} />)
     await tap(flowCopy().more)
     await tap(moreRow('checklist'))
     const field = copy().habits.form.checklistPlaceholder
     await act(async () => { fireEvent.change(screen.getByPlaceholderText(field), { target: { value: 'Water' } }) })
     await tap(flowCopy().back)
-    expect(control(copy().common.keepEditing)).toBeDefined()
-    expect(showing(flowCopy().optional.checklist)).toBe(true)
+    expect(control(copy().common.keepEditing)).toBeUndefined()
+    expect(showing(flowCopy().optional.checklist)).toBe(false)
+    expect((helpers().form.getValues('checklistItems') ?? []).map((item) => item.text)).toEqual(['Water'])
   })
 
   it('says that a day is needed when the person continues with none', async () => {

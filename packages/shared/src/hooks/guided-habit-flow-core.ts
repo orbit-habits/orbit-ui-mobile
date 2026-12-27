@@ -26,6 +26,7 @@ import {
   type HabitFormControllerOptions,
   type HabitFormSuggestionPatch,
   type HabitPhraseFormOwnership,
+  type GuidedHabitFlowInitialDraftState,
 } from '../utils/habit-form-helpers'
 import { extractBackendErrorCode } from '../utils/error-utils'
 import { getHabitPhraseTitle } from '../utils/habit-phrase-title'
@@ -76,6 +77,8 @@ type GuidedHabitModeSwitches = Pick<GuidedHabitFlowHelpers, 'chooseItemType' | '
 export interface GuidedHabitFlowOptions {
   mode: 'create' | 'edit'
   startStep?: FlowTarget
+  initialDraftState?: GuidedHabitFlowInitialDraftState
+  onFlowStateChange?: (state: { answers: HabitFlowAnswers; deliberateType: 'task' | 'habit' | null }) => void
   lockedGeneral: boolean | null
   onReminderEnabledChange?: (enabled: boolean) => void
   onSlipAlertEnabledChange?: (enabled: boolean) => void
@@ -228,8 +231,8 @@ function clearTypedProposals(proposals: GuidedHabitProposals, read: HabitPhraseR
  * until a step sets the When. When the phrase loses the date, the date the flow opened with comes back.
  */
 export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCallback, useRef }: GuidedHabitFlowAdapters) {
-  function useFormController({ form, helpers, watched, lockedGeneral, atOrbitLimit, suggestSetup, onReminderEnabledChange, onSlipAlertEnabledChange, onPhraseOwnershipChange }: Readonly<GuidedHabitFlowOptions>, switches: GuidedHabitModeSwitches, deliberateType: DeliberateType, readAnswers: () => HabitFlowAnswers) {
-    const ownership = useRef<HabitPhraseFormOwnership>({ cadence: false, dueTime: false })
+  function useFormController({ form, helpers, watched, lockedGeneral, atOrbitLimit, suggestSetup, initialDraftState, onReminderEnabledChange, onSlipAlertEnabledChange, onPhraseOwnershipChange }: Readonly<GuidedHabitFlowOptions>, switches: GuidedHabitModeSwitches, deliberateType: DeliberateType, readAnswers: () => HabitFlowAnswers) {
+    const ownership = useRef<HabitPhraseFormOwnership>(initialDraftState?.phraseOwnership ?? { cadence: false, dueTime: false })
     const frequencyUnit = watched.frequencyUnit
     const isFlexible = watched.isFlexible ?? false
     const ownPhraseDate = useCallback((span: HabitPhraseSpan | null) => {
@@ -373,13 +376,13 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
     }, [controller, isGeneral, itemType, locale, title])
   }
 
-  function useOpeningRead(mode: 'create' | 'edit', applyRead: (read: HabitPhraseRead, date: HabitPhraseDate | null) => void, localRead: HabitPhraseRead, typedDate: HabitPhraseDate | null) {
+  function useOpeningRead(mode: 'create' | 'edit', skipRead: boolean, applyRead: (read: HabitPhraseRead, date: HabitPhraseDate | null) => void, localRead: HabitPhraseRead, typedDate: HabitPhraseDate | null) {
     const opened = useRef(false)
     useEffect(() => {
       if (opened.current) return
       opened.current = true
-      if (mode === 'create') applyRead(localRead, typedDate)
-    }, [applyRead, localRead, mode, typedDate])
+      if (mode === 'create' && !skipRead) applyRead(localRead, typedDate)
+    }, [applyRead, localRead, mode, skipRead, typedDate])
   }
 
   function useNavigation(mode: 'create' | 'edit', steps: readonly HabitFlowStepId[], answers: HabitFlowAnswers, startStep?: FlowTarget) {
@@ -618,11 +621,14 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
   }
 
   return function useGuidedHabitFlow(options: Readonly<GuidedHabitFlowOptions>): GuidedHabitFlowState {
-    const { form, helpers, mode, lockedGeneral, locale, timeZone, isOnline, watched } = options
+    const { form, helpers, mode, lockedGeneral, locale, timeZone, isOnline, watched, initialDraftState, onFlowStateChange } = options
     const today = timeZone === undefined ? null : getAccountDay(new Date(), timeZone)
-    const [answers, setAnswers, readAnswers] = useLatestState<HabitFlowAnswers>({ when: false, time: false })
+    const [answers, setAnswers, readAnswers] = useLatestState<HabitFlowAnswers>(initialDraftState?.answers ?? { when: false, time: false })
     const [proposals, setProposals, readProposals] = useLatestState<GuidedHabitProposals>(NO_PROPOSALS)
-    const [deliberateType, setDeliberateType] = useState<DeliberateType>(null)
+    const [deliberateType, setDeliberateType] = useState<DeliberateType>(initialDraftState?.deliberateType ?? null)
+    const flowStateCallbackRef = useRef(onFlowStateChange)
+    useEffect(() => { flowStateCallbackRef.current = onFlowStateChange }, [onFlowStateChange])
+    useEffect(() => { flowStateCallbackRef.current?.({ answers, deliberateType }) }, [answers, deliberateType])
     const switches = useModeSwitches(form, helpers, setAnswers, readProposals)
     const { controller, ownership, ownPhraseDate, choose } = useFormController(options, switches, deliberateType, readAnswers)
     const isGeneral = helpers.isGeneral
@@ -649,7 +655,7 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
       if (deliberateType === null && habitPhraseRepeats(read) && form.getValues().itemType !== 'habit') switches.chooseItemType('habit')
       holdPhraseDate(date)
     }, [controller, deliberateType, form, holdPhraseDate, switches])
-    useOpeningRead(mode, applyRead, localRead, typedDate)
+    useOpeningRead(mode, initialDraftState !== undefined, applyRead, localRead, typedDate)
     usePhraseOwnershipSync(controller, watched.title, watched.itemType, isGeneral, supportedLocale)
 
     const changeTitle = useCallback((value: string) => {
