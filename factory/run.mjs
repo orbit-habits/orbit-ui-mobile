@@ -84,6 +84,47 @@ export const blockersOf = ({ body, blockedBy }) => [
   ...[...(body ?? "").matchAll(/^(?:Blocked by|Depends on)\b.*$/gim)].flatMap(([line]) => [...line.matchAll(/#(\d+)/g)].map(([, number]) => Number(number))),
 ]
 
+/** Where a person sees the version of each phone app. */
+const STORES = {
+  "android-release": { page: "https://play.google.com/store/apps/details?id=org.useorbit.app&hl=en", version: /\[\[\["(\d+\.\d+\.\d+)"\]\]/ },
+  "ios-release": { page: "https://itunes.apple.com/lookup?id=6831372835&country=br", version: /"version":"(\d+\.\d+\.\d+)"/ },
+}
+
+const RELEASED = {
+  async store(task) {
+    const { page, version } = STORES[task]
+    // Apple keeps an old answer for the same address, so each read asks for a new one.
+    return version.exec(await (await fetch(`${page}&t=${Date.now()}`, { signal: AbortSignal.timeout(20_000) })).text())?.[1] ?? null
+  },
+  /** The time of the commit that people have: of one phone version, or of the newest good release of a service. */
+  async commitTime(repository, environment, task, version) {
+    const records = await ghJson(["api", `repos/${repository}/deployments?environment=${environment}&task=${task}&per_page=50`])
+    for (const { id, sha, payload } of records) {
+      if (STORES[task] ? payload.app_version !== version : (await ghJson(["api", `repos/${repository}/deployments/${id}/statuses?per_page=1`]))[0]?.state !== "success") continue
+      return Date.parse((await ghJson(["api", `repos/${repository}/commits/${sha}`])).commit.committer.date)
+    }
+    return null
+  },
+}
+
+/**
+ * True while a closed blocker with a `deploy-first:<environment>/<task>` label is not in the hands of people yet. A phone app
+ * counts only when the public page of its store shows a version with the merge, so nothing closes the app of a person who
+ * cannot update.
+ */
+export async function waitsForRelease({ blockedBy }, released = RELEASED) {
+  for (const { closedAt, labels: { nodes } } of (blockedBy?.nodes ?? []).filter((blocker) => blocker.closedAt)) {
+    const names = nodes.map(({ name }) => name)
+    const repository = REPOSITORIES[names.find((name) => name.startsWith("repo:"))?.slice("repo:".length)] ?? REPOSITORIES.ui
+    for (const [, environment, task] of names.map((name) => /^deploy-first:(\w+)\/(.+)$/.exec(name)).filter(Boolean)) {
+      const version = STORES[task] ? await released.store(task) : null
+      const at = await released.commitTime(repository, environment, task, version)
+      if (at === null || at < Date.parse(closedAt)) return true
+    }
+  }
+  return false
+}
+
 const RISKY = [
   /(^|\/)Migrations\//,
   /(^|\/|-|\()(auth|login|session|token|password)/i,
@@ -781,7 +822,7 @@ export function poolOf(read = config, tell = say) {
 
 const TICKETS_QUERY = `query($owner:String!,$name:String!,$endCursor:String){repository(owner:$owner,name:$name){
   issues(first:50,states:OPEN,after:$endCursor){pageInfo{hasNextPage endCursor}
-    nodes{number title body labels(first:20){nodes{name}} blockedBy(first:50){nodes{number}}}}}}`
+    nodes{number title body labels(first:20){nodes{name}} blockedBy(first:50){nodes{number closedAt labels(first:20){nodes{name}}}}}}}}`
 
 async function readTickets() {
   const [owner, name] = TICKETS.split("/")
@@ -879,8 +920,12 @@ async function main(only) {
       hourlyIntake({ ask: intakeModel() }).finally(() => (intaking = false))
     }
     for (const ticket of queue) {
+      if (placeOf(ticket.number) === undefined) break
+      if (!isBegun(ticket.number) && (await waitsForRelease(ticket).catch(() => true))) {
+        finished.set(ticket.number, Date.now() + PAUSE)
+        continue
+      }
       const slot = placeOf(ticket.number)
-      if (slot === undefined) break
       start(ticket, slot, (place) => deliver(ticket, place, pool))
     }
     save()

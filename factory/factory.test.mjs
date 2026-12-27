@@ -9,7 +9,7 @@ import { agentEnvironment, agyQuota, codexWeek, commandOf, inputOf, isLate, isLo
 import { apiEnvironment, flowRuns, slotOf, startOnce, stop, webEnvironment } from "./app.mjs"
 import { apiResults, backToBranches, flowsOf, needsFlow, oldCodeOf, scriptTestsOf, testFilter } from "./proof.mjs"
 import { evaluated, inWindow, newestGreen, nextMobile, nightOf, pace, phonePlan, productionTarget, REVIEW_STEP, servedCommit, stagedApp } from "./release.mjs"
-import { accountFor, blockersOf, dayLine, decided, findLabels, handOver, isAlreadyDone, isRisky, modelsOf, placeFor, poolOf, loadedBy, queueOf, reasonOf, productionDue, restartsNow, verdictOf, weekOf, failedNow } from "./run.mjs"
+import { accountFor, blockersOf, dayLine, decided, findLabels, handOver, isAlreadyDone, isRisky, modelsOf, placeFor, poolOf, loadedBy, queueOf, reasonOf, productionDue, restartsNow, verdictOf, weekOf, failedNow, waitsForRelease } from "./run.mjs"
 import { config, sleep } from "./shared.mjs"
 
 const ticket = (number, labels = [], body = "") => ({ number, title: `t${number}`, body, labels: labels.map((name) => ({ name })) })
@@ -47,6 +47,27 @@ test("a ticket that failed two times rests one day, and then the queue takes it 
   const tickets = [ticket(1), ticket(2)]
   assert.deepEqual(queueOf(tickets, new Set(failedNow(failed, 2000))).map(({ number }) => number), [1])
   assert.deepEqual(queueOf(tickets, new Set(failedNow(failed, 4000))).map(({ number }) => number), [1, 2])
+})
+
+test("a ticket starts only when the merge that it needs is in the web, in the API and in both public stores", async () => {
+  const blocker = (labels, closedAt = "2026-12-27T10:00:00Z") => ({ blockedBy: { nodes: [{ number: 1, closedAt, labels: { nodes: labels.map((name) => ({ name })) } }] } })
+  const asked = []
+  const released = ({ store = "1.3.240", at = "2026-12-28T01:00:00Z" } = {}) => ({
+    store: async () => store,
+    commitTime: async (repository, environment, task, version) => {
+      asked.push([repository, environment, task, version])
+      return at && (version === null || version === "1.3.240") ? Date.parse(at) : null
+    },
+  })
+  const stage = blocker(["repo:ui", "deploy-first:production/deploy", "deploy-first:production/ios-release"])
+  assert.equal(await waitsForRelease(stage, released()), false)
+  assert.deepEqual(asked, [["orbit-habits/orbit-ui-mobile", "production", "deploy", null], ["orbit-habits/orbit-ui-mobile", "production", "ios-release", "1.3.240"]])
+  assert.equal(await waitsForRelease(stage, released({ store: "1.3.231" })), true)
+  assert.equal(await waitsForRelease(stage, released({ at: "2026-12-27T09:00:00Z" })), true)
+  assert.equal(await waitsForRelease(stage, released({ at: null })), true)
+  assert.equal(await waitsForRelease(blocker(["repo:ui"]), released({ at: null })), false)
+  assert.equal(await waitsForRelease(blocker(["repo:api", "deploy-first:production/deploy"], null), released({ at: null })), false)
+  assert.equal(await waitsForRelease({ blockedBy: null }, released({ at: null })), false)
 })
 
 test("only sign-in, money and the database get a second agent", () => {
