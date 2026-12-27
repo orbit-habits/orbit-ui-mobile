@@ -221,6 +221,7 @@ describe('Today lazy overlays', () => {
     fireEvent.click(within(reopenedTray).getByRole('button', { name: 'habits.bulkBar.log' }))
     expect(screen.getByLabelText('Last action')).toHaveTextContent('logged')
     fireEvent.click(within(reopenedTray).getByRole('button', { name: 'habits.bulkBar.skip' }))
+    await waitForLazyContent()
     const skipDialog = await screen.findByRole('dialog', { name: 'habits.bulkSkip.title' })
     fireEvent.click(within(skipDialog).getByRole('button', { name: 'habits.bulkSkip.nextOccurrence' }))
     await waitForLazyContent()
