@@ -17,7 +17,7 @@ import { useUIStore } from '@/stores/ui-store'
 import type { ActiveView } from '@orbit/shared/stores'
 import { PageSkeleton } from '@/components/kit/page-skeleton'
 import { createDayScene, DayScene } from '@/components/today/day-scene'
-import { TodayAstra } from '@/components/today/today-astra'
+import { TodayAi } from '@/components/today/today-ai'
 import { FirstSteps } from '@/components/today/first-steps'
 import { TodayDone } from '@/components/today/today-done'
 import { TodayReturn } from '@/components/today/today-return'
@@ -113,7 +113,7 @@ function findReturning(view: TodayView, profile: Profile | undefined, state: Rea
 }
 
 function returnLine(returning: NonNullable<ReturnType<typeof getReturningInterval>>, t: ReturnType<typeof useTranslations>): string {
-  return returning.kind === 'elapsed' ? t('todayAstra.returningElapsed', { days: returning.days }) : t('todayAstra.returningBounded')
+  return returning.kind === 'elapsed' ? t('todayAi.returningElapsed', { days: returning.days }) : t('todayAi.returningBounded')
 }
 
 /** The body of the page. The list keeps its place in the tree when a selection opens, so its rows are not built again. */
@@ -152,7 +152,7 @@ function TodayEmpty({ view, hasHabits, top, words, children }: Readonly<{ view: 
   const create = () => view.setShowCreateModal(true)
   return (
     <MomentScreen name={t('nav.today')} top={top} title={t(words.title)} line={t(words.line)} talk scene={{ act: 'search', options: { size: 1.7 } }}
-      ways={<><PillButton onClick={create}>{t('habits.createHabit')}</PillButton><PillButton variant="ghost" onClick={() => useUIStore.getState().setAstraConversationOpen(true)}>{t('habits.askAstra')}</PillButton></>}>
+      ways={<><PillButton onClick={create}>{t('habits.createHabit')}</PillButton><PillButton variant="ghost" onClick={() => useUIStore.getState().setAiConversationOpen(true)}>{t('habits.askAi')}</PillButton></>}>
       <FirstSteps onCreate={create} onLog={hasHabits ? () => view.changeView('today') : create} />
       <div className="k-hidden-panel" hidden>{children}</div>
     </MomentScreen>
@@ -176,7 +176,7 @@ function TodayDock({ view, completedDay, preloadedProfile }: Readonly<{ view: Re
   if (view.isSelectMode) return null
   return (
     <PreloadedProfileContext.Provider value={preloadedProfile}>
-      <TodayAstra
+      <TodayAi
         today={view.nav.today}
         isTodaySelected={view.activeView === 'today' && view.nav.dateStr === view.nav.today}
         suppressed={completedDay || view.showCreateModal || view.listSurfaceOpen || !view.data.hasFetched || view.data.showLoadError}

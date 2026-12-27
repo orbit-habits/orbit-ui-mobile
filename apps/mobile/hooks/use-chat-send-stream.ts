@@ -102,7 +102,7 @@ export function useChatRequestPayload(i18n: ChatRequestPayloadInputs['i18n'], pr
       const historyMessages = useChatStore.getState().messages
       const recentHistory = buildRecentChatHistory(attempted.blockAnswer ? [...historyMessages, { role: 'user', content: attempted.content }] : historyMessages)
       formData.append("history", JSON.stringify(recentHistory))
-      const entryPointIntent = useUIStore.getState().astraEntryPointIntent
+      const entryPointIntent = useUIStore.getState().aiEntryPointIntent
       const clientContext = buildChatClientContext({
         platform: "mobile",
         locale: i18n.language,

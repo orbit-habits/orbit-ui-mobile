@@ -363,7 +363,7 @@ describe.each(authLocales)('guided sign-in on Android in %s', (locale) => {
     else if (state === 'referred') expect(usableControls()).toEqual([t('onboarding.flow.continue')])
     else if (!code) expect(usableControls()).toEqual(expect.arrayContaining([t('auth.sendCode')]))
     expect(lastScene(), state).toBeDefined()
-    expect(allText()).not.toMatch(/astra/i)
+    expect(allText()).not.toMatch(/astr[a]/i)
     expect(tree!.root.findAll((node) => node.type === 'ActivityIndicator')).toHaveLength(0)
   })
 })

@@ -669,7 +669,7 @@ describe('HabitRow menu (mobile)', () => {
     const menu = renderer!.root.findByType(Menu.Content)
     expect(menu.props.title).toBe('Walk')
     expect(menu.props.items.map((item: { label: string }) => item.label)).toEqual([
-      'common.edit', 'habits.actions.skip', 'habits.actions.rescheduleAstra',
+      'common.edit', 'habits.actions.skip', 'habits.actions.rescheduleAi',
       'habits.actions.addSubHabit', 'habits.actions.moveUnder', 'habits.actions.duplicate',
       'common.select', 'habits.actions.openSubHabits', 'habits.actions.delete',
     ])
@@ -689,7 +689,7 @@ describe('HabitRow menu (mobile)', () => {
       icon.props.size === 20 && icon.props.strokeWidth === 2)).toBe(true)
     const items = renderer!.root.findAll((node: import('react-test-renderer').ReactTestInstance) => typeof node.type === 'string' && node.props.accessibilityRole === 'menuitem')
     expect(items).toHaveLength(9)
-    expect(items[2]!.findAll((node: import('react-test-renderer').ReactTestInstance) => String(node.type) === 'Text').map((node: import('react-test-renderer').ReactTestInstance) => node.props.children)).toEqual(['habits.actions.rescheduleAstra'])
+    expect(items[2]!.findAll((node: import('react-test-renderer').ReactTestInstance) => String(node.type) === 'Text').map((node: import('react-test-renderer').ReactTestInstance) => node.props.children)).toEqual(['habits.actions.rescheduleAi'])
     expect(items[2]!.findAllByType(Icon)).toHaveLength(1)
     expect(icons[8].props.color).toBe(createTokensV2('purple', 'dark').statusBad)
   })

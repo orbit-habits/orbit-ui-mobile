@@ -7,7 +7,7 @@ test.describe('390 by 844', () => {
   test('a press on Orbit opens the conversation', async ({ page }) => {
     expect((await page.request.put('/api/calendar/dismiss')).ok()).toBe(true)
     await page.goto('/')
-    await page.getByRole('button', { name: en.shell.astraButton.open }).click()
+    await page.getByRole('button', { name: en.shell.conversationEntry.open }).click()
     await expect(page.getByRole('dialog', { name: 'Orbit' })).toBeVisible()
   })
 })
@@ -24,13 +24,13 @@ test.describe('360 by 640 with 25 habits', () => {
     }
     await page.goto('/')
     await expect(page.locator('[data-page-skeleton]')).toHaveCount(0)
-    const entry = page.getByRole('button', { name: en.shell.astraButton.open, exact: true }).filter({ visible: true }).first()
+    const entry = page.getByRole('button', { name: en.shell.conversationEntry.open, exact: true }).filter({ visible: true }).first()
     await expect(entry).toBeVisible()
     await expect.poll(async () => {
       const box = (await entry.boundingBox())!
       const name = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('button')?.getAttribute('aria-label') ?? null, { x: box.x + box.width / 2, y: box.y + box.height / 2 })
       return { name, large: box.width >= 44 && box.height >= 44 }
-    }, { message: 'Orbit is 44 or more, and its centre takes the press' }).toEqual({ name: en.shell.astraButton.open, large: true })
+    }, { message: 'Orbit is 44 or more, and its centre takes the press' }).toEqual({ name: en.shell.conversationEntry.open, large: true })
     const box = (await entry.boundingBox())!
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
     await expect(page.getByRole('dialog', { name: 'Orbit' })).toBeVisible()

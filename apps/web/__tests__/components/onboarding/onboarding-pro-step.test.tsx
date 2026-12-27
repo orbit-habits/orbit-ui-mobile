@@ -84,7 +84,7 @@ describe('Onboarding final Pro step', () => {
     expect(screen.getByRole('button', { name: /Subscribe|Assinar/ })).toBeEnabled()
     const outcomes = screen.getByRole('list', { name: translate('upgrade.outcomes.label') })
     expect(within(outcomes).getAllByRole('listitem')).toHaveLength(4)
-    for (const key of ['astra', 'calendar', 'retrospective', 'noticing']) {
+    for (const key of ['ai', 'calendar', 'retrospective', 'noticing']) {
       expect(within(outcomes).getByText(translate(`upgrade.outcomes.${key}`))).toBeInTheDocument()
     }
   })

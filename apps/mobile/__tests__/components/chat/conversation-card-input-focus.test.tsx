@@ -5,7 +5,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { ChatMessage } from '@orbit/shared/types/chat'
 import { __emitKeyboardEvent } from '../../../test-mocks/react-native'
-import { AstraConversation } from '@/components/chat/conversation'
+import { AiConversation } from '@/components/chat/conversation'
 import { KeyboardAwareFlatList } from '@/components/ui/keyboard-aware-scroll-view'
 
 const composer = vi.hoisted(() => {
@@ -38,7 +38,7 @@ vi.mock('react-native', async (importOriginal) => {
   }
 })
 
-type ChatController = Parameters<typeof AstraConversation>[0]['chat']
+type ChatController = Parameters<typeof AiConversation>[0]['chat']
 type Chat = ChatController & { scrollToBottom: ReturnType<typeof vi.fn> }
 afterEach(() => vi.restoreAllMocks())
 
@@ -58,7 +58,7 @@ async function openConversation() {
     showSuggestions: false, sendMessage: vi.fn(), scrollToBottom: vi.fn(), composerProps: { suggestions: [] },
   } as unknown as Chat
   let tree!: ReactTestRenderer
-  await act(() => { tree = create(<AstraConversation chat={chat} />) })
+  await act(() => { tree = create(<AiConversation chat={chat} />) })
   const list = () => tree.root.findAll(node => node.type === FlatList)[0]!.props as unknown as FlatListProps<ChatMessage>
   await act(() => list().onContentSizeChange?.(412, 1400))
   await act(() => list().onScroll?.(scrollEvent(930, 470)))

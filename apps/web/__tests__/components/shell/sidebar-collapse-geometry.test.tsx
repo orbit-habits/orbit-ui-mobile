@@ -41,8 +41,8 @@ describe('collapsed sidebar geometry in Chromium', () => {
     const props = {
       items: SHELL_DESTINATION_IDS.map(id => ({ id, href: '/', label: messages.nav[DESTINATION_ICONS[id].labelKey.split('.')[1] as keyof typeof messages.nav], icon: id })),
       activeId: 'hoje', navLabel: messages.nav.mainNavigation,
-      astraRow: { label: messages.shell.astraButton.open, onOpen: vi.fn() },
-      conversation: <button type="button">Close conversation</button>, conversationLabel: messages.nav.astra,
+      conversationEntryRow: { label: messages.shell.conversationEntry.open, onOpen: vi.fn() },
+      conversation: <button type="button">Close conversation</button>, conversationLabel: messages.nav.ai,
     }
     const view = render(<NextIntlClientProvider locale={locale} messages={messages}><ShellWide {...props} /></NextIntlClientProvider>)
     const page = await browser.newPage({ viewport: { width, height } })
@@ -54,7 +54,7 @@ describe('collapsed sidebar geometry in Chromium', () => {
           for (const [property, value] of Object.entries(variables)) document.documentElement.style.setProperty(property, value)
         }, resolveWebThemeVariables('orange', theme))
         await page.mouse.move(0, 0)
-        const row = page.getByRole('button', { name: messages.shell.astraButton.open, exact: true })
+        const row = page.getByRole('button', { name: messages.shell.conversationEntry.open, exact: true })
         await row.evaluate(async element => {
           element.getBoundingClientRect()
           await Promise.all(element.getAnimations().map(animation => animation.finished))
@@ -91,7 +91,7 @@ describe('collapsed sidebar geometry in Chromium', () => {
     const messages = locale === 'en' ? en : ptBR
     const view = render(<NextIntlClientProvider locale={locale} messages={messages}>
       <ShellWide items={SHELL_DESTINATION_IDS.map(id => ({ id, href: '/', label: messages.nav[DESTINATION_ICONS[id].labelKey.split('.')[1] as keyof typeof messages.nav], icon: id }))}
-        activeId="hoje" navLabel={messages.nav.mainNavigation} astraRow={{ label: messages.shell.astraButton.open, onOpen: vi.fn() }}
+        activeId="hoje" navLabel={messages.nav.mainNavigation} conversationEntryRow={{ label: messages.shell.conversationEntry.open, onOpen: vi.fn() }}
         paletteLabel={messages.nav.search} paletteHint="Ctrl K" onPalette={vi.fn()}
         onCreate={vi.fn()} createLabel={messages.nav.createHabit} account="Person" accountEmail="person@example.test"
         notifications={<NotificationBellDisplay count={12} countPlacement="corner" onClick={vi.fn()} />} />

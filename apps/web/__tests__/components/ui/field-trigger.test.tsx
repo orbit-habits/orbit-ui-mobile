@@ -16,7 +16,7 @@ const items = [
 function Fixtures() {
   return <>
     <Select label="Units" value="a" options={[{ value: 'a', label: 'Alpha' }, { value: 'b', label: 'Beta' }]} onChange={vi.fn()} />
-    <ShellWide astraRow={{ label: 'Astra', onOpen: vi.fn() }} items={items} activeId="hoje" navLabel="Navigation"
+    <ShellWide conversationEntryRow={{ label: 'Orbit', onOpen: vi.fn() }} items={items} activeId="hoje" navLabel="Navigation"
       onPalette={vi.fn()} paletteLabel="Search" paletteHint="Ctrl K" onCreate={vi.fn()} createLabel="Create" account="Ada Lovelace" accountEmail="ada@example.com" />
     <input aria-label="Search options" className="form-input orbit-field-hover" />
   </>
@@ -100,7 +100,7 @@ describe('field triggers and sidebar rows compiled from app/globals.css', () => 
 
   it.each([
     { name: 'destination link', find: () => screen.getByRole('link', { name: 'Hoje' }) },
-    { name: 'Astra row', find: () => screen.getByRole('button', { name: 'Astra' }) },
+    { name: 'Orbit row', find: () => screen.getByRole('button', { name: 'Orbit' }) },
     { name: 'create button', find: () => screen.getByRole('button', { name: 'Create' }) },
   ])('dims the sidebar $name on every press at once, with no fill and no motion before the feedback', ({ find }) => {
     render(<Fixtures />)

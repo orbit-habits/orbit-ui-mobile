@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import type { SceneSpec } from '@orbit/shared/contracts/kit'
 import { MAX_HABIT_INTERVAL_WEEKS, type FrequencyUnit } from '@orbit/shared/types/habit'
 import {
-  createAstraAllowanceTranslator,
+  createAiAllowanceTranslator,
   canRepeatOnboardingScheduleWeeks,
   getHabitPhraseTitle,
   getOnboardingScheduleMode,
@@ -178,7 +178,7 @@ function TimeDesk({ props, t, onDone }: Readonly<{ props: GuidedOnboardingProps;
 
 function SummaryNotes({ props, t, status }: Readonly<{ props: GuidedOnboardingProps; t: Translate; status: string | undefined }>) {
   const locale = useTranslation().i18n.language
-  const limit = createAstraAllowanceTranslator(t, { aiMessagesPeriod: props.allowancePeriod }, locale)
+  const limit = createAiAllowanceTranslator(t, { aiMessagesPeriod: props.allowancePeriod }, locale)
   return (
     <>
       {status ? <Caption>{status}</Caption> : null}

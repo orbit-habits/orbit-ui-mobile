@@ -26,13 +26,13 @@ beforeEach(() => {
 describe('Create navigation owned by the app layout', () => {
   it.each([false, true])('pushes once inside the request, with the selected date and conversation origin %s, and never raises the flag', (conversation) => {
     mount()
-    useUIStore.setState({ astraConversationOpen: conversation })
+    useUIStore.setState({ aiConversationOpen: conversation })
     const raised = vi.fn()
     const unsubscribe = useUIStore.subscribe((state) => { if (state.showCreateModal) raised() })
     requestCreate()
     expect(navigation.push).toHaveBeenCalledExactlyOnceWith(buildHabitCreateHref({ from: '/?date=2026-09-05', date: '2026-09-05', conversation }))
     expect(raised).not.toHaveBeenCalled()
-    expect(useUIStore.getState().astraConversationOpen).toBe(false)
+    expect(useUIStore.getState().aiConversationOpen).toBe(false)
     expect(useUIStore.getState().openOverlayIds).toContain(HABIT_CREATE_OVERLAY_ID)
     unsubscribe()
   })

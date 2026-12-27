@@ -27,7 +27,8 @@ test('the calendar and habits import prompts that a person dismissed do not open
   await page.getByRole('button', { name: en.auth.onboarding.continue, exact: true }).click()
   await page.getByRole('textbox', { name: en.auth.verificationCode }).fill('424242')
 
-  await expect(page.getByRole('button', { name: en.today.setupChecklist.items.tryAstra }).first()).toBeVisible({ timeout: 60_000 })
+  const steps = page.getByRole('list', { name: en.habits.sectionLabel, exact: true })
+  await expect(steps.getByRole('button', { name: `${en.today.setupChecklist.items.tryAi}`, exact: true })).toBeVisible({ timeout: 60_000 })
   await expect(async () => {
     const profile = (await (await page.request.get('/api/profile')).json()) as Record<string, boolean>
     expect(profile).toMatchObject({ hasCompletedOnboarding: true, hasImportedCalendar: true, hasSeenImportPrompt: true })

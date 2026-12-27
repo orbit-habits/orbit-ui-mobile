@@ -292,7 +292,7 @@ function createLogHabitOnSuccess(context: ReturnType<typeof useLogHabitContext>)
     }
 
     if (queuedResult) {
-      if (!useSavedOffStore.getState().saved()) showInfo(t('todayAstra.guided.offlineLog'))
+      if (!useSavedOffStore.getState().saved()) showInfo(t('todayAi.guided.offlineLog'))
       return
     }
 

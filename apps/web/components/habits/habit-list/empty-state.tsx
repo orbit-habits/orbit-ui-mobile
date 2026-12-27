@@ -19,8 +19,8 @@ interface HabitListEmptyStateProps {
   actionLabel?: string
   onAction?: () => void
   createRefusal?: boolean
-  askAstraLabel?: string
-  onAskAstra?: () => void
+  askAiLabel?: string
+  onAskAi?: () => void
   variant?: 'primary' | 'secondary'
 }
 
@@ -31,16 +31,16 @@ export function HabitListEmptyState({
   actionLabel,
   onAction,
   createRefusal,
-  askAstraLabel,
-  onAskAstra,
+  askAiLabel,
+  onAskAi,
   variant = 'primary',
 }: Readonly<HabitListEmptyStateProps>) {
   const t = useTranslations()
-  const isAstraPrompt = variant === 'primary'
+  const isAiPrompt = variant === 'primary'
   const hasDistinctDescription =
     Boolean(description) && description !== title
-  const showAstraAction = isAstraPrompt && Boolean(askAstraLabel) && Boolean(onAskAstra)
-  const showActions = showAstraAction || (isAstraPrompt && Boolean(actionLabel))
+  const showAiAction = isAiPrompt && Boolean(askAiLabel) && Boolean(onAskAi)
+  const showActions = showAiAction || (isAiPrompt && Boolean(actionLabel))
 
   return (
     <div className="flex flex-col gap-4 pb-6 pt-8">
@@ -51,7 +51,7 @@ export function HabitListEmptyState({
           {actionIcon && actionLabel
             ? <RetryWay label={actionLabel} onRetry={onAction} />
             : actionLabel ? <PillButton onClick={onAction}>{actionLabel}</PillButton> : null}
-          {showAstraAction && askAstraLabel ? <PillButton variant="ghost" onClick={onAskAstra}>{askAstraLabel}</PillButton> : null}
+          {showAiAction && askAiLabel ? <PillButton variant="ghost" onClick={onAskAi}>{askAiLabel}</PillButton> : null}
         </ActionRow>
       ) : null}
       <div aria-live="polite" aria-atomic="true" className="w-full max-w-[300px]">

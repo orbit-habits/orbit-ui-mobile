@@ -174,7 +174,7 @@ describe('mobile habit hooks XP, celebration gating, dated calendar row and recu
     expect(useAppToastStore.getState().currentToast).toBeNull()
 
     await act(async () => { await hook.current.mutateAsync({ habitId: 'habit-2', intent: 'log' }) })
-    expect(useAppToastStore.getState().currentToast?.toast.message).toBe('todayAstra.guided.offlineLog')
+    expect(useAppToastStore.getState().currentToast?.toast.message).toBe('todayAi.guided.offlineLog')
   })
 
   it('updates a dated calendar row immediately and restores it when logging fails', async () => {

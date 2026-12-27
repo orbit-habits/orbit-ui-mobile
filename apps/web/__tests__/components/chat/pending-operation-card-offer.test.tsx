@@ -1,4 +1,4 @@
-import { astraOfferFixture, offerConversationId } from '@orbit/shared/test-support/astra-offer-fixtures'
+import { aiOfferFixture, offerConversationId } from '@orbit/shared/test-support/ai-offer-fixtures'
 import { makeHeldHabitMessage } from '@orbit/shared/test-support/chat-fixtures'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
@@ -77,23 +77,23 @@ afterEach(async () => {
 
 describe('the offer under an approved card', () => {
   it.each(['en', 'pt-BR'] as const)('shows the execute response chip in %s and sends the select on a tap', async locale => {
-    confirm.mockResolvedValue({ ok: true, response: { operation: execution, nextAction: { ...astraOfferFixture, kind: 'preparePreview' } } })
+    confirm.mockResolvedValue({ ok: true, response: { operation: execution, nextAction: { ...aiOfferFixture, kind: 'preparePreview' } } })
     const send = mount(locale)
-    expect(screen.queryByRole('button', { name: astraOfferFixture.label })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: aiOfferFixture.label })).not.toBeInTheDocument()
     await approve(locale)
-    fireEvent.click(await screen.findByRole('button', { name: astraOfferFixture.label }))
-    await waitFor(() => expect(send).toHaveBeenCalledExactlyOnceWith(astraOfferFixture.prompt, { selectedOfferKey: astraOfferFixture.offerKey }))
+    fireEvent.click(await screen.findByRole('button', { name: aiOfferFixture.label }))
+    await waitFor(() => expect(send).toHaveBeenCalledExactlyOnceWith(aiOfferFixture.prompt, { selectedOfferKey: aiOfferFixture.offerKey }))
     expect(confirm).toHaveBeenCalledOnce()
   })
 
   it('sends the dismiss and hides the chip', async () => {
-    confirm.mockResolvedValue({ ok: true, response: { operation: execution, nextAction: astraOfferFixture } })
+    confirm.mockResolvedValue({ ok: true, response: { operation: execution, nextAction: aiOfferFixture } })
     mount('en')
     await approve('en')
-    await screen.findByRole('button', { name: astraOfferFixture.label })
+    await screen.findByRole('button', { name: aiOfferFixture.label })
     fireEvent.click(screen.getByRole('button', { name: en.chat.offers.dismiss }))
-    await waitFor(() => expect(screen.queryByRole('button', { name: astraOfferFixture.label })).not.toBeInTheDocument())
-    await waitFor(() => expect(dismissBodies).toEqual([{ conversationId: offerConversationId, offerKeys: [astraOfferFixture.offerKey] }]))
+    await waitFor(() => expect(screen.queryByRole('button', { name: aiOfferFixture.label })).not.toBeInTheDocument())
+    await waitFor(() => expect(dismissBodies).toEqual([{ conversationId: offerConversationId, offerKeys: [aiOfferFixture.offerKey] }]))
   })
 
   it.each([undefined, null, { kind: 'invented' }])('shows no chip and no error for the response nextAction %j', async nextAction => {

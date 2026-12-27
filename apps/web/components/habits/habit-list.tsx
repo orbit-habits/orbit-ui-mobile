@@ -442,13 +442,13 @@ function renderEmptyList(context: HabitListRenderingContext): React.ReactNode {
   if (searchQuery.trim() && context.habitsQuery.isFetching) return null
   if (searchQuery.trim()) return <SearchEmpty query={searchQuery.trim()} onClearSearch={onClearSearch} onCreate={onCreate} />
   if (filters.frequencyUnit) return <HabitListFrequencyEmptyState frequencyUnit={filters.frequencyUnit} />
-  if (view !== 'today') return <HabitListEmptyState title={t(view === 'general' ? 'habits.emptyGeneral' : 'habits.emptyState')} description="" askAstraLabel={t('habits.askAstra')} onAskAstra={() => useUIStore.getState().setAstraConversationOpen(true)} actionLabel={t('habits.createManually')} onAction={onCreate} createRefusal={createRefusal} />
+  if (view !== 'today') return <HabitListEmptyState title={t(view === 'general' ? 'habits.emptyGeneral' : 'habits.emptyState')} description="" askAiLabel={t('habits.askAi')} onAskAi={() => useUIStore.getState().setAiConversationOpen(true)} actionLabel={t('habits.createManually')} onAction={onCreate} createRefusal={createRefusal} />
   return accountHabitCount.isLoaded && accountHabitCount.count === 0 ? (
     <HabitListEmptyState
       title={t('habits.emptyState')}
       description={t('habits.noHabitsBody')}
-      askAstraLabel={t('habits.askAstra')}
-      onAskAstra={() => useUIStore.getState().setAstraConversationOpen(true)}
+      askAiLabel={t('habits.askAi')}
+      onAskAi={() => useUIStore.getState().setAiConversationOpen(true)}
       actionLabel={t('habits.createManually')}
       onAction={onCreate}
       createRefusal={createRefusal}

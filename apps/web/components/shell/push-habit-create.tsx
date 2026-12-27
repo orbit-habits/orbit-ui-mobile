@@ -15,9 +15,9 @@ export function PushHabitCreate() {
     const store = useUIStore.getState()
     const from = `${pathname}${searchParams.size ? `?${searchParams}` : ''}`
     const date = store.activeView === 'today' && pathname === '/' ? resolveHabitDetailRouteDate(searchParams.get('date')) : null
-    const conversation = store.astraConversationOpen
+    const conversation = store.aiConversationOpen
     store.registerOpenOverlay(HABIT_CREATE_OVERLAY_ID)
-    store.setAstraConversationOpen(false)
+    store.setAiConversationOpen(false)
     setRouteTransitionIntent('forward')
     router.push(buildHabitCreateHref({ from, conversation, date }))
   }), [pathname, router, searchParams])

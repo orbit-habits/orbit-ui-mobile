@@ -1864,7 +1864,7 @@ describe('HabitList', () => {
     )
     expect(screen.getByText('habits.nothingOpen')).toBeInTheDocument()
     expect(screen.queryByText('habits.emptyState')).not.toBeInTheDocument()
-    expect(screen.queryByText('habits.askAstra')).not.toBeInTheDocument()
+    expect(screen.queryByText('habits.askAi')).not.toBeInTheDocument()
   })
 
   it('shows the plain line when nothing is due today', () => {
@@ -1891,9 +1891,9 @@ describe('HabitList', () => {
   it('keeps first-run actions on another day when the account has no habits', () => {
     renderWithProviders(<HabitList view="all" filters={defaultFilters} selectedDate={new Date(`${TOMORROW}T09:00:00Z`)} onCreate={vi.fn()} />)
     expect(screen.getByText('habits.emptyState')).toBeInTheDocument()
-    const astraAction = screen.getByRole('button', { name: 'habits.askAstra' })
-    expect(astraAction).toBeInTheDocument()
-    expect(astraAction).toHaveTextContent('habits.askAstra')
+    const aiAction = screen.getByRole('button', { name: 'habits.askAi' })
+    expect(aiAction).toBeInTheDocument()
+    expect(aiAction).toHaveTextContent('habits.askAi')
     expect(screen.getByRole('button', { name: 'habits.createManually' })).toBeInTheDocument()
   })
 
@@ -3991,7 +3991,7 @@ describe('HabitList', () => {
     expect(within(moon).queryByRole('button', { name: /^habits\.logHabit/ })).toBeNull()
     expect(moon.querySelector('[data-habit-row-control="check"]')).toBeNull()
     expect(within(moon).queryByRole('button', { name: 'habits.actions.skip' })).toBeNull()
-    expect(within(moon).queryByRole('button', { name: 'habits.actions.rescheduleAstra' })).toBeNull()
+    expect(within(moon).queryByRole('button', { name: 'habits.actions.rescheduleAi' })).toBeNull()
 
     fireEvent.click(moon.querySelector('[data-dial-open]')!)
     expect(routerPush).toHaveBeenCalledWith(`/habits/future-1?date=${TOMORROW}&from=today`)

@@ -743,9 +743,9 @@ function usePushNotificationsController(): UsePushNotificationsReturn {
       if (handledNotificationResponseIdentifiers.current.has(responseIdentifier)) return
       handledNotificationResponseIdentifiers.current.add(responseIdentifier)
       activeNotificationsModule.clearLastNotificationResponse()
-      if (!destination.opensAstra) useUIStore.getState().setAstraConversationOpen(false)
+      if (!destination.opensAi) useUIStore.getState().setAiConversationOpen(false)
       router.push(destination.url)
-      if (destination.opensAstra) void openCurrentProactiveItem(queryClient)
+      if (destination.opensAi) void openCurrentProactiveItem(queryClient)
     }
 
     const responseSubscription = activeNotificationsModule.addNotificationResponseReceivedListener(

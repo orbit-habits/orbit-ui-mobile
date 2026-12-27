@@ -38,7 +38,7 @@
 .cv-desk { max-width: none; }
 .cv-desk .cv-desk-in { display: grid; gap: 4px; width: 100%; max-width: 740px; margin: 0 auto; }
 .cv-doing { display: grid; gap: 8px; color: var(--fg-3); font-size: 15px; }
-.cv-doing[data-astra-pending] { min-height: 24px; align-content: center; }
+.cv-doing[data-ai-pending] { min-height: 24px; align-content: center; }
 .cv-doing p { display: flex; align-items: center; gap: 10px; margin: 0; animation: cv-pop .4s both; }
 .cv-doing .cv-now { color: var(--fg-1); }
 .cv-doing button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--fg-3); }

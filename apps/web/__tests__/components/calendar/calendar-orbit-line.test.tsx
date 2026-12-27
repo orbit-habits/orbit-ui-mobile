@@ -48,7 +48,7 @@ beforeEach(() => {
   state.profile = { ...createMockProfile(), aiMessagesUsed: 0, aiMessagesLimit: 50, hasProAccess: true }
   stubMatchMedia()
   vi.stubGlobal('fetch', fetchSpy)
-  useUIStore.getState().setAstraConversationOpen(false)
+  useUIStore.getState().setAiConversationOpen(false)
   useChatStore.getState().setDraft('')
 })
 afterEach(() => { vi.unstubAllGlobals(); fetchSpy.mockReset() })
@@ -81,7 +81,7 @@ describe('the Calendário Orbit line', () => {
   it('opens the conversation with the selected day offered above the composer', () => {
     renderLine(props())
     fireEvent.click(screen.getByRole('button', { name: 'The 13th: 1 of 3 done.' }))
-    expect(useUIStore.getState().astraConversationOpen).toBe(true)
+    expect(useUIStore.getState().aiConversationOpen).toBe(true)
     expect(useChatStore.getState().draft).toBe('Tell me about November 13 in my calendar.')
   })
 
@@ -94,8 +94,8 @@ describe('the Calendário Orbit line', () => {
     renderLine(props({ isOnline }))
     const row = screen.getByRole('button', { name: 'The 13th: 1 of 3 done.' })
     expect(row).toBeDisabled()
-    const reason = isOnline ? en.conversation.restLimit : en.todayAstra.guided.offline
-    expect(reason).toBe(isOnline ? en.conversation.restLimit : en.todayAstra.guided.offline)
+    const reason = isOnline ? en.conversation.restLimit : en.todayAi.guided.offline
+    expect(reason).toBe(isOnline ? en.conversation.restLimit : en.todayAi.guided.offline)
     expect(row).toHaveAccessibleDescription(reason)
   })
 

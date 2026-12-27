@@ -40,7 +40,7 @@ export function useHabitSuggestion() {
       }
     },
     onError: (error) => {
-      if (getFriendlyErrorKey(error, 'habits.form.aiSuggestError') === 'errors.api.astraLimit') {
+      if (getFriendlyErrorKey(error, 'habits.form.aiSuggestError') === 'errors.api.aiLimit') {
         refreshAllowance()
       }
     },

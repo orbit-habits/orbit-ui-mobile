@@ -95,7 +95,7 @@ export class Phone {
     hit.type = "button";
     hit.className = "touch";
     hit.dataset.go = "chat";
-    hit.setAttribute("aria-label", t("shell.astraButton.open"));
+    hit.setAttribute("aria-label", t("shell.conversationEntry.open"));
     s.append(hit);
     const follow = () => {
       if (!s.isConnected) return;

@@ -135,10 +135,10 @@ describe('the goal page', () => {
 
   it('closes the conversation when a linked habit opens from the goal over it', async () => {
     await open()
-    useUIStore.getState().setAstraConversationOpen(true)
+    useUIStore.getState().setAiConversationOpen(true)
     const link = await screen.findByRole('link', { name: /Read/ })
     link.addEventListener('click', (event) => event.preventDefault())
     fireEvent.click(link)
-    expect(useUIStore.getState().astraConversationOpen).toBe(false)
+    expect(useUIStore.getState().aiConversationOpen).toBe(false)
   })
 })

@@ -2,7 +2,7 @@
 
 import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useLocale, type useTranslations } from 'next-intl'
-import { createAstraAllowanceTranslator, plural, type AstraAllowance, formatPrice, monthlyEquivalent } from '@orbit/shared/utils'
+import { createAiAllowanceTranslator, plural, type AiAllowance, formatPrice, monthlyEquivalent } from '@orbit/shared/utils'
 import { splitTitle } from '@orbit/shared/utils/split-title'
 import { getStoreName } from '@orbit/shared/utils/store-name'
 import { PillButton } from '@/components/ui/pill-button'
@@ -19,7 +19,7 @@ import { StayFreeLink } from './stay-free-link'
 type Translate = ReturnType<typeof useTranslations>
 type Interval = 'monthly' | 'yearly'
 type Plans = ReturnType<typeof useSubscriptionPlans>['plans']
-const OUTCOMES = ['astra', 'calendar', 'retrospective', 'noticing'] as const
+const OUTCOMES = ['ai', 'calendar', 'retrospective', 'noticing'] as const
 
 function Deal({ tier, name, big, note, on, disabled, onPress }: Readonly<{ tier: Tier; name: string; big: string; note: string; on: boolean; disabled: boolean; onPress: () => void }>) {
   return (
@@ -52,7 +52,7 @@ function Deals({ plans, discountedAmount, selected, disabled, onSelect, t }: Rea
 export interface PlansScreenProps {
   top: ReactNode
   dateHint?: string
-  profile: ({ isTrialActive?: boolean; aiMessagesUsed?: number; aiMessagesLimit?: number } & AstraAllowance) | null
+  profile: ({ isTrialActive?: boolean; aiMessagesUsed?: number; aiMessagesLimit?: number } & AiAllowance) | null
   plans: Plans
   isLoadingPlans: boolean
   isPlansError: boolean
@@ -107,7 +107,7 @@ function PlansDeals({ plans, discountedAmount, selected, pending, onSelect, t }:
 
 /** What the free plan and Pro hold for AI messages, side by side, with the weekly renewal line. */
 export function AllowanceFacts({ profile, t }: Readonly<{ profile: PlansScreenProps['profile']; t: Translate }>) {
-  const allowanceText = createAstraAllowanceTranslator(t, profile, useLocale())
+  const allowanceText = createAiAllowanceTranslator(t, profile, useLocale())
   return (
     <section className="grid gap-3" aria-label={t('upgrade.convert.allowanceLabel')}>
       <Facts>

@@ -1,8 +1,8 @@
 import { useChatComposerAttachments } from '@/hooks/use-chat-composer-attachments'
-import { makeApprovalPlan, makeAstraPlan } from '@orbit/shared/test-support/astra-plan-fixtures'
+import { makeApprovalPlan, makeAiPlan } from '@orbit/shared/test-support/ai-plan-fixtures'
 import { getAccountGeneration } from '@/lib/session-epoch'
 import { conversationHistory } from '@/lib/conversation-history'
-import allowanceRefusals from '@orbit/shared/test-support/astra-allowance-refusals.fixture.json'
+import allowanceRefusals from '@orbit/shared/test-support/ai-allowance-refusals.fixture.json'
 import type { QueryKey } from '@tanstack/react-query'
 import { captureException } from '@sentry/nextjs'
 import { API } from '@orbit/shared/api'
@@ -209,7 +209,7 @@ import { getErrorSurface } from '@orbit/shared/utils'
 import { Composer } from '@/components/shell/composer'
 import AppLayout from '@/app/(app)/layout'
 import { ShellWide } from '@/components/shell/shell-wide'
-import { AstraConversation } from '@/components/chat/conversation'
+import { AiConversation } from '@/components/chat/conversation'
 import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { setApiFetchTranslate,translateApiFetchMessage } from '@/lib/api-fetch'
 import { confirmPendingOperation,executePendingOperation } from '@/app/actions/chat'
@@ -303,15 +303,15 @@ function textFile(name: string, content: string, size = content.length) {
 
 function ComposerConversationHarness({ conversationReady = true }: { conversationReady?: boolean }) {
   const chat = useChatComposer({ pathname: '/profile' })
-  const open = useUIStore((state) => state.astraConversationOpen)
-  return <ShellWide astraRow={{ label: 'Talk to Orbit', onOpen: () => {} }}
+  const open = useUIStore((state) => state.aiConversationOpen)
+  return <ShellWide conversationEntryRow={{ label: 'Talk to Orbit', onOpen: () => {} }}
     items={[]}
     activeId="perfil"
     navLabel="Navigation"
-    composer={<Composer {...chat.composerProps} onOpenConversation={() => useUIStore.getState().setAstraConversationOpen(true)} />}
-    conversation={conversationReady ? <AstraConversation chat={chat} /> : null}
+    composer={<Composer {...chat.composerProps} onOpenConversation={() => useUIStore.getState().setAiConversationOpen(true)} />}
+    conversation={conversationReady ? <AiConversation chat={chat} /> : null}
     conversationOpen={open}
-    conversationLabel="Astra"
+    conversationLabel="Orbit"
   ><p>Profile</p></ShellWide>
 }
 
@@ -492,7 +492,7 @@ describe('web useChatComposer streaming send', () => {
 
   it.each(['en', 'pt-BR'].flatMap(locale => ['stop', 'interrupted', 'error'].map(terminal => ({ locale, terminal }))))('settles the streamed plan after $terminal in $locale', async ({ locale, terminal }) => {
     mocks.locale = locale
-    const plan = makeAstraPlan(locale)
+    const plan = makeAiPlan(locale)
     plan.steps = [
       ...['done', 'running', 'pending', 'failed', 'skipped'].map((status, index) => ({ ...plan.steps[0]!, id: `execution-${index}`, status })),
       makeApprovalPlan().steps[1]!,
@@ -533,7 +533,7 @@ describe('web useChatComposer streaming send', () => {
 
   it.each(['en', 'pt-BR'])('streams a plan into the original reply before completion in %s', async locale => {
     mocks.locale = locale
-    const plan = makeAstraPlan(locale)
+    const plan = makeAiPlan(locale)
     const stream = controlledSseResponse()
     mocks.fetch.mockResolvedValueOnce(stream.response)
     const { result } = renderHook(() => useChatComposer())
@@ -654,7 +654,7 @@ describe('web useChatComposer streaming send', () => {
     mocks.fetch.mockResolvedValue(transport === 'http'
       ? Response.json({ error: 'Daily budget reached', errorCode: 'AI_DAILY_BUDGET_EXCEEDED' }, { status: 400 })
       : sseResponse(frame('{"type":"delta","text":"Preparing"}'), frame('{"type":"error","status":400,"error":"Daily budget reached","code":"AI_DAILY_BUDGET_EXCEEDED"}')))
-    useUIStore.getState().setAstraConversationOpen(true)
+    useUIStore.getState().setAiConversationOpen(true)
     render(<ComposerConversationHarness />)
     fireEvent.click(screen.getAllByRole('radio')[2]!)
     fireEvent.click(screen.getByRole('button', { name: 'submit' }))
@@ -990,7 +990,7 @@ describe('web useChatComposer streaming send', () => {
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Plan my morning' } })
     fireEvent.click(screen.getByRole('button', { name: 'shell.composer.send' }))
     onTestFinished(() => { if (!['cancel', 'drop', 'incomplete'].includes(arrival)) stream.close() })
-    expect(container.querySelector('[data-astra-pending]')).not.toBeNull()
+    expect(container.querySelector('[data-ai-pending]')).not.toBeNull()
     expect(screen.getByRole('feed')).toHaveAttribute('aria-busy', 'true')
     await act(async () => {
       if (arrival === 'limit-notice') {
@@ -1011,7 +1011,7 @@ describe('web useChatComposer streaming send', () => {
         else stream.close()
       }
     })
-    await waitFor(() => expect(container.querySelector('[data-astra-pending]') === null).toBe(arrival !== 'text'))
+    await waitFor(() => expect(container.querySelector('[data-ai-pending]') === null).toBe(arrival !== 'text'))
     if (arrival === 'text') expect(screen.getByText('Start with water')).toBeVisible()
     if (arrival === 'tool') expect(screen.getByText('chat.trace.habits.read')).toBeVisible()
     if (arrival === 'error' || arrival === 'drop' || arrival === 'incomplete') {
@@ -1051,7 +1051,7 @@ describe('web useChatComposer streaming send', () => {
     const user = userEvent.setup()
     const stream = controlledSseResponse()
     mocks.fetch.mockResolvedValue(stream.response)
-    useUIStore.getState().setAstraConversationOpen(true)
+    useUIStore.getState().setAiConversationOpen(true)
     render(<ComposerConversationHarness />)
     onTestFinished(() => stream.close())
     const input = screen.getByRole('textbox')
@@ -1130,7 +1130,7 @@ describe('web useChatComposer streaming send', () => {
     mocks.state.speechError = 'microphone denied'
     view.rerender(<ComposerConversationHarness />)
     expect(screen.getByRole('alert')).toHaveTextContent('microphone denied')
-    expect(useUIStore.getState().astraConversationOpen).toBe(false)
+    expect(useUIStore.getState().aiConversationOpen).toBe(false)
     expect(screen.getByRole('textbox')).toHaveValue('Keep my draft')
     view.rerender(<ComposerConversationHarness />)
     expect(screen.getByRole('alert')).toHaveTextContent('microphone denied')
@@ -1218,7 +1218,7 @@ describe('web useChatComposer streaming send', () => {
     mocks.state.transcript = 'Voice request'
     rerender()
     await act(async () => { result.current.composerProps.onSend(); await Promise.resolve() })
-    expect(useUIStore.getState().astraConversationOpen).toBe(true)
+    expect(useUIStore.getState().aiConversationOpen).toBe(true)
     expect(useChatStore.getState().messages[0]?.content).toBe('Voice request')
   })
 
@@ -1280,7 +1280,7 @@ describe('web useChatComposer streaming send', () => {
     expect(next).not.toHaveProperty('selectedOfferKey')
   })
 
-  it('sends the profile clock preference to Astra', async () => {
+  it('sends the profile clock preference to Orbit', async () => {
     mocks.state.profile = createMockProfile({ uses24HourClock: true })
     mocks.fetch.mockResolvedValue(sseResponse(finalFrame(makeChatResponse())))
     const { result } = renderHook(() => useChatComposer())
@@ -1296,7 +1296,7 @@ describe('web useChatComposer streaming send', () => {
     card.actions[0]!.previousStep = card.suggestion
     useChatStore.setState({ messages: [makeHeldHabitMessage({ content: '', pendingOperations: [],
       parts: [{ type: 'block', kind: 'oneSmallStep', block: card }] })] })
-    useUIStore.getState().setAstraConversationOpen(true)
+    useUIStore.getState().setAiConversationOpen(true)
     mocks.fetch.mockImplementation(() => Promise.resolve(sseResponse(finalFrame(makeChatResponse()))))
     render(<ComposerConversationHarness />)
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: card.actions[0]!.label })) })
@@ -1538,7 +1538,7 @@ describe('web useChatComposer streaming send', () => {
     mocks.clearSpeechError.mockImplementation(() => { mocks.state.speechError = null })
     mocks.cookieAccountId = 'user-1'
     useChatStore.setState({ conversationLoaded: true, conversationBusy: false, serverConversationId: null, queuedPrompts: [], queuePaused: false, queueReady: false, replyActive: false, replyRevision: 0, messages: [], isTyping: false, streamingMessageId: null, draft: '', draftHydrated: false, contextualSuggestion: null })
-    useUIStore.getState().setAstraConversationOpen(false)
+    useUIStore.getState().setAiConversationOpen(false)
     useUIStore.getState().setCalendarHasError(false)
     globalThis.localStorage.clear()
     vi.stubGlobal('fetch', mocks.fetch)
@@ -1620,7 +1620,7 @@ describe('web useChatComposer streaming send', () => {
     mocks.fetch.mockResolvedValueOnce(stream.response)
     if (scenario === 'lost final response') mocks.fetch.mockRejectedValueOnce(new Error('Replay disconnected'))
     await queryClient.prefetchQuery({ queryKey: profileKeys.detail(), queryFn: () => Promise.resolve(createMockProfile({ aiMessagesUsed: 2 })) })
-    function Harness() { const chat = useChatComposer(); return <AstraConversation chat={chat} /> }
+    function Harness() { const chat = useChatComposer(); return <AiConversation chat={chat} /> }
     render(<Harness />)
     fireEvent.click(screen.getAllByRole('radio')[2]!)
     fireEvent.click(screen.getByRole('button', { name: 'freeText' }))
@@ -1641,7 +1641,7 @@ describe('web useChatComposer streaming send', () => {
     mocks.fetch.mockImplementationOnce(async (_url, options: RequestInit) => {
       if (scenario !== 'lost final response' && new Headers(options.headers).get('Idempotency-Key') === completedKey) return sseResponse(frame('{"type":"error","error":"Reply failed","status":500}'))
       return scenario === 'conflicting retry'
-        ? Response.json({ error: 'Already answered', errorCode: 'AstraBlockAnswered' }, { status: 409 })
+        ? Response.json({ error: 'Already answered', errorCode: 'AiBlockAnswered' }, { status: 409 })
         : sseResponse(finalFrame(reply))
     })
     await act(async () => {
@@ -1714,10 +1714,10 @@ describe('web useChatComposer streaming send', () => {
     mocks.fetch.mockResolvedValue(sseResponse(`data: ${JSON.stringify({ type: 'final', response: { aiMessage: 'Continue.', actions: [] } })}\n\n`))
     const { result } = renderHook(() => useChatComposer())
     await act(async () => { await result.current.blockAnswerInteraction.send({ kind: 'choice', answer: { blockId: choiceBlockFixture.blockId, selectedIds: ['evening'] }, labels: ['Evening'] }) })
-    const view = render(<AstraConversation chat={result.current} />)
+    const view = render(<AiConversation chat={result.current} />)
     expect(screen.getByText('chat.choice.answered:{"options":"Evening"}')).toBeInTheDocument()
     view.unmount()
-    render(<AstraConversation chat={result.current} />)
+    render(<AiConversation chat={result.current} />)
     expect(screen.getByText('chat.choice.answered:{"options":"Evening"}')).toBeInTheDocument()
   })
 
@@ -1767,7 +1767,7 @@ describe('web useChatComposer streaming send', () => {
     const stream = controlledSseResponse()
     mocks.fetch.mockResolvedValueOnce(stream.response)
     const { result } = renderHook(() => useChatComposer())
-    const view = render(<AstraConversation chat={result.current} />)
+    const view = render(<AiConversation chat={result.current} />)
     const feed = screen.getByRole('feed')
     Object.defineProperty(feed, 'scrollHeight', { get: () => useChatStore.getState().streamingMessageId ? 1400 : 3000 })
     Object.defineProperty(feed, 'clientHeight', { value: 500 })
@@ -1782,7 +1782,7 @@ describe('web useChatComposer streaming send', () => {
       await vi.advanceTimersByTimeAsync(100)
       await sending
     })
-    view.rerender(<AstraConversation chat={result.current} />)
+    view.rerender(<AiConversation chat={result.current} />)
     expect(feed.scrollTo).toHaveBeenCalledWith({ top: 1400, behavior: 'smooth' })
     expect(feed.scrollTo).not.toHaveBeenCalledWith({ top: 3000, behavior: 'smooth' })
     expect(feed.querySelectorAll('section[data-state]')).toHaveLength(2)
@@ -1804,7 +1804,7 @@ describe('web useChatComposer streaming send', () => {
     const stream = controlledSseResponse()
     mocks.fetch.mockResolvedValueOnce(stream.response)
     const { result } = renderHook(() => useChatComposer())
-    const view = render(<AstraConversation chat={result.current} />)
+    const view = render(<AiConversation chat={result.current} />)
     const feed = screen.getByRole('feed')
     Object.defineProperty(feed, 'scrollHeight', { value: 1400, configurable: true })
     Object.defineProperty(feed, 'clientHeight', { value: 500 })
@@ -1824,7 +1824,7 @@ describe('web useChatComposer streaming send', () => {
       stream.close()
       await sending
     })
-    view.rerender(<AstraConversation chat={result.current} />)
+    view.rerender(<AiConversation chat={result.current} />)
     await act(async () => { resized.forEach(callback => callback([])); await vi.advanceTimersByTimeAsync(100) })
     expect(feed.scrollTo).not.toHaveBeenCalled()
     expect(feed.scrollTop).toBe(900)
@@ -1841,7 +1841,7 @@ describe('web useChatComposer streaming send', () => {
     const stream = controlledSseResponse()
     mocks.fetch.mockResolvedValueOnce(stream.response)
     const { result } = renderHook(() => useChatComposer())
-    const view = render(<AstraConversation chat={result.current} />)
+    const view = render(<AiConversation chat={result.current} />)
     const feed = screen.getByRole('feed')
     Object.defineProperty(feed, 'scrollHeight', { value: 1400 })
     Object.defineProperty(feed, 'clientHeight', { value: 500 })
@@ -1978,7 +1978,7 @@ describe('web useChatComposer streaming send', () => {
       }
       result.current.setInput('Why do you suggest that?')
       useChatStore.getState().openProactiveItem(item)
-      useUIStore.getState().setAstraConversationOpen(true)
+      useUIStore.getState().setAiConversationOpen(true)
     })
     expect(result.current.input).toBe('Why do you suggest that?')
     expect(useChatStore.getState().messages[0]).toMatchObject({ proactiveItem: item, content: item.text })
@@ -2018,7 +2018,7 @@ describe('web useChatComposer streaming send', () => {
         useChatStore.getState().addMessage({ id: `previous-${index}`, role: index % 2 === 0 ? 'user' : 'ai', content: `Earlier turn ${index}`, timestamp: new Date() })
       }
       useChatStore.getState().openDailySummary('2026-09-12', 'Try a short walk after lunch. Keep it comfortable.')
-      useUIStore.getState().setAstraConversationOpen(true)
+      useUIStore.getState().setAiConversationOpen(true)
     })
 
     await act(async () => { await result.current.sendMessage('How should I do that?') })
@@ -2035,7 +2035,7 @@ describe('web useChatComposer streaming send', () => {
   it('sends Support entry intent on the first and later requests of that conversation', async () => {
     mocks.fetch.mockResolvedValue(sseResponse(finalFrame(makeChatResponse())))
     const { result } = renderHook(() => useChatComposer())
-    useUIStore.getState().setAstraConversationOpen(true, 'support')
+    useUIStore.getState().setAiConversationOpen(true, 'support')
 
     await act(async () => { await result.current.sendMessage('my streak reset') })
     await act(async () => { await result.current.sendMessage('can you help?') })
@@ -2058,7 +2058,7 @@ describe('web useChatComposer streaming send', () => {
     render(<AppLayout><p>Support</p></AppLayout>)
     await waitFor(() => expect(useAuthStore.getState().isAuthenticated).toBe(true))
 
-    act(() => { useUIStore.getState().setAstraConversationOpen(true) })
+    act(() => { useUIStore.getState().setAiConversationOpen(true) })
     await waitForLazyContent()
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'my streak reset' } })
     fireEvent.click(screen.getByRole('button', { name: 'shell.composer.send' }))
@@ -2083,7 +2083,7 @@ describe('web useChatComposer streaming send', () => {
   it('omits Support entry intent from a normal conversation', async () => {
     mocks.fetch.mockResolvedValue(sseResponse(finalFrame(makeChatResponse())))
     const { result } = renderHook(() => useChatComposer())
-    useUIStore.getState().setAstraConversationOpen(true)
+    useUIStore.getState().setAiConversationOpen(true)
 
     await act(async () => { await result.current.sendMessage('log water') })
 
@@ -2831,7 +2831,7 @@ describe('web useChatComposer streaming send', () => {
   it.each([4, 5, 6])('shows the empty invitation only below the daily limit with %s messages used', (aiMessagesUsed) => {
     mocks.state.profile = createMockProfile({ aiMessagesUsed, aiMessagesLimit: 5 })
     const { result } = renderHook(() => useChatComposer())
-    render(<AstraConversation chat={result.current} />)
+    render(<AiConversation chat={result.current} />)
 
     expect(result.current.messages).toEqual([])
     if (aiMessagesUsed < 5) {
@@ -3013,7 +3013,7 @@ describe('web useChatComposer streaming send', () => {
     signInAs('user-1')
     mocks.fetch.mockRejectedValue(new Error('network unavailable'))
     const { result } = renderHook(() => useChatComposer())
-    useUIStore.getState().setAstraConversationOpen(true, 'support')
+    useUIStore.getState().setAiConversationOpen(true, 'support')
 
     await act(async () => {
       await result.current.sendMessage('cancel my 9pm meds reminder')
@@ -3030,7 +3030,7 @@ describe('web useChatComposer streaming send', () => {
     expect(result.current.canRetryLastSend).toBe(false)
     expect(result.current.composerProps.onRetry).toBeUndefined()
     expect(result.current.sendError).toBeNull()
-    expect(useUIStore.getState().astraEntryPointIntent).toBeUndefined()
+    expect(useUIStore.getState().aiEntryPointIntent).toBeUndefined()
   })
 
   it('keeps the retry armed when the same account recovers from a rejected refresh', async () => {
@@ -3219,7 +3219,7 @@ describe('web useChatComposer streaming send', () => {
 
     function TodayComposer() {
       const chat = useChatComposer({ pathname: '/', totalHabitCount: 1 })
-      return <ShellWide astraRow={{ label: 'Talk to Orbit', onOpen: () => {} }} items={[]} activeId="hoje" navLabel="Navigation" composer={<Composer {...chat.composerProps} />} />
+      return <ShellWide conversationEntryRow={{ label: 'Talk to Orbit', onOpen: () => {} }} items={[]} activeId="hoje" navLabel="Navigation" composer={<Composer {...chat.composerProps} />} />
     }
 
     const view = render(<TodayComposer />)
@@ -3268,7 +3268,7 @@ describe('web useChatComposer streaming send', () => {
     const suggestion = result.current.composerProps.suggestions.find(chip => chip.id === 'today.startOneHabit')!
 
     act(() => suggestion.onSelect())
-    expect(useUIStore.getState().astraConversationOpen).toBe(true)
+    expect(useUIStore.getState().aiConversationOpen).toBe(true)
     await waitFor(() => expect(mocks.fetch).toHaveBeenCalledOnce())
     const requestBody: unknown = mocks.fetch.mock.calls[0]?.[1]?.body
     expect(requestBody).toBeInstanceOf(FormData)
@@ -3299,7 +3299,7 @@ describe('web useChatComposer streaming send', () => {
     if (!(requestBody instanceof FormData)) throw new Error('Expected chat request FormData')
     expect(requestBody.get('message')).toBe(prompt)
     expect(useChatStore.getState().messages.filter(message => message.role === 'user').map(message => message.content)).toEqual([prompt])
-    expect(useUIStore.getState().astraConversationOpen).toBe(true)
+    expect(useUIStore.getState().aiConversationOpen).toBe(true)
   })
 
   it.each(['moveOverdue', 'logHabit', 'trimHabit', 'keepOnlyHabit', 'reviewHabit', 'createGoal'])('sends the complete habit title behind the short %s label', async action => {
@@ -3322,7 +3322,7 @@ describe('web useChatComposer streaming send', () => {
     mocks.state.profile = createMockProfile({ lastCompletionDate: null })
     useChatStore.setState({ draft: 'Unsent note', draftHydrated: true })
     prepareChatRequest(useChatStore.getState(), {
-      id: 'goal-detail:reading', label: 'Astra', prompt: 'Help me with my reading goal',
+      id: 'goal-detail:reading', label: 'Orbit', prompt: 'Help me with my reading goal',
     })
     mocks.fetch.mockResolvedValue(sseResponse(finalFrame(makeChatResponse())))
     const { result } = renderHook(() => useChatComposer({ pathname }))
@@ -3346,7 +3346,7 @@ describe('web useChatComposer streaming send', () => {
     mocks.state.detail = makeHabitDetail()
     useChatStore.setState({ draft: 'Unsent note', draftHydrated: true })
     prepareChatRequest(useChatStore.getState(), {
-      id: 'goal-detail:reading', label: 'Astra', prompt: 'Help me with my reading goal',
+      id: 'goal-detail:reading', label: 'Orbit', prompt: 'Help me with my reading goal',
     })
     const request = useChatStore.getState().contextualSuggestion
     const stream = controlledSseResponse()
@@ -3360,7 +3360,7 @@ describe('web useChatComposer streaming send', () => {
       stream.close()
     })
     await waitFor(() => expect(useChatStore.getState().messages.at(-1)?.content).toBe('Hi there'))
-    act(() => useUIStore.getState().setAstraConversationOpen(false))
+    act(() => useUIStore.getState().setAiConversationOpen(false))
     rerender({ pathname })
     const chips = result.current.composerProps.suggestions.map(chip => chip.id)
     expect(chips).toContain(expectedChip)
@@ -3374,7 +3374,7 @@ describe('web useChatComposer streaming send', () => {
     mocks.state.detail = makeHabitDetail()
     useChatStore.setState({ draft: 'Unsent note', draftHydrated: true })
     prepareChatRequest(useChatStore.getState(), {
-      id: 'goal-detail:reading', label: 'Astra', prompt: 'Help me with my reading goal',
+      id: 'goal-detail:reading', label: 'Orbit', prompt: 'Help me with my reading goal',
     })
     const request = useChatStore.getState().contextualSuggestion
     mocks.fetch
@@ -3398,7 +3398,7 @@ describe('web useChatComposer streaming send', () => {
     mocks.state.detail = makeHabitDetail()
     useChatStore.setState({ draft: 'Unsent note', draftHydrated: true })
     prepareChatRequest(useChatStore.getState(), {
-      id: 'goal-detail:reading', label: 'Astra', prompt: 'Help me with my reading goal',
+      id: 'goal-detail:reading', label: 'Orbit', prompt: 'Help me with my reading goal',
     })
     const request = useChatStore.getState().contextualSuggestion
     const stream = controlledSseResponse()
@@ -3407,7 +3407,7 @@ describe('web useChatComposer streaming send', () => {
     act(() => { result.current.composerProps.suggestions[0]?.onSelect() })
     await waitFor(() => expect(mocks.fetch).toHaveBeenCalledOnce())
     act(() => prepareChatRequest(useChatStore.getState(), {
-      id, label: 'Astra', prompt: 'Help me with the newly selected goal',
+      id, label: 'Orbit', prompt: 'Help me with the newly selected goal',
     }))
     const newerRequest = useChatStore.getState().contextualSuggestion
     expect(newerRequest).not.toBe(request)
@@ -3426,7 +3426,7 @@ describe('web useChatComposer streaming send', () => {
     mocks.state.detail = makeHabitDetail()
     useChatStore.setState({ draft: 'Unsent note', draftHydrated: true })
     prepareChatRequest(useChatStore.getState(), {
-      id: 'goal-detail:reading', label: 'Astra', prompt: 'Help me with my reading goal',
+      id: 'goal-detail:reading', label: 'Orbit', prompt: 'Help me with my reading goal',
     })
     const request = useChatStore.getState().contextualSuggestion
     mocks.fetch.mockResolvedValue(sseResponse(finalFrame(makeChatResponse())))
@@ -3511,7 +3511,7 @@ describe('web useChatComposer streaming send', () => {
     const requestBody = mocks.fetch.mock.calls[0]![1].body as FormData
     expect(requestBody.get('message')).toContain('Ler')
     expect(requestBody.get('message')).toBe(prompt)
-    expect(useUIStore.getState().astraConversationOpen).toBe(true)
+    expect(useUIStore.getState().aiConversationOpen).toBe(true)
   })
 
   it('sends the first habit detail chip as a pause request', async () => {

@@ -213,7 +213,7 @@ function ComposerStatus({ props, tokens, focusTarget }: Readonly<{ props: Compos
 }
 
 function useVoiceAnnouncement(props: ComposerProps) {
-  const covered = useUIStore(state => state.astraConversationOpen) && Boolean(props.onOpenConversation)
+  const covered = useUIStore(state => state.aiConversationOpen) && Boolean(props.onOpenConversation)
   const word = props.state === 'recording' || props.state === 'transcribing' ? props.voiceWords[props.state] : null
   const announced = useRef(word)
   useEffect(() => {
@@ -562,7 +562,7 @@ export function Composer(props: Readonly<MobileComposerProps>) {
 
   const focusTarget = useRef<TextInput>(null)
   useEffect(() => registerComposerInput(focusTarget), [])
-  const conversationOpen = useUIStore(state => state.astraConversationOpen)
+  const conversationOpen = useUIStore(state => state.aiConversationOpen)
   const opensConversation = Boolean(props.onOpenConversation)
   const returnFocusPending = useRef(false)
   useEffect(() => {

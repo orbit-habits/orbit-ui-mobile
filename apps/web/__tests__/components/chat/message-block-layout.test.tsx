@@ -1,4 +1,4 @@
-import { makeAstraPlan } from '@orbit/shared/test-support/astra-plan-fixtures'
+import { makeAiPlan } from '@orbit/shared/test-support/ai-plan-fixtures'
 import { appStyleSource } from '@/__tests__/support/app-style-source'
 import { useChatStore } from '@/stores/chat-store'
 import { chatMessageSchema } from '@orbit/shared/types/chat'
@@ -17,7 +17,7 @@ import pt from '@orbit/shared/i18n/pt-BR.json'
 import { makeHeldHabitMessage } from '@orbit/shared/test-support/chat-fixtures'
 import { makeProactiveBlockItem, proactiveBlockCases, chatBlockLayoutCases, makeChatBlockLayoutMessage, chatPartsLayoutCases, makeChatPartsLayoutMessage } from '@orbit/shared/test-support/chat-block-layout'
 import { MessageBubble } from '@/components/chat/message-bubble'
-import { AstraConversation } from '@/components/chat/conversation'
+import { AiConversation } from '@/components/chat/conversation'
 import { settleAnimations } from '@/e2e/layout/settle-animations'
 import { loadAppFonts } from '@/__tests__/support/app-fonts'
 import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch } from '@/__tests__/support/chromium'
@@ -70,11 +70,11 @@ function expectBlocksSpaced(geometry: SpacedGeometry) {
   }
 }
 
-type ChatController = Parameters<typeof AstraConversation>[0]['chat']
+type ChatController = Parameters<typeof AiConversation>[0]['chat']
 const cases = [390, 412, 480, 600, 840, 1100, 1280, 1352].flatMap(width => ['en', 'pt-BR'].flatMap(locale =>
   chatBlockLayoutCases.flatMap(scenario => [true, false].map(prose => ({ width, locale, scenario, prose, kind: scenario.kind })))))
 
-describe('Astra block layout in Chromium', () => {
+describe('Orbit block layout in Chromium', () => {
   let browserLaunch: BrowserLaunch | undefined
   let browser: Browser
   let stylesheet: string
@@ -89,7 +89,7 @@ describe('Astra block layout in Chromium', () => {
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
 
   it.each([412, 1352].flatMap(width => ['en', 'pt-BR'].map(locale => ({ width, locale }))))('keeps the live plan in the reply column without moving earlier content at $width in $locale', async ({ width, locale }) => {
-    const plan = makeAstraPlan(locale)
+    const plan = makeAiPlan(locale)
     const reply = makeHeldHabitMessage({ id: 'planned', content: 'Checking your routine.', pendingOperations: [], plan, toolSteps: [{ domain: 'habits', access: 'read' }] })
     const person = makeHeldHabitMessage({ id: 'request', role: 'user', content: 'Check my routine', pendingOperations: [] })
     const chat = {
@@ -100,18 +100,18 @@ describe('Astra block layout in Chromium', () => {
         words: { placeholder: en.shell.composer.placeholder, send: en.shell.composer.send, clear: en.shell.composer.clear, actions: en.shell.composer.actions, suggestionsLabel: en.shell.composer.suggestionsLabel },
       },
     } as unknown as ChatController
-    const surface = () => <NextIntlClientProvider locale={locale} messages={locale === 'en' ? en : pt}><div style={{ height: 915, width: width >= 1024 ? 740 : width }}><AstraConversation chat={chat} /></div></NextIntlClientProvider>
+    const surface = () => <NextIntlClientProvider locale={locale} messages={locale === 'en' ? en : pt}><div style={{ height: 915, width: width >= 1024 ? 740 : width }}><AiConversation chat={chat} /></div></NextIntlClientProvider>
     const { container, rerender } = render(surface())
-    expect(container.querySelectorAll('[data-astra-plan]')).toHaveLength(1)
+    expect(container.querySelectorAll('[data-ai-plan]')).toHaveLength(1)
     expect(container.querySelector('[data-thinking-trace]')).toBeNull()
-    expect(container.querySelector('[data-astra-pending]')).toBeNull()
-    const planNode = container.querySelector('[data-astra-plan]')
+    expect(container.querySelector('[data-ai-pending]')).toBeNull()
+    const planNode = container.querySelector('[data-ai-plan]')
     const page = await browser.newPage({ viewport: { width, height: 915 }, reducedMotion: 'reduce' })
     try {
       await page.setContent(`<style>${stylesheet}</style><main>${container.innerHTML}</main>`)
       await loadAppFonts(page)
       const before = await page.locator('article').first().boundingBox()
-      const bounds = await page.locator('[data-astra-plan]').boundingBox()
+      const bounds = await page.locator('[data-ai-plan]').boundingBox()
       const replyBounds = await page.locator('article').last().boundingBox()
       expect(bounds!.x).toBeCloseTo(replyBounds!.x, 1)
       expect(bounds!.width).toBeCloseTo(replyBounds!.width, 1)
@@ -120,11 +120,11 @@ describe('Astra block layout in Chromium', () => {
         chat.messages = [person, { ...reply, plan: { ...plan, steps: plan.steps.map(step => ({ ...step, status })) } }]
         if (status === 'done') { chat.streamingMessageId = null; chat.activeSteps = [] }
         rerender(surface())
-        expect(container.querySelector('[data-astra-plan]')).toBe(planNode)
+        expect(container.querySelector('[data-ai-plan]')).toBe(planNode)
         expect(container.querySelector('[data-thinking-trace]')).toBeNull()
         await page.locator('main').evaluate((element, markup) => { element.innerHTML = markup }, container.innerHTML)
         expect(await page.locator('article').first().boundingBox()).toEqual(before)
-        const updated = await page.locator('[data-astra-plan]').boundingBox()
+        const updated = await page.locator('[data-ai-plan]').boundingBox()
         expect(updated!.y).toBeCloseTo(bounds!.y, 1)
         expect(updated!.width).toBeCloseTo(bounds!.width, 1)
         expect(await page.getByRole('progressbar').getAttribute('aria-valuenow')).toBe(status === 'done' ? '2' : '0')
@@ -174,10 +174,10 @@ describe('Astra block layout in Chromium', () => {
       },
     } as unknown as ChatController
     const { container } = render(<NextIntlClientProvider locale="en" messages={en}>
-      <div style={{ height: 915, width: width >= 1024 ? 740 : width }}><AstraConversation chat={chat} /></div>
+      <div style={{ height: 915, width: width >= 1024 ? 740 : width }}><AiConversation chat={chat} /></div>
     </NextIntlClientProvider>)
     const turns = [...container.querySelectorAll('article')]
-    expect(container.querySelectorAll('[data-astra-avatar]')).toHaveLength(0)
+    expect(container.querySelectorAll('[data-ai-avatar]')).toHaveLength(0)
     expect(turns.map(turn => turn.querySelectorAll('[data-conversation-block]:not([data-conversation-block] [data-conversation-block])').length)).toEqual([0, 2, 0, 2, 0])
     expect(turns.map(turn => container.querySelector(`#${CSS.escape(turn.getAttribute('aria-labelledby')!)}`)?.textContent))
       .toEqual(['Orbit', 'Orbit', 'You', 'Orbit', 'Orbit'])
@@ -249,7 +249,7 @@ describe('Astra block layout in Chromium', () => {
         },
       } as unknown as ChatController
       const surface = (controller: ChatController) => <NextIntlClientProvider locale="en" messages={en}>
-        <div style={{ height: 915, width: width >= 1024 ? 740 : width }}><AstraConversation chat={controller} /></div>
+        <div style={{ height: 915, width: width >= 1024 ? 740 : width }}><AiConversation chat={controller} /></div>
       </NextIntlClientProvider>
       const { container, rerender } = render(surface(chat))
       const runningTraces = container.querySelectorAll('[data-thinking-trace]').length
@@ -314,7 +314,7 @@ describe('Astra block layout in Chromium', () => {
       },
     } as unknown as ChatController
     const surface = (controller: ChatController) => <NextIntlClientProvider locale="pt-BR" messages={pt}>
-      <div style={{ height: 915, width: 740 }}><AstraConversation chat={controller} /></div>
+      <div style={{ height: 915, width: 740 }}><AiConversation chat={controller} /></div>
     </NextIntlClientProvider>
     const { container, rerender } = render(surface(chat))
     rerender(surface({ ...chat, messages: [makeChatBlockLayoutMessage(scenario, false)] }))
@@ -360,7 +360,7 @@ describe('Astra block layout in Chromium', () => {
       },
     } as unknown as ChatController
     const { container } = render(<NextIntlClientProvider locale={locale} messages={messages}>
-      <div style={{ height: 915, width: width >= 1024 ? 740 : width }}><AstraConversation chat={chat} /></div>
+      <div style={{ height: 915, width: width >= 1024 ? 740 : width }}><AiConversation chat={chat} /></div>
     </NextIntlClientProvider>)
     const page = await browser.newPage({ viewport: { width, height: 915 } })
     try {

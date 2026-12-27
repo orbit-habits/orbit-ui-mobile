@@ -16,7 +16,7 @@ export function FirstSteps({ onCreate, onLog }: Readonly<{ onCreate: () => void;
   const setup = useSetupSteps(true)
   if (!setup) return null
   const total = setup.items.length
-  const go = { createHabit: onCreate, logHabit: onLog, tryAstra: () => useUIStore.getState().setAstraConversationOpen(true) }
+  const go = { createHabit: onCreate, logHabit: onLog, tryAi: () => useUIStore.getState().setAiConversationOpen(true) }
   const note = [kitType.note, { color: tokens.fg3 }]
   return (
     <View testID="first-steps">

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { Platform, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
-import { createAstraAllowanceTranslator, plural, type AstraAllowance } from '@orbit/shared/utils'
+import { createAiAllowanceTranslator, plural, type AiAllowance } from '@orbit/shared/utils'
 import { splitTitle } from '@orbit/shared/utils/split-title'
 import { getStoreName } from '@orbit/shared/utils/store-name'
 import type { SubscriptionPlans } from '@orbit/shared/types/subscription'
@@ -16,11 +16,11 @@ import { buildTiers } from './plan-tiers'
 import { Deal, Deals, HasList, PlanLink } from './pro-parts'
 import type { SubscriptionInterval, UpgradeTextFn } from './types'
 
-const OUTCOMES = ['astra', 'calendar', 'retrospective', 'noticing'] as const
+const OUTCOMES = ['ai', 'calendar', 'retrospective', 'noticing'] as const
 
 export interface PlansScreenProps {
   top: ReactNode
-  profile: ({ isTrialActive?: boolean; aiMessagesUsed?: number; aiMessagesLimit?: number } & AstraAllowance) | null
+  profile: ({ isTrialActive?: boolean; aiMessagesUsed?: number; aiMessagesLimit?: number } & AiAllowance) | null
   dateHint?: string
   plans: SubscriptionPlans | null
   isLoadingPlans: boolean
@@ -64,7 +64,7 @@ function PlansWays({ failed, ready, isOnline, pending, checkoutDisabled, selecte
 
 function AllowanceFacts({ profile, t }: Readonly<{ profile: PlansScreenProps['profile']; t: UpgradeTextFn }>) {
   const { i18n } = useTranslation()
-  const allowanceText = createAstraAllowanceTranslator(t, profile, i18n.language)
+  const allowanceText = createAiAllowanceTranslator(t, profile, i18n.language)
   return (
     <View accessibilityLabel={t('upgrade.convert.allowanceLabel')} style={{ gap: 12 }}>
       <Facts>

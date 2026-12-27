@@ -15,7 +15,7 @@ const exportedSettingsSchema = z.object({
   themePreference: z.string().nullable(),
   colorScheme: z.string().nullable(),
   aiSummaryEnabled: z.boolean(),
-  proactiveAstraEnabled: z.boolean(),
+  proactiveAiEnabled: z.boolean(),
   mascotMotionEnabled: z.boolean().optional(),
 })
 

@@ -7,14 +7,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import en from '@orbit/shared/i18n/en.json'
 import type { ChatMessage } from '@orbit/shared/types/chat'
 import { makeHeldHabitMessage, questionBlockFixture } from '@orbit/shared/test-support/chat-fixtures'
-import { AstraConversation } from '@/components/chat/conversation'
+import { AiConversation } from '@/components/chat/conversation'
 
 vi.mock('next/navigation', () => { const router = { push: vi.fn() }; return { useRouter: () => router } })
 vi.mock('@/hooks/use-conversation-history', () => ({
   useConversationHistory: () => ({ failed: null, confirmationOpen: false, requestDelete: vi.fn(), cancelDelete: vi.fn(), confirmDelete: vi.fn(), loadEarlier: vi.fn(), retry: vi.fn() }),
 }))
 
-type ChatController = Parameters<typeof AstraConversation>[0]['chat']
+type ChatController = Parameters<typeof AiConversation>[0]['chat']
 
 const words = en.shell.composer
 const suggestions = [
@@ -33,7 +33,7 @@ function chatWith(message: ChatMessage): ChatController {
 }
 
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-const screenOf = (chat: ChatController) => <QueryClientProvider client={client}><NextIntlClientProvider locale="en" messages={en}><div style={{ height: 915, width: 740 }}><AstraConversation chat={chat} /></div></NextIntlClientProvider></QueryClientProvider>
+const screenOf = (chat: ChatController) => <QueryClientProvider client={client}><NextIntlClientProvider locale="en" messages={en}><div style={{ height: 915, width: 740 }}><AiConversation chat={chat} /></div></NextIntlClientProvider></QueryClientProvider>
 const suggestionLine = () => screen.queryByRole('group', { name: words.suggestionsLabel }) ?? screen.queryByText(suggestions[0]!.label)
 
 afterEach(cleanup)

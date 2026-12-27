@@ -22,7 +22,7 @@ import {
   getHabitDisplayStartDate,
   getHabitFormFlags,
   hasHabitFormProposal,
-  isHabitAstraLimitReached,
+  isHabitAiLimitReached,
   normalizeHabitFormData,
   releaseHabitPhraseOwnership,
   requestHabitFormProposal,
@@ -468,14 +468,14 @@ describe('habit form helpers', () => {
     expect(buildHabitUnderstandingSentence([], [], true, 'Year', 2, '', locale, translate)).toBe(pluralYear)
   })
 
-  it('tracks proposal visibility, Astra limits and reminder labels', () => {
+  it('tracks proposal visibility, Orbit limits and reminder labels', () => {
     const proposal = { ...EMPTY_HABIT_FORM_PROPOSAL, checklist: true }
     const translate = (key: string) => key
 
     expect(hasHabitFormProposal(EMPTY_HABIT_FORM_PROPOSAL)).toBe(false)
     expect(hasHabitFormProposal(proposal)).toBe(true)
-    expect(isHabitAstraLimitReached(4, 5)).toBe(false)
-    expect(isHabitAstraLimitReached(5, 5)).toBe(true)
+    expect(isHabitAiLimitReached(4, 5)).toBe(false)
+    expect(isHabitAiLimitReached(5, 5)).toBe(true)
     expect(formatHabitReminderLabel(0, translate)).toBe('habits.form.reminderAtTime')
     expect(formatHabitReminderLabel(31, translate)).toBe('31 habits.form.reminderMinutes')
     expect(formatHabitReminderLabel(61, translate)).toBe('61 habits.form.reminderMinutes')
@@ -533,7 +533,7 @@ describe('habit form helpers', () => {
       },
     })
 
-    await controller.askAstra()
+    await controller.askAi()
 
     expect(setOwnership).not.toHaveBeenCalled()
     expect(updateProposal).not.toHaveBeenCalled()
@@ -565,7 +565,7 @@ describe('habit form helpers', () => {
       },
     })
 
-    await controller.askAstra()
+    await controller.askAi()
     expect(proposal).toBe(proposed)
     expect(ownership).toEqual({ cadence: false, dueTime: false })
 
@@ -895,7 +895,7 @@ describe('habit form helpers', () => {
       },
     })
 
-    await controller.askAstra()
+    await controller.askAi()
     expect(action).not.toHaveBeenCalled()
     expect(proposal).toBe(EMPTY_HABIT_FORM_PROPOSAL)
     controller.toggleDay('Friday')
@@ -938,7 +938,7 @@ describe('habit form helpers', () => {
 
     choose(controller)
     expect(ownership).toEqual({ cadence: false, dueTime: false, chose: { [field]: true } })
-    await controller.askAstra()
+    await controller.askAi()
     expect(ownership).toEqual({ cadence: false, dueTime: false, chose: { [field]: true } })
   })
 

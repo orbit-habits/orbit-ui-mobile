@@ -87,7 +87,7 @@ function goalMenuItems(goal: Goal, t: (key: string) => string): MenuItem[] {
     { id: 'edit', label: t('goals.detail.edit'), icon: 'pencil' },
     goal.status === 'Active' ? { id: 'complete', label: t('goals.detail.markCompleted'), icon: 'flag' } : { id: 'reactivate', label: t('goals.detail.reactivate'), icon: 'refresh' },
     ...(goal.status === 'Active' ? [{ id: 'abandon', label: t('goals.detail.markAbandoned'), icon: 'archive' }] : []),
-    { id: 'review', label: t('goals.detail.askAstraEyebrow'), icon: 'astra' },
+    { id: 'review', label: t('goals.detail.askAiEyebrow'), icon: 'ai' },
     { id: 'delete', label: t('goals.detail.delete'), icon: 'trash', destructive: true },
   ]
 }
@@ -162,10 +162,10 @@ export function GoalPage({ goalId, onBack }: Readonly<{ goalId: string; onBack: 
   if (mode === 'edit') return <GuidedGoalEditFlow goal={goal} onClose={() => setMode('page')} />
   if (mode === 'add') return <GoalProgressSentence goal={goal} refetch={detail.refetch} onClose={() => setMode('page')} />
   if (goal.status === 'Active' && goal.progressPercentage >= 100 && !later) return <Reached actions={actions} onLater={() => setLater(true)} onBack={onBack} />
-  const openAstra = () => {
-    const request = { id: `goal-detail:${goal.id}`, label: t('nav.astra'), prompt: t('goals.detail.askAstraSeedDefault', { title: goal.title }) }
+  const openAi = () => {
+    const request = { id: `goal-detail:${goal.id}`, label: t('nav.ai'), prompt: t('goals.detail.askAiSeedDefault', { title: goal.title }) }
     prepareChatRequest(useChatStore.getState(), request)
-    useUIStore.getState().setAstraConversationOpen(true)
+    useUIStore.getState().setAiConversationOpen(true)
   }
   const confirmDelete = async () => {
     setDeleting(false)
@@ -197,6 +197,6 @@ export function GoalPage({ goalId, onBack }: Readonly<{ goalId: string; onBack: 
       <ConfirmSheet open={deleting} destructive title={t('progressSun.deleteGoalTitle')} message={t('goals.detail.deleteNamed', { title: goal.title })} confirmLabel={t('goals.detail.delete')} onCancel={() => setDeleting(false)} onConfirm={() => void confirmDelete()} />
     </>
   )
-  const top = <TopBar onBack={onBack} backLabel={t('progressScreen.back')} tools={<GoalMenu goal={goal} actions={actions} run={{ edit: () => setMode('edit'), review: openAstra, remove: () => setDeleting(true) }}><IconButton label={t('habits.actions.more')}><MoreVertical size={20} strokeWidth={2} aria-hidden="true" /></IconButton></GoalMenu>} />
+  const top = <TopBar onBack={onBack} backLabel={t('progressScreen.back')} tools={<GoalMenu goal={goal} actions={actions} run={{ edit: () => setMode('edit'), review: openAi, remove: () => setDeleting(true) }}><IconButton label={t('habits.actions.more')}><MoreVertical size={20} strokeWidth={2} aria-hidden="true" /></IconButton></GoalMenu>} />
   return <PageScreen top={top} talk scene={{ act: 'stairs', options: { target: 'step', now: Math.max(0, goalClimb(goal).on - 1) } }} {...pageParts(wide, main, rest)} />
 }

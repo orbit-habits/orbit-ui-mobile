@@ -364,7 +364,7 @@ describe('conversationMascotState', () => {
 
   it.each([
     [{ isOnline: true, atMessageLimit: false }, null],
-    [{ isOnline: false, atMessageLimit: true }, 'todayAstra.guided.offline'],
+    [{ isOnline: false, atMessageLimit: true }, 'todayAi.guided.offline'],
     [{ isOnline: true, atMessageLimit: true }, 'conversation.restLimit'],
     [{ isOnline: true, atMessageLimit: false, dailyBudgetReached: true }, 'conversation.restLimit'],
   ] as const)('gives the reason of the rest in the first person: %o', (state, expected) => {

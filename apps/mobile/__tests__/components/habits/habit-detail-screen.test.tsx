@@ -103,7 +103,7 @@ function asLeaf() {
 }
 
 function rescueCards(root: TestNode): TestNode[] {
-  return root.findAll((node: TestNode) => typeof node.type === 'string' && node.props.role === 'group' && node.props.accessibilityLabel === 'habits.form.proposedByAstra')
+  return root.findAll((node: TestNode) => typeof node.type === 'string' && node.props.role === 'group' && node.props.accessibilityLabel === 'habits.form.proposedByAi')
 }
 
 function openRescueGate() {
@@ -183,7 +183,7 @@ vi.mock('react-i18next', () => ({
       if (key === 'habits.detail.logDateConfirmUnlogMessage') return `Undo ${values?.name}: ${values?.date}`
       if (key === 'habits.detail.logDateQuestion' || key === 'habits.detail.logDateUnlogQuestion') return `${key}|${values?.name}|${values?.date}`
       if (key === 'habits.detail.summaryAt') return `${values?.summary} at ${values?.time}`
-      if (key === 'habits.detail.askAstraSeedDefault') return `${key}:${JSON.stringify({ title: values?.title })}`
+      if (key === 'habits.detail.askAiSeedDefault') return `${key}:${JSON.stringify({ title: values?.title })}`
       if (key === 'habits.detail.calendarLabel') return `Atividade do hábito em ${values?.month}`
       return key
     },
@@ -412,7 +412,7 @@ vi.mock('@/components/ui/list-row', async (importOriginal) => {
   ListRow: (props: React.ComponentProps<typeof import('@/components/ui/list-row')['ListRow']>) => {
     if (mocks.realListRows) return <actual.ListRow {...props} />
     const { title, description, value, trailing, chevron, onClick, icon, expanded, controls, toggle } = props
-    return title === 'habits.detail.askAstra' ? <actual.ListRow {...props} /> : React.createElement('ListRow', { title, description, value, chevron, onClick, icon: typeof icon === 'string' ? icon : undefined, expanded, controls, toggle },
+    return title === 'habits.detail.askAi' ? <actual.ListRow {...props} /> : React.createElement('ListRow', { title, description, value, chevron, onClick, icon: typeof icon === 'string' ? icon : undefined, expanded, controls, toggle },
     toggle ? React.createElement('Switch', { testID: title === 'habits.detail.slipAlert' ? 'slip-alert-switch' : title, label: title, checked: toggle.checked, onChange: toggle.onChange }, React.createElement('Text', {}, title)) : onClick ? React.createElement('Pressable', { accessibilityRole: 'button', accessibilityLabel: title, accessibilityState: { expanded }, onPress: onClick }, React.createElement('Text', {}, title)) : null,
     trailing)
   },
@@ -929,7 +929,7 @@ describe('HabitDetailScreen', () => {
     TestRenderer.act(() => { tree = TestRenderer.create(<HabitDetailScreen habitId="habit-1" />) })
     const proposal = rescueCards(tree.root)[0]!
     expect(textsOf(proposal)).toEqual([
-      'habits.form.proposedByAstra',
+      'habits.form.proposedByAi',
       'Thu, Aug 20 · 07:30',
       'dates.daysShort.tuesday, dates.daysShort.thursday',
       'Walk before work.',
@@ -1721,16 +1721,16 @@ describe('HabitDetailScreen', () => {
     TestRenderer.act(() => tree.unmount())
   })
 
-  it.each(['', 'My draft'])('opens Astra about the habit from the menu, preserving draft %s', (draft) => {
+  it.each(['', 'My draft'])('opens Orbit about the habit from the menu, preserving draft %s', (draft) => {
     useChatStore.getState().setDraft(draft)
     useChatStore.getState().setContextualSuggestion(null)
-    useUIStore.getState().setAstraConversationOpen(false)
+    useUIStore.getState().setAiConversationOpen(false)
     let tree!: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => { tree = TestRenderer.create(<HabitDetailScreen habitId="habit-1" />) })
     const menu = tree.root.findAll((node: TestNode) => typeof node.props.onSelect === 'function' && Array.isArray(node.props.items))[0]!
     TestRenderer.act(() => menu.props.onSelect('review'))
-    expect(useUIStore.getState().astraConversationOpen).toBe(true)
-    const prompt = 'habits.detail.askAstraSeedDefault:{"title":"Read"}'
+    expect(useUIStore.getState().aiConversationOpen).toBe(true)
+    const prompt = 'habits.detail.askAiSeedDefault:{"title":"Read"}'
     if (draft) {
       expect(useChatStore.getState().draft).toBe(draft)
       expect(useChatStore.getState().contextualSuggestion).toMatchObject({ id: 'habit-detail:review:habit-1', prompt })
@@ -2102,7 +2102,7 @@ describe('HabitDetailScreen', () => {
     expect(findPillButton(proposal, 'habits.reschedule.dismiss')?.props.disabled).toBe(true)
   })
 
-  it('offers Pro and Not now on the free rescue card without asking Astra', () => {
+  it('offers Pro and Not now on the free rescue card without asking Orbit', () => {
     openRescueGate()
     mocks.hasProAccess = false
     let tree!: ReturnType<typeof TestRenderer.create>

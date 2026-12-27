@@ -237,7 +237,7 @@ const LAST_WRITE_WINS_TYPES = new Set<string>([
   'setThemePreference',
   'setTimeZone',
   'setAiSummary',
-  'setProactiveAstra',
+  'setProactiveAi',
   'setMascotMotion',
   'completeOnboarding',
   'dismissCalendarPrompt',

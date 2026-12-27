@@ -4,12 +4,12 @@ import { useChatStore } from '@/stores/chat-store'
 import { createChatThreadScroll } from '@orbit/shared/hooks'
 import React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { AstraConversation } from '@/components/chat/conversation'
+import { AiConversation } from '@/components/chat/conversation'
 import { useUIStore } from '@/stores/ui-store'
 
 vi.mock('react-i18next', () => ({
   initReactI18next: { type: '3rdParty', init: () => {} },
-  useTranslation: () => ({ t: (key: string) => key === 'chat.title' ? 'Astra' : key, i18n: { language: 'pt-BR' } }),
+  useTranslation: () => ({ t: (key: string) => key === 'chat.title' ? 'Orbit' : key, i18n: { language: 'pt-BR' } }),
 }))
 
 vi.mock('@/lib/api-client', () => ({
@@ -49,7 +49,7 @@ vi.mock('@/hooks/use-overlay-back', () => ({
 
 const TestRenderer = require('react-test-renderer') as typeof import('react-test-renderer')
 
-type ChatController = Parameters<typeof AstraConversation>[0]['chat']
+type ChatController = Parameters<typeof AiConversation>[0]['chat']
 
 function buildChat(): ChatController {
   return {
@@ -79,7 +79,7 @@ function buildChat(): ChatController {
 function render() {
   let tree!: ReturnType<typeof TestRenderer.create>
   void TestRenderer.act(() => {
-    tree = TestRenderer.create(<AstraConversation chat={buildChat()} />)
+    tree = TestRenderer.create(<AiConversation chat={buildChat()} />)
   })
   return tree
 }
@@ -88,14 +88,14 @@ function hosts(tree: ReturnType<typeof TestRenderer.create>) {
   return tree.root.findAll((node) => typeof node.type === 'string')
 }
 
-describe('AstraConversation header (mobile)', () => {
+describe('AiConversation header (mobile)', () => {
   afterEach(() => {
-    useUIStore.getState().setAstraConversationOpen(false)
+    useUIStore.getState().setAiConversationOpen(false)
     overlayBack.handler = null
   })
 
   it('closes the conversation from the back arrow of the top bar', () => {
-    useUIStore.getState().setAstraConversationOpen(true)
+    useUIStore.getState().setAiConversationOpen(true)
     const tree = render()
 
     const close = hosts(tree).filter(
@@ -107,25 +107,25 @@ describe('AstraConversation header (mobile)', () => {
       (close[0]!.props.onPress as () => void)()
     })
 
-    expect(useUIStore.getState().astraConversationOpen).toBe(false)
+    expect(useUIStore.getState().aiConversationOpen).toBe(false)
   })
 
   it('still closes the conversation on the Android back button', () => {
-    useUIStore.getState().setAstraConversationOpen(true)
+    useUIStore.getState().setAiConversationOpen(true)
     render()
 
     void TestRenderer.act(() => {
       overlayBack.handler?.()
     })
 
-    expect(useUIStore.getState().astraConversationOpen).toBe(false)
+    expect(useUIStore.getState().aiConversationOpen).toBe(false)
   })
 })
 
 it.each([["I'm back|at midnight", "I'm back|at midnight"], ['How can I help', 'How can|I help']])('draws the title "%s" of the message limit in two lines', (limitTitle, lines) => {
   const chat = { ...buildChat(), isOnline: true, atMessageLimit: true, limitTitle, limitLine: '' }
   let tree!: ReturnType<typeof TestRenderer.create>
-  void TestRenderer.act(() => { tree = TestRenderer.create(<AstraConversation chat={chat} />) })
+  void TestRenderer.act(() => { tree = TestRenderer.create(<AiConversation chat={chat} />) })
   expect(hosts(tree).find((node) => String(node.type) === 'ChatEmptyStateStub')!.props.title).toBe(lines)
   void TestRenderer.act(() => tree.unmount())
 })
@@ -139,7 +139,7 @@ it('opens and reopens the proactive message without following a previous streami
   const scroll = vi.fn()
   __setScrollToImpl(scroll)
   let tree!: ReturnType<typeof TestRenderer.create>
-  void TestRenderer.act(() => { tree = TestRenderer.create(<AstraConversation chat={chat} />) })
+  void TestRenderer.act(() => { tree = TestRenderer.create(<AiConversation chat={chat} />) })
   try {
     const list = tree.root.findAll((node) => String(node.type) === 'FlatList')[0]!
     void TestRenderer.act(() => (list.props.onContentSizeChange as () => void)())
@@ -159,7 +159,7 @@ it('opens the summary at the end of an existing thread with its AI disclosure', 
   useChatStore.getState().openDailySummary('2026-08-29', 'First sentence. Full guidance.')
   const chat = { ...buildChat(), messages: useChatStore.getState().messages, showSuggestions: false }
   let tree!: ReturnType<typeof TestRenderer.create>
-  await TestRenderer.act(() => { tree = TestRenderer.create(<AstraConversation chat={chat} />) })
+  await TestRenderer.act(() => { tree = TestRenderer.create(<AiConversation chat={chat} />) })
   expect(chat.threadScroll.isFollowing()).toBe(true)
   expect(hosts(tree).filter((node) => String(node.type) === 'ChatEmptyStateStub')).toHaveLength(0)
   const list = hosts(tree).find((node) => String(node.type) === 'FlatList')!
@@ -171,7 +171,7 @@ it('opens the summary at the end of an existing thread with its AI disclosure', 
   expect(list.props.ListFooterComponent).toBeTruthy()
   let footer!: ReturnType<typeof TestRenderer.create>
   await TestRenderer.act(() => { footer = TestRenderer.create(list.props.ListFooterComponent as React.ReactElement) })
-  const disclosure = hosts(footer).filter((node) => node.props.testID === 'astra-ai-disclosure')
+  const disclosure = hosts(footer).filter((node) => node.props.testID === 'ai-ai-disclosure')
   expect(disclosure).toHaveLength(1)
   expect(disclosure[0]!.props.children).toBe('aiDisclosure.notMedicalAdvice')
 })

@@ -164,9 +164,9 @@ export interface UIStoreState {
   /** Transient shell state. These values are deliberately excluded from persistence. */
   calendarHasError: boolean;
   setCalendarHasError: (hasError: boolean) => void;
-  astraConversationOpen: boolean;
-  astraEntryPointIntent: 'support' | undefined;
-  setAstraConversationOpen: (open: boolean, entryPointIntent?: 'support') => void;
+  aiConversationOpen: boolean;
+  aiEntryPointIntent: 'support' | undefined;
+  setAiConversationOpen: (open: boolean, entryPointIntent?: 'support') => void;
 
   searchQuery: string;
   setSearchQuery: (query: string) => void;
@@ -179,7 +179,7 @@ export interface UIStoreState {
 }
 
 export function hasOpenPromptBlockingOverlay(state: UIStoreState): boolean {
-  return state.showCreateModal || state.astraConversationOpen || state.openOverlayIds.length > 0;
+  return state.showCreateModal || state.aiConversationOpen || state.openOverlayIds.length > 0;
 }
 
 export function getPersistedUIState(state: UIStoreState): PersistedUIState {
@@ -276,7 +276,7 @@ export function createUIStoreState(
       selectedHabitIds: state.selectedHabitIds.size === 0 ? state.selectedHabitIds : new Set<string>(),
       manuallySelectedIds: state.manuallySelectedIds.size === 0 ? state.manuallySelectedIds : new Set<string>(),
       showCreateModal: false,
-      astraConversationOpen: false,
+      aiConversationOpen: false,
     })),
 
     dailyStreakMomentDate: "",
@@ -502,11 +502,11 @@ export function createUIStoreState(
     },
     calendarHasError: false,
     setCalendarHasError: (calendarHasError) => set({ calendarHasError }),
-    astraConversationOpen: false,
-    astraEntryPointIntent: undefined,
-    setAstraConversationOpen: (open, entryPointIntent) => set({
-      astraConversationOpen: open,
-      astraEntryPointIntent: open ? entryPointIntent : undefined,
+    aiConversationOpen: false,
+    aiEntryPointIntent: undefined,
+    setAiConversationOpen: (open, entryPointIntent) => set({
+      aiConversationOpen: open,
+      aiEntryPointIntent: open ? entryPointIntent : undefined,
     }),
 
     searchQuery: "",

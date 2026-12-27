@@ -13,7 +13,7 @@ import { createRef } from 'react'
 import { buildComposerChips } from '@orbit/shared/chat'
 import { toComposerSuggestions, type ComposerProps } from '@orbit/shared/contracts/composer'
 import { createMockHabit, createMockProfile } from '@orbit/shared/__tests__/factories'
-import { AstraConversation } from '@/components/chat/conversation'
+import { AiConversation } from '@/components/chat/conversation'
 import { useChatStore } from '@/stores/chat-store'
 import { ChatEmptyState } from '@/components/chat/chat-empty-state'
 
@@ -79,8 +79,8 @@ describe('ChatEmptyState', () => {
     const chat = {
       threadScroll: createChatThreadScroll(), scrollToBottom: vi.fn(), chatContainerRef: createRef<HTMLDivElement>(), messages: [], activeSteps: [], showSuggestions: true,
       isTyping: false, streamingMessageId: null, canShowFollowUps: false, sendMessage, composerProps,
-    } as unknown as Parameters<typeof AstraConversation>[0]['chat']
-    render(<AstraConversation chat={chat} />)
+    } as unknown as Parameters<typeof AiConversation>[0]['chat']
+    render(<AiConversation chat={chat} />)
     return { sendMessage, suggestions }
   }
 

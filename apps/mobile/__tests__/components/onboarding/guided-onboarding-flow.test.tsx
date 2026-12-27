@@ -472,7 +472,7 @@ it('sends the suggestion the same body as the current flow', async () => {
   expect(heading(tree)).toContain(en.onboarding.flow.sentence.want)
   const emojiControl = hosts(tree).find((node) => node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === en.habits.form.emojiOpenPicker)!
   expect(visibleText(emojiControl)).toBe('🚶')
-  expect(emojiControl.props.accessibilityHint).toBe(en.habits.form.proposedByAstra)
+  expect(emojiControl.props.accessibilityHint).toBe(en.habits.form.proposedByAi)
 })
 
 function holdAnswer() {
@@ -551,7 +551,7 @@ it('shows the emoji of Orbit as proposed when the person chose a repeat while it
   await press(tree, en.onboarding.flow.continue)
   const emojiControl = hosts(tree).find((node) => node.props.accessibilityRole === 'button' && node.props.accessibilityLabel === en.habits.form.emojiOpenPicker)!
   expect(visibleText(emojiControl)).toBe('🚶')
-  expect(emojiControl.props.accessibilityHint).toBe(en.habits.form.proposedByAstra)
+  expect(emojiControl.props.accessibilityHint).toBe(en.habits.form.proposedByAi)
   await press(tree, en.onboarding.flow.create)
   expect(hosts(tree).some((node) => node.props.accessibilityRole === 'button' && textOf(node) === en.onboarding.flow.guided.remind.allow)).toBe(true)
 })

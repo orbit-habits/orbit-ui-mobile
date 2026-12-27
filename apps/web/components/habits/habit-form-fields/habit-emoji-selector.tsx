@@ -47,7 +47,7 @@ export function HabitEmojiSelector({ proposed = false, selectedEmoji, onSelect }
 
   return (
     <>
-      <ToolPill icon={selectedEmoji ? undefined : Smile} popup proposed={proposed} hint={proposed ? t('habits.form.proposedByAstra') : undefined} name={t('habits.form.emojiOpenPicker')} onPress={() => setPickerOpen(true)}>{selectedEmoji || t('habits.form.emoji')}</ToolPill>
+      <ToolPill icon={selectedEmoji ? undefined : Smile} popup proposed={proposed} hint={proposed ? t('habits.form.proposedByAi') : undefined} name={t('habits.form.emojiOpenPicker')} onPress={() => setPickerOpen(true)}>{selectedEmoji || t('habits.form.emoji')}</ToolPill>
 
       {pickerOpen ? <Sheet ref={sheetRef} open title={t('habits.form.emojiPickerTitle')} onClose={hidePicker} headerAccessory={selectedEmoji ? (
         <div className="flex items-center gap-2">

@@ -58,9 +58,9 @@ export function CalendarOrbitLine(props: Readonly<CalendarOrbitLineProps>) {
   if (!line || line.kind === 'loading') return null
   const openConversation = () => {
     prepareChatRequest(useChatStore.getState(), buildCalendarOrbitRequest(line, locale, t))
-    useUIStore.getState().setAstraConversationOpen(true)
+    useUIStore.getState().setAiConversationOpen(true)
   }
   return <div data-testid="calendar-orbit-line" className="sr-only focus-within:not-sr-only" style={{ padding: '0 var(--screen-margin)' }}>
-    <button type="button" className="k-cap" style={{ margin: 0, textAlign: 'start' }} disabled={Boolean(reason)} title={reason ?? t('todayAstra.openConversation')} onClick={openConversation}>{formatCalendarOrbitLine(line, locale, t)}</button>
+    <button type="button" className="k-cap" style={{ margin: 0, textAlign: 'start' }} disabled={Boolean(reason)} title={reason ?? t('todayAi.openConversation')} onClick={openConversation}>{formatCalendarOrbitLine(line, locale, t)}</button>
   </div>
 }

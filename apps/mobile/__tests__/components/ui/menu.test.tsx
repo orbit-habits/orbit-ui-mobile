@@ -62,16 +62,16 @@ function menuItemLabels(tree: any): string[] {
 
 describe('Menu (mobile)', () => {
   it.each([en, ptBR].flatMap(messages => (['anchored', 'sheet'] as const).flatMap(presentation => [1, 2].map(fontScale => ({ messages, presentation, fontScale })))))(
-    'shows an Astra action label with sibling row treatment in $presentation at font scale $fontScale',
+    'shows an Orbit action label with sibling row treatment in $presentation at font scale $fontScale',
     async ({ messages, presentation, fontScale }) => {
       __setWindowDimensions({ width: 480, height: 900, scale: 1, fontScale })
       const onSelect = vi.fn()
-      const label = messages.habits.actions.rescheduleAstra
+      const label = messages.habits.actions.rescheduleAi
       let tree!: ReactTestRenderer
       await TestRenderer.act(() => { tree = TestRenderer.create(<><PortalHost /><Menu.Root open><Menu.Trigger accessibilityLabel="Menu trigger" />
         <Menu.Content presentation={presentation} title="Actions" onSelect={onSelect} items={[
           { id: 'edit', label: messages.common.edit, icon: 'pencil' },
-          { id: 'reschedule', label, icon: 'astra' },
+          { id: 'reschedule', label, icon: 'ai' },
         ]} />
       </Menu.Root></>) })
       try {
@@ -80,7 +80,7 @@ describe('Menu (mobile)', () => {
         const action = rows[1]!
         expect(action.findAll(node => String(node.type) === 'Text').map(node => node.props.children)).toEqual([label])
         expect(action.props.accessibilityLabel).toBeUndefined()
-        expect(action.findAll(node => node.type === Icon).map(node => node.props.name)).toEqual(['astra'])
+        expect(action.findAll(node => node.type === Icon).map(node => node.props.name)).toEqual(['ai'])
         for (const pressed of [false, true]) {
           expect(pressableStyle(action, pressed)).toEqual(pressableStyle(sibling, pressed))
         }

@@ -124,7 +124,7 @@ interface PromptAttempt extends QueuedAttempt {
 }
 
 interface PromptSendContext<Attempt> {
-  conversation: { astraConversationOpen: boolean; setAstraConversationOpen: (open: boolean) => void }
+  conversation: { aiConversationOpen: boolean; setAiConversationOpen: (open: boolean) => void }
   getChat: () => ChatStoreState
   getAccountGeneration: () => number
   createMessageId: () => string

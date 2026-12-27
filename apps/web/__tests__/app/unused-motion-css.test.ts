@@ -17,7 +17,7 @@ const DELETED_MOTION_NAMES = [
   'animate-spin-slow',
   'animate-orbit-pulse',
   'orbit-pulse',
-  'astra-orbit',
+  'ai-orbit',
   'orbit-list-stagger',
   'fade-enter',
   'fade-leave',

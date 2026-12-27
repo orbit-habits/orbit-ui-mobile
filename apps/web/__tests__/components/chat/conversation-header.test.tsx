@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 
 vi.mock('next-intl', () => ({
-  useTranslations: () => (key: string) => key === 'chat.title' ? 'Astra' : key,
+  useTranslations: () => (key: string) => key === 'chat.title' ? 'Orbit' : key,
 }))
 
 vi.mock('next/navigation', () => ({
@@ -27,10 +27,10 @@ vi.mock('@/components/chat/message-bubble', () => ({
   MessageBubble: ({ message }: { message: { id: string } }) => <div>{message.id}</div>,
 }))
 
-import { AstraConversation } from '@/components/chat/conversation'
+import { AiConversation } from '@/components/chat/conversation'
 import { useUIStore } from '@/stores/ui-store'
 
-type ChatController = Parameters<typeof AstraConversation>[0]['chat']
+type ChatController = Parameters<typeof AiConversation>[0]['chat']
 
 function buildChat(): ChatController {
   return {
@@ -56,12 +56,12 @@ function buildChat(): ChatController {
 
 afterEach(() => {
   cleanup()
-  useUIStore.getState().setAstraConversationOpen(false)
+  useUIStore.getState().setAiConversationOpen(false)
 })
 
 it('closes the conversation from the back arrow of the top bar', () => {
-  useUIStore.getState().setAstraConversationOpen(true)
-  render(<AstraConversation chat={buildChat()} />)
+  useUIStore.getState().setAiConversationOpen(true)
+  render(<AiConversation chat={buildChat()} />)
 
   const close = screen.getAllByRole('button', { name: 'common.closeConversation' })
   expect(close).toHaveLength(1)
@@ -70,16 +70,16 @@ it('closes the conversation from the back arrow of the top bar', () => {
 
   fireEvent.click(close[0]!)
 
-  expect(useUIStore.getState().astraConversationOpen).toBe(false)
+  expect(useUIStore.getState().aiConversationOpen).toBe(false)
 })
 
 it('still closes the conversation on Escape', () => {
-  useUIStore.getState().setAstraConversationOpen(true)
-  render(<AstraConversation chat={buildChat()} />)
+  useUIStore.getState().setAiConversationOpen(true)
+  render(<AiConversation chat={buildChat()} />)
 
   fireEvent.keyDown(document, { key: 'Escape' })
 
-  expect(useUIStore.getState().astraConversationOpen).toBe(false)
+  expect(useUIStore.getState().aiConversationOpen).toBe(false)
 })
 
 it('opens and reopens the proactive message above an existing long streaming thread', () => {
@@ -91,7 +91,7 @@ it('opens and reopens the proactive message above an existing long streaming thr
   const scroll = vi.spyOn(HTMLElement.prototype, 'scrollTo')
   const height = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(2000)
   try {
-    render(<AstraConversation chat={chat} />)
+    render(<AiConversation chat={chat} />)
     expect(scroll).toHaveBeenLastCalledWith({ top: 0, behavior: 'auto' })
     expect(chat.threadScroll.isFollowing()).toBe(false)
     void act(() => { useChatStore.getState().openProactiveItem(item) })
@@ -108,10 +108,10 @@ it('opens the summary at the end of an existing thread with its AI disclosure', 
   const scroll = vi.spyOn(HTMLElement.prototype, 'scrollTo')
   const height = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(2000)
   try {
-    render(<AstraConversation chat={chat} />)
+    render(<AiConversation chat={chat} />)
     expect(scroll).toHaveBeenLastCalledWith({ top: 2000, behavior: 'auto' })
     expect(chat.threadScroll.isFollowing()).toBe(true)
     expect(screen.queryByTestId('empty-suggestions')).not.toBeInTheDocument()
-    expect(screen.getByTestId('astra-ai-disclosure')).toHaveTextContent('aiDisclosure.notMedicalAdvice')
+    expect(screen.getByTestId('ai-ai-disclosure')).toHaveTextContent('aiDisclosure.notMedicalAdvice')
   } finally { height.mockRestore(); scroll.mockRestore() }
 })

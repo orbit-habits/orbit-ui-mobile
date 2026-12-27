@@ -433,7 +433,7 @@ export interface HabitFormControllerOptions {
 }
 
 export interface HabitFormController {
-  askAstra: () => Promise<void>
+  askAi: () => Promise<void>
   clearProposal: () => void
   resolveChecklistProposal: () => void
   resolveSetupProposal: () => void
@@ -487,7 +487,7 @@ export function createHabitFormController({
   }
 
   return {
-    askAstra: async (): Promise<void> => {
+    askAi: async (): Promise<void> => {
       const proposal = await requestHabitFormProposal(action, atLimit)
       if (!proposal) return
       if (proposal.setup) {
@@ -710,7 +710,7 @@ export function buildHabitUnderstandingLabels(
     repeat: (count) => translate('habits.form.repeatWeeks', { count }),
     repeatLess: translate('habits.form.repeatLess'),
     repeatMore: translate('habits.form.repeatMore'),
-    proposed: translate('habits.form.proposedByAstra'),
+    proposed: translate('habits.form.proposedByAi'),
   }
 }
 
@@ -830,7 +830,7 @@ function buildCadenceUnderstandingSentence(
     : sentence
 }
 
-export function isHabitAstraLimitReached(used: number, allowance: number): boolean {
+export function isHabitAiLimitReached(used: number, allowance: number): boolean {
   return used >= allowance
 }
 

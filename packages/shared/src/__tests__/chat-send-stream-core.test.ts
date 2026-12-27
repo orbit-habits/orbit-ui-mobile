@@ -17,7 +17,7 @@ import { CHAT_BLOCK_ANSWER_IDLE_TIMEOUT_MS, CHAT_STREAM_END_GRACE_MS } from '../
 import '../hooks/chat-stream-execution-core'
 import { createChatThreadScroll } from '../hooks/chat-thread-scroll-core'
 import { createMockProfile } from './factories'
-import { makeAstraPlan } from '../test-support/astra-plan-fixtures'
+import { makeAiPlan } from '../test-support/ai-plan-fixtures'
 
 function composerHarness() {
   let chat: ChatStoreState
@@ -54,7 +54,7 @@ afterEach(() => vi.useRealTimers())
 describe('shared composer stream', () => {
   it('renders a plan before text and applies only matching live step updates', async () => {
     const { context } = composerHarness()
-    const plan = makeAstraPlan()
+    const plan = makeAiPlan()
     const step = { ...plan.steps[0]!, status: 'done' }
     const observations: ChatStoreState['messages'][] = []
     const frame = (event: unknown) => `data: ${JSON.stringify(event)}\n\n`
@@ -290,7 +290,7 @@ describe('shared composer recovery', () => {
     const setSendError = vi.fn()
     const handlers = createComposerFailureHandlers({ ...context, restoreImage: vi.fn(), restoreTextFile: vi.fn(),
       setDailyBudgetDate: vi.fn(), today: '2026-09-16', setSendError, setLastFailedSend: vi.fn(), setInput: context.getChat().setDraft })
-    const plan = makeAstraPlan()
+    const plan = makeAiPlan()
     context.getChat().addMessage({ id: 'draft-reply', role: 'ai', content: 'Partial', plan, timestamp: new Date() })
     handlers.handleFailedSend({ status: 503, code: null, error: 'Unavailable' }, attemptedSend(), 'draft-reply')
     expect(setSendError.mock.calls).toEqual([['chat.sendError']])
@@ -516,7 +516,7 @@ describe('card answer send beside cached habit queries with no query function', 
     const reportFailure = vi.fn()
     const result = await new BlockAnswerSubmission().send({ kind: 'choice', answer: { blockId, selectedIds: [], freeText: 'Fewer pages' }, labels: [] }, {
       reportFailure, isOnline: true, atMessageLimit: false, locale: 'en', getChat: context.getChat, createMessageId: context.createMessageId,
-      conversation: { astraConversationOpen: true, setAstraConversationOpen: vi.fn() },
+      conversation: { aiConversationOpen: true, setAiConversationOpen: vi.fn() },
       onAllowanceExceeded: vi.fn(), onDailyBudgetExceeded: vi.fn(), beginSend: vi.fn(), refreshProfile: vi.fn(async () => {}),
       run: (request, onAccepted) => runComposerStream({ ...context, createTransport: (_request, _reply, accepted) => async () => { accepted?.(); return open() } }, request, onAccepted),
       words: { answered: content => content, closed: 'closed', alreadyAnswered: 'already answered' },

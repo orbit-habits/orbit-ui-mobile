@@ -261,7 +261,7 @@ describe('i18n locale parity', () => {
   })
 
   it('rejects a bare assistant name as a placeholder', () => {
-    expect(isInstructionOrFormatExample('Astra')).toBe(false)
+    expect(isInstructionOrFormatExample('Orbit')).toBe(false)
   })
 
   it.each([en, ptBR])('keeps the idle composer words in its accessible name', (catalog) => {
@@ -293,7 +293,7 @@ describe('i18n locale parity', () => {
       'profile.sentence.text',
       'chat.insight.overview',
       'privacy.intro.body',
-      'onboarding.featureGuide.astraSection.cannotDoDesc',
+      'onboarding.featureGuide.aiSection.cannotDoDesc',
       'result.task.undated',
     ])
     for (const { catalog, locale, task, internal, general } of [
@@ -388,7 +388,7 @@ describe('i18n locale parity', () => {
     expect(en.chat.limitReachedError).toContain('midnight, your time')
     expect(ptBR.chat.limitReachedError).toContain('meia-noite, no seu fuso horário')
     for (const locale of [en, ptBR]) {
-      expect(locale.errors.api.astraLimit).toBe(locale.chat.limitReachedError)
+      expect(locale.errors.api.aiLimit).toBe(locale.chat.limitReachedError)
       expect(locale.chat.limitReachedError).not.toMatch(/upgrade|pro\b/i)
     }
   })
@@ -542,14 +542,14 @@ describe('i18n locale parity', () => {
     expect(en.charts.bar.selectedDay).toBe('{date} · {done} of {scheduled}')
     expect(ptBR.charts.bar.selectedDay).toBe('{date} · {done} de {scheduled}')
     const removedKeys = [
-      ['astraRail', 'title'].join('.'), ['astraRail', 'subtitle'].join('.'),
+      ['aiRail', 'title'].join('.'), ['aiRail', 'subtitle'].join('.'),
       `profile.subscription.${['pro', 'Hint'].join('')}`, `profile.subscription.${['free', 'Hint'].join('')}`, `profile.subscription.${['trialEnded', 'Hint'].join('')}`,
     ]
     for (const [locale, flat] of [['en', enFlat], ['pt-BR', ptFlat]] as const) {
       for (const removed of removedKeys) {
         expect(flat.has(removed), `${locale}: ${removed}`).toBe(false)
       }
-      expect(flat.get('onboarding.featureGuide.astraSection.toolsBreadthTitle'), locale).not.toMatch(/\d/)
+      expect(flat.get('onboarding.featureGuide.aiSection.toolsBreadthTitle'), locale).not.toMatch(/\d/)
       expect(flat.get('onboarding.featureGuide.connectSection.assistantCanDoTitle'), locale).not.toMatch(/\d/)
       for (const [key, value] of flat) {
         if (!key.startsWith('onboarding.featureGuide.') || !key.endsWith('Desc') && !key.endsWith('DescIos')) continue

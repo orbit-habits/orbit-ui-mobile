@@ -4,7 +4,7 @@ import { useContext, type ReactNode } from 'react'
 import { usePathname } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { isGoalPagePath } from '@orbit/shared/utils'
-import { AstraConversation } from '@/components/chat/conversation'
+import { AiConversation } from '@/components/chat/conversation'
 import { Composer } from '@/components/shell/composer'
 import { ShellComposerMargin } from '@/components/shell/shell-composer-margin'
 import { useChatComposer } from '@/hooks/use-chat-composer'
@@ -30,21 +30,21 @@ export function ChatComposerProvider({ children, ...options }: Readonly<Omit<Use
 export function ShellChatComposer({ kind = 'chat' }: Readonly<{ kind?: 'chat' | 'habit' }>) {
   const { t } = useTranslation()
   const { composerProps } = useShellChat()
-  const setAstraConversationOpen = useUIStore((state) => state.setAstraConversationOpen)
+  const setAiConversationOpen = useUIStore((state) => state.setAiConversationOpen)
   const goalPage = isGoalPagePath(usePathname())
   const props = kind === 'habit' && composerProps.state !== 'atLimit'
-    ? { ...composerProps, suggestions: [], words: { ...composerProps.words, placeholder: t('habits.detail.askAstra'), placeholderShort: undefined } } as typeof composerProps
-    : goalPage ? { ...composerProps, suggestions: [], words: { ...composerProps.words, placeholder: t('goals.detail.askAstraEyebrow'), placeholderShort: undefined } } as typeof composerProps : composerProps
+    ? { ...composerProps, suggestions: [], words: { ...composerProps.words, placeholder: t('habits.detail.askAi'), placeholderShort: undefined } } as typeof composerProps
+    : goalPage ? { ...composerProps, suggestions: [], words: { ...composerProps.words, placeholder: t('goals.detail.askAiEyebrow'), placeholderShort: undefined } } as typeof composerProps : composerProps
   return (
     <ShellComposerMargin>
       <Composer
         {...props}
-        onOpenConversation={() => setAstraConversationOpen(true)}
+        onOpenConversation={() => setAiConversationOpen(true)}
       />
     </ShellComposerMargin>
   )
 }
 
 export function ShellChatConversation() {
-  return <SceneLayerContext.Provider value="conversation"><SceneStage><AstraConversation chat={useShellChat()} /></SceneStage></SceneLayerContext.Provider>
+  return <SceneLayerContext.Provider value="conversation"><SceneStage><AiConversation chat={useShellChat()} /></SceneStage></SceneLayerContext.Provider>
 }

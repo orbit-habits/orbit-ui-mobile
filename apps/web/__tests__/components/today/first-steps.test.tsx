@@ -30,7 +30,7 @@ const wait = <T,>(check: () => T) => waitFor(check, { timeout: 5_000 })
 function today({ locale = 'en', habits = 0, profile = {}, view = 'today' }: { locale?: Locale; habits?: number; profile?: Partial<Profile>; view?: 'today' | 'all' | 'general' }) {
   useUIStore.setState({ activeView: view })
   const items = Array.from({ length: habits }, (_, place) => makeHabitScheduleItem({ id: `h-${place}`, title: `Walk ${place}`, dueDate: date, scheduledDates: [date], children: [], hasSubHabits: false, isCompleted: false, isLoggedInRange: false }))
-  const account = { ...profileFixture, language: locale, timeZone: 'UTC', isTrialActive: false, hasCompletedOnboarding: true, hasCompletedOnboardingChecklist: false, hasCreatedFirstHabit: false, hasLoggedFirstHabit: false, hasTriedAstra: false, lastCompletionDate: null, ...profile } as Profile
+  const account = { ...profileFixture, language: locale, timeZone: 'UTC', isTrialActive: false, hasCompletedOnboarding: true, hasCompletedOnboardingChecklist: false, hasCreatedFirstHabit: false, hasLoggedFirstHabit: false, hasTriedAi: false, lastCompletionDate: null, ...profile } as Profile
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   client.setQueryData(profileKeys.detail(), account)
   client.setQueryData(habitKeys.count(), habits)
@@ -57,10 +57,10 @@ describe('the first steps outside the wheel', () => {
   it.each([
     ['en', {}, '0 of 3 done'],
     ['en', { hasCreatedFirstHabit: true }, '1 of 3 done'],
-    ['en', { hasCreatedFirstHabit: true, hasLoggedFirstHabit: true, hasTriedAstra: true }, "You're all set."],
+    ['en', { hasCreatedFirstHabit: true, hasLoggedFirstHabit: true, hasTriedAi: true }, "You're all set."],
     ['pt-BR', {}, '0 de 3 concluídos'],
-    ['pt-BR', { hasTriedAstra: true }, '1 de 3 concluído'],
-    ['pt-BR', { hasCreatedFirstHabit: true, hasLoggedFirstHabit: true, hasTriedAstra: true }, 'Tudo pronto.'],
+    ['pt-BR', { hasTriedAi: true }, '1 de 3 concluído'],
+    ['pt-BR', { hasCreatedFirstHabit: true, hasLoggedFirstHabit: true, hasTriedAi: true }, 'Tudo pronto.'],
   ] as const)('shows an account with no habit in %s its three steps and how many are done: %j', async (locale, profile, status) => {
     const view = today({ locale, profile })
     await wait(() => expect(stepsOf(view)).not.toBeNull())
@@ -100,9 +100,9 @@ describe('the first steps outside the wheel', () => {
     await wait(() => expect(stepsOf(view)).not.toBeNull())
     const steps = within(stepsOf(view)!)
     expect(steps.queryByRole('button', { name: en.today.setupChecklist.items.createHabit })).toBeNull()
-    fireEvent.click(steps.getByRole('button', { name: en.today.setupChecklist.items.tryAstra }))
-    expect(useUIStore.getState().astraConversationOpen).toBe(true)
-    act(() => { useUIStore.getState().setAstraConversationOpen(false) })
+    fireEvent.click(steps.getByRole('button', { name: en.today.setupChecklist.items.tryAi }))
+    expect(useUIStore.getState().aiConversationOpen).toBe(true)
+    act(() => { useUIStore.getState().setAiConversationOpen(false) })
     fireEvent.click(steps.getByRole('button', { name: en.today.setupChecklist.items.logHabit }))
     expect(useUIStore.getState().activeView).toBe('today')
   })

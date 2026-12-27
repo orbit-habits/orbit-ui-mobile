@@ -3,7 +3,7 @@ import { createChatThreadScroll } from '@orbit/shared/hooks'
 import React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { makeHeldHabitMessage } from '@orbit/shared/test-support/chat-fixtures'
-import { AstraConversation } from '@/components/chat/conversation'
+import { AiConversation } from '@/components/chat/conversation'
 import { useUIStore } from '@/stores/ui-store'
 
 vi.mock('react-i18next', () => ({
@@ -19,7 +19,7 @@ vi.mock('@/hooks/use-overlay-back', () => ({ useOverlayBack: vi.fn() }))
 
 const TestRenderer = require('react-test-renderer') as typeof import('react-test-renderer')
 
-type ChatController = Parameters<typeof AstraConversation>[0]['chat']
+type ChatController = Parameters<typeof AiConversation>[0]['chat']
 
 const words = { placeholder: 'Message', send: 'Send', paste: 'Paste', nothingToPaste: 'Nothing to paste', clear: 'Clear message', actions: 'Attachments', suggestionsLabel: 'Suggestions' }
 const suggestions = [
@@ -38,13 +38,13 @@ function buildChat(): ChatController {
   } as unknown as ChatController
 }
 
-describe('AstraConversation composer (mobile)', () => {
-  afterEach(() => { useUIStore.getState().setAstraConversationOpen(false); __resetTestHostConfig() })
+describe('AiConversation composer (mobile)', () => {
+  afterEach(() => { useUIStore.getState().setAiConversationOpen(false); __resetTestHostConfig() })
 
   it('renders the suggestion strip with no collapse control beside it', () => {
-    useUIStore.getState().setAstraConversationOpen(true)
+    useUIStore.getState().setAiConversationOpen(true)
     let tree!: ReturnType<typeof TestRenderer.create>
-    void TestRenderer.act(() => { tree = TestRenderer.create(<AstraConversation chat={buildChat()} />) })
+    void TestRenderer.act(() => { tree = TestRenderer.create(<AiConversation chat={buildChat()} />) })
     try {
       const nodes = tree.root.findAll(node => typeof node.type === 'string')
       expect(nodes.filter(node => node.props.testID === 'composer-suggestions-layout')).toHaveLength(1)
@@ -58,12 +58,12 @@ describe('AstraConversation composer (mobile)', () => {
     { name: 'a first message is written', value: 'Hello', thread: false, shown: false },
     { name: 'a thread has a draft', value: 'Hello', thread: true, shown: true },
   ])('shows the short ways while $name: $shown', ({ value, thread, shown }) => {
-    useUIStore.getState().setAstraConversationOpen(true)
+    useUIStore.getState().setAiConversationOpen(true)
     const chat = buildChat()
     chat.composerProps = { ...chat.composerProps, value }
     if (thread) chat.messages = [{ id: 'm1', role: 'user', content: 'Hi', timestamp: new Date(0) }] as unknown as typeof chat.messages
     let tree!: ReturnType<typeof TestRenderer.create>
-    void TestRenderer.act(() => { tree = TestRenderer.create(<AstraConversation chat={chat} />) })
+    void TestRenderer.act(() => { tree = TestRenderer.create(<AiConversation chat={chat} />) })
     try {
       const ways = tree.root.findAll(node => typeof node.type === 'string' && node.props.accessibilityLabel === 'Review routine')
       expect(ways.length > 0).toBe(shown)
@@ -75,12 +75,12 @@ describe('AstraConversation composer (mobile)', () => {
     { name: 'the change is approved', states: { 'held-habit': { status: 'done' as const } }, shown: true },
     { name: 'the change is rejected', states: { 'held-habit': { rejected: true } }, shown: true },
   ])('shows the short ways while $name: $shown', ({ states, shown }) => {
-    useUIStore.getState().setAstraConversationOpen(true)
+    useUIStore.getState().setAiConversationOpen(true)
     const chat = buildChat()
     chat.showSuggestions = false
     chat.messages = [{ ...makeHeldHabitMessage(), pendingOperationStates: states }]
     let tree!: ReturnType<typeof TestRenderer.create>
-    void TestRenderer.act(() => { tree = TestRenderer.create(<AstraConversation chat={chat} />) })
+    void TestRenderer.act(() => { tree = TestRenderer.create(<AiConversation chat={chat} />) })
     try {
       const ways = tree.root.findAll(node => typeof node.type === 'string' && node.props.accessibilityLabel === 'Review routine')
       expect(ways.length > 0).toBe(shown)

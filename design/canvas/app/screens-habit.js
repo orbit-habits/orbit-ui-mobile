@@ -63,7 +63,7 @@ export const history = [1, 1, 0, 1, 1, 1, 0, 1, 0, 1, 1, 1, 1, 0, 1, 1, 0, 1, 1,
 const tools = () => ib(i("pencil", 20), t("habits.editHabit"), "habit-edit") + ib(i("dots-vertical", 20), t("habits.actions.more"), "row-menu");
 /** The habit of the example repeats on three days of the week, so one point is one chosen day. */
 export const turns = () => t("habits.detail.ring.scheduledDay", { count: history.length });
-const page = (inner) => `${status()}${back("today", tools())}${scroll(inner, "chatty")}<div class="dock">${composer({ hint: t("habits.detail.askAstra") })}</div>`;
+const page = (inner) => `${status()}${back("today", tools())}${scroll(inner, "chatty")}<div class="dock">${composer({ hint: t("habits.detail.askAi") })}</div>`;
 const title = (name, said) => `<div class="s28"></div><h1 class="big" style="font-size:32px"><span>${name}</span></h1><p class="lead">${said}</p>`;
 /** The button that says that the habit is done. */
 const log = () => `<button type="button" class="btn log" data-log>${i("check", 20, 3)}<span>${t("habits.logHabit")}</span></button>`;

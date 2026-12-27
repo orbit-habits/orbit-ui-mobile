@@ -1,6 +1,7 @@
 import { formatConjunctionList } from '../utils/conjunction-list'
 import type { ChatStoreState } from '../stores/chat-store'
 import type { BlockAnswer, ChatMessage, ChoiceBlock, PickListBlock } from '../types/chat'
+import { isInvalidBlockAnswerCode } from './server-value-aliases'
 
 export type BlockAnswerResult = { ok: true } | { ok: false; status: number | null; code?: string | null; dailyBudgetReached?: true; allowanceReached?: true }
 
@@ -70,7 +71,7 @@ export function formatBlockAnswer(labels: readonly string[], freeText: string | 
 export function blockAnswerErrorKey(status: number | null, code?: string | null): 'closed' | 'alreadyAnswered' | 'invalid' | 'error' {
   if (status === 404 || status === 410) return 'closed'
   if (status === 409) return 'alreadyAnswered'
-  if (status === 400 && (!code || code.startsWith('ASTRA_BLOCK_INVALID_'))) return 'invalid'
+  if (status === 400 && (!code || isInvalidBlockAnswerCode(code))) return 'invalid'
   return 'error'
 }
 

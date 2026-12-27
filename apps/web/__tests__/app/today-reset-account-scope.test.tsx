@@ -20,7 +20,7 @@ vi.mock('@/app/(app)/use-today-page', () => ({ useTodayPage: (_today: string, in
   return { activeView: 'today', isSelectMode: false, showCreateModal: false, listSurfaceOpen: false, showCompleted: true, habitListAllCollapsed: false, search: { view: 'today', text: '', query: '', clear: () => {}, changeText: () => {} }, nav: { today: '2026-09-12', dateStr: '2026-09-12', dateNav: { isTodaySelected: true, nextDisabled: false, rowDate: { weekday: '', date: '12 September' } } }, data: { hasFetched: true, showLoadError: false, isFetching: false, filters: {}, habitsById: new Map(), childrenByParent: new Map() } }
 } }))
 vi.mock('@/app/(app)/today-page-view', async (importOriginal) => ({ ...await importOriginal<typeof import('@/app/(app)/today-page-view')>(), TodayHabitsPanel: () => null, TodayOverlays: () => null }))
-vi.mock('@/components/today/today-astra', () => ({ TodayAstra: () => null }))
+vi.mock('@/components/today/today-ai', () => ({ TodayAi: () => null }))
 
 it('keeps the server preload fenced after an account change and a Hoje reset', async () => {
   vi.stubGlobal('fetch', vi.fn())

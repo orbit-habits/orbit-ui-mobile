@@ -4,7 +4,7 @@ import type { AccountRowsCard } from '../types/chat'
 
 const t = (key: string) => key
 
-describe('Astra account row presentation', () => {
+describe('Orbit account row presentation', () => {
   it('drops unknown keys', () => {
     expect(accountRowLabelKey('unexpected')).toBeNull()
     expect(accountRowLabelKey('plan')).toBe('chat.account.row.plan')
@@ -12,7 +12,7 @@ describe('Astra account row presentation', () => {
 
   it('formats dates and counts for pt-BR', () => {
     expect(formatAccountRowValue({ key: 'trialEnd', value: '2026-09-26T12:00:00Z', valueType: 'date' }, 'pt-BR', t)).toContain('set.')
-    expect(formatAccountRowValue({ key: 'astraAllowance', value: '1000/2500', valueType: 'count' }, 'pt-BR', t)).toBe('1.000 / 2.500')
+    expect(formatAccountRowValue({ key: 'aiAllowance', value: '1000/2500', valueType: 'count' }, 'pt-BR', t)).toBe('1.000 / 2.500')
   })
 
   it('localizes boolean and enum values', () => {
@@ -58,7 +58,7 @@ it('omits unset plan details and false lifetime while preserving allowance and o
     { key: 'interval', value: '', valueType: 'enum' },
     { key: 'source', value: null, valueType: 'enum' },
     { key: 'lifetime', value: 'false', valueType: 'boolean' },
-    { key: 'astraAllowance', value: '78/100', valueType: 'count' },
+    { key: 'aiAllowance', value: '78/100', valueType: 'count' },
   ]
   expect(presentAccountRows({ kind: 'plan', rows, surfaceId: 'profile' })).toEqual([rows[0], rows[1], rows[6]])
   for (const kind of ['profile', 'referral'] as const) expect(presentAccountRows({ kind, rows, surfaceId: 'profile' })).toEqual(rows)

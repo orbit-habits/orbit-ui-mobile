@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 import type { FlowStepView } from '@orbit/shared/contracts/flow'
 import { backendFormFieldFocusRequest, resolveBackendFormFieldMessage } from '@orbit/shared/hooks'
 import type { WhenPreview } from '@orbit/shared/hooks/guided-habit-flow-core'
-import { agreeHourArticle, ONBOARDING_STARTERS, formatLocaleDate, buildHabitUnderstandingSentence, createAstraAllowanceTranslator, describeDateReadFailure, describeHabitFlowSummary, describeReminderTimes, habitReminderChange, phraseLineKey, proposedWhenChoice, shiftCalendarDate, toTime24, HABIT_TIME_OPTIONS, type HabitFlowAnswerFields, type HabitWhenChoice, type HabitFormCommonProps, type GuidedHabitFlowProps as SharedGuidedHabitFlowProps } from '@orbit/shared/utils'
+import { agreeHourArticle, ONBOARDING_STARTERS, formatLocaleDate, buildHabitUnderstandingSentence, createAiAllowanceTranslator, describeDateReadFailure, describeHabitFlowSummary, describeReminderTimes, habitReminderChange, phraseLineKey, proposedWhenChoice, shiftCalendarDate, toTime24, HABIT_TIME_OPTIONS, type HabitFlowAnswerFields, type HabitWhenChoice, type HabitFormCommonProps, type GuidedHabitFlowProps as SharedGuidedHabitFlowProps } from '@orbit/shared/utils'
 import { formatConjunctionList } from '@orbit/shared/utils/conjunction-list'
 import { MAX_HABIT_TITLE_LENGTH } from '@orbit/shared/validation'
 import type { HabitFormHelpers } from '@/hooks/use-habit-form'
@@ -112,7 +112,7 @@ function whenDraft({ proposed, text, guess, proposedWords }: Readonly<{ proposed
 export function useWhenView({ flow, formHelpers }: Readonly<ViewInput>): FlowStepView {
   const { t, i18n } = useTranslation()
   const { profile } = useProfile()
-  const allowanceText = createAstraAllowanceTranslator(t, profile, i18n.language)
+  const allowanceText = createAiAllowanceTranslator(t, profile, i18n.language)
   const [text, setText] = useState<string | null>(null)
   const [calendarAsked, setCalendarAsked] = useState(false)
   const [issue, setIssue] = useState<string | undefined>()

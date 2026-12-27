@@ -275,7 +275,7 @@ for (const width of [412, 1352]) {
         await consent.getByRole('button', { name: messages.common.close, exact: true }).click()
         await expect(consent).toHaveCount(0)
         await expect(page.locator('.k-dial')).toBeVisible()
-        await page.getByRole('button', { name: messages.habits.actions.rescheduleAstra, exact: true }).first().click()
+        await page.getByRole('button', { name: messages.habits.actions.rescheduleAi, exact: true }).first().click()
         const sheet = page.getByRole('dialog')
         await expect(sheet).toBeVisible()
         await expect(sheet.locator('.orbit-pill-action')).toHaveCount(2)

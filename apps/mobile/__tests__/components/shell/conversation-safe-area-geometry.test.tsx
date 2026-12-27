@@ -9,7 +9,7 @@ import { Composer } from '@/components/shell/composer'
 import { ShellComposerMargin } from '@/components/shell/shell-composer-margin'
 import { Shell412 } from '@/components/shell/shell-412'
 import { ChatEmptyState } from '@/components/chat/chat-empty-state'
-import { AstraConversation } from '@/components/chat/conversation'
+import { AiConversation } from '@/components/chat/conversation'
 import { useUIStore } from '@/stores/ui-store'
 import { measureSafeArea, type GeometryTree } from '@/__tests__/support/safe-area-geometry'
 
@@ -35,24 +35,24 @@ vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 
 
 const renderer = require('react-test-renderer') as typeof import('react-test-renderer')
-type ChatController = Parameters<typeof AstraConversation>[0]['chat']
+type ChatController = Parameters<typeof AiConversation>[0]['chat']
 const chat = {
   threadScroll: createChatThreadScroll(), flatListRef: { current: null }, messages: [], activeSteps: [], canShowFollowUps: false,
   isTyping: false, streamingMessageId: null, showSuggestions: true,
   sendMessage: vi.fn(), scrollToBottom: vi.fn(), composerProps: { state: 'idle', value: '', suggestions: [], words: en.shell.composer, onChangeValue: vi.fn(), onSend: vi.fn() },
 } as unknown as ChatController
 
-afterEach(() => { useUIStore.getState().setAstraConversationOpen(false) })
+afterEach(() => { useUIStore.getState().setAiConversationOpen(false) })
 
 it.each([0, 24, 48].flatMap((top) => [true, false].map((safeAreaTop) => ({ top, safeAreaTop }))))(
   'starts the real conversation header at $top with shell safeAreaTop=$safeAreaTop', async ({ top, safeAreaTop }) => {
     safeArea.top = top
-    useUIStore.getState().setAstraConversationOpen(true)
+    useUIStore.getState().setAiConversationOpen(true)
     let tree!: GeometryTree
     await renderer.act(() => {
       tree = renderer.create(<Shell412 safeAreaTop={safeAreaTop}
-        tabBar={<View style={{ height: 48 }} />} conversationOpen={useUIStore.getState().astraConversationOpen}
-        conversation={<AstraConversation chat={chat} />} conversationLabel="chat.title" />)
+        tabBar={<View style={{ height: 48 }} />} conversationOpen={useUIStore.getState().aiConversationOpen}
+        conversation={<AiConversation chat={chat} />} conversationLabel="chat.title" />)
     })
     try {
       expect(tree.root.findAll((node) => node.type === ChatEmptyState)).toHaveLength(1)
@@ -95,7 +95,7 @@ it.each([412, 844, 1200].flatMap(width => [true, false].flatMap(navigation =>
       tabBar: <BottomTabBar items={[{ id: 'today', label: 'Today', icon: () => <View style={{ width: 24, height: 24 }} /> }]} activeId="today" onSelect={vi.fn()} label="Navigation" />,
     } : { nav: false as const, action: <View testID="side-action" style={{ height: 48 }} /> }
     const content = (conversationOpen: boolean) => <Shell412 {...slots()} safeAreaTop
-      conversationOpen={conversationOpen} conversation={<AstraConversation chat={chat} />} conversationLabel="chat.title">
+      conversationOpen={conversationOpen} conversation={<AiConversation chat={chat} />} conversationLabel="chat.title">
       <View testID="side-content" style={{ flex: 1 }} />
     </Shell412>
     await renderer.act(() => { tree = renderer.create(content(false)) })

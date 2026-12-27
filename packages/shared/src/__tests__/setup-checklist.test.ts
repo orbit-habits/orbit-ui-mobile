@@ -12,7 +12,7 @@ describe('setup checklist', () => {
     expect(getSetupChecklist(profile)?.items.map((item) => item.done)).toEqual([true, false, false])
     profile.hasLoggedFirstHabit = true
     expect(getSetupChecklist(profile)?.done).toBe(2)
-    profile.hasTriedAstra = true
+    profile.hasTriedAi = true
     expect(getSetupChecklist(profile)?.done).toBe(3)
   })
 

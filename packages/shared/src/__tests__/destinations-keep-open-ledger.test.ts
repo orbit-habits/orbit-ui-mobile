@@ -84,7 +84,7 @@ const ledger: readonly { row: string; web: LedgerSide; android: LedgerSide }[] =
   },
   {
     row: '16 The Orbit line: proactive item, returning line, offline line, open the conversation',
-    web: { file: 'apps/web/__tests__/components/today/today-orbit-line.test.tsx', fragment: 'shows a first person reason while offline, and the press still opens the conversation', control: "name: 'todayAstra.guided.offline'" },
+    web: { file: 'apps/web/__tests__/components/today/today-orbit-line.test.tsx', fragment: 'shows a first person reason while offline, and the press still opens the conversation', control: "name: 'todayAi.guided.offline'" },
     android: { file: 'apps/mobile/__tests__/components/today/today-orbit-line.test.tsx', fragment: 'shows a first person reason offline, and the press opens the conversation', control: 'row(tree).props.onPress' },
   },
   {
@@ -144,12 +144,12 @@ const ledger: readonly { row: string; web: LedgerSide; android: LedgerSide }[] =
   },
   {
     row: '28 Detail: review this habit with the AI from the Orbit line row',
-    web: { file: 'apps/web/__tests__/components/habits/habit-detail-screen.test.tsx', fragment: 'opens Astra about the habit and preserves an existing draft', control: "name: 'habits.detail.askAstra'" },
-    android: { file: 'apps/mobile/__tests__/components/habits/habit-detail-screen.test.tsx', fragment: 'opens Astra about the habit from the menu, preserving draft', control: "menu.props.onSelect('review')" },
+    web: { file: 'apps/web/__tests__/components/habits/habit-detail-screen.test.tsx', fragment: 'opens Orbit about the habit and preserves an existing draft', control: "name: 'habits.detail.askAi'" },
+    android: { file: 'apps/mobile/__tests__/components/habits/habit-detail-screen.test.tsx', fragment: 'opens Orbit about the habit from the menu, preserving draft', control: "menu.props.onSelect('review')" },
   },
   {
     row: '29 Detail: the slipping line and the reschedule offer',
-    web: { file: 'apps/web/__tests__/components/habits/habit-detail-screen.test.tsx', fragment: 'shows a rescue only for an older overdue habit and handles request states', control: "getByRole('group', { name: 'habits.form.proposedByAstra' })" },
+    web: { file: 'apps/web/__tests__/components/habits/habit-detail-screen.test.tsx', fragment: 'shows a rescue only for an older overdue habit and handles request states', control: "getByRole('group', { name: 'habits.form.proposedByAi' })" },
     android: { file: 'apps/mobile/__tests__/components/habits/habit-detail-screen.test.tsx', fragment: 'shows a rescue only for an older overdue habit and handles request states', control: "pressPillButton(tree.root, 'habits.reschedule.suggestDate')" },
   },
   {
@@ -179,12 +179,12 @@ const ledger: readonly { row: string; web: LedgerSide; android: LedgerSide }[] =
   },
   {
     row: '35 Open the conversation from Hoje',
-    web: { file: 'apps/web/__tests__/components/chat/conversation-entry.test.tsx', fragment: 'opens the conversation from the press on Orbit, also where the browser cannot draw in 3D', control: "name: 'shell.astraButton.open'" },
+    web: { file: 'apps/web/__tests__/components/chat/conversation-entry.test.tsx', fragment: 'opens the conversation from the press on Orbit, also where the browser cannot draw in 3D', control: "name: 'shell.conversationEntry.open'" },
     android: { file: 'apps/mobile/__tests__/components/scene/orbit-door.test.tsx', fragment: 'opens the conversation from the place of Orbit, and goes away with it', control: 'doors()[0]!.props.onPress' },
   },
   {
     row: '36 Open the conversation from the sidebar row on wide web',
-    web: { file: 'apps/web/__tests__/components/shell/astra-shell-navigation.test.tsx', fragment: 'opens the conversation from the rail row on wide web', control: "name: 'Falar com o Orbit'" },
+    web: { file: 'apps/web/__tests__/components/shell/ai-shell-navigation.test.tsx', fragment: 'opens the conversation from the rail row on wide web', control: "name: 'Falar com o Orbit'" },
     android: { file: 'apps/mobile/__tests__/components/scene/orbit-door.test.tsx', fragment: 'opens the conversation from the place of Orbit, and goes away with it', control: 'doors()[0]!.props.onPress' },
   },
   {

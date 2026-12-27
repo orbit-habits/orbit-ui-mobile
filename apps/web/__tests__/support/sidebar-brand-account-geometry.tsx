@@ -35,7 +35,7 @@ function sidebarFixture(locale: 'en' | 'pt-BR', account?: string, interactiveBel
   const messages = locale === 'en' ? en : ptBR
   return <NextIntlClientProvider locale={locale} messages={messages}>
     <ShellWide items={SHELL_DESTINATION_IDS.map(id => ({ id, href: '/', label: messages.nav[DESTINATION_ICONS[id].labelKey.split('.')[1] as keyof typeof messages.nav], icon: id }))}
-      activeId="hoje" navLabel={messages.nav.mainNavigation} astraRow={{ label: messages.chat.title, onOpen: vi.fn() }}
+      activeId="hoje" navLabel={messages.nav.mainNavigation} conversationEntryRow={{ label: messages.chat.title, onOpen: vi.fn() }}
       paletteLabel={messages.nav.search} paletteHint="Ctrl K" onPalette={vi.fn()}
       onCreate={vi.fn()} createLabel={messages.nav.createHabit} account={account} accountEmail={email}
       themeAction={<ThemeToggle />}
@@ -138,9 +138,9 @@ export function sidebarBrandAccountGeometry(collapsed: boolean, registerLaunch: 
           const create = sidebar.querySelector<HTMLElement>('.k-make')!
           const tools = ['[data-shell-search]', 'button:has(.tabler-icon-bell)', 'button:has(.tabler-icon-sun)', '[data-shell-sidebar-toggle]'].map(selector => sidebar.querySelector<HTMLElement>(selector)!)
           return {
-            sidebar: bounds(sidebar), brand: bounds(sidebar.querySelector('[data-shell-astra-row]')!),
-            brandText: sidebar.querySelector('[data-shell-astra-row] b')?.textContent ?? null,
-            firstControlIsBrand: controls[0]?.hasAttribute('data-shell-astra-row') === true,
+            sidebar: bounds(sidebar), brand: bounds(sidebar.querySelector('[data-shell-conversation-entry]')!),
+            brandText: sidebar.querySelector('[data-shell-conversation-entry] b')?.textContent ?? null,
+            firstControlIsBrand: controls[0]?.hasAttribute('data-shell-conversation-entry') === true,
             afterNavigation: controls.slice(controls.indexOf(navigationEnd) + 1).map(element => element === create ? 'create' : element.hasAttribute('data-shell-account') ? 'account' : tools.indexOf(element) >= 0 ? ['search', 'bell', 'theme', 'toggle'][tools.indexOf(element)]! : 'unexpected'),
             tools: tools.map(element => {
               const icon = element.querySelector('svg')!

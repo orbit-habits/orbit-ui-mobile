@@ -5,7 +5,7 @@ import { createChatThreadScroll } from '@orbit/shared/hooks'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { expect, it, vi } from 'vitest'
-import { AstraConversation } from '@/components/chat/conversation'
+import { AiConversation } from '@/components/chat/conversation'
 import { Composer } from '@/components/shell/composer'
 import { measureProfileRow } from '@/__tests__/support/profile-row-geometry'
 import { measureSafeArea, type GeometryTree } from '@/__tests__/support/safe-area-geometry'
@@ -17,20 +17,20 @@ vi.mock('@/components/message-bubble', () => ({ MessageBubble: () => null }))
 vi.mock('@/components/goals/goal-page-overlay', () => ({ GoalPageOverlay: () => null }))
 
 const renderer = require('react-test-renderer') as typeof import('react-test-renderer')
-type ChatController = Parameters<typeof AstraConversation>[0]['chat']
-const prompt = ptBR.habits.detail.askAstraSeedDefault.replace('{title}', 'Ler 10 minutos')
+type ChatController = Parameters<typeof AiConversation>[0]['chat']
+const prompt = ptBR.habits.detail.askAiSeedDefault.replace('{title}', 'Ler 10 minutos')
 
 it('places the caret after the prefilled prompt only on conversation entry', async () => {
   const chat = createChat(false)
   let tree!: GeometryTree
-  await renderer.act(() => { tree = renderer.create(<AstraConversation chat={chat} />) })
+  await renderer.act(() => { tree = renderer.create(<AiConversation chat={chat} />) })
   try {
     expect(__getFocusedInputSelection()).toEqual({ start: prompt.length, end: prompt.length })
     const selection = __getFocusedInputSelection()!
     const edited = `${prompt.slice(0, 3)}!${prompt.slice(3)}`
     selection.start = 4
     selection.end = 4
-    await renderer.act(() => tree.update(<AstraConversation chat={{ ...chat, composerProps: { ...chat.composerProps, value: edited } }} />))
+    await renderer.act(() => tree.update(<AiConversation chat={{ ...chat, composerProps: { ...chat.composerProps, value: edited } }} />))
     expect(__getFocusedInputSelection()).toEqual({ start: 4, end: 4 })
   } finally { await renderer.act(() => tree.unmount()) }
 })
@@ -53,7 +53,7 @@ it.each([360, 412, 1200, 1600].flatMap(width => [false, true].map(withMessages =
   'contains the prefilled input in the conversation at $width with messages $withMessages', async ({ width, withMessages }) => {
     __setWindowDimensions({ width, height: 915, scale: 1, fontScale: 1 })
     let tree!: GeometryTree
-    await renderer.act(() => { tree = renderer.create(<AstraConversation chat={createChat(withMessages)} />) })
+    await renderer.act(() => { tree = renderer.create(<AiConversation chat={createChat(withMessages)} />) })
     try {
       for (const lines of [2, 5, 8, 1]) {
         const input = tree.root.findAll(node => node.type === TextInput)[0]!

@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useLocale, useTranslations } from 'next-intl'
 import type { CSSProperties } from 'react'
-import { createAstraAllowanceTranslator } from '@orbit/shared/utils'
+import { createAiAllowanceTranslator } from '@orbit/shared/utils'
 import { getProfileTrialEndHint } from '@orbit/shared/utils/profile-navigation'
 import type { Profile } from '@orbit/shared/types/profile'
 import { Caption } from '@/components/kit/words'
@@ -12,7 +12,7 @@ import { Caption } from '@/components/kit/words'
 export function ProfileUsage({ profile }: Readonly<{ profile: Profile }>) {
   const t = useTranslations()
   const locale = useLocale()
-  const translate = createAstraAllowanceTranslator(t, profile, locale)
+  const translate = createAiAllowanceTranslator(t, profile, locale)
   const used = profile.aiMessagesUsed
   const limit = profile.aiMessagesLimit
   const left = Math.max(0, limit - used)

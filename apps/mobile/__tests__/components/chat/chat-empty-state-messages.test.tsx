@@ -32,7 +32,7 @@ describe('ChatEmptyState copy (mobile)', () => {
 
     expect(text).toContain(words.aiDisclosure.notMedicalAdvice)
     expect(text.replaceAll('|', ' ')).toContain(words.chat.empty.title.replaceAll('|', ' ').split(' ')[0])
-    expect(tree.root.findAll((node: any) => node.props?.testID === 'astra-ai-disclosure' && typeof node.type === 'string')).toHaveLength(1)
+    expect(tree.root.findAll((node: any) => node.props?.testID === 'ai-ai-disclosure' && typeof node.type === 'string')).toHaveLength(1)
     TestRenderer.act(() => tree.unmount())
   })
 

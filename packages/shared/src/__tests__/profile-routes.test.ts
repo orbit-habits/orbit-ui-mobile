@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { EARLIER_LINKS } from '../chat/server-value-aliases'
 import { getProfileSectionDestination, LEGACY_PROFILE_ROUTES, PROFILE_STEP_UP_DESTINATIONS } from '../utils/profile-routes'
 
 describe('profile section routes', () => {
@@ -7,7 +8,6 @@ describe('profile section routes', () => {
       { source: '/preferences', destination: '/profile/preferences' },
       { source: '/advanced', destination: '/profile/ai' },
       { source: '/ai-settings', destination: '/profile/ai' },
-      { source: '/profile/astra', destination: '/profile/ai' },
     ])
   })
 
@@ -18,7 +18,6 @@ describe('profile section routes', () => {
   it.each([
     ['#you', '/profile/preferences'],
     ['#ai', '/profile/ai'],
-    ['#astra', '/profile/ai'],
     ['#api-keys', '/profile/ai'],
     ['#notifications', '/profile/notifications'],
     ['#ending', '/profile/account'],
@@ -33,5 +32,9 @@ describe('profile section routes', () => {
 
   it('returns from the code for the API keys to the keys, and from the code for the deletion to the account', () => {
     expect(PROFILE_STEP_UP_DESTINATIONS).toEqual({ keys: { route: '/profile/ai?view=keys' }, delete: { route: '/profile/account' } })
+  })
+
+  it('gives no section to the anchor that earlier builds wrote', () => {
+    expect(getProfileSectionDestination('', EARLIER_LINKS.profileAnchor)).toBeNull()
   })
 })

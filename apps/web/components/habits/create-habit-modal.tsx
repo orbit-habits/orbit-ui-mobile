@@ -1,6 +1,6 @@
 'use client'
 
-import { useAstraAllowanceCopy } from '@/hooks/use-astra-allowance-copy'
+import { useAiAllowanceCopy } from '@/hooks/use-ai-allowance-copy'
 import { captureGuidedFlowCompleted } from '@/lib/posthog'
 import { GuidedHabitFlow, type GuidedHabitCompletion, type GuidedHabitFields } from '@/components/habits/guided/guided-habit-flow'
 import { HabitResultDialog } from '@/components/habits/guided/habit-result-dialog'
@@ -150,7 +150,7 @@ export function CreateHabitModal({
     setOpenedAccountGeneration(accountGeneration)
   }
   const t = useTranslations()
-  const allowanceText = useAstraAllowanceCopy()
+  const allowanceText = useAiAllowanceCopy()
   const translate = allowanceText
   const locale = useLocale()
   const createHabit = useCreateHabit()

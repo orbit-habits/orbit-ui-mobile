@@ -416,7 +416,7 @@ describe.each(['en', 'pt-BR'] as const)('production smoke adapters in %s', (loca
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('dismisses the real habit import prompt without opening Astra', async () => {
+  it('dismisses the real habit import prompt without opening Orbit', async () => {
     mocks.profile!.hasSeenImportPrompt = false
     mount(<AppLayout><Checkout /></AppLayout>, locale)
     await screen.findByRole('dialog', { name: (locale === 'en' ? en : ptBR).onboarding.wizard.importTitle })
@@ -455,7 +455,7 @@ describe.each(['en', 'pt-BR'] as const)('production smoke adapters in %s', (loca
     mocks.profile = createMockProfile({
       hasCompletedOnboarding: true, hasImportedCalendar: true, hasSeenImportPrompt: true,
       isTrialActive: false, hasCreatedFirstHabit: false, hasLoggedFirstHabit: false,
-      hasTriedAstra: false, hasCompletedOnboardingChecklist: false,
+      hasTriedAi: false, hasCompletedOnboardingChecklist: false,
     })
     mocks.emptyToday = true
     mount(<HabitCreation empty />, locale)

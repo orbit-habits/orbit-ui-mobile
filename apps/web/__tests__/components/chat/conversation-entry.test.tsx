@@ -8,7 +8,7 @@ vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
-  useUIStore.getState().setAstraConversationOpen(false)
+  useUIStore.getState().setAiConversationOpen(false)
 })
 
 it('opens the conversation from the press on Orbit, also where the browser cannot draw in 3D', async () => {
@@ -17,7 +17,7 @@ it('opens the conversation from the press on Orbit, also where the browser canno
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(26, 400, 300, 40))
   render(<main data-screen=""><h1 data-scene="title">Today</h1><Scene spec={{ act: 'perch', options: { target: 'title' } }} talk /></main>)
 
-  fireEvent.click(await screen.findByRole('button', { name: 'shell.astraButton.open' }, { timeout: 4000 }))
+  fireEvent.click(await screen.findByRole('button', { name: 'shell.conversationEntry.open' }, { timeout: 4000 }))
 
-  expect(useUIStore.getState().astraConversationOpen).toBe(true)
+  expect(useUIStore.getState().aiConversationOpen).toBe(true)
 })

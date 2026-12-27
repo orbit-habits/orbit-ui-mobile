@@ -18,8 +18,8 @@ vi.mock('@/stores/auth-store', () => ({
   useAuthStore: Object.assign((select: (session: typeof authSession) => unknown) => select(authSession), { getState: () => authSession }),
 }))
 
-const astraCopy = vi.hoisted(() => ({ name: 'nav.astra' }))
-vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key === 'nav.astra' ? astraCopy.name : key }))
+const aiCopy = vi.hoisted(() => ({ name: 'nav.ai' }))
+vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key === 'nav.ai' ? aiCopy.name : key }))
 
 const words = {
   placeholder: 'placeholder sentinel',
@@ -342,21 +342,21 @@ describe('Composer', () => {
   })
 
   it.each([en, ptBR])('shows each suggestion action as its words with no mark', messages => {
-    astraCopy.name = messages.nav.astra
+    aiCopy.name = messages.nav.ai
     const chips = suggestions(3)
     const view = render(<Composer {...props({ suggestions: chips })} />)
     try {
       const controls = within(screen.getByRole('group', { name: words.suggestionsLabel })).getAllByRole('button')
       for (const [index, control] of controls.entries()) {
         expect(control).toHaveAccessibleName(chips[index]!.label)
-        expect(within(control).queryByText(messages.nav.astra, { exact: true })).not.toBeInTheDocument()
+        expect(within(control).queryByText(messages.nav.ai, { exact: true })).not.toBeInTheDocument()
         expect(control.querySelectorAll('svg')).toHaveLength(0)
       }
       fireEvent.click(controls[1]!)
       expect(chips[1]!.onSelect).toHaveBeenCalledOnce()
       expect(chips[0]!.onSelect).not.toHaveBeenCalled()
       expect(chips[2]!.onSelect).not.toHaveBeenCalled()
-    } finally { astraCopy.name = 'nav.astra'; view.unmount() }
+    } finally { aiCopy.name = 'nav.ai'; view.unmount() }
   })
 
   it.each(['idle', 'sending', 'offline'] as const)(
@@ -422,7 +422,7 @@ describe('Composer', () => {
       addEventListener: vi.fn(), removeEventListener: vi.fn(), addListener: vi.fn(), removeListener: vi.fn(), dispatchEvent: vi.fn(),
     }))
     const user = userEvent.setup()
-    const view = render(<ShellWide items={[]} activeId="hoje" navLabel="Main navigation" astraRow={{ label: 'Astra', onOpen: vi.fn() }} conversationOpen conversationLabel="Astra"
+    const view = render(<ShellWide items={[]} activeId="hoje" navLabel="Main navigation" conversationEntryRow={{ label: 'Orbit', onOpen: vi.fn() }} conversationOpen conversationLabel="Orbit"
       conversation={<Composer {...props({ value: 'Keep this draft', onVoice: vi.fn(), voiceWords, onAttachImage: vi.fn(), onAttachFile: vi.fn(), attachWords })} />}>
       <h1>Today</h1>
     </ShellWide>)
@@ -553,7 +553,7 @@ describe('Composer', () => {
 
   it('draws no Orbit button in the composer of a page: the line is over the field and the last control ends at the margin', () => {
     render(<Composer {...props({ onOpenConversation: vi.fn() })} />)
-    expect(screen.queryByRole('button', { name: en.todayAstra.openConversation })).toBeNull()
+    expect(screen.queryByRole('button', { name: en.todayAi.openConversation })).toBeNull()
     const row = document.querySelector('[data-composer-input-row]')!
     expect(row.className).toContain('border-t-[1.5px]')
     expect(row.className).not.toContain('border-b-[1.5px]')
@@ -1083,8 +1083,8 @@ describe('Composer', () => {
     ['pt-BR', ptBR.shell.composer.offline, 'Sem conexão', 'Sem conexão. O Orbit volta quando a conexão voltar.'],
     ['en', en.shell.composer.offline, 'No connection', 'No connection. Orbit comes back when the connection does.'],
   ])('shows the %s offline composer copy', (_locale, offline, placeholder, reason) => {
-    render(<Composer {...props({ state: 'offline', words: { ...words, placeholder: offline.placeholder, inputLabel: 'Ask Astra for something' }, limitReason: offline.reason })} />)
-    expect(screen.getByRole('textbox', { name: 'Ask Astra for something' })).toHaveAttribute('placeholder', placeholder)
+    render(<Composer {...props({ state: 'offline', words: { ...words, placeholder: offline.placeholder, inputLabel: 'Ask Orbit for something' }, limitReason: offline.reason })} />)
+    expect(screen.getByRole('textbox', { name: 'Ask Orbit for something' })).toHaveAttribute('placeholder', placeholder)
     expect(screen.getByText(reason)).toBeInTheDocument()
   })
 
@@ -1116,7 +1116,7 @@ describe('Composer', () => {
     expect(onAttachImage).not.toHaveBeenCalled()
   })
 
-  it.each(['', 'Existing draft'])('allows voice at the Astra limit while keeping attachment choices disabled with draft=%j', async (value) => {
+  it.each(['', 'Existing draft'])('allows voice at the Orbit limit while keeping attachment choices disabled with draft=%j', async (value) => {
     const onVoice = vi.fn()
     const onAttachFile = vi.fn()
     render(<Composer {...props({ state: 'atLimit', value, limitReason: 'limit sentinel', onVoice, voiceWords, onAttachFile, attachWords })} />)

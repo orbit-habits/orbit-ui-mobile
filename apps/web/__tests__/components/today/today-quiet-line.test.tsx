@@ -23,7 +23,7 @@ describe('the quiet line of Today', () => {
     const { container } = render(<TodayQuietLine text="summary.loading" destination="summary.loading" disabled busy loading />)
     const line = screen.getByRole('button', { name: 'summary.loading' })
     expect(line).toBeDisabled()
-    expect(container.querySelector('[data-today-astra-slot]')).toHaveAttribute('aria-busy', 'true')
+    expect(container.querySelector('[data-today-ai-slot]')).toHaveAttribute('aria-busy', 'true')
     const wait = container.querySelector('[data-summary-skeleton]')!
     expect(wait).toHaveAttribute('aria-hidden', 'true')
     expect(wait.querySelector('[data-variant="fill"]')).not.toBeNull()

@@ -315,12 +315,12 @@ describe('OnboardingFlow state model', () => {
     fireEvent.change(screen.getByLabelText('onboarding.flow.guided.what.question'), { target: { value: sentence } })
     fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.continue' }))
     await waitFor(() => expect(flowView()).toBe('summary'))
-    expect(screen.queryByRole('img', { name: /^(Astra|Orbit)$/ })).toBeNull()
+    expect(screen.queryByRole('img', { name: /^Orbit$/ })).toBeNull()
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(new RegExp(title, 'i'))
     expect(mocks.anonymous).toHaveBeenCalledWith({ title: sentence, language: locale })
     expect(mocks.suggest).not.toHaveBeenCalled()
     expect(progress()).toEqual({ position: 2, total: 3 })
-    expect(screen.queryByText(/meetAstra/)).toBeNull()
+    expect(screen.queryByText(/meetAi/)).toBeNull()
   })
 
   it('ignores a dialog open request after onboarding has completed', async () => {
@@ -375,7 +375,7 @@ describe('OnboardingFlow state model', () => {
     fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.continue' }))
     const create = await answerOpenStepsUntilCreate()
     expect(emojiWell().textContent).toBe(path === 'suggested' ? '🌱' : 'habits.form.emoji')
-    if (path === 'suggested') expect(emojiWell()).toHaveAccessibleDescription('habits.form.proposedByAstra')
+    if (path === 'suggested') expect(emojiWell()).toHaveAccessibleDescription('habits.form.proposedByAi')
     expect(emojiWell().hasAttribute('data-proposed')).toBe(path === 'suggested')
     expect(mocks.createHabit).not.toHaveBeenCalled()
     fireEvent.click(create)
@@ -753,7 +753,7 @@ describe('OnboardingFlow state model', () => {
     await waitFor(() => expect(screen.queryByTestId('done')).toBeNull())
   })
 
-  it('moves on while Astra reads and persists its flexible cadence when the person chose nothing', async () => {
+  it('moves on while Orbit reads and persists its flexible cadence when the person chose nothing', async () => {
     let resolveSuggestion!: (value: HabitSetupSuggestion) => void
     mocks.suggest.mockReturnValue(new Promise<HabitSetupSuggestion>((resolve) => { resolveSuggestion = resolve }))
     mount(true)
@@ -857,10 +857,10 @@ describe('OnboardingFlow state model', () => {
   it.each([
     [{ emoji: '🧾', frequencyUnit: null, frequencyQuantity: null, days: [], isFlexible: false, flexibleTarget: null, dueTime: null, subHabits: [], checklistItems: [] }, {}],
     [{ emoji: '🧹', frequencyUnit: 'Week' as const, frequencyQuantity: 2, days: [], isFlexible: false, flexibleTarget: null, dueTime: null, subHabits: [], checklistItems: [] }, { frequencyUnit: 'Week', frequencyQuantity: 2 }],
-  ])('persists the exact Astra cadence', async (suggestion, expected) => {
+  ])('persists the exact Orbit cadence', async (suggestion, expected) => {
     mocks.suggest.mockResolvedValue(suggestion)
     mount(true)
-    fireEvent.change(screen.getByLabelText('onboarding.flow.guided.what.question'), { target: { value: 'Astra cadence' } })
+    fireEvent.change(screen.getByLabelText('onboarding.flow.guided.what.question'), { target: { value: 'Orbit cadence' } })
     fireEvent.click(screen.getByRole('button', { name: 'onboarding.flow.continue' }))
     fireEvent.click(await screen.findByRole('button', { name: 'onboarding.flow.create' }))
     await waitFor(() => expect(mocks.createHabit).toHaveBeenCalledWith(expect.objectContaining(expected)))

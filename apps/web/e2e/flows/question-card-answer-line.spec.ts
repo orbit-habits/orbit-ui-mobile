@@ -1,13 +1,13 @@
 import en from '@orbit/shared/i18n/en.json'
-import { expect, test } from './support'
+import { expect, openConversation, test } from './support'
 
 test.use({ viewport: { width: 360, height: 640 } })
 
 test('an answered question card names only the answer, under the question, and the person says only the answer', async ({ page }) => {
   test.setTimeout(180_000)
   expect((await page.request.put('/api/calendar/dismiss')).ok()).toBe(true)
-  await page.goto('/?astra=open')
-  const conversation = page.getByRole('dialog', { name: 'Orbit', exact: true })
+  await page.goto('/')
+  const conversation = await openConversation(page)
   const composer = conversation.locator('[data-composer-input]')
   await composer.fill('Ask me a choice')
   await composer.press('Enter')
@@ -24,8 +24,7 @@ test('an answered question card names only the answer, under the question, and t
   await expect(conversation.getByText(/build\?:/)).toHaveCount(0)
 
   await page.reload()
-  await page.goto('/?astra=open')
-  const reopened = page.getByRole('dialog', { name: 'Orbit', exact: true })
+  const reopened = await openConversation(page)
   await expect(reopened.getByRole('paragraph').filter({ hasText: 'Tell me what to change.' })).toBeVisible({ timeout: 90_000 })
   await expect(reopened.locator('[data-bubble-role="user"]').last()).toHaveText('Routine')
   await expect(reopened.getByText(/What do you want to build\?\s*Routine/)).toHaveCount(0)

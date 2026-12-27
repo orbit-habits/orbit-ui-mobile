@@ -427,7 +427,7 @@ describe('ProgressContent', () => {
     mocks.goals.data = saved.goals
     mocks.retrospective.data = saved.retrospective
     useChatStore.setState({ draft: '', contextualSuggestion: null })
-    useUIStore.getState().setAstraConversationOpen(false)
+    useUIStore.getState().setAiConversationOpen(false)
     mocks.account.profile.timeZone = 'America/Sao_Paulo'
     vi.clearAllMocks()
     for (const query of [mocks.account, mocks.goals, mocks.gamification]) {
@@ -507,7 +507,7 @@ describe('ProgressContent', () => {
     expect(useChatStore.getState().draft).toBe('Unsent note')
     expect(useChatStore.getState().contextualSuggestion).toBeNull()
     expect(screen.getByRole('dialog', { name: 'goals.create' })).toBeInTheDocument()
-    expect(useUIStore.getState().astraConversationOpen).toBe(false)
+    expect(useUIStore.getState().aiConversationOpen).toBe(false)
     mocks.goals.data.allGoals = [createMockGoal()]
     rerender(<QueryClientProvider client={queryClient}><GoalsPage /></QueryClientProvider>)
     expect(useChatStore.getState().contextualSuggestion).toBeNull()
@@ -770,7 +770,7 @@ describe('ProgressContent', () => {
     mocks.goals.data.allGoals = []
     render(<GoalsPage />)
     fireEvent.click(screen.getByRole('button', { name: 'progressScreen.goals.createAction' }))
-    expect(useUIStore.getState().astraConversationOpen).toBe(false)
+    expect(useUIStore.getState().aiConversationOpen).toBe(false)
   })
 
   it('opens the streak, the goals and the achievements from the overview', () => {

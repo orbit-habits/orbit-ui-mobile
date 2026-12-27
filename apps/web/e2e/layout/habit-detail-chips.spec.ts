@@ -14,7 +14,7 @@ for (const [locale, messages] of [['en', en], ['pt-BR', ptBr]] as const) {
         await page.getByRole('button', { name: messages.habits.actions.more, exact: true }).click()
         const menu = page.getByRole('menu')
         await expect(menu).toBeVisible()
-        const asks = [messages.habits.detail.askAstra, messages.shell.composer.chips.habitDetail.pauseThisWeek, messages.shell.composer.chips.habitDetail.rename]
+        const asks = [messages.habits.detail.askAi, messages.shell.composer.chips.habitDetail.pauseThisWeek, messages.shell.composer.chips.habitDetail.rename]
         for (const label of asks) await expect(menu.getByRole('menuitem', { name: label, exact: true })).toHaveCount(1)
         const order = await menu.getByRole('menuitem').evaluateAll((items, names) => names.map((name) => items.findIndex((item) => item.textContent.trim() === name)), asks)
         expect(order).toEqual([...order].sort((left, right) => left - right))

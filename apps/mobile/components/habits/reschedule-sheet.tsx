@@ -90,7 +90,7 @@ export function RescheduleSheet({ open, onOpenChange, habit }: Readonly<Reschedu
     if (error || !suggestion) return <Lead>{t('habits.reschedule.error')}</Lead>
     return (
       <RescheduleProposal
-        proposedLabel={t('habits.form.proposedByAstra')}
+        proposedLabel={t('habits.form.proposedByAi')}
         {...buildRescheduleProposalLabels(suggestion, {
           locale,
           today: parseAPIDate(todayStr),

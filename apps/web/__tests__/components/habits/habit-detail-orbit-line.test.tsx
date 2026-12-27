@@ -19,7 +19,7 @@ const recent = (done: number, unit: HabitRecentTurns['unit'] = 'day', total = 7)
 afterEach(() => {
   cleanup()
   useChatStore.getState().setDraft('')
-  useUIStore.setState({ astraConversationOpen: false })
+  useUIStore.setState({ aiConversationOpen: false })
 })
 
 describe('web habit detail Orbit line', () => {
@@ -67,14 +67,14 @@ describe('web habit detail asks to Orbit', () => {
   it('opens the review conversation with the seed of the habit', () => {
     const { result } = renderHook(() => useHabitAsk(habit))
     result.current('review')
-    expect(useUIStore.getState().astraConversationOpen).toBe(true)
-    expect(useChatStore.getState().draft).toBe('habits.detail.askAstraSeedDefault')
+    expect(useUIStore.getState().aiConversationOpen).toBe(true)
+    expect(useChatStore.getState().draft).toBe('habits.detail.askAiSeedDefault')
   })
 
   it.each(['pause', 'rename'] as const)('opens the conversation for the %s request', (kind) => {
     const { result } = renderHook(() => useHabitAsk(habit))
     result.current(kind)
-    expect(useUIStore.getState().astraConversationOpen).toBe(true)
+    expect(useUIStore.getState().aiConversationOpen).toBe(true)
     expect(useChatStore.getState().draft).toContain(kind === 'pause' ? 'pauseThisWeek' : 'rename')
   })
 })

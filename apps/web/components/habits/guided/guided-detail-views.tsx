@@ -20,7 +20,7 @@ import {
   habitFlowSelectionAnswer,
   habitLengthChoice,
   habitRepeatMode,
-  isHabitAstraLimitReached,
+  isHabitAiLimitReached,
   isHabitDailySchedule,
   parseAPIDate,
   toTime24,
@@ -34,7 +34,7 @@ import type { HabitFormHelpers } from '@/hooks/use-habit-form'
 import { useHasProAccess, useProfile } from '@/hooks/use-profile'
 import { useTags } from '@/hooks/use-tags'
 import { useTimeFormat } from '@/hooks/use-time-format'
-import { useAstraAllowanceCopy } from '@/hooks/use-astra-allowance-copy'
+import { useAiAllowanceCopy } from '@/hooks/use-ai-allowance-copy'
 import { CapacityNotice } from '@/components/ui/capacity-notice'
 import { useLinkableGoals } from '@/components/habits/use-linkable-goals'
 import { DateField } from '@/components/ui/date-field'
@@ -114,15 +114,15 @@ function RepeatFree({ flow, formHelpers, fields, way }: Readonly<DetailInput & {
 
 function useSetupOffer({ flow, formHelpers, fields }: DetailInput): { line: React.ReactNode; action: FlowStepView['secondary'] } {
   const t = useTranslations()
-  const allowanceText = useAstraAllowanceCopy()
+  const allowanceText = useAiAllowanceCopy()
   const { profile } = useProfile()
   const allowance = profile?.aiMessagesLimit ?? 5
   const offered = fields.onSuggestSetup && fields.lockedGeneral !== true && !flow.offline && formHelpers.form.watch('title').trim().length > 0
   if (!offered) return { line: null, action: undefined }
-  if (isHabitAstraLimitReached(profile?.aiMessagesUsed ?? 0, allowance)) return { line: <CapacityNotice message={allowanceText('habits.form.localReadLimit', { allowance })} />, action: undefined }
+  if (isHabitAiLimitReached(profile?.aiMessagesUsed ?? 0, allowance)) return { line: <CapacityNotice message={allowanceText('habits.form.localReadLimit', { allowance })} />, action: undefined }
   return {
-    line: <Caption>{allowanceText('habits.form.askAstraCost', { allowance })}</Caption>,
-    action: { label: t(fields.isSuggesting ? 'habits.form.suggestingTags' : 'habits.form.askAstra'), icon: OrbitMascotIcon, onPress: () => { if (!fields.isSuggesting) void flow.suggestSetup() } },
+    line: <Caption>{allowanceText('habits.form.askAiCost', { allowance })}</Caption>,
+    action: { label: t(fields.isSuggesting ? 'habits.form.suggestingTags' : 'habits.form.askAi'), icon: OrbitMascotIcon, onPress: () => { if (!fields.isSuggesting) void flow.suggestSetup() } },
   }
 }
 
@@ -252,7 +252,7 @@ function useEmojiView({ flow, formHelpers }: Readonly<DetailInput>): FlowStepVie
   const t = useTranslations()
   const { form } = formHelpers
   const typed = form.watch('title')
-  const allowanceText = useAstraAllowanceCopy()
+  const allowanceText = useAiAllowanceCopy()
   const miss = flow.reading ? null : flow.emojiMiss
   return {
     question: t('habits.form.emojiPickerTitle'),

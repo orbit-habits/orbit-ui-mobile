@@ -372,7 +372,7 @@ describe('UpgradePage', () => {
     { locale: 'en', messages: en, trialHeading: '100 a week.', daysHeading: '4 trial days left' },
     { locale: 'pt-BR', messages: ptBR, trialHeading: '100 por semana.', daysHeading: 'Faltam 4 dias de teste' },
   ] as const)('paywall composition in $locale', ({ locale, messages, trialHeading, daysHeading }) => {
-    it.each(['%2Fprofile%2Fai', '%2Fprofile%2Fastra'])('returns a directly linked AI settings upgrade (from=%s) to the AI settings page', (from) => {
+    it.each(['%2Fprofile%2Fai'])('returns a directly linked AI settings upgrade (from=%s) to the AI settings page', (from) => {
       mockLocale.value = locale
       history.replaceState({}, '', `/upgrade?from=${from}`)
       try {
@@ -543,7 +543,7 @@ describe('UpgradePage', () => {
     expect(screen.getByText('upgrade.convert.allowanceNote')).toBeInTheDocument()
     const list = screen.getByRole('list', { name: 'upgrade.outcomes.label' })
     expect(list.children).toHaveLength(4)
-    for (const key of ['astra', 'calendar', 'retrospective', 'noticing']) {
+    for (const key of ['ai', 'calendar', 'retrospective', 'noticing']) {
       expect(screen.getAllByText(`upgrade.outcomes.${key}`)).toHaveLength(1)
     }
     expect(document.body.textContent).toContain('upgrade.convert.cancelAnytime')

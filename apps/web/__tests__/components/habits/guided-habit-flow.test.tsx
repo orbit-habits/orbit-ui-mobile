@@ -315,7 +315,7 @@ describe.each([
     render(<Harness mode="edit" initial={{ ...STORED, days: ['Monday'] }} onSuggestSetup={suggest} />)
     await tapPart('when')
     expect(screen.getByText(state.locale === 'en' ? "Uses 1 of today's 5 messages." : 'Usa 1 das 5 mensagens de hoje.')).toBeInTheDocument()
-    await tap(formCopy().askAstra)
+    await tap(formCopy().askAi)
     expect(suggest).toHaveBeenCalledOnce()
     await vi.waitFor(() => expect(checked(flowCopy().repeat.timesIn)).toBe(true))
   })
@@ -324,7 +324,7 @@ describe.each([
     state.messagesUsed = 5
     render(<Harness mode="edit" initial={STORED} onSuggestSetup={vi.fn()} />)
     await tapPart('when')
-    expect(control(formCopy().askAstra)).toBeUndefined()
+    expect(control(formCopy().askAi)).toBeUndefined()
     expect(screen.getByText(state.locale === 'en' ? /Today's 5 AI messages are used/ : /As 5 mensagens de IA de hoje foram usadas/)).toBeInTheDocument()
   })
 

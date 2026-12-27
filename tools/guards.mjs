@@ -17,6 +17,9 @@ const GUARDS = {
   "the text has no new long dash": ["node", ["tools/check-dashes.mjs", "--check-baseline"]],
   "no error is dropped with no comment that says why": ["node", ["tools/check-empty-catch.mjs"]],
   "each translation key exists": ["node", ["tools/check-i18n-usage.mjs"]],
+  // The brackets keep this line out of its own search. The kept files are the pinned API documents, the module that reads the values the API still sends
+  // under the previous name until its contract stage, the lock file of the Rust crates and an outside model id.
+  "the AI has one name, Orbit": none("(^|[^A-Za-z])astr[a]|Astr[a]|ASTR[A]", ".", ":!packages/shared/src/types/__generated__/*", ":!packages/shared/scripts/__fixtures__/*", ":!packages/shared/src/chat/server-value-aliases.ts", ":!apps/desktop/src-tauri/Cargo.lock", ":!factory/config.json"),
   "each native module has one copy": ["node", ["tools/check-native-module-copies.mjs"]],
   "the packages are the set of the Expo SDK": ["sh", ["-c", "cd apps/mobile && EXPO_OFFLINE=1 ../../node_modules/.bin/expo install --check"]],
   "the API types match the pinned API": ["sh", ["-c", "cd packages/shared && node scripts/generate-contract.mjs --check"]],

@@ -13,9 +13,8 @@ describe('legacy Perfil settings routes', () => {
     })
   })
 
-  it('redirects the old AI settings slug to the new one and ships no page at the old slug', () => {
-    expect(existsSync(resolve(process.cwd(), 'app/(app)/profile/astra/page.tsx'))).toBe(false)
+  it('ships the AI settings page at its slug, with no redirect in front of it', () => {
     expect(existsSync(resolve(process.cwd(), 'app/(app)/profile/ai/page.tsx'))).toBe(true)
-    expect(getLegacyRedirects()).toContainEqual({ source: '/profile/astra', destination: '/profile/ai', permanent: true })
+    expect(getLegacyRedirects().map(({ source }) => source)).not.toContain('/profile/ai')
   })
 })

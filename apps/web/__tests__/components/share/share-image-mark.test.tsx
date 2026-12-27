@@ -26,7 +26,7 @@ function expectStaticMark(card: HTMLElement) {
   expect(drawings[0]).toHaveAttribute('data-orbit-loop', 'still')
   expect(drawings[0]).toHaveAttribute('width', '24')
   expect(drawings[0]!.querySelector('[data-part="moon"]')).toHaveAttribute('fill', 'var(--primary)')
-  expect(card.querySelector('[data-asset="orbit-mark"], [data-asset="astra-glyph"]')).toBeNull()
+  expect(card.querySelector('[data-asset="orbit-mark"], [data-asset="ai-glyph"]')).toBeNull()
 }
 
 afterEach(cleanup)
@@ -41,7 +41,7 @@ describe('the mark in a shared image on web', () => {
     renderInPortuguese(<ShareCard recap={createMockRecap()} variant="progress" link="https://useorbit.org/r/XY" />)
     const card = screen.getByTestId('share-card')
     expect(card.querySelector('svg')).toBeNull()
-    expect(card.querySelector('[data-asset="orbit-mark"], [data-asset="astra-glyph"]')).toBeNull()
+    expect(card.querySelector('[data-asset="orbit-mark"], [data-asset="ai-glyph"]')).toBeNull()
   })
 
   it('draws the new static mark, the streak eyebrow and the QR line in the streak milestone card', () => {
@@ -62,6 +62,6 @@ describe('the mark in a shared image on web', () => {
   })
 
   it.each(IMAGE_OWNERS)('%s names no old mark component', (owner) => {
-    expect(readFileSync(resolve(process.cwd(), owner), 'utf8')).not.toMatch(/OrbitMark|AstraGlyph|orbit-mark|astra-glyph/)
+    expect(readFileSync(resolve(process.cwd(), owner), 'utf8')).not.toMatch(/OrbitMark|AiGlyph|orbit-mark|ai-glyph/)
   })
 })

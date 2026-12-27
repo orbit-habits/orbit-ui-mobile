@@ -62,8 +62,8 @@ describe('upgrade utils', () => {
       perWeek: 'por semana',
     })
     for (const messages of [en, ptBR]) {
-      expect(Object.keys(messages.upgrade.outcomes)).toEqual(['label', 'astra', 'calendar', 'retrospective', 'noticing'])
-      expect(messages.upgrade.outcomes.astra).toContain('100')
+      expect(Object.keys(messages.upgrade.outcomes)).toEqual(['label', 'ai', 'calendar', 'retrospective', 'noticing'])
+      expect(messages.upgrade.outcomes.ai).toContain('100')
       expect(messages.upgrade.outcomes.calendar).toContain(messages === en ? 'Google Calendar' : 'Google Agenda')
       expect(messages.upgrade.outcomes.noticing).toContain('Orbit')
     }
@@ -86,7 +86,7 @@ describe('upgrade utils', () => {
       'upgrade.convert.perDay',
       'upgrade.convert.allowanceNote',
       'upgrade.outcomes.label',
-      'upgrade.outcomes.astra',
+      'upgrade.outcomes.ai',
       'upgrade.outcomes.calendar',
       'upgrade.outcomes.retrospective',
       'upgrade.outcomes.noticing',

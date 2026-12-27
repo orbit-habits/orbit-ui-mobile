@@ -14,7 +14,7 @@ export const composerMessages = { current: en }
 
 vi.mock('next-intl', async (importOriginal) => ({
   ...await importOriginal<typeof import('next-intl')>(),
-  useTranslations: () => (key: string) => key === 'nav.astra' ? composerMessages.current.nav.astra : key === 'habits.form.suggestDate' ? composerMessages.current.habits.form.suggestDate : key,
+  useTranslations: () => (key: string) => key === 'nav.ai' ? composerMessages.current.nav.ai : key === 'habits.form.suggestDate' ? composerMessages.current.habits.form.suggestDate : key,
 }))
 
 export type GeometryScenario = 'idle' | 'oneLine' | 'typing' | 'longText' | 'sending' | 'recording' | 'transcribing' | 'tray1' | 'tray2' | 'tray3' | 'atLimit' | 'offline' | 'retry'
@@ -24,7 +24,7 @@ export function geometryProps(scenario: GeometryScenario, messages: typeof en, w
   const state = ['oneLine', 'typing', 'longText', 'tray1', 'tray2', 'tray3', 'retry'].includes(scenario) ? 'idle' : scenario
   return {
     state,
-    astraRequestLabel: messages.habits.form.suggestDate,
+    aiRequestLabel: messages.habits.form.suggestDate,
     ...(state === 'offline' ? { limitReason: messages.shell.composer.offline.reason } : {}),
     ...(state === 'atLimit' ? { limitReason: messages.shell.composer.limit.reason } : {}),
     value: scenario === 'oneLine' ? 'Oi' : scenario === 'typing' ? 'First\nSecond\nThird' : scenario === 'longText' ? 'Long message\n'.repeat(12) : '',
@@ -77,7 +77,7 @@ export async function compileComposerGeometry() {
     stdin: { contents: `import React, { useState } from 'react'; import { createRoot } from 'react-dom/client';
       import { Composer } from './components/shell/composer';
       import { ShellWide } from './components/shell/shell-wide';
-            import { AstraConversation } from './components/chat/conversation';
+            import { AiConversation } from './components/chat/conversation';
       import { createChatThreadScroll } from '@orbit/shared/hooks';
       import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
       const queryClient = new QueryClient();
@@ -113,7 +113,7 @@ export async function compileComposerGeometry() {
           }, React.createElement('div', { style: { height: 900 } }));
         }
         if (initialProps.withMessages === undefined) return React.createElement(Composer, composerProps);
-        return React.createElement(QueryClientProvider, { client: queryClient }, React.createElement(AstraConversation, { chat: {
+        return React.createElement(QueryClientProvider, { client: queryClient }, React.createElement(AiConversation, { chat: {
           composerProps, threadScroll: createChatThreadScroll(), chatContainerRef: { current: null },
           messages: initialProps.withMessages ? [{ id: 'previous', role: 'user', content: initialProps.value, timestamp: new Date(0) }] : [],
           activeSteps: [], canShowFollowUps: false, showSuggestions: !initialProps.withMessages,
@@ -142,7 +142,7 @@ export async function compileComposerGeometry() {
       builder.onLoad({ filter: /.*/, namespace: 'sidebar' }, () => ({ contents: 'export const SidebarAccount = () => null; export const captureException = () => {};', loader: 'js' }));
       builder.onResolve({ filter: /^@\\/stores\\/auth-store$/ }, args => ({ path: args.path, namespace: 'boundary' }));
       builder.onLoad({ filter: /.*/, namespace: 'boundary' }, () => ({ contents:
-        'import React from "react"; export const useAuthStore = { getState: () => ({ isAuthenticated: true, user: { userId: "composer-account" } }) }; export const Root = ({children}) => children; export const Trigger = ({children}) => children; export const Content = ({items}) => React.createElement("span", { hidden: true, "data-composer-menu-items": JSON.stringify(items.map(({id,label}) => ({id,label}))) }); export const Sheet = () => null; export const useSheetHost = () => ({ sheetRef: React.useRef(null), closeSheet: callback => callback?.() }); export const GoalDetailDrawer = () => null; export const MessageBubble = ({message}) => message.content; export const PromptLibrary = () => null; export const ProactiveAction = () => null; export const useLocale = () => "en"; export const useHeldAccountId = () => useAuthStore.getState().user.userId; export const useRouter = () => ({}); export const usePathname = () => "/"; export { unstable_isUnrecognizedActionError } from "next/dist/client/components/unrecognized-action-error"; export const getHeldAccountId = () => useAuthStore.getState().user.userId; export const useTranslations = () => key => key === \"nav.astra\" ? \"Astra\" : key === \"habits.form.suggestDate\" ? JSON.parse(document.getElementById(\"configuration\").textContent).astraRequestLabel : key;', loader: 'js', resolveDir: process.cwd() }));
+        'import React from "react"; export const useAuthStore = { getState: () => ({ isAuthenticated: true, user: { userId: "composer-account" } }) }; export const Root = ({children}) => children; export const Trigger = ({children}) => children; export const Content = ({items}) => React.createElement("span", { hidden: true, "data-composer-menu-items": JSON.stringify(items.map(({id,label}) => ({id,label}))) }); export const Sheet = () => null; export const useSheetHost = () => ({ sheetRef: React.useRef(null), closeSheet: callback => callback?.() }); export const GoalDetailDrawer = () => null; export const MessageBubble = ({message}) => message.content; export const PromptLibrary = () => null; export const ProactiveAction = () => null; export const useLocale = () => "en"; export const useHeldAccountId = () => useAuthStore.getState().user.userId; export const useRouter = () => ({}); export const usePathname = () => "/"; export { unstable_isUnrecognizedActionError } from "next/dist/client/components/unrecognized-action-error"; export const getHeldAccountId = () => useAuthStore.getState().user.userId; export const useTranslations = () => key => key === \"nav.ai\" ? \"Orbit\" : key === \"habits.form.suggestDate\" ? JSON.parse(document.getElementById(\"configuration\").textContent).aiRequestLabel : key;', loader: 'js', resolveDir: process.cwd() }));
     } }];
     const result = await build(options);
     process.stdout.write(JSON.stringify(result.outputFiles.map(file => ({ path: file.path, text: file.text }))));

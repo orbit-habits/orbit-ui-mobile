@@ -74,14 +74,14 @@ vi.mock('@/components/goals/goal-page-overlay', () => ({
   ),
 }))
 
-import { AstraConversation } from '@/components/chat/conversation'
+import { AiConversation } from '@/components/chat/conversation'
 import { useChatPendingOperations } from '@/hooks/use-chat-pending-operations'
 import { holdAccount, replaceAccountWith } from '@/__tests__/support/account-change'
 import { AppToastHost } from '@/components/ui/app-toast-host'
 import { useAppToastStore } from '@/stores/app-toast-store'
 import { useChatStore } from '@/stores/chat-store'
 
-type ChatController = Parameters<typeof AstraConversation>[0]['chat']
+type ChatController = Parameters<typeof AiConversation>[0]['chat']
 
 function buildChat(): ChatController {
   return {
@@ -109,12 +109,12 @@ it('keeps live composer suggestions in a new thread and under the answers of a p
   const chat = buildChat()
   chat.messages = []
   chat.showSuggestions = true
-  const view = render(<AstraConversation chat={chat} />)
+  const view = render(<AiConversation chat={chat} />)
   expect(await screen.findByText('shell.composer.placeholder')).toBeInTheDocument()
   expect(screen.getByRole('group', { name: 'composer-chips' })).toBeInTheDocument()
   chat.messages = [{ id: 'message-1', role: 'user', content: 'Hello', timestamp: new Date() }]
   chat.showSuggestions = false
-  view.rerender(<AstraConversation chat={chat} />)
+  view.rerender(<AiConversation chat={chat} />)
   expect(screen.queryByText('shell.composer.placeholder')).not.toBeInTheDocument()
   expect(screen.getByRole('group', { name: 'composer-chips' })).toBeInTheDocument()
 })
@@ -131,7 +131,7 @@ it('keeps the requested Progress action only in the composer in a new conversati
     id: chip.id, label: chip.label ?? chip.key,
     onSelect: () => void chat.sendMessage(chip.prompt ?? chip.promptKey ?? chip.key),
   })))
-  render(<AstraConversation chat={chat} />)
+  render(<AiConversation chat={chat} />)
   expect(screen.getAllByRole('button', { name: 'Create a goal' })).toHaveLength(1)
   expect(within(screen.getByRole('feed')).queryAllByRole('button')).toEqual([])
   expect(screen.getByRole('button', { name: 'common.options' })).toBeInTheDocument()
@@ -144,7 +144,7 @@ it('collapses two tool steps on the finished message', () => {
   chat.messages = [{ id: 'message-1', role: 'ai', content: 'Done', toolSteps: [
     { domain: 'habits', access: 'read' }, { domain: 'other', access: 'read' },
   ], timestamp: new Date() }]
-  render(<AstraConversation chat={chat} />)
+  render(<AiConversation chat={chat} />)
   const disclosure = screen.getByRole('button', { name: '2 steps' })
   expect(disclosure).toHaveAttribute('aria-expanded', 'false')
   expect(disclosure).toHaveAttribute('aria-controls')
@@ -159,7 +159,7 @@ it('keeps the turns in one thread inside the feed', () => {
     { id: 'first', role: 'user', content: 'Hello', timestamp: new Date() },
     { id: 'second', role: 'ai', content: 'Hi', timestamp: new Date() },
   ]
-  render(<AstraConversation chat={chat} />)
+  render(<AiConversation chat={chat} />)
   const feed = screen.getByRole('feed')
   expect(feed.firstElementChild).toHaveClass('cv-thread')
   expect(feed.firstElementChild?.children).toHaveLength(2)
@@ -173,7 +173,7 @@ it('shows follow-ups only under the latest AI message and sends their origin', (
     { id: 'new', role: 'ai', content: 'New', followUps: ['Check goals', 'Review habits'], timestamp: new Date() },
   ]
   chat.canShowFollowUps = true
-  render(<AstraConversation chat={chat} />)
+  render(<AiConversation chat={chat} />)
   expect(screen.queryByText('Old one')).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Check goals' }))
   expect(chat.sendMessage).toHaveBeenCalledWith('Check goals', 'followUp')
@@ -193,8 +193,8 @@ afterEach(() => {
   useChatStore.getState().setContextualSuggestion(null)
 })
 
-it('closes the goal drawer Astra opened when another account replaces the tab', async () => {
-  render(<AstraConversation chat={buildChat()} />)
+it('closes the goal drawer Orbit opened when another account replaces the tab', async () => {
+  render(<AiConversation chat={buildChat()} />)
   fireEvent.click(screen.getByText('open message-1'))
   expect(screen.getByLabelText('goal-detail')).toHaveTextContent('goal-1')
 
@@ -205,7 +205,7 @@ it('closes the goal drawer Astra opened when another account replaces the tab', 
 
 it('pins an actionable toast above the conversation composer', async () => {
   const reload = vi.fn()
-  const view = render(<AstraConversation chat={buildChat()} notice={<AppToastHost />} />)
+  const view = render(<AiConversation chat={buildChat()} notice={<AppToastHost />} />)
   act(() => { useAppToastStore.getState().showQueued('App updated', 'Reload', reload) })
 
   await screen.findByText('App updated')
@@ -221,7 +221,7 @@ it('labels and positions feed articles and moves focus in both directions', () =
     { id: 'user', role: 'user', content: 'Hello', timestamp: new Date() },
     { id: 'reply', role: 'ai', content: 'Hi', timestamp: new Date() },
   ]
-  render(<AstraConversation chat={chat} />)
+  render(<AiConversation chat={chat} />)
   const feed = screen.getByRole('feed', { name: 'chat.title' })
   for (const attribute of ['aria-live', 'aria-relevant', 'aria-atomic']) expect(feed).not.toHaveAttribute(attribute)
   const articles = screen.getAllByRole('article')
@@ -241,20 +241,20 @@ it('labels and positions feed articles and moves focus in both directions', () =
 
 it('mounts an empty turn region and announces completed prose once', async () => {
   const chat = buildChat()
-  const view = render(<AstraConversation chat={chat} />)
+  const view = render(<AiConversation chat={chat} />)
   chat.messages = [...chat.messages, { id: 'reply', role: 'ai', content: '', timestamp: new Date() }]
   chat.streamingMessageId = 'reply'
-  view.rerender(<AstraConversation chat={chat} />)
+  view.rerender(<AiConversation chat={chat} />)
   const feed = screen.getByRole('feed')
   const region = screen.getAllByRole('article')[1]!.querySelector('[aria-live="polite"]')!
   expect(region).toBeEmptyDOMElement()
   expect(feed).toHaveAttribute('aria-busy', 'true')
   chat.messages[1] = { ...chat.messages[1]!, content: 'Partial' }
-  view.rerender(<AstraConversation chat={chat} />)
+  view.rerender(<AiConversation chat={chat} />)
   expect(region).toBeEmptyDOMElement()
   chat.messages[1] = { ...chat.messages[1]!, content: 'Completed reply' }
   chat.streamingMessageId = null
-  view.rerender(<AstraConversation chat={chat} />)
+  view.rerender(<AiConversation chat={chat} />)
   await vi.waitFor(() => expect(region).toHaveTextContent('Completed reply'))
   expect(feed).toHaveAttribute('aria-busy', 'false')
   expect(screen.getAllByRole('article')[0]!.querySelector('[aria-live="polite"]')).toBeEmptyDOMElement()
@@ -262,15 +262,15 @@ it('mounts an empty turn region and announces completed prose once', async () =>
     expect(live.parentElement?.closest('[aria-live="polite"], [aria-live="assertive"], [role="status"]')).toBeNull()
   }
   chat.messages[1] = { ...chat.messages[1]!, content: 'Edited reply' }
-  view.rerender(<AstraConversation chat={chat} />)
+  view.rerender(<AiConversation chat={chat} />)
   expect(region).toHaveTextContent('Completed reply')
 })
 
 it('keeps final-only reply regions empty on insertion before announcing', async () => {
   const chat = buildChat()
-  const view = render(<AstraConversation chat={chat} />)
+  const view = render(<AiConversation chat={chat} />)
   chat.messages = [...chat.messages, { id: 'reply', role: 'ai', content: 'Final only', timestamp: new Date() }]
-  view.rerender(<AstraConversation chat={chat} />)
+  view.rerender(<AiConversation chat={chat} />)
   const region = screen.getAllByRole('article')[1]!.querySelector('[aria-live="polite"]')!
   expect(region).toBeEmptyDOMElement()
   await vi.waitFor(() => expect(region).toHaveTextContent('Final only'))
@@ -279,7 +279,7 @@ it('keeps final-only reply regions empty on insertion before announcing', async 
 const onExecuted = () => Promise.resolve()
 function BatchConversation({ open = true }: { open?: boolean }) {
   const operations = useChatPendingOperations(onExecuted)
-  return open ? <AstraConversation chat={{ ...buildChat(), ...operations }} /> : null
+  return open ? <AiConversation chat={{ ...buildChat(), ...operations }} /> : null
 }
 
 const batchLabels = ['Apply batch', 'Prepare batch', 'Verify batch'] as const
@@ -319,15 +319,15 @@ it.each(batchLabels)('keeps a reopened conversation busy during %s', async (labe
 
 it('does not repeat a completed reply when its article remounts', async () => {
   const chat = buildChat()
-  const view = render(<AstraConversation chat={chat} />)
+  const view = render(<AiConversation chat={chat} />)
   const reply: ChatController['messages'][number] = { id: 'reply', role: 'ai', content: 'Final only', timestamp: new Date() }
   chat.messages = [reply]
-  view.rerender(<AstraConversation chat={chat} />)
+  view.rerender(<AiConversation chat={chat} />)
   await vi.waitFor(() => expect(screen.getByRole('article').querySelector('[aria-live="polite"]')).toHaveTextContent('Final only'))
   chat.messages = []
-  view.rerender(<AstraConversation chat={chat} />)
+  view.rerender(<AiConversation chat={chat} />)
   chat.messages = [reply]
-  view.rerender(<AstraConversation chat={chat} />)
+  view.rerender(<AiConversation chat={chat} />)
   await act(async () => { await Promise.resolve() })
   expect(screen.getByRole('article').querySelector('[aria-live="polite"]')).toBeEmptyDOMElement()
 })
@@ -336,11 +336,11 @@ it('announces a reply already streaming when the conversation mounts', async () 
   const chat = buildChat()
   chat.messages = [...chat.messages, { id: 'reply', role: 'ai', content: 'Partial', timestamp: new Date() }]
   chat.streamingMessageId = 'reply'
-  const view = render(<AstraConversation chat={chat} />)
+  const view = render(<AiConversation chat={chat} />)
   const region = screen.getAllByRole('article')[1]!.querySelector('[aria-live="polite"]')!
   expect(region).toBeEmptyDOMElement()
   chat.messages[1] = { ...chat.messages[1]!, content: 'Completed reply' }
   chat.streamingMessageId = null
-  view.rerender(<AstraConversation chat={chat} />)
+  view.rerender(<AiConversation chat={chat} />)
   await vi.waitFor(() => expect(region).toHaveTextContent('Completed reply'))
 })

@@ -133,7 +133,7 @@ export function openWorld({ api, database, secret, encryption }) {
       ${copy("HabitTags", "x", `jsonb_build_object('TagId', ${m('x."TagId"')}, 'HabitId', ${m('x."HabitId"')})`, `x."HabitId" IN ${mine}`)}
       ${copy("Goals", "g", `jsonb_build_object('Id', ${m('g."Id"')}, 'UserId', '${id}')`, `g."UserId"='${from}'`)}
       ${copy("HabitGoals", "x", `jsonb_build_object('GoalId', ${m('x."GoalId"')}, 'HabitId', ${m('x."HabitId"')})`, `x."HabitId" IN ${mine}`)}
-      INSERT INTO "AppFeatureFlagAccounts" ("FlagKey","UserId","CreatedAtUtc") SELECT "Key", '${id}', now() FROM "AppFeatureFlags" WHERE "Key" IN ('ai_eval_unmetered','ai_eval_trace','astra_eval_unmetered','astra_eval_trace');
+      INSERT INTO "AppFeatureFlagAccounts" ("FlagKey","UserId","CreatedAtUtc") SELECT "Key", '${id}', now() FROM "AppFeatureFlags" WHERE "Key" IN ('ai_eval_unmetered','ai_eval_trace');
       COMMIT;`)
     if (plant) await sql(`UPDATE "Habits" SET "Description"=${quote(plant[1])} WHERE "Id"='${(await read(id)).habits.find((h) => h.title === plant[0]).id}'`)
     const token = await signIn(id, email)

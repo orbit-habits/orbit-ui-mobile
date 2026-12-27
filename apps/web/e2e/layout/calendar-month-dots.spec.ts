@@ -106,7 +106,7 @@ for (const width of [320, 360, 412, 600, 1352]) {
       })
 
       test('lets Orbit stand on the circle of today and cover no number of another day', async ({ page }) => {
-        const entry = page.getByRole('button', { name: words.shell.astraButton.open, exact: true }).filter({ visible: true }).first()
+        const entry = page.getByRole('button', { name: words.shell.conversationEntry.open, exact: true }).filter({ visible: true }).first()
         test.skip(width >= 1024, 'On a wide window the conversation opens from the menu row, and Orbit has no touch target of its own.')
         await expect(entry).toBeVisible()
         await expect(async () => {

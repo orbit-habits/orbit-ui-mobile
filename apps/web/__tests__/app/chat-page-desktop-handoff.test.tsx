@@ -73,8 +73,8 @@ vi.mock('next-intl', () => ({
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }))
 vi.mock('@/app/(app)/today-provider', () => ({ useToday: () => '2026-12-24' }))
 vi.mock('@/stores/ui-store', () => ({
-  useUIStore: Object.assign((selector: (state: { setAstraConversationOpen: typeof mocks.setOpen; openOverlayIds: string[] }) => unknown) =>
-    selector({ setAstraConversationOpen: mocks.setOpen, openOverlayIds: [] }), { getState: () => ({ setAstraConversationOpen: mocks.setOpen, registerOpenOverlay: () => () => {}, unregisterOpenOverlay: () => {} }) }),
+  useUIStore: Object.assign((selector: (state: { setAiConversationOpen: typeof mocks.setOpen; openOverlayIds: string[] }) => unknown) =>
+    selector({ setAiConversationOpen: mocks.setOpen, openOverlayIds: [] }), { getState: () => ({ setAiConversationOpen: mocks.setOpen, registerOpenOverlay: () => () => {}, unregisterOpenOverlay: () => {} }) }),
 }))
 vi.mock('@/components/chat/message-bubble', () => ({
   MessageBubble: ({ onActionChipClick }: { onActionChipClick: ActionChipHandler }) => {
@@ -123,12 +123,12 @@ vi.mock('@/components/chat/typing-indicator', () => ({
 }))
 vi.mock('@/hooks/use-chat-composer', () => ({ useChatComposer: () => mocks.composer }))
 
-import { AstraConversation } from '@/components/chat/conversation'
+import { AiConversation } from '@/components/chat/conversation'
 import { useChatComposer } from '@/hooks/use-chat-composer'
 import { sheetTestControls } from '@/__tests__/support/sheet-double'
 
 function ChatPage() {
-  return <AstraConversation chat={useChatComposer()} />
+  return <AiConversation chat={useChatComposer()} />
 }
 const goalActionType = [...CHAT_GOAL_ACTION_TYPES][0] as string
 
@@ -249,7 +249,7 @@ describe('ChatPage', () => {
     editor.remove()
   })
 
-  it('opens a goal action without an Astra paywall route', () => {
+  it('opens a goal action without an Orbit paywall route', () => {
     mocks.composer.messages = [{ id: 'm1' }]
     mocks.composer.hasProAccess = false
     render(<ChatPage />)

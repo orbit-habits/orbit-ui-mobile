@@ -17,7 +17,7 @@ async function pressPoints(page: Page) {
       else if (name === create) out.create!.push(x)
     }
     return out
-  }, { talk: en.shell.astraButton.open, create: en.nav.createHabit })
+  }, { talk: en.shell.conversationEntry.open, create: en.nav.createHabit })
 }
 
 for (const viewport of [{ width: 360, height: 640 }, { width: 390, height: 844 }]) {

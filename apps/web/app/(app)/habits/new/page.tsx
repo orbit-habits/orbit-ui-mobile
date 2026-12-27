@@ -15,7 +15,7 @@ function HabitCreatePage() {
   const from = params.get('from') ?? undefined
   function back() {
     setRouteTransitionIntent('back')
-    if (conversation) useUIStore.getState().setAstraConversationOpen(true)
+    if (conversation) useUIStore.getState().setAiConversationOpen(true)
     router.replace(resolveHabitCreateReturnPath(from))
   }
   return <CreateHabitModal open presentation="screen" deferFields fromConversation={conversation}

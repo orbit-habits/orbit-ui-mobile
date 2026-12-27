@@ -17,7 +17,7 @@ vi.mock('next-intl', async (importActual) => {
 })
 vi.mock('@/components/chat/block-frame', () => ({ BlockFrame: ({ title, body, actions }: BlockFrameProps) => <section><h2>{title}</h2>{body}{actions}</section> }))
 
-describe('Astra account rows on web', () => {
+describe('Orbit account rows on web', () => {
   beforeEach(() => {
     vi.clearAllMocks(); rewardState.locale = ''
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: mocks.writeText } })
@@ -156,7 +156,7 @@ it('renders the profile when the time zone is unsupported', () => {
       { key: 'interval', value: '', valueType: 'enum' },
       { key: 'source', value: null, valueType: 'enum' },
       { key: 'lifetime', value: 'false', valueType: 'boolean' },
-      { key: 'astraAllowance', value: '78/100', valueType: 'count' },
+      { key: 'aiAllowance', value: '78/100', valueType: 'count' },
     ] }} />)
     const output = document.body.textContent!
     expect(output).toContain('chat.account.value.plan.Pro')

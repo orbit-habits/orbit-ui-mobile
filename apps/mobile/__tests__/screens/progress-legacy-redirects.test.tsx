@@ -50,9 +50,9 @@ describe('legacy Progresso routes', () => {
     ['orbit://progress/streak', false],
     ['orbit:///auth-callback?code=1', true],
   ])('a link to %s leaves the conversation open: %s', (path, open) => {
-    useUIStore.getState().setAstraConversationOpen(true)
+    useUIStore.getState().setAiConversationOpen(true)
     redirectSystemPath({ path, initial: false })
-    expect(useUIStore.getState().astraConversationOpen).toBe(open)
-    useUIStore.getState().setAstraConversationOpen(false)
+    expect(useUIStore.getState().aiConversationOpen).toBe(open)
+    useUIStore.getState().setAiConversationOpen(false)
   })
 })

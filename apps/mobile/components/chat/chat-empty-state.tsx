@@ -17,7 +17,7 @@ export function ChatEmptyState({ title, line, ways }: Readonly<{ title: string; 
     <BigTitle>{title}</BigTitle>
     {line ? <Lead>{line}</Lead> : null}
     {ways ? <Ways>{ways}</Ways> : null}
-    <Text testID="astra-ai-disclosure" style={[kitType.note, { color: tokens.fg3 }]}>{t('aiDisclosure.notMedicalAdvice')}</Text>
+    <Text testID="ai-ai-disclosure" style={[kitType.note, { color: tokens.fg3 }]}>{t('aiDisclosure.notMedicalAdvice')}</Text>
   </View>
 }
 

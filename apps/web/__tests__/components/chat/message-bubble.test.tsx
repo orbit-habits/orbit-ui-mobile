@@ -299,7 +299,7 @@ describe('MessageBubble', () => {
   })
 
   it('renders a related-surfaces footer that deep-links known surfaces', () => {
-    useUIStore.getState().setAstraConversationOpen(true)
+    useUIStore.getState().setAiConversationOpen(true)
     render(
       <MessageBubble
         message={makeMessage({
@@ -316,7 +316,7 @@ describe('MessageBubble', () => {
     expect(link).toHaveClass('cv-link')
     fireEvent.click(link)
     expect(push).toHaveBeenCalledWith('/progress/achievements')
-    expect(useUIStore.getState().astraConversationOpen).toBe(false)
+    expect(useUIStore.getState().aiConversationOpen).toBe(false)
     expect(screen.queryByText('mystery')).not.toBeInTheDocument()
   })
 

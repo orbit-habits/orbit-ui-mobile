@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import { useLocale, useTranslations } from 'next-intl'
 import { MAX_HABIT_INTERVAL_WEEKS, type FrequencyUnit } from '@orbit/shared/types/habit'
 import {
-  createAstraAllowanceTranslator,
+  createAiAllowanceTranslator,
   canRepeatOnboardingScheduleWeeks,
   getHabitPhraseTitle,
   getOnboardingScheduleMode,
@@ -160,7 +160,7 @@ function SummaryWays({ props, t }: Readonly<{ props: GuidedOnboardingProps; t: T
 
 function SummaryNotes({ props, t, status }: Readonly<{ props: GuidedOnboardingProps; t: Translate; status: string | undefined }>) {
   const locale = useLocale()
-  const limit = createAstraAllowanceTranslator(t, { aiMessagesPeriod: props.allowancePeriod }, locale)
+  const limit = createAiAllowanceTranslator(t, { aiMessagesPeriod: props.allowancePeriod }, locale)
   return (
     <>
       {status ? <Caption>{status}</Caption> : null}

@@ -33,7 +33,7 @@ afterEach(() => { motion.reduced = false; withTimingCalls.length = 0 })
 describe('the quiet line of Orbit under the day row', () => {
   it('is one press target that names the sentence and says where it goes', () => {
     const tree = render(<TodayQuietLine text="Nada marcado nesse dia." destination="Abrir conversa" onPress={vi.fn()} />)
-    const slot = hostByTestId(tree.root, 'today-astra-slot')
+    const slot = hostByTestId(tree.root, 'today-ai-slot')
     expect(slot.props.accessibilityRole).toBe('button')
     expect(slot.props.accessibilityLabel).toBe('Nada marcado nesse dia.')
     expect(slot.props.accessibilityHint).toBe('Abrir conversa')
@@ -43,7 +43,7 @@ describe('the quiet line of Orbit under the day row', () => {
 
   it('keeps a disabled line off the press and a busy line announced', () => {
     const tree = render(<TodayQuietLine text="Nada marcado nesse dia." destination="Abrir conversa" disabled busy announce />)
-    const slot = hostByTestId(tree.root, 'today-astra-slot')
+    const slot = hostByTestId(tree.root, 'today-ai-slot')
     expect(slot.props.disabled).toBe(true)
     expect(slot.props.accessibilityState).toMatchObject({ disabled: true, busy: true })
     expect(slot.props.accessibilityLiveRegion).toBe('polite')
@@ -61,7 +61,7 @@ describe('the quiet line of Orbit under the day row', () => {
 
   it('holds the room of two lines for a one line sentence, the same as the wait, so the row below does not move', () => {
     const settled = render(<TodayQuietLine text="Sua rotina mudou." destination="Abrir conversa" />)
-    const sentenceRoom = flat<ViewStyle>(hostByTestId(settled.root, 'today-astra-sentence')).minHeight
+    const sentenceRoom = flat<ViewStyle>(hostByTestId(settled.root, 'today-ai-sentence')).minHeight
     const waiting = render(<TodayQuietLine text="Sua rotina mudou." destination="Abrir conversa" loading />)
     const waitRoom = flat<ViewStyle>(hostByTestId(waiting.root, 'summary-skeleton')).minHeight
     expect(sentenceRoom).toBeGreaterThan(0)
@@ -82,6 +82,6 @@ describe('the quiet line of Orbit under the day row', () => {
     const first = withTimingCalls.length
     TestRenderer.act(() => tree.update(<TodayQuietLine text="Nada marcado nesse dia." destination="Abrir conversa" />))
     expect(withTimingCalls).toHaveLength(first)
-    expect(hostByTestId(tree.root, 'today-astra-slot').props.accessibilityLabel).toBe('Nada marcado nesse dia.')
+    expect(hostByTestId(tree.root, 'today-ai-slot').props.accessibilityLabel).toBe('Nada marcado nesse dia.')
   })
 })

@@ -11,8 +11,8 @@ const AWAY = -9999
 /** The way into the conversation: a tap on Orbit. The scene draws Orbit and says where it is, and this part is its press. */
 export function OrbitDoor({ place }: Readonly<{ place: SharedValue<Rect | null> }>) {
   const { t } = useTranslation()
-  const openConversation = useUIStore((state) => state.setAstraConversationOpen)
-  const blocked = useUIStore((state) => state.showCreateModal || state.isSelectMode || state.openOverlayIds.length > 0 || state.astraConversationOpen)
+  const openConversation = useUIStore((state) => state.setAiConversationOpen)
+  const blocked = useUIStore((state) => state.showCreateModal || state.isSelectMode || state.openOverlayIds.length > 0 || state.aiConversationOpen)
   const seat = useAnimatedStyle(() => {
     const at = place.value
     const width = Math.max(at?.width ?? 0, at ? TOUCH_TARGET_MIN : 0)
@@ -22,7 +22,7 @@ export function OrbitDoor({ place }: Readonly<{ place: SharedValue<Rect | null> 
   if (blocked) return null
   return (
     <Animated.View pointerEvents="box-none" style={[styles.seat, seat]}>
-      <Press testID="astra-button" accessibilityRole="button" accessibilityLabel={t('shell.astraButton.open')} onPress={() => { openConversation(true) }} style={styles.press} />
+      <Press testID="conversation-entry-button" accessibilityRole="button" accessibilityLabel={t('shell.conversationEntry.open')} onPress={() => { openConversation(true) }} style={styles.press} />
     </Animated.View>
   )
 }

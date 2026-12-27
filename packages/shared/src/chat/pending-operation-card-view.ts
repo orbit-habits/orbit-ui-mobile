@@ -11,7 +11,7 @@ import { getCreatedApiKeySecret, getPendingOperationCardPresentation, getPending
 import { isPendingOperationEditableField } from '../hooks/pending-operation-revision-core'
 import type { PendingOperationCardLabels } from './pending-operation-card'
 import { getActionChipNavigation } from './action-chips'
-import type { AstraNextAction } from '../types/astra-offer'
+import type { AiNextAction } from '../types/ai-offer'
 
 export interface PreviewItemTitleProps {
   meta?: string
@@ -119,7 +119,7 @@ export type PendingOperationFrame<Node> = PendingOperationFrameBase<Node> & (
 )
 
 export interface PendingOperationCardRenderers<Node> {
-  offer?: (action: AstraNextAction, disabled: boolean) => Node
+  offer?: (action: AiNextAction, disabled: boolean) => Node
   apiKeyReveal: (key: string) => Node
   blockFrame: (props: PendingOperationFrame<Node>) => Node
   button: (spec: PendingOperationButtonSpec) => Node
@@ -146,7 +146,7 @@ export interface PendingOperationCardActions {
   closingStepUp: PreparedPendingOperationStepUp | undefined
   status: PendingOperationCardStatus
   completedOperation?: AgentOperationResult
-  completedNextAction?: AstraNextAction | null
+  completedNextAction?: AiNextAction | null
   canRetry?: boolean
   focusTitleOnMount?: boolean
   openableCapability?: boolean

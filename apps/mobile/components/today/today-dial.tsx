@@ -45,7 +45,7 @@ function menuItems(entry: Entry, canMove: (direction: -1 | 1) => boolean, t: (ke
   const { habit, canSkip, canReschedule } = entry
   const items: MenuItem[] = [{ id: 'edit', label: t('common.edit'), icon: 'pencil' }]
   if (canSkip) items.push({ id: 'skip', label: t('habits.actions.skip'), icon: 'player-skip-forward' })
-  if (canReschedule) items.push({ id: 'reschedule', label: t('habits.actions.rescheduleAstra'), icon: 'calendar-event' })
+  if (canReschedule) items.push({ id: 'reschedule', label: t('habits.actions.rescheduleAi'), icon: 'calendar-event' })
   items.push({ id: 'add', label: t('habits.actions.addSubHabit'), icon: 'subtask' })
   items.push({ id: 'move', label: t('habits.actions.moveUnder'), icon: 'arrows-move' })
   items.push({ id: 'duplicate', label: t('habits.actions.duplicate'), icon: 'copy' })
@@ -122,7 +122,7 @@ export function TodayDial({ roots, getVisibleChildren, getChildrenProgress, open
   const check = (id: string) => {
     if (id.startsWith(STEP)) {
       if (id === `${STEP}createHabit`) useUIStore.getState().setShowCreateModal(true)
-      else if (id === `${STEP}tryAstra`) useUIStore.getState().setAstraConversationOpen(true)
+      else if (id === `${STEP}tryAi`) useUIStore.getState().setAiConversationOpen(true)
       else setChosen(items.find((item) => !item.done && !item.id.startsWith(STEP))?.id ?? null)
       return
     }
@@ -155,7 +155,7 @@ export function TodayDial({ roots, getVisibleChildren, getChildrenProgress, open
     if (!entry) return []
     const list: DialAction[] = []
     if (entry.canSkip) list.push({ id: 'skip', icon: SkipForward, label: t('habits.actions.skip'), onPress: () => skip(entry.habit) })
-    if (entry.canReschedule) list.push({ id: 'reschedule', icon: CalendarEvent, label: t('habits.actions.rescheduleAstra'), onPress: () => handlers.current.reschedule(entry.habit) })
+    if (entry.canReschedule) list.push({ id: 'reschedule', icon: CalendarEvent, label: t('habits.actions.rescheduleAi'), onPress: () => handlers.current.reschedule(entry.habit) })
     list.push({ id: 'more', icon: MoreHorizontal, label: t('habits.actions.more'), onPress: () => setMenuId(id) })
     return list
   }

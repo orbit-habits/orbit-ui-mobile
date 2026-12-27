@@ -208,7 +208,7 @@ export type {
   HabitFormStateSnapshot,
 } from './habit-form-state'
 export {
-  buildHabitDaysList, applyHabitEmojiSuggestion, buildHabitFormPatchFromSuggestion, buildHabitUnderstandingLabels, buildHabitUnderstandingSentence, clearHabitFormProposalSection, createHabitFormController, createHabitFormSuggestionRevision, createHabitSetupApplication, EMPTY_HABIT_FORM_PROPOSAL, applyHabitDayCorrection, applyHabitPhraseRead, applyHabitQuantityCorrection, formatHabitReminderLabel, buildHabitFrequencyUnits, coalesceFormText, HABIT_REMINDER_PRESETS, formatHabitTimeInput, getHabitFormFlags, habitRepeatMode, isHabitDailySchedule, isHabitAstraLimitReached, normalizeHabitFormData, toggleHabitDaySelection, releaseHabitPhraseOwnership, requestHabitFormProposal, getHabitDisplayStartDate, validateHabitFormInput,
+  buildHabitDaysList, applyHabitEmojiSuggestion, buildHabitFormPatchFromSuggestion, buildHabitUnderstandingLabels, buildHabitUnderstandingSentence, clearHabitFormProposalSection, createHabitFormController, createHabitFormSuggestionRevision, createHabitSetupApplication, EMPTY_HABIT_FORM_PROPOSAL, applyHabitDayCorrection, applyHabitPhraseRead, applyHabitQuantityCorrection, formatHabitReminderLabel, buildHabitFrequencyUnits, coalesceFormText, HABIT_REMINDER_PRESETS, formatHabitTimeInput, getHabitFormFlags, habitRepeatMode, isHabitDailySchedule, isHabitAiLimitReached, normalizeHabitFormData, toggleHabitDaySelection, releaseHabitPhraseOwnership, requestHabitFormProposal, getHabitDisplayStartDate, validateHabitFormInput,
 } from './habit-form-helpers'
 export type {
   HabitRepeatMode,
@@ -487,7 +487,7 @@ export {
   RETIRED_NOTIFICATION_URL_PREFIXES,
   isViewableNotificationUrl,
   resolveNotificationUrl,
-  shouldShowTodayAstraSurface,
+  shouldShowTodayAiSurface,
 } from './notification-actions'
 export {
   buildTempGoal,
@@ -817,7 +817,7 @@ export {
 export { resolveHabitAccessibleStatus, buildHabitRowDateModel, canSkipHabitOnDate } from './habit-row-status'
 export { getHabitCheckLabelKeys, getHabitRowCleanDays, getHabitsToAvoid, resolveDetailCleanDays } from './habit-clean-days'
 
-export { proactiveActionLabelKey, getProactiveActionReason, getTodayAstraLine, getTodayAstraSlot } from './proactive'
+export { proactiveActionLabelKey, getProactiveActionReason, getTodayAiLine, getTodayAiSlot } from './proactive'
 export { buildHabitViewFilters, type HabitViewFiltersInput } from './habit-view-filters'
 
 export { asNextOccurrence, buildHabitDateBuckets, createAllViewNextDateReader, formatHabitDateBucketLabel, type HabitDateBucket } from './habit-list-progress'
@@ -849,7 +849,7 @@ export { readHabitRecurrencePhrase, type HabitRecurrence, type HabitRecurrencePh
 
 export { getPendingAuthProvider, getAuthCallbackErrorKey, deriveLoginEmailErrors } from './auth-login'
 
-export { createAstraAllowanceTranslator, type AstraAllowance } from './astra-allowance'
+export { createAiAllowanceTranslator, type AiAllowance } from './ai-allowance'
 
 export { computeParentResolutionProgress, computeParentPromptChain, selectParentPromptAncestor, settleParentPromptChain } from './parent-prompt-chain'
 export type { ParentPromptChain } from './parent-prompt-chain'

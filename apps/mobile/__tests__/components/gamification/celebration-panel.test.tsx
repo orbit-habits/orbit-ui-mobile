@@ -41,7 +41,7 @@ describe('CelebrationPanel mobile', () => {
       tree = TestRenderer.create(
         <Shell412
           notice={<CelebrationPanel />}
-          composer={<View testID="astra-composer" />}
+          composer={<View testID="ai-composer" />}
           tabBar={<View testID="tab-bar" />}
         >
           <View testID="habit-list" />
@@ -55,7 +55,7 @@ describe('CelebrationPanel mobile', () => {
     expect(tree!.root.findAllByProps({ accessibilityViewIsModal: true })).toHaveLength(0)
     expect(tree!.root.findByProps({ testID: 'shell-background' }).props.importantForAccessibility).toBe('auto')
     expect(tree!.root.findByProps({ testID: 'shell-scroller' }).findByProps({ testID: 'habit-list' })).toBeTruthy()
-    expect(tree!.root.findByProps({ testID: 'shell-pinned-slot' }).findByProps({ testID: 'astra-composer' })).toBeTruthy()
+    expect(tree!.root.findByProps({ testID: 'shell-pinned-slot' }).findByProps({ testID: 'ai-composer' })).toBeTruthy()
     expect(JSON.stringify(tree!.toJSON())).toContain('celebration.day.line:{\\"count\\":1}')
     TestRenderer.act(() => tree!.unmount())
   })

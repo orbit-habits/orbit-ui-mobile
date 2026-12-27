@@ -243,7 +243,7 @@ function DestinationShellContent({
         })
         return
       }
-      useUIStore.getState().setAstraConversationOpen(false)
+      useUIStore.getState().setAiConversationOpen(false)
       if (reselected) {
         resetRouteTransitionIntent()
         scroller?.scrollTo({ top: 0, behavior: 'instant' })
@@ -263,7 +263,7 @@ function DestinationShellContent({
     requestHabitCreateNavigation(() => {
       useUIStore.getState().clearSelection()
       useUIStore.getState().setActiveView(view)
-      useUIStore.getState().setAstraConversationOpen(false)
+      useUIStore.getState().setAiConversationOpen(false)
       router.push('/')
     })
   }, [router])
@@ -301,11 +301,11 @@ function DestinationShellContent({
       <ShellWide
         {...conversationSlot}
         items={wideItems}
-        astraRow={{ label: t('shell.astraButton.open'), onOpen: () => useUIStore.getState().setAstraConversationOpen(true) }}
+        conversationEntryRow={{ label: t('shell.conversationEntry.open'), onOpen: () => useUIStore.getState().setAiConversationOpen(true) }}
         activeId={activeId}
         navLabel={t('nav.mainNavigation')}
         onSelect={(id) => navigate(id as ShellDestinationId)}
-        onSidebarNavigate={() => useUIStore.getState().setAstraConversationOpen(false)}
+        onSidebarNavigate={() => useUIStore.getState().setAiConversationOpen(false)}
         {...wideCreate}
         createRefusal={createRefusal}
         account={getAccountLabel(profile)}
@@ -323,8 +323,8 @@ function DestinationShellContent({
             activeId={activeId}
             items={SHELL_DESTINATION_IDS.map((id) => ({ id, href: SHELL_DESTINATION_PATHS[id], label: labels[id], icon: () => <DestinationIcon destination={id} /> }))}
             createLabel={t('nav.createHabit')}
-            talkLabel={t('shell.astraButton.open')}
-            onTalk={() => { useUIStore.getState().setAstraConversationOpen(true) }}
+            talkLabel={t('shell.conversationEntry.open')}
+            onTalk={() => { useUIStore.getState().setAiConversationOpen(true) }}
             createRefusal={createRefusal}
             onCreate={onCreate}
             label={t('nav.mainNavigation')}

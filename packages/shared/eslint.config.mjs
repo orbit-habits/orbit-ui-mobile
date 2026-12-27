@@ -17,8 +17,7 @@ import spacingScale from "../../eslint-rules/spacing-scale.cjs"
 import { typeSource } from "../../eslint-rules/type-source.cjs"
 
 const LIE_1_EXCEPTIONS = [
-  "src/__tests__/astra-button.test.ts",
-  "src/__tests__/astra-offers.test.ts",
+  "src/__tests__/ai-offers.test.ts",
   "src/__tests__/calendar-entries.test.ts",
   "src/__tests__/calendar-range.test.ts",
   "src/__tests__/calendar-slide-motion.test.ts",

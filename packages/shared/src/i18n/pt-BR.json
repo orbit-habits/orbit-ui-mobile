@@ -216,14 +216,14 @@
     "calendar": "Calendário",
     "createHabit": "Criar hábito",
     "profile": "Perfil",
-    "astra": "Orbit",
+    "ai": "Orbit",
     "search": "Buscar",
     "today": "Hoje",
     "progress": "Progresso",
     "mainNavigation": "Navegação principal"
   },
   "shell": {
-    "astraButton": {
+    "conversationEntry": {
       "open": "Falar com o Orbit"
     },
     "collapseSidebar": "Recolher menu",
@@ -341,7 +341,7 @@
       "placeholderShort": "O que fazer?"
     }
   },
-  "todayAstra": {
+  "todayAi": {
     "openConversation": "Abrir conversa",
     "returningElapsed": "{days, plural, =0 {Você concluiu um hábito pela última vez há # dias.} one {Você concluiu um hábito pela última vez há # dia.} other {Você concluiu um hábito pela última vez há # dias.}}",
     "returningBounded": "Você concluiu um hábito pela última vez há mais de 30 dias.",
@@ -718,7 +718,7 @@
     },
     "createHabit": "Criar hábito",
     "createTask": "Criar tarefa",
-    "askAstra": "Iniciar conversa",
+    "askAi": "Iniciar conversa",
     "createManually": "Criar manualmente",
     "createSubHabit": "Criar sub-hábito",
     "editHabit": "Editar hábito",
@@ -778,7 +778,7 @@
       "skip": "Pular",
       "openSubHabits": "Ver sub-hábitos",
       "unlog": "Marcar como não feito",
-      "rescheduleAstra": "Reagendar",
+      "rescheduleAi": "Reagendar",
       "reschedule": "Reagendar"
     },
     "reschedule": {
@@ -892,9 +892,9 @@
       "describePlaceholder": "Correr 3 vezes por semana",
       "understood": "O Orbit entendeu",
       "unresolved": "O Orbit não encontrou a frequência nessa frase. Escolha os dias ou um número de vezes por semana.",
-      "askAstra": "Sugerir dias",
-      "askAstraCost": "{allowance, plural, =0 {Usa 1 das # mensagens de hoje.} one {Usa a única mensagem de hoje.} other {Usa 1 das # mensagens de hoje.}}",
-      "askAstraCostWeekly": "{allowance, plural, =0 {Usa 1 das # mensagens da semana.} one {Usa a única mensagem da semana.} other {Usa 1 das # mensagens da semana.}}",
+      "askAi": "Sugerir dias",
+      "askAiCost": "{allowance, plural, =0 {Usa 1 das # mensagens de hoje.} one {Usa a única mensagem de hoje.} other {Usa 1 das # mensagens de hoje.}}",
+      "askAiCostWeekly": "{allowance, plural, =0 {Usa 1 das # mensagens da semana.} one {Usa a única mensagem da semana.} other {Usa 1 das # mensagens da semana.}}",
       "localReadLimit": "{allowance, plural, =0 {As # mensagens de IA de hoje foram usadas. Eu leio a frase neste aparelho, e criar um hábito não usa mensagem. Escolha os dias ou um número de vezes por semana.} one {Você usou # mensagem de IA hoje. Eu leio a frase neste aparelho, e criar um hábito não usa mensagem. Escolha os dias ou um número de vezes por semana.} other {As # mensagens de IA de hoje foram usadas. Eu leio a frase neste aparelho, e criar um hábito não usa mensagem. Escolha os dias ou um número de vezes por semana.}}",
       "localReadLimitWeekly": "{allowance, plural, =0 {Você usou as # mensagens de IA da semana. Eu leio a frase neste aparelho, e criar um hábito não usa mensagem. Escolha os dias ou um número de vezes por semana.} one {Você usou # mensagem de IA nesta semana. Eu leio a frase neste aparelho, e criar um hábito não usa mensagem. Escolha os dias ou um número de vezes por semana.} other {Você usou as # mensagens de IA da semana. Eu leio a frase neste aparelho, e criar um hábito não usa mensagem. Escolha os dias ou um número de vezes por semana.}}",
       "understoodIntervalDays": "{count, plural, =0 {a cada # semanas, {days}} one {a cada # semana, {days}} other {a cada # semanas, {days}}}",
@@ -932,7 +932,7 @@
       "repeatWeeks": "{count, plural, =0 {A cada # semanas} one {Toda semana} other {A cada # semanas}}",
       "repeatLess": "Repetir com menos frequência",
       "repeatMore": "Repetir com mais frequência",
-      "proposedByAstra": "Proposto pelo Orbit",
+      "proposedByAi": "Proposto pelo Orbit",
       "reminders": "Lembretes",
       "endDatePlaceholder": "31/12/2026",
       "itemType": "O que você vai adicionar?",
@@ -1131,7 +1131,7 @@
       "monthlyRate": "Últimos 30 dias",
       "daysFree": "Sem deslize",
       "reminders": "Lembretes",
-      "askAstraSeedDefault": "Como estou indo no hábito \"{title}\"? Me dá sua análise e uma dica para melhorar.",
+      "askAiSeedDefault": "Como estou indo no hábito \"{title}\"? Me dá sua análise e uma dica para melhorar.",
       "orbit": {
         "loadError": "Não consegui carregar este hábito.",
         "slippingLine": "Esse hábito está num ritmo mais devagar. Uma nova data pode caber melhor.",
@@ -1179,7 +1179,7 @@
       "inside": "Sub-hábitos",
       "addSubHabit": "Adicionar sub-hábito",
       "linkedGoals": "Metas",
-      "askAstra": "Analisar hábito",
+      "askAi": "Analisar hábito",
       "schedule": "Frequência",
       "delete": "Apagar hábito",
       "proGate": "Pro",
@@ -1823,7 +1823,7 @@
         "profile-preferences-write": "Configurações do perfil",
         "profile-ai-memory-write": "Memória do Orbit",
         "profile-ai-summary-write": "Resumo diário",
-        "profile-proactive-astra-write": "Notificações do Orbit",
+        "profile-proactive-ai-write": "Notificações do Orbit",
         "notifications-write": "Avisos",
         "checklist-templates-write": "Modelos de checklist",
         "referrals-write": "Dados de indicação",
@@ -2110,7 +2110,7 @@
         "interval": "Cobrança",
         "source": "Provedor",
         "lifetime": "Acesso vitalício",
-        "astraAllowance": "Mensagens de IA usadas",
+        "aiAllowance": "Mensagens de IA usadas",
         "successfulReferrals": "Indicações concluídas",
         "pendingReferrals": "Indicações pendentes",
         "maxReferrals": "Limite de indicações",
@@ -2471,14 +2471,14 @@
         "linkGoalsToHabit": "Alterar vínculos",
         "markAllNotificationsRead": "Marcar lidos",
         "unsubscribePush": "Desativar avisos",
-        "setProactiveAstra": "Alterar notificações"
+        "setProactiveAi": "Alterar notificações"
       },
       "toggleApprove": {
         "turnOn": "Ativar",
         "turnOff": "Desativar"
       },
       "toggleSource": {
-        "setProactiveAstra": {
+        "setProactiveAi": {
           "turnOn": "Ativar notificações do Orbit",
           "turnOff": "Desativar notificações do Orbit"
         },
@@ -2578,7 +2578,7 @@
         "updateProfilePreferences": "Alterar preferências",
         "setAiMemory": "Alterar memória do Orbit",
         "setAiSummary": "Alterar resumo diário",
-        "setProactiveAstra": "Alterar notificações do Orbit",
+        "setProactiveAi": "Alterar notificações do Orbit",
         "markNotificationRead": "Marcar aviso como lido",
         "markNotificationsRead": "Marcar avisos como lidos",
         "restoreTags": "Restaurar tags",
@@ -2728,7 +2728,7 @@
       "objectRequired": "Informe os dados de {fieldName}.",
       "onboardingCompleted": "Configuração concluída",
       "policyDenied": "Não posso fazer isso por aqui.",
-      "proactiveAstra": {
+      "proactiveAi": {
         "disabled": "Notificações do Orbit desativadas",
         "enabled": "Notificações do Orbit ativadas"
       },
@@ -2859,7 +2859,7 @@
       "saveError": "Alteração não salva. Tente de novo."
     },
     "groups": {
-      "astra": "Orbit",
+      "ai": "Orbit",
       "notifications": "Notificações",
       "more": "Mais do Orbit"
     },
@@ -2945,7 +2945,7 @@
     "aiSummary": {
       "title": "Resumo diário"
     },
-    "proactiveAstra": {
+    "proactiveAi": {
       "title": "Notificações do Orbit"
     },
     "marketingEmails": {
@@ -3383,10 +3383,10 @@
       "heading": "O teste Pro acabou",
       "paused": "Pausado",
       "subtitleQuiet": "Estes recursos Pro ficam pausados se você não assinar.",
-      "astraCeiling": "IA: 100 mensagens/semana",
+      "aiCeiling": "IA: 100 mensagens/semana",
       "calendarSync": "Sincronização do calendário",
       "retrospective": "Retrospectiva periódica",
-      "proactiveAstra": "Notificações do Orbit",
+      "proactiveAi": "Notificações do Orbit",
       "savings": "Anual: {percent}% a menos",
       "subscribe": "Ver planos",
       "continueFree": "Continuar grátis"
@@ -3673,7 +3673,7 @@
           "noDateAt": "sem data, às {time}"
         }
       },
-      "meetAstra": {
+      "meetAi": {
         "importPrompt": "Me ajude a importar meus hábitos de outro app. Vou anexar um arquivo ou colar minha lista, e você cria os hábitos."
       },
       "sentence": {
@@ -3698,7 +3698,7 @@
       "question": "O que dá para fazer no Orbit?",
       "habits": "Hábitos",
       "calendar": "Calendário",
-      "astra": "Orbit",
+      "ai": "Orbit",
       "connect": "Conectar",
       "rewards": "Recompensas",
       "progress": "Metas",
@@ -3756,7 +3756,7 @@
         "statusTitle": "Ciclo de vida da meta",
         "statusDesc": "Marque uma meta como concluída ao atingir o objetivo, ou abandone se as prioridades mudarem."
       },
-      "astraSection": {
+      "aiSection": {
         "canDoTitle": "Criar e registrar",
         "canDoDesc": "Diga ao Orbit os hábitos que você quer ou o que fez hoje, como 'corri hoje', e ele cria ou registra.",
         "toolsBreadthTitle": "Ferramentas integradas",
@@ -3884,7 +3884,7 @@
     },
     "outcomes": {
       "label": "O que muda com o Pro",
-      "astra": "Reorganize sua rotina com 100 mensagens de IA por semana",
+      "ai": "Reorganize sua rotina com 100 mensagens de IA por semana",
       "calendar": "Veja os compromissos do Google Agenda ao lado dos hábitos",
       "retrospective": "Veja o que aconteceu e o que mudar a cada semana e mês",
       "noticing": "O Orbit percebe, sem você pedir, quando algo fica para trás"
@@ -4025,8 +4025,8 @@
       "edgeBlockedRetry": "Esta solicitação foi bloqueada antes de chegar ao Orbit. Tente de novo em alguns minutos. Se continuar acontecendo, fale com o suporte.",
       "habitLimit": "{limit, plural, =0 {Você pode ter até # hábitos ativos. Sub-hábitos não contam. Apague um hábito para adicionar outro.} one {Você pode ter até # hábito ativo. Sub-hábitos não contam. Apague um hábito para adicionar outro.} other {Você pode ter até # hábitos ativos. Sub-hábitos não contam. Apague um hábito para adicionar outro.}}",
       "calendarPro": "A sincronização do calendário precisa do Orbit Pro. Veja os planos para ativar.",
-      "astraLimit": "Você usou as mensagens de IA de hoje. Elas voltam à meia-noite, no seu fuso horário.",
-      "astraLimitWeekly": "Você usou as mensagens de IA da semana.",
+      "aiLimit": "Você usou as mensagens de IA de hoje. Elas voltam à meia-noite, no seu fuso horário.",
+      "aiLimitWeekly": "Você usou as mensagens de IA da semana.",
       "payGate": "Este recurso precisa do Orbit Pro. Veja os planos.",
       "reload": "Recarregar",
       "noPermission": "Você não tem permissão para isso.",
@@ -4215,8 +4215,8 @@
       "deleteConfirm": "Isso apaga a meta. Você pode desfazer pela mensagem que aparece.",
       "edit": "Editar meta",
       "loadError": "Não foi possível carregar todos os detalhes. Mostrando os últimos dados salvos.",
-      "askAstraEyebrow": "Analisar meta",
-      "askAstraSeedDefault": "Me ajuda a montar um plano de acompanhamento semanal para a meta \"{title}\".",
+      "askAiEyebrow": "Analisar meta",
+      "askAiSeedDefault": "Me ajuda a montar um plano de acompanhamento semanal para a meta \"{title}\".",
       "statusLabel": "Status",
       "line": {
         "daysLeft": "{days, plural, =0 {O prazo é hoje.} one {Falta # dia para o prazo.} other {Faltam # dias para o prazo.}}",
@@ -4701,7 +4701,7 @@
       "items": {
         "createHabit": "Crie seu primeiro hábito",
         "logHabit": "Registre um hábito hoje",
-        "tryAstra": "Converse com o Orbit"
+        "tryAi": "Converse com o Orbit"
       },
       "progress": "{done, plural, =0 {# de {total} concluídos} one {# de {total} concluído} other {# de {total} concluídos}}",
       "complete": "Tudo pronto.",

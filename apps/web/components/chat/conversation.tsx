@@ -98,7 +98,7 @@ function TurnAnnouncement({ content, complete, messageId, claimAnnouncement }: R
     })
     return () => { mounted = false }
   }, [complete, content, messageId, claimAnnouncement])
-  return <span data-testid="astra-turn-announcement" aria-live="polite" className="sr-only">{announcement}</span>
+  return <span data-testid="ai-turn-announcement" aria-live="polite" className="sr-only">{announcement}</span>
 }
 
 function moveBetweenTurns(event: KeyboardEvent, feed: HTMLDivElement | null) {
@@ -198,7 +198,7 @@ function sceneFor(working: boolean, rest: RestReason, empty: boolean, recording:
   if (recording) return { act: 'hello', options: { target: 'sky', size: 1.9, fy: 0.88 } }
   if (working) return { act: 'busy', options: { target: 'sky', fy: 0.72, size: lowWindow ? 0.95 : 1.5 } }
   if (rest === 'conversation.restLimit') return { act: 'nap', options: { target: 'sky', size: 1.5 } }
-  if (rest === 'todayAstra.guided.offline') return { act: 'chain', options: { target: 'sky', state: 'cut', size: 0.95 } }
+  if (rest === 'todayAi.guided.offline') return { act: 'chain', options: { target: 'sky', state: 'cut', size: 0.95 } }
   if (perched && !empty) return { act: 'perch', options: { target: 'desk', x: 0.9, size: 1 } }
   return { act: 'hello', options: { target: 'sky', size: empty ? 2 : short ? 1.6 : 1.2, fy: 0.76 } }
 }
@@ -390,7 +390,7 @@ function PendingTurn({ show, steps, visible }: Readonly<{ show: boolean; steps: 
   const t = useTranslations()
   if (!show && steps.length === 0) return null
   return <ConversationReveal animate className="cv-turn">
-    {show ? <div data-astra-pending aria-hidden="true" className="cv-doing" style={{ animationPlayState: visible ? 'running' : 'paused' }}><p className="cv-now">{t('chat.trace.unknown')}</p></div> : <ThinkingTrace steps={steps} running />}
+    {show ? <div data-ai-pending aria-hidden="true" className="cv-doing" style={{ animationPlayState: visible ? 'running' : 'paused' }}><p className="cv-now">{t('chat.trace.unknown')}</p></div> : <ThinkingTrace steps={steps} running />}
   </ConversationReveal>
 }
 
@@ -508,14 +508,14 @@ function usePeek(limited: boolean, keepsThread: () => boolean) {
 }
 
 /** The press that opens the conversation draws its frame and its field, and the turns follow in short pieces, the newest first. */
-export function AstraConversation({ chat, notice }: Readonly<{ chat: ChatController; notice?: ReactNode }>) {
+export function AiConversation({ chat, notice }: Readonly<{ chat: ChatController; notice?: ReactNode }>) {
   const t = useTranslations()
   const history = useConversationHistory()
   const historyBusy = useChatStore(state => state.conversationBusy)
   const beforeOrder = useChatStore(state => state.conversationBeforeOrder)
   const navigate = useChatNavigation()
-  const setAstraConversationOpen = useUIStore((state) => state.setAstraConversationOpen)
-  const close = useCallback(() => setAstraConversationOpen(false), [setAstraConversationOpen])
+  const setAiConversationOpen = useUIStore((state) => state.setAiConversationOpen)
+  const close = useCallback(() => setAiConversationOpen(false), [setAiConversationOpen])
   const {
     chatContainerRef,
     threadScroll,
@@ -668,7 +668,7 @@ export function AstraConversation({ chat, notice }: Readonly<{ chat: ChatControl
         <ConversationTurns messages={messages} contexts={messageContexts} feedRef={chatContainerRef} threadScroll={threadScroll} shared={turnShared} />
         <PendingTurn show={showPendingReply} steps={traceSteps} visible={pendingVisible} />
         </div>
-        {messages.length > 0 ? <p data-testid="astra-ai-disclosure" className="cv-disclosure">{t('aiDisclosure.notMedicalAdvice')}</p> : null}
+        {messages.length > 0 ? <p data-testid="ai-ai-disclosure" className="cv-disclosure">{t('aiDisclosure.notMedicalAdvice')}</p> : null}
       </div>
 
       <div data-ask-slot="" className="cv-ask-slot" />

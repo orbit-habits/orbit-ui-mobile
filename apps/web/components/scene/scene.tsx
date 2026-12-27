@@ -54,8 +54,8 @@ export function Scene({ spec, talk }: Readonly<{ spec: SceneSpec; talk?: boolean
   const t = useTranslations()
   const theme = useCurrentTheme()
   const onClient = useSyncExternalStore(never, () => true, () => false)
-  const talking = useUIStore((state) => state.astraConversationOpen)
-  const openConversation = useUIStore((state) => state.setAstraConversationOpen)
+  const talking = useUIStore((state) => state.aiConversationOpen)
+  const openConversation = useUIStore((state) => state.setAiConversationOpen)
   const seat = useRef<HTMLSpanElement>(null)
   const layer = useRef<HTMLDivElement>(null)
   const touch = useRef<HTMLButtonElement>(null)
@@ -122,7 +122,7 @@ export function Scene({ spec, talk }: Readonly<{ spec: SceneSpec; talk?: boolean
   return (
     <>
       <span ref={seat} hidden data-scene-act={spec.act} data-scene-party={spec.options?.party ? '' : undefined} />
-      {talk ? <button ref={touch} hidden type="button" className="k-orbit-touch" aria-label={t('shell.astraButton.open')} onClick={() => { openConversation(true) }} /> : null}
+      {talk ? <button ref={touch} hidden type="button" className="k-orbit-touch" aria-label={t('shell.conversationEntry.open')} onClick={() => { openConversation(true) }} /> : null}
       {onClient ? createPortal(<div ref={layer} aria-hidden="true" data-scene-layer="" className="k-scene">{flat ? <FlatOrbit {...flat} /> : null}</div>, document.body) : null}
     </>
   )

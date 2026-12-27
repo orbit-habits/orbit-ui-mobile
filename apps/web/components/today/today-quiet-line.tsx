@@ -30,7 +30,7 @@ export function TodayQuietLine({ text, destination, href, onPress, disabled = fa
   const sentence = loading
     ? <span data-summary-skeleton aria-hidden="true" className="flex min-h-[2lh] w-2/3 items-center"><Skeleton variant="fill" grouped /></span>
     : <span key={changes} className="today-quiet-sentence line-clamp-2 min-h-[2lh]" data-sentence-change={changes > 0 ? '' : undefined} aria-live={announce ? 'polite' : undefined}>{text}</span>
-  return <div data-today-astra-slot aria-busy={busy || undefined}>
+  return <div data-today-ai-slot aria-busy={busy || undefined}>
     {href
       ? <Link className={LINE_CLASS} href={href} aria-label={text} aria-describedby={destinationId}>{sentence}</Link>
       : <button type="button" className={LINE_CLASS} aria-label={text} aria-describedby={destinationId} disabled={disabled} onClick={onPress}>{sentence}</button>}

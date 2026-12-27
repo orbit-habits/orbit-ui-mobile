@@ -123,7 +123,7 @@ export function TodayDial({ roots, getVisibleChildren, open, onToggleOpen, doneO
   const onCheck = (id: string) => {
     if (stepIds.has(id)) {
       if (id === 'step:createHabit') useUIStore.getState().setShowCreateModal(true)
-      else if (id === 'step:tryAstra') useUIStore.getState().setAstraConversationOpen(true)
+      else if (id === 'step:tryAi') useUIStore.getState().setAiConversationOpen(true)
       else setFront(items.find((item) => !item.done && !stepIds.has(item.id))?.id ?? null)
       return
     }
@@ -171,7 +171,7 @@ export function TodayDial({ roots, getVisibleChildren, open, onToggleOpen, doneO
         void Promise.resolve(row.actions.onSkip?.()).finally(() => setSkipping((now) => { const next = new Set(now); next.delete(id); return next }))
       } })
     }
-    if (row.actions.onReschedule && !doneAt(row.habit)) list.push({ id: 'reschedule', icon: CalendarEvent, label: t('habits.actions.rescheduleAstra'), onPress: () => row.actions.onReschedule?.() })
+    if (row.actions.onReschedule && !doneAt(row.habit)) list.push({ id: 'reschedule', icon: CalendarEvent, label: t('habits.actions.rescheduleAi'), onPress: () => row.actions.onReschedule?.() })
     list.push({ id: 'more', icon: MoreHorizontal, label: t('habits.actions.more'), opensMenu: true })
     return list
   }

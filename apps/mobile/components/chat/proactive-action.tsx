@@ -1,7 +1,7 @@
 import { Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import type { ProactiveItem } from '@orbit/shared/types'
-import { createAstraAllowanceTranslator, proactiveActionLabelKey } from '@orbit/shared/utils'
+import { createAiAllowanceTranslator, proactiveActionLabelKey } from '@orbit/shared/utils'
 import { useProactiveAction } from '@/hooks/use-proactive-action'
 import { usePaperTokens } from '@/components/kit/paper'
 import { SkeletonFace } from '@/components/ui/skeleton'
@@ -19,7 +19,7 @@ export function ProactiveAction({ item, acted, isOnline, onSend }: Readonly<{
   const tokens = usePaperTokens()
   const press = usePressValue()
   const { reason, waiting, allowance, act, aiMessagesPeriod } = useProactiveAction(item, acted, isOnline, onSend)
-  const allowanceText = createAstraAllowanceTranslator(t, { aiMessagesPeriod }, i18n.language)
+  const allowanceText = createAiAllowanceTranslator(t, { aiMessagesPeriod }, i18n.language)
   const label = item.actionLabel || t(proactiveActionLabelKey(item.trigger))
   const explanation = reason ? allowanceText(reason, { allowance }) : undefined
   return <View style={{ alignItems: 'flex-start', gap: 8, paddingVertical: 8 }}>

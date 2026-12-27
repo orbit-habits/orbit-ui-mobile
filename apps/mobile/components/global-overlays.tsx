@@ -4,7 +4,7 @@ import {
   type OnboardingActions,
 } from '@/components/onboarding/onboarding-actions-context'
 import { CalendarImportPrompt } from '@/components/onboarding/calendar-import-prompt'
-import { AstraImportPrompt } from '@/components/onboarding/astra-import-prompt'
+import { AiImportPrompt } from '@/components/onboarding/ai-import-prompt'
 import { ReferralPrompt } from '@/components/referral/referral-prompt'
 import { MilestoneSharePrompt } from '@/components/milestone-share/milestone-share-prompt'
 import { MarketingConsentPrompt } from '@/components/marketing-consent/marketing-consent-prompt'
@@ -57,7 +57,7 @@ export function OverlayLayer({
       <MilestoneSharePrompt suppressed={promptsSuppressed} />
       <ReviewMomentSheet suppressed={promptsSuppressed} />
       <CalendarImportPrompt suppressed={promptsSuppressed} />
-      <AstraImportPrompt suppressed={promptsSuppressed} />
+      <AiImportPrompt suppressed={promptsSuppressed} />
       <VersionUpdateDrawer suppressed={!signedIn} />
       {signedIn ? <SavedOffMoment /> : null}
     </>

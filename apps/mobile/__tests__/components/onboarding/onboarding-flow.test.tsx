@@ -108,7 +108,7 @@ beforeEach(() => {
   mocks.finishOnboarding.mockResolvedValue(undefined)
   mocks.requestPermissionOutcome.mockResolvedValue('granted')
   useOnboardingDraftStore.getState().reset()
-  useUIStore.setState({ openOverlayIds: [], astraConversationOpen: false })
+  useUIStore.setState({ openOverlayIds: [], aiConversationOpen: false })
 })
 afterEach(async () => {
   await TestRenderer.act(() => { for (const tree of trees.splice(0)) tree.unmount() })

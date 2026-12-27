@@ -6,7 +6,7 @@ it('runs the code of the conversation in more than one task after a touch, and t
   const warm = warmConversation()
   expect(warmConversation()).toBe(warm)
   expect(loadConversation()).toBe(warm)
-  expect(await warm).toHaveProperty('AstraConversation')
+  expect(await warm).toHaveProperty('AiConversation')
   expect(pauses.mock.calls.filter(([, delay]) => delay === undefined).length).toBeGreaterThanOrEqual(2)
   pauses.mockRestore()
 }, 60_000)

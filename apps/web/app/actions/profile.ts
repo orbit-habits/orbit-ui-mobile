@@ -5,7 +5,7 @@ import type {
   SetNameRequest,
   SetLanguageRequest,
   SetAiSummaryRequest,
-  SetProactiveAstraRequest,
+  SetProactiveAiRequest,
   SetMarketingEmailConsentRequest,
   SetWeekStartDayRequest,
   SetClockFormatRequest,
@@ -58,11 +58,11 @@ export async function updateAiSummary(
   }, intendedAccountId))
 }
 
-export async function updateProactiveAstra(
-  data: SetProactiveAstraRequest,
+export async function updateProactiveAi(
+  data: SetProactiveAiRequest,
   intendedAccountId: string | null,
 ): Promise<ServerActionResult<void>> {
-  return wrapServerAction(() => serverAuthMutate(API.profile.proactiveAstra, {
+  return wrapServerAction(() => serverAuthMutate(API.profile.proactiveAi, {
     method: 'PUT',
     body: JSON.stringify(data),
   }, intendedAccountId))

@@ -17,11 +17,11 @@ export function NotificationBell() {
   const count = useVisibleUnreadCount()
   return <NotificationBellDisplay count={count} onPress={pathname === '/notifications' ? undefined : () => requestHabitCreateNavigation(
       () => {
-        useUIStore.getState().setAstraConversationOpen(false)
+        useUIStore.getState().setAiConversationOpen(false)
         router.push('/notifications')
       },
       () => {
-        useUIStore.getState().setAstraConversationOpen(false)
+        useUIStore.getState().setAiConversationOpen(false)
         router.replace('/notifications')
       },
     )} />

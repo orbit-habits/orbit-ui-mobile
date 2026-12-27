@@ -206,8 +206,8 @@ vi.mock('@/components/today/today-date-control', () => ({
   TodayDateControl: () => null,
 }))
 
-vi.mock('@/components/today/today-astra', () => ({
-  TodayAstra: () => null,
+vi.mock('@/components/today/today-ai', () => ({
+  TodayAi: () => null,
 }))
 
 vi.mock('@/components/today/today-modals', () => ({

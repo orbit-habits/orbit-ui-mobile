@@ -1,31 +1,31 @@
 import type { ProactiveItem } from '../types/proactive'
-import { shouldShowTodayAstraSurface } from './notification-actions'
+import { shouldShowTodayAiSurface } from './notification-actions'
 import type { ReturningInterval } from './returning-interval'
 
-type TodayAstraLine = { text: string; destination: string } & ({ item: ProactiveItem } | { item: null })
+type TodayAiLine = { text: string; destination: string } & ({ item: ProactiveItem } | { item: null })
 type ProactiveActionLabelKey = `proactive.actions.${'morningPlan' | 'eveningCheckin' | 'restartAfterMiss' | 'busyCalendarDay' | 'goalBehind' | 'weeklyReview'}` | 'shell.composer.send'
 
-interface TodayAstraState {
+interface TodayAiState {
   isTodaySelected: boolean
   inDrillOrSurface: boolean
   item: ProactiveItem | null
   returning: ReturningInterval | null
 }
 
-type TodayAstraTranslate = (key: 'todayAstra.openConversation' | 'todayAstra.viewProgress' | 'todayAstra.guided.returning') => string
+type TodayAiTranslate = (key: 'todayAi.openConversation' | 'todayAi.viewProgress' | 'todayAi.guided.returning') => string
 
-export function getTodayAstraSlot(state: TodayAstraState, translate: TodayAstraTranslate): TodayAstraLine | 'summary' | null {
-  return getTodayAstraLine(state, translate) ?? (shouldShowTodayAstraSurface(state) ? 'summary' : null)
+export function getTodayAiSlot(state: TodayAiState, translate: TodayAiTranslate): TodayAiLine | 'summary' | null {
+  return getTodayAiLine(state, translate) ?? (shouldShowTodayAiSurface(state) ? 'summary' : null)
 }
 
 /** The line after a gap never counts days: a gap beyond the window shows the same sentence as a gap inside it. */
-export function getTodayAstraLine(state: TodayAstraState, translate: TodayAstraTranslate): TodayAstraLine | null {
-  if (!shouldShowTodayAstraSurface(state)) return null
-  if (state.item) return { text: state.item.text, destination: translate('todayAstra.openConversation'), item: state.item }
+export function getTodayAiLine(state: TodayAiState, translate: TodayAiTranslate): TodayAiLine | null {
+  if (!shouldShowTodayAiSurface(state)) return null
+  if (state.item) return { text: state.item.text, destination: translate('todayAi.openConversation'), item: state.item }
   if (!state.returning) return null
   return {
-    text: translate('todayAstra.guided.returning'),
-    destination: translate('todayAstra.viewProgress'),
+    text: translate('todayAi.guided.returning'),
+    destination: translate('todayAi.viewProgress'),
     item: null,
   }
 }

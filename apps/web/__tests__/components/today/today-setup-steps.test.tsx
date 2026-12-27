@@ -29,8 +29,8 @@ afterEach(() => vi.restoreAllMocks())
 
 describe('first steps on the dial', () => {
   it('shows the three steps with the done state of the profile', () => {
-    const { result } = steps(createMockProfile({ isTrialActive: false, hasCreatedFirstHabit: true, hasTriedAstra: true }))
-    expect(result.current?.items).toEqual([{ key: 'createHabit', done: true }, { key: 'logHabit', done: false }, { key: 'tryAstra', done: true }])
+    const { result } = steps(createMockProfile({ isTrialActive: false, hasCreatedFirstHabit: true, hasTriedAi: true }))
+    expect(result.current?.items).toEqual([{ key: 'createHabit', done: true }, { key: 'logHabit', done: false }, { key: 'tryAi', done: true }])
   })
 
   it.each(['trial', 'complete'])('shows no step for %s', (state) => {

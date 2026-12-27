@@ -16,26 +16,26 @@ beforeEach(async () => {
   await useUIStore.persist.rehydrate()
   startHabitListApi(`${TODAY}T09:00:00.000Z`)
   server.habits = [habitOfTheDay()]
-  server.profile = createMockProfile({ timeZone: 'UTC', hasProAccess: false, isTrialActive: false, hasCompletedOnboarding: true, hasCompletedOnboardingChecklist: false, hasCreatedFirstHabit: false, hasTriedAstra: false, language: 'en', themePreference: 'dark' }) as Profile
+  server.profile = createMockProfile({ timeZone: 'UTC', hasProAccess: false, isTrialActive: false, hasCompletedOnboarding: true, hasCompletedOnboardingChecklist: false, hasCreatedFirstHabit: false, hasTriedAi: false, language: 'en', themePreference: 'dark' }) as Profile
 })
 afterEach(async () => {
   useUIStore.getState().setShowCreateModal(false)
-  useUIStore.getState().setAstraConversationOpen(false)
+  useUIStore.getState().setAiConversationOpen(false)
   await stopHabitListApi()
 })
 
 it('puts the three first steps on the dial as moons, each with its name, and opens the place of a step on its check', async () => {
   await renderHabitList({ view: 'today' })
   await waitFor(() => expect(moons()).toHaveLength(3))
-  for (const key of ['createHabit', 'logHabit', 'tryAstra']) expect(moons().some((moon) => moon.textContent.includes(nameOf(key)))).toBe(true)
+  for (const key of ['createHabit', 'logHabit', 'tryAi']) expect(moons().some((moon) => moon.textContent.includes(nameOf(key)))).toBe(true)
   expect(moons().every((moon) => !moon.classList.contains('k-done'))).toBe(true)
   await act(async () => { fireEvent.click(await screen.findByRole('button', { name: `habits.logHabit: ${nameOf('createHabit')}` })) })
   expect(useUIStore.getState().showCreateModal).toBe(true)
   act(() => { useUIStore.getState().setShowCreateModal(false) })
-  const astra = moons().find((moon) => moon.textContent.includes(nameOf('tryAstra')))!
-  await act(async () => { fireEvent.click(astra) })
-  await act(async () => { fireEvent.click(await screen.findByRole('button', { name: `habits.logHabit: ${nameOf('tryAstra')}` })) })
-  expect(useUIStore.getState().astraConversationOpen).toBe(true)
+  const ai = moons().find((moon) => moon.textContent.includes(nameOf('tryAi')))!
+  await act(async () => { fireEvent.click(ai) })
+  await act(async () => { fireEvent.click(await screen.findByRole('button', { name: `habits.logHabit: ${nameOf('tryAi')}` })) })
+  expect(useUIStore.getState().aiConversationOpen).toBe(true)
 })
 
 it('opens the place of a step in front with a press on its words', async () => {
@@ -48,7 +48,7 @@ it('opens the place of a step in front with a press on its words', async () => {
 })
 
 it('marks the step that the account has done', async () => {
-  server.profile = createMockProfile({ timeZone: 'UTC', hasProAccess: false, isTrialActive: false, hasCompletedOnboarding: true, hasCompletedOnboardingChecklist: false, hasCreatedFirstHabit: true, hasTriedAstra: false, language: 'en', themePreference: 'dark' }) as Profile
+  server.profile = createMockProfile({ timeZone: 'UTC', hasProAccess: false, isTrialActive: false, hasCompletedOnboarding: true, hasCompletedOnboardingChecklist: false, hasCreatedFirstHabit: true, hasTriedAi: false, language: 'en', themePreference: 'dark' }) as Profile
   await renderHabitList({ view: 'today' })
   await waitFor(() => expect(moons()).toHaveLength(3))
   const done = moons().filter((moon) => moon.classList.contains('k-done')).map((moon) => moon.textContent)

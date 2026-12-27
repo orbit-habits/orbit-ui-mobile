@@ -28,7 +28,7 @@ describe('Shell scrollbar geometry and paint', () => {
   afterAll(async () => { await closeChrome(browserLaunch) }, 30_000)
 
   it.each([1352, 1100])('reserves 4px without painting at rest and reveals only hovered thumbs at %ipx', async (width) => {
-    const view = render(<ShellWide items={[]} activeId="hoje" navLabel="Navigation" astraRow={{ label: 'Astra', onOpen: vi.fn() }}
+    const view = render(<ShellWide items={[]} activeId="hoje" navLabel="Navigation" conversationEntryRow={{ label: 'Orbit', onOpen: vi.fn() }}
       notice={<div>Notice</div>} composer={<button type="button">Composer</button>}
       tabBar={<nav>Tabs</nav>}>
       <div style={{ height: 1600 }}>

@@ -410,9 +410,9 @@ function RescheduleBlock({ habit, rescue: { query, open }, hasProAccess, locale,
   }
   const suggestion = query.error ? null : query.suggestion
   return (
-    <fieldset ref={holdCard} className="min-w-0" aria-label={t('habits.form.proposedByAstra')}>
+    <fieldset ref={holdCard} className="min-w-0" aria-label={t('habits.form.proposedByAi')}>
       <Band
-        note={t('habits.form.proposedByAstra')}
+        note={t('habits.form.proposedByAi')}
         ways={(
           <ActionRow>
             {suggestion ? <PillButton variant={actionVariant} size="sm" loading={updateHabit.isPending} onClick={() => void accept(suggestion)}>{t('habits.detail.rescheduleAccept')}</PillButton> : query.error ? <PillButton leadingIcon={<OrbitMascot size={16} reading={query.isFetching} />} loading={query.isFetching} loadingFace="icon" variant="ghost" size="sm" onClick={() => void query.refetch()}>{t('habits.reschedule.suggestDate')}</PillButton> : null}

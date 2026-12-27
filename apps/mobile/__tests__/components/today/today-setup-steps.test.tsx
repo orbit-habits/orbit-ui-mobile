@@ -41,8 +41,8 @@ afterEach(async () => {
 
 describe('first steps on the dial', () => {
   it('shows the three steps with the done state of the profile', async () => {
-    await mount(createMockProfile({ isTrialActive: false, hasCreatedFirstHabit: true, hasTriedAstra: true }))
-    expect(current?.items).toEqual([{ key: 'createHabit', done: true }, { key: 'logHabit', done: false }, { key: 'tryAstra', done: true }])
+    await mount(createMockProfile({ isTrialActive: false, hasCreatedFirstHabit: true, hasTriedAi: true }))
+    expect(current?.items).toEqual([{ key: 'createHabit', done: true }, { key: 'logHabit', done: false }, { key: 'tryAi', done: true }])
   })
 
   it.each(['trial', 'complete'])('shows no step for %s', async (state) => {

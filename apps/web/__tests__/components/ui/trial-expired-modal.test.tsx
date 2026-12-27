@@ -116,10 +116,10 @@ describe('TrialExpiredModal', () => {
   it('renders the paused feature rows', () => {
     mockTrialExpired = true
     render(<TrialExpiredModal />)
-    expect(screen.getByText(/^trial\.expired\.astraCeiling/)).toBeInTheDocument()
+    expect(screen.getByText(/^trial\.expired\.aiCeiling/)).toBeInTheDocument()
     expect(screen.getByText(/^trial\.expired\.calendarSync/)).toBeInTheDocument()
     expect(screen.getByText(/^trial\.expired\.retrospective/)).toBeInTheDocument()
-    expect(screen.getByText(/^trial\.expired\.proactiveAstra/)).toBeInTheDocument()
+    expect(screen.getByText(/^trial\.expired\.proactiveAi/)).toBeInTheDocument()
     expect(screen.queryByText('trial.expired.subHabits')).not.toBeInTheDocument()
     expect(screen.queryByText('trial.expired.goals')).not.toBeInTheDocument()
   })
@@ -128,7 +128,7 @@ describe('TrialExpiredModal', () => {
     mockTrialExpired = true
     render(<TrialExpiredModal />)
     const rows = within(screen.getByRole('list', { name: 'trial.expired.heading' })).getAllByRole('listitem')
-    expect(rows.map((row) => row.textContent)).toEqual(['astraCeiling', 'calendarSync', 'retrospective', 'proactiveAstra'].map((feature) => `trial.expired.${feature} · trial.expired.paused`))
+    expect(rows.map((row) => row.textContent)).toEqual(['aiCeiling', 'calendarSync', 'retrospective', 'proactiveAi'].map((feature) => `trial.expired.${feature} · trial.expired.paused`))
     expect(screen.getAllByText(/trial\.expired\.paused/)).toHaveLength(4)
   })
 

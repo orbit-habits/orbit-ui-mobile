@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createMockProactiveItem } from '@orbit/shared/__tests__/factories'
 import { formatAPIDateInTimeZone } from '@orbit/shared/utils'
-import { TodayAstra } from '@/components/today/today-astra'
+import { TodayAi } from '@/components/today/today-ai'
 import { useUIStore } from '@/stores/ui-store'
 
 const mocks = vi.hoisted(() => ({
@@ -19,29 +19,29 @@ vi.mock('@/hooks/use-proactive-item', () => ({ useProactiveItem: () => ({ item: 
 const mascot = (container: HTMLElement) => container.querySelector<SVGElement>('[data-asset="orbit-mascot"]')
 const DAY = 86_400_000
 const beyondTheWindow = () => formatAPIDateInTimeZone(new Date(Date.now() - 40 * DAY), 'UTC')
-const renderLine = () => render(<TodayAstra today={formatAPIDateInTimeZone(new Date(), 'UTC')} isTodaySelected suppressed={false} />)
+const renderLine = () => render(<TodayAi today={formatAPIDateInTimeZone(new Date(), 'UTC')} isTodaySelected suppressed={false} />)
 
 describe('web Orbit line on Hoje', () => {
   beforeEach(() => {
     mocks.online = true
     mocks.proactive = true
     mocks.profile = { id: 'profile', timeZone: 'UTC', hasProAccess: false, aiMessagesUsed: 0, aiMessagesLimit: 5 }
-    useUIStore.setState({ astraConversationOpen: false })
+    useUIStore.setState({ aiConversationOpen: false })
   })
   afterEach(cleanup)
 
   it('draws the sentence only, as the one control that names itself by the sentence, with Orbit standing in the scene', () => {
     const { container } = renderLine()
     expect(mascot(container)).toBeNull()
-    expect(screen.getByRole('button', { name: 'Check in' })).toHaveAccessibleDescription('todayAstra.openConversation')
+    expect(screen.getByRole('button', { name: 'Check in' })).toHaveAccessibleDescription('todayAi.openConversation')
   })
 
   it('shows a first person reason while offline, and the press still opens the conversation', () => {
     mocks.online = false
     const { container } = renderLine()
     expect(mascot(container)).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'todayAstra.guided.offline' }))
-    expect(useUIStore.getState().astraConversationOpen).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'todayAi.guided.offline' }))
+    expect(useUIStore.getState().aiConversationOpen).toBe(true)
   })
 
   it('shows the rest sentence at the message limit', () => {
@@ -55,7 +55,7 @@ describe('web Orbit line on Hoje', () => {
     mocks.proactive = false
     mocks.profile = { ...mocks.profile, lastCompletionDate: beyondTheWindow() }
     renderLine()
-    expect(screen.getByRole('link', { name: 'todayAstra.guided.returning' })).toHaveAttribute('href', '/progress')
-    expect(screen.queryByText('todayAstra.returningBounded')).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'todayAi.guided.returning' })).toHaveAttribute('href', '/progress')
+    expect(screen.queryByText('todayAi.returningBounded')).not.toBeInTheDocument()
   })
 })

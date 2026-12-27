@@ -9,7 +9,7 @@
   "hasCompletedTour": false,
   "hasCreatedFirstHabit": false,
   "hasLoggedFirstHabit": false,
-  "hasTriedAstra": false,
+  "hasTriedAi": false,
   "hasCompletedOnboardingChecklist": false,
   "language": null,
   "plan": "free",
@@ -43,7 +43,7 @@
   "socialOptIn": false,
   "uses24HourClock": true,
   "publicProfile": null,
-  "proactiveAstraEnabled": false,
+  "proactiveAiEnabled": false,
   "marketingEmailConsent": null,
   "lastCompletionDate": null,
   "activeApiKeyCount": null

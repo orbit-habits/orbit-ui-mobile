@@ -23,7 +23,7 @@ appId: org.useorbit.app
 # Today is settled once Orbit's line of the day has its sentence. Before that, the Android tree that the flow reads can still hold the first frame of Today, with the placeholder of the dial in place of its moons (#3112).
 - extendedWaitUntil:
     visible:
-      id: "today-astra-slot"
+      id: "today-ai-slot"
       text: "(?!Checking in on your day|Dando uma olhada no seu dia).+"
     timeout: 60000
 # The first steps are moons of the day dial, after the habits of the day.
@@ -36,13 +36,13 @@ appId: org.useorbit.app
     id: "dial-habit-step:logHabit"
 - extendedWaitUntil:
     visible:
-      id: "dial-habit-step:tryAstra"
+      id: "dial-habit-step:tryAi"
       text: "Talk to Orbit.*|Converse com o Orbit.*"
       below: "Log a habit today.*|Registre um hábito hoje.*"
     timeout: 10000
 # The check of a step does its work: the step of Orbit opens the conversation. Its id keeps the tap off the Orbit button, which has the same name.
 - tapOn:
-    id: "dial-habit-step:tryAstra"
+    id: "dial-habit-step:tryAi"
 - tapOn: ".+: Talk to Orbit.*|.+: Converse com o Orbit.*"
 - extendedWaitUntil:
     visible: "What would you like to do.|O que você quer fazer."
