@@ -34,9 +34,9 @@ function PersonRequest({ text }: Readonly<{ text: string }>) {
     observer.observe(node)
     return () => observer.disconnect()
   }, [long, open, text])
-  if (!long) return <p className="cv-me">{text}</p>
+  if (!text.trim()) return null
   return <>
-    <p ref={words} className="cv-me cv-me-long" data-open={open || undefined}>{text}</p>
+    <div className="cv-bubble"><p ref={words} className="cv-me" data-closed={(long && !open) || undefined}>{text}</p></div>
     {closes ? <button type="button" className="cv-me-all" aria-expanded={open} onClick={() => setOpen(!open)}>{t(open ? 'chat.request.showLess' : 'chat.request.showAll')}</button> : null}
   </>
 }
@@ -103,7 +103,7 @@ export function MessageBubble(props: Readonly<MessageBubbleProps & { senderLabel
           className="cv-pic"
         /> : null
         const prose = isUser
-          ? <div key={part.key} data-bubble-role="user" className="select-text">{picture}<PersonRequest text={part.text} /></div>
+          ? <div key={part.key} data-bubble-role="user" className="select-text cv-mine">{picture}<PersonRequest text={part.text} /></div>
           : <div key={part.key} data-bubble-role="ai" className="select-text cv-it">{picture}<Markdown copyableBlocks className="thread-prose" content={part.text} /></div>
         return isUser ? prose : <ConversationReveal key={part.key} animate={animateProse} index={part.key}>{prose}</ConversationReveal>
       })}

@@ -496,7 +496,7 @@ describe('MessageBubble text copying (mobile)', () => {
 })
 
 describe('MessageBubble thread treatment (mobile)', () => {
-  it('shows a sent message as large plain text with no well and no width cap', async () => {
+  it('shows a sent message in a filled bubble at the right, no wider than 85% of the thread', async () => {
     let tree!: TestInstance
     await TestRenderer.act(() => {
       tree = TestRenderer.create(<MessageBubble message={makeMessage({ role: 'user', content: 'Plain sent words' })} />)
@@ -505,9 +505,10 @@ describe('MessageBubble thread treatment (mobile)', () => {
     const flat = (node: unknown) => Object.assign({}, ...[(node as { props: { style?: unknown } }).props.style].flat(3).filter(Boolean)) as Record<string, unknown>
     const words = tree.root.findAll((node) => String(node.type) === 'Text' && node.props.children === 'Plain sent words')[0]
     expect(words).toBeDefined()
-    expect(flat(words!)).toMatchObject({ fontSize: 23, lineHeight: 28 })
-    expect(tree.root.findAll((node) => typeof node.type === 'string' && flat(node).backgroundColor === tokens.bgWell)).toHaveLength(0)
-    expect(tree.root.findAll((node) => typeof node.type === 'string' && flat(node).maxWidth === '80%')).toHaveLength(0)
+    expect(flat(words!)).toMatchObject({ fontSize: 17, lineHeight: 24 })
+    const host = (testID: string) => tree.root.findAll((node) => typeof node.type === 'string' && node.props.testID === testID)[0]
+    expect(flat(host('person-bubble'))).toMatchObject({ backgroundColor: tokens.bgElev2, maxWidth: '85%' })
+    expect(flat(host('message-prose'))).toMatchObject({ alignItems: 'flex-end' })
   })
 
   it('renders AI prose without an avatar or filled surface', async () => {
@@ -520,6 +521,7 @@ describe('MessageBubble thread treatment (mobile)', () => {
       const style = node.props.style as { width?: number; height?: number } | undefined
       return typeof node.type === 'string' && style != null && style.width === 30 && style.height === 30
     })).toHaveLength(0)
+    expect(tree.root.findAll((node) => node.props.testID === 'person-bubble')).toHaveLength(0)
     expect(tree.root.findAll((node) =>
       Array.isArray(node.props.style) && node.props.style.some((style: { backgroundColor?: string } | null) => style != null && style.backgroundColor === tokens.bgElev),
     )).toHaveLength(0)

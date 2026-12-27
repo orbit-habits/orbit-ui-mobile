@@ -18,22 +18,25 @@ import { PendingOperationCard } from "@/components/chat/pending-operation-card";
 import { OperationOutcomes } from "@/components/chat/operation-outcomes";
 import { ChatBlock } from "@/components/chat/block-registry";
 import { Markdown } from "@/components/ui/markdown";
-import { createTokensV2, kitType } from '@/lib/theme'
+import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from "@/lib/use-app-theme";
 import { MotionPressable } from '@/components/ui/motion-pressable'
 import { Press } from '@/components/kit/press'
 import { useScreen } from '@/components/kit/use-screen'
 
 const REQUEST_LETTER = 8.2
+const BUBBLE_SHARE = 0.85
+const BUBBLE_INSET = 16
 
 function PersonRequest({ text, styles }: Readonly<{ text: string; styles: ReturnType<typeof createStyles> }>) {
   const { t } = useTranslation()
   const { width, margin, fontScale } = useScreen()
   const [open, setOpen] = useState(false)
-  if (!isLongRequest(text)) return <Text selectable style={styles.me}>{text}</Text>
-  const closes = requestLines(text, (width - margin * 2) / (REQUEST_LETTER * fontScale)) > REQUEST_LINES
+  if (!text.trim()) return null
+  const line = (width - margin * 2) * BUBBLE_SHARE - BUBBLE_INSET * 2
+  const closes = isLongRequest(text) && requestLines(text, line / (REQUEST_LETTER * fontScale)) > REQUEST_LINES
   return <>
-    <Text selectable={open || !closes} numberOfLines={open || !closes ? undefined : REQUEST_LINES} style={styles.meLong}>{text}</Text>
+    <View testID="person-bubble" style={styles.meBubble}><Text selectable={open || !closes} numberOfLines={open || !closes ? undefined : REQUEST_LINES} style={styles.me}>{text}</Text></View>
     {closes ? <Press accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={styles.requestToggle}><Text style={styles.requestToggleWord}>{t(open ? 'chat.request.showLess' : 'chat.request.showAll')}</Text></Press> : null}
   </>
 }
@@ -180,7 +183,7 @@ function createStyles(tokens: AppTokens) {
       flexDirection: "row",
     },
     userContainer: {
-      justifyContent: "flex-start",
+      justifyContent: "flex-end",
     },
     aiContainer: {
       justifyContent: "flex-start",
@@ -190,7 +193,7 @@ function createStyles(tokens: AppTokens) {
       flex: 1,
       minWidth: 0,
       flexDirection: "column",
-      alignItems: "flex-start",
+      alignItems: "stretch",
     },
     bubbleColumnAI: {
       flex: 1,
@@ -204,10 +207,10 @@ function createStyles(tokens: AppTokens) {
       minWidth: 0,
       flexShrink: 1,
     },
-    userBubble: {},
-    me: { fontFamily: kitType.bandTitle.fontFamily, fontSize: 23, lineHeight: 28, letterSpacing: -0.7, color: tokens.fg1 },
-    meLong: { fontFamily: 'Geist_500Medium', fontSize: 17, lineHeight: 24, color: tokens.fg1 },
-    requestToggle: { alignSelf: 'flex-start', minHeight: TOUCH_TARGET_MIN, justifyContent: 'center' },
+    userBubble: { alignItems: 'flex-end' },
+    meBubble: { maxWidth: `${BUBBLE_SHARE * 100}%`, paddingVertical: 12, paddingHorizontal: BUBBLE_INSET, borderRadius: 22, borderBottomRightRadius: 6, backgroundColor: tokens.bgElev2 },
+    me: { fontFamily: 'Geist_400Regular', fontSize: 17, lineHeight: 24, color: tokens.fg1 },
+    requestToggle: { minHeight: TOUCH_TARGET_MIN, justifyContent: 'center' },
     requestToggleWord: { fontFamily: 'Geist_500Medium', fontSize: 15, color: tokens.fg3 },
     aiBubble: {
       maxWidth: "100%",
