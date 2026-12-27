@@ -328,7 +328,10 @@ for (const navigation of ['login-poll', 'page-load', 'session-request', 'failure
       URLSearchParams, window: browserWindow, location,
       document: { readyState: navigation === 'page-load' ? 'loading' : 'complete', cookie: '', querySelector(selector: string) {
         if (selector === '[role="alert"]') return failure ? { textContent: 'Verification code expired' } : null
-        return {}
+        return selector === '[data-habit-id="bench-0000"]' ? {} : null
+      }, querySelectorAll(selector: string) {
+        return selector === '[data-shell-conversation-entry], .k-orbit-touch, .k-plus-talk'
+          ? [{ disabled: false, hidden: false, getClientRects: () => [{}] }] : []
       } },
       setTimeout(callback: () => void) { resume = callback },
       fetch: async (url: string, options?: { body: string }) => {
@@ -628,10 +631,13 @@ test('the page probe records each keydown while Orbit is open, so a lost native 
     document: {
       hasFocus: () => true,
       querySelector(selector: string) {
-        if (selector === '[data-conversation-entry-button]:not([disabled])') return { click() { conversation = { querySelector: () => composer } } }
         if (selector === '[data-shell-conversation] [data-composer-input]') return conversation && composer
         if (selector === '[data-shell-conversation]') return conversation
         return null
+      },
+      querySelectorAll(selector: string) {
+        return selector === '[data-shell-conversation-entry], .k-orbit-touch, .k-plus-talk'
+          ? [{ disabled: false, hidden: false, getClientRects: () => [{}], click() { conversation = { querySelector: () => composer } } }] : []
       },
       addEventListener(type: string, listener: (event: unknown) => void, capture: boolean) { listeners.push([type, listener, capture]) },
     },
@@ -647,6 +653,59 @@ test('the page probe records each keydown while Orbit is open, so a lost native 
   assert.deepEqual(JSON.parse(JSON.stringify(reports.filter((entry) => entry.kind === 'orbit-key'))), [{ kind: 'orbit-key', details: {
     key: 'Escape', code: 'Escape', keyCode: 27, composing: false, trusted: true, documentFocused: true, targetComposer: true } }])
   assert.deepEqual(reports.map((entry) => entry.kind), ['orbit', 'orbit-key'])
+})
+
+test('the page probe queries the web app TALK_CONTROL_SELECTOR and presses only the visible hydrated entry across narrow, plus-seated and wide shells', async () => {
+  const layoutSource = readFileSync(new URL('../../apps/web/app/(app)/layout.tsx', import.meta.url), 'utf8')
+  const talkSelector = /const TALK_CONTROL_SELECTOR = '([^']+)'/.exec(layoutSource)?.[1]
+  assert.ok(talkSelector, 'apps/web/app/(app)/layout.tsx must define TALK_CONTROL_SELECTOR')
+  assert.ok(probeSource.includes(`querySelectorAll('${talkSelector}')`), `acceptance-probe.js must query ${talkSelector}`)
+
+  const until = probeSource.slice(probeSource.indexOf('  async function until('), probeSource.indexOf('  async function emailSignIn('))
+  const screen = probeSource.slice(probeSource.indexOf('  async function screen('), probeSource.indexOf('  function paletteState('))
+  for (const mode of ['narrow-dial', 'narrow-plus', 'wide'] as const) {
+    let hydrated = mode !== 'wide'
+    let placed = mode === 'wide'
+    let reads = 0
+    const pressed: string[] = []
+    let open = false
+    const makeControl = (id: string, visible: () => boolean) => ({
+      disabled: false,
+      get hidden() { return id === 'orbit-touch' && (mode !== 'narrow-dial' || !placed) },
+      getClientRects: () => (visible() ? [{}] : []),
+      click() { pressed.push(id); open = true },
+    })
+    const controls = [
+      makeControl('sidebar-row', () => mode === 'wide'),
+      makeControl('orbit-touch', () => mode === 'narrow-dial' && placed),
+      makeControl('plus-talk', () => mode === 'narrow-plus' && placed),
+    ]
+    const context = {
+      Date, Error,
+      delay: async () => {
+        reads++
+        if (reads >= 2) { hydrated = true; placed = true }
+      },
+      document: {
+        hasFocus: () => true,
+        addEventListener() {},
+        querySelector(selector: string) {
+          if (selector === '[data-shell-sidebar-toggle][disabled]') return hydrated ? null : {}
+          if (selector === '[data-shell-conversation] [data-composer-input]') return open ? {} : null
+          return null
+        },
+        querySelectorAll(selector: string) {
+          assert.equal(selector, talkSelector)
+          return controls
+        },
+      },
+      report: async () => {},
+    }
+    runInNewContext(`${until}\n${screen}\nglobalThis.screen = screen`, context)
+    await (context as typeof context & { screen: (surface: string) => Promise<void> }).screen('orbit')
+    assert.equal(reads, 2, `${mode} must wait until the visible entry is ready`)
+    assert.deepEqual(pressed, [mode === 'wide' ? 'sidebar-row' : mode === 'narrow-dial' ? 'orbit-touch' : 'plus-talk'])
+  }
 })
 
 const nativeFixture = `#import <AppKit/AppKit.h>

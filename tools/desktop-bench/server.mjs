@@ -28,8 +28,10 @@ export async function startProxy({ probePath, port, upstreamPort, tls, route }) 
       if (command !== 'idle') {
         response.writeHead(200, { 'cache-control': 'no-store' }).end(command)
         command = 'idle'
+      } else if (!response.closed && !response.destroyed) {
+        waiting.push(response)
+        response.once('close', () => { waiting = waiting.filter((pending) => pending !== response) })
       }
-      else waiting.push(response)
     } else {
       const failUpstream = (error) => {
         const method = incoming.method
@@ -86,6 +88,7 @@ export async function startProxy({ probePath, port, upstreamPort, tls, route }) 
   return {
     reset(settings) { launch = settings; received = []; command = 'idle'; for (const response of waiting) response.destroy(); waiting = [] },
     send(value) {
+      waiting = waiting.filter((pending) => !pending.closed && !pending.destroyed)
       if (waiting.length > 1) throw new Error('More than one acceptance page is polling')
       if (waiting.length) { waiting.shift().writeHead(200, { 'cache-control': 'no-store' }).end(value) }
       else command = value

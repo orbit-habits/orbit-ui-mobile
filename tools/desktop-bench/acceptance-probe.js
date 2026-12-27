@@ -16,6 +16,11 @@
     const context = detail()
     throw new Error(`Timed out waiting for ${label}; route ${location.pathname}${context ? `; ${context}` : ''}`)
   }
+  function conversationEntry() {
+    if (document.querySelector('[data-shell-sidebar-toggle][disabled]')) return null
+    return [...document.querySelectorAll('[data-shell-conversation-entry], .k-orbit-touch, .k-plus-talk')]
+      .find((element) => !element.disabled && !element.hidden && element.getClientRects().length > 0) ?? null
+  }
   async function enablePush(labels) {
     const toggle = () => [...document.querySelectorAll('[role="switch"]')].find((element) => labels.includes(element.getAttribute('aria-label')))
     const status = () => document.querySelector('[data-testid="push-status"]')?.textContent.trim() ?? ''
@@ -50,7 +55,7 @@
       return
     }
     if (name === 'orbit') {
-      const button = await until(() => document.querySelector('[data-conversation-entry-button]:not([disabled])'), 'Orbit button')
+      const button = await until(conversationEntry, 'Orbit button')
       button.click()
       await until(() => document.querySelector('[data-shell-conversation] [data-composer-input]'), 'Orbit surface')
       document.addEventListener('keydown', recordOrbitKey, true)
@@ -163,7 +168,7 @@
     if (emailLink) await report('email-completed')
     const pushLabels = location.pathname === '/profile/notifications' && sessionStorage.getItem(pushKey)
     if (pushLabels) { await enablePush(JSON.parse(pushLabels)); return }
-    await until(() => document.querySelector('[data-habit-id="bench-0000"]') && document.querySelector('[data-conversation-entry-button]:not([disabled])'), 'Hoje')
+    await until(() => document.querySelector('[data-habit-id="bench-0000"]') && conversationEntry(), 'Hoje')
     await report('hoje', { route: location.pathname, nativeVersion: window.__ORBIT_DESKTOP_VERSION__ })
     while (true) {
       const response = await fetch('/_bench/command')

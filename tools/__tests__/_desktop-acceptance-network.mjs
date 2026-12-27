@@ -365,8 +365,56 @@ async function upstreamConnectionReuseCases() {
   await rm(directory, { recursive: true, force: true })
 }
 
+async function commandPollDisconnectCases() {
+  const { startProxy } = await import(pathToFileURL(join(REPO_ROOT, 'tools/desktop-bench/server.mjs')).href)
+  const reserved = createServer()
+  const port = await new Promise((resolve) => reserved.listen(0, '127.0.0.1', () => resolve(reserved.address().port)))
+  await new Promise((resolve) => reserved.close(resolve))
+  const directory = await mkdtemp(join(tmpdir(), 'orbit-bench-command-'))
+  await writeFile(join(directory, 'probe.js'), '')
+  const proxy = await startProxy({ probePath: join(directory, 'probe.js'), port, upstreamPort: port })
+  try {
+    const aborted = request({ host: '127.0.0.1', port, path: '/_bench/command', method: 'GET', agent: false })
+    aborted.on('error', () => {})
+    aborted.end()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    aborted.destroy()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+
+    const received = new Promise((resolve, reject) => {
+      const live = request({ host: '127.0.0.1', port, path: '/_bench/command', method: 'GET', agent: false }, (response) => {
+        const chunks = []
+        response.on('data', (chunk) => chunks.push(chunk))
+        response.on('end', () => resolve(Buffer.concat(chunks).toString()))
+      })
+      live.on('error', reject)
+      live.end()
+    })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    proxy.send('orbit')
+    T('command poll drops a closed page connection and delivers the command to the live page', (await received) === 'orbit')
+
+    const first = request({ host: '127.0.0.1', port, path: '/_bench/command', method: 'GET', agent: false })
+    const second = request({ host: '127.0.0.1', port, path: '/_bench/command', method: 'GET', agent: false })
+    first.on('error', () => {})
+    second.on('error', () => {})
+    first.end()
+    second.end()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    let duplicateFailure
+    try { proxy.send('orbit') } catch (error) { duplicateFailure = error }
+    T('command poll still rejects two live pages polling at once', duplicateFailure?.message === 'More than one acceptance page is polling')
+    first.destroy()
+    second.destroy()
+  } finally {
+    await proxy.stop()
+    await rm(directory, { recursive: true, force: true })
+  }
+}
+
 export async function networkCases() {
   await upstreamConnectionReuseCases()
+  await commandPollDisconnectCases()
   await dnsCases()
   await originCheckCases()
   await hostsReplacementCases()
