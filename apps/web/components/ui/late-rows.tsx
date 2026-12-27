@@ -1,38 +1,44 @@
 'use client'
 
-import { createElement, use, useEffect, useState, type ComponentType } from 'react'
+import { createElement, lazy, useEffect, useState, type ComponentType } from 'react'
 import { onFirstInput } from '@/lib/first-input'
 import { rowsEngine } from './rows-engine'
 import type { VirtualRow, VirtualRows, VirtualRowsProps } from './virtual-rows'
 
 type Engine = typeof VirtualRows
-type EngineRequest = Promise<Engine> & { status?: 'pending' | 'fulfilled' | 'rejected'; value?: Engine }
+type AnyRows = ComponentType<VirtualRowsProps<VirtualRow>>
 
-let request: EngineRequest | null = null
+let request: Promise<Engine> | null = null
+let waiting: AnyRows | null = null
+let loaded = false
 
-// WHY: React requires a render that suspended on use() to call use() again when it replays, even after virtual-rows sets rowsEngine.current. https://react.dev/warnings/conditional-use-of-use
-function loadRows(): Promise<Engine> {
-  if (request?.status === 'rejected') {
-    const failed = request
+function resetIfCleared() {
+  if (!rowsEngine.current && loaded) {
+    loaded = false
     request = null
-    return failed
+    waiting = null
   }
-  if (request?.status === 'fulfilled' && (!rowsEngine.current || request.value !== rowsEngine.current)) request = null
-  if (!request && rowsEngine.current) {
-    request = Object.assign(Promise.resolve(rowsEngine.current), { status: 'fulfilled' as const, value: rowsEngine.current })
-  }
+}
+
+function loadRows() {
+  resetIfCleared()
   request ??= import('./virtual-rows').then((module) => {
+    loaded = true
     rowsEngine.current ??= module.VirtualRows
-    if (request && request.status === undefined) {
-      request.status = 'fulfilled'
-      request.value = module.VirtualRows
-    }
     return module.VirtualRows
   }, (error: unknown) => {
-    if (request?.status === undefined) request = null
+    request = null
+    waiting = null
     throw error
   })
   return request
+}
+
+// WHY: React.lazy suspends on its child fiber instead of calling use() in LateRows, so replaying after rowsEngine.current fills logs no conditional-use error and synchronous act() renders set no didUsePromise flag. https://react.dev/warnings/conditional-use-of-use
+function waitingRows(): AnyRows {
+  resetIfCleared()
+  waiting ??= lazy(() => loadRows().then((VirtualRows) => ({ default: VirtualRows as AnyRows })))
+  return waiting
 }
 
 /** Brings the engine of the long lists with the first input of the person, so the first page opens without it and a list that opens later renders at once. */
@@ -50,5 +56,5 @@ export function LateRows<Row extends VirtualRow>(props: Readonly<VirtualRowsProp
   const [drawn, setDrawn] = useState(filled)
   if (filled && !drawn) setDrawn(true)
   if (!filled && !drawn) return null
-  return createElement(use(loadRows()) as ComponentType<VirtualRowsProps<Row>>, props)
+  return createElement((rowsEngine.current ?? waitingRows()) as ComponentType<VirtualRowsProps<Row>>, props)
 }
