@@ -127,6 +127,8 @@ describe('Hoje single summary slot', () => {
 
   it.each(['quota', 'transient'] as const)('settles a real Hoje %s request with the production retry defaults', async failure => {
     vi.useFakeTimers()
+    // WHY: the summary key holds the time of day, so a run that crosses 17:00 in São Paulo starts a new query and a third request. Midday stays in one bucket. https://tanstack.com/query/v5/docs/framework/react/guides/query-keys
+    vi.setSystemTime(new Date('2026-08-29T15:00:00Z'))
     mocks.realSummary = true
     queryClient.clear()
     const error = createApiClientError(failure === 'quota' ? 424 : 500, {
