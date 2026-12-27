@@ -340,6 +340,7 @@ describe('ExpiryWarning', () => {
     await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(10 * 60_000) })
     expect(mocks.currentRoute).toBe('/login')
     expect(mocks.logout).toHaveBeenCalledOnce()
+    expect(mocks.logout.mock.calls[0]?.[1]).toEqual({ keepQueue: true })
   })
 
   it('refreshes on foreground return and removes its timer and listener on unmount', async () => {

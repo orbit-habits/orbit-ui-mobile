@@ -131,6 +131,25 @@ describe('mobile auth store logout paths', () => {
     expect(offlineQueue.getAll()).toEqual([])
   })
 
+  it('keeps the changes of an ended session for the next sign-in to the same account, and another account deletes them', async () => {
+    await signIn()
+    offlineQueue.enqueue(queuedMutation('queued-before-expiry'))
+
+    await useAuthStore.getState().logout(undefined, { keepQueue: true })
+
+    expect(useAuthStore.getState()).toMatchObject(signedOutState)
+    expect(offlineQueue.count()).toBe(0)
+    await signIn()
+    expect(offlineQueue.getAll().map((mutation) => mutation.id)).toEqual(['queued-before-expiry'])
+
+    await useAuthStore.getState().logout(undefined, { keepQueue: true })
+    await useAuthStore.getState().login('other-token', null, { userId: 'user-2', email: 'other@example.com', name: 'Other' })
+    expect(offlineQueue.getAll()).toEqual([])
+    await useAuthStore.getState().logout()
+    await signIn()
+    expect(offlineQueue.getAll()).toEqual([])
+  })
+
   it('deletes the pending OAuth attempt on logout', async () => {
     await markPendingGoogleAuthSession('attempt-1', 'verifier', 'state')
     expect(hasPendingGoogleAuthSession()).toBe(true)

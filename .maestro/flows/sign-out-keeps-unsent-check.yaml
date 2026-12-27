@@ -1,0 +1,98 @@
+# A person with no connection checks a habit, and Orbit keeps the check on the phone. They press Sign out: a question says that 1 change is only on this device.
+# They stay, the connection returns, and the check reaches the API. With nothing left to send, one press of Sign out signs out with no question (#3164).
+# Maestro sets airplane mode on Android only, so the iPhone checks the habit online and walks the part with nothing left to send.
+appId: org.useorbit.app
+tags:
+  - regression-android
+onFlowStart:
+  - runFlow:
+      when:
+        platform: Android
+      commands:
+        - setAirplaneMode: disabled
+onFlowComplete:
+  - runFlow:
+      when:
+        platform: Android
+      commands:
+        - setAirplaneMode: disabled
+---
+- runScript:
+    file: parts/seed-habits.js
+    env:
+      COUNT: 2
+- runFlow:
+    file: parts/sign-in.yaml
+- extendedWaitUntil:
+    visible: "Habit 1"
+    timeout: 60000
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - setAirplaneMode: enabled
+- runFlow:
+    file: parts/log-habit.yaml
+    env:
+      TITLE: Habit 1
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - extendedWaitUntil:
+          visible: "Saved on.*|Salvo neste.*"
+          timeout: 20000
+      - tapOn: "Continue|Continuar"
+- waitForAnimationToEnd
+- openLink: orbit://profile
+- extendedWaitUntil:
+    visible:
+      id: "profile-settings-groups"
+    timeout: 30000
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - extendedWaitUntil:
+          visible: "No connection. 1 change held on the device.|Sem conexão. 1 alteração guardada no aparelho."
+          timeout: 30000
+# iOS reports the Sign out row as visible while it is still below the screen, so the page always scrolls to its end first. A busy phone can read a swipe that starts on a row as a tap, so these start in the empty right margin.
+- repeat:
+    times: 4
+    commands:
+      - swipe:
+          start: 97%,70%
+          end: 97%,25%
+- repeat:
+    while:
+      notVisible: "Sign out|Sair da conta"
+    times: 8
+    commands:
+      - swipe:
+          start: 50%,60%
+          end: 50%,20%
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn: "Sign out|Sair da conta"
+      - extendedWaitUntil:
+          visible: "Sign out without sending.|Sair sem enviar."
+          timeout: 20000
+      - assertVisible: "1 change is only on this device. If you sign out now, you lose it.|1 alteração ainda está só neste aparelho. Se você sair agora, ela se perde."
+      - takeScreenshot: sign-out-question
+      - tapOn: "Stay here|Continuar aqui"
+      - waitForAnimationToEnd
+      - assertNotVisible: "Sign out without sending.|Sair sem enviar."
+      - assertVisible: "Sign out|Sair da conta"
+      - setAirplaneMode: disabled
+- runScript:
+    file: parts/assert-habit-logged.js
+    env:
+      TITLE: Habit 1
+      LOGS: 1
+- tapOn: "Sign out|Sair da conta"
+- extendedWaitUntil:
+    visible: "What is your email.|Qual é o seu e-mail."
+    timeout: 30000
+- assertNotVisible: "Sign out without sending.|Sair sem enviar."

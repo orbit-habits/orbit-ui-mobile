@@ -15,6 +15,7 @@ import { SwitchTrack } from '@/components/ui/switch'
 import { Icon } from '@/components/ui/icon'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
+import { SkeletonFace } from '@/components/ui/skeleton'
 
 function getDisabledStyle(disabled: boolean) {
   return disabled ? styles.disabled : null
@@ -101,8 +102,8 @@ function useRowDisclosure(original: Readonly<ListRowProps & { ref?: Ref<View> }>
   return ownsDisclosure ? { ...original, accessibilityLabel: original.accessibilityLabel ?? [original.title, original.description, typeof original.value === 'string' ? original.value : undefined].filter(Boolean).join(', '), expanded: disclosed, personalExpanded: disclosed, onClick: () => setDisclosed(!disclosed), chevron: original.chevron ?? true } : original
 }
 
-function rowAccessibilityState(props: ListRowProps) {
-  return { ...(props.disabled || props.toggle?.pending ? { disabled: true } : {}), ...(props.expanded === undefined ? {} : { expanded: props.expanded }), ...(props.toggle ? { checked: props.toggle.checked } : {}), ...(props.toggle?.pending ? { busy: true } : {}) }
+function rowAccessibilityState(props: ListRowProps, busy: boolean) {
+  return { ...(props.disabled || props.toggle?.pending || busy ? { disabled: true } : {}), ...(props.expanded === undefined ? {} : { expanded: props.expanded }), ...(props.toggle ? { checked: props.toggle.checked } : {}), ...(props.toggle?.pending || busy ? { busy: true } : {}) }
 }
 
 function RowFocus({ props, interaction, tokens }: Readonly<{ props: ListRowProps; interaction?: ReturnType<typeof useRowPressFeedback>; tokens?: ReturnType<typeof createTokensV2> }>) {
@@ -114,7 +115,7 @@ function FocusLine({ color }: Readonly<{ color: string }>) {
   return <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" data-slot="list-row-focus" style={[styles.focus, { outlineColor: color }]} />
 }
 
-function RowControl({ ref, props, bodyStyle, interaction, tokens, children }: Readonly<{ ref?: Ref<View>; props: ListRowProps; bodyStyle: ReturnType<typeof getBodyStyle>; interaction: ReturnType<typeof useRowPressFeedback>; tokens: ReturnType<typeof createTokensV2>; children: ReactNode }>) {
+function RowControl({ ref, props, busy, bodyStyle, interaction, tokens, children }: Readonly<{ ref?: Ref<View>; props: ListRowProps; busy: boolean; bodyStyle: ReturnType<typeof getBodyStyle>; interaction: ReturnType<typeof useRowPressFeedback>; tokens: ReturnType<typeof createTokensV2>; children: ReactNode }>) {
   const column = props.placement !== undefined
   const slot = column ? undefined : 'list-row-body'
   if (props.readOnly || (!props.onClick && !props.toggle)) return <View data-slot={slot} accessible={props.accessibilityLabel !== undefined} accessibilityLabel={props.accessibilityLabel} style={bodyStyle}>{children}</View>
@@ -122,7 +123,7 @@ function RowControl({ ref, props, bodyStyle, interaction, tokens, children }: Re
   const disabled = Boolean(props.disabled || toggle?.pending)
   const control = <NativePressable data-slot={slot} ref={ref} hitSlop={props.placement === 'column' ? { left: 16, right: 16 } : undefined}
     accessibilityRole={toggle ? "switch" : "button"} accessibilityLabel={toggle ? props.accessibilityLabel ?? props.title : props.accessibilityLabel}
-    accessibilityState={rowAccessibilityState(props)} disabled={disabled}
+    accessibilityState={rowAccessibilityState(props, busy)} disabled={disabled || busy}
     onPress={toggle ? undefined : props.onClick}
     onPressIn={interaction.handlers.onPressIn} onPressOut={interaction.handlers.onPressOut} onFocus={interaction.handlers.onFocus} onBlur={interaction.handlers.onBlur} onHoverIn={interaction.handlers.onHoverIn} onHoverOut={interaction.handlers.onHoverOut}
     style={[bodyStyle, getDisabledStyle(disabled)]}>
@@ -164,8 +165,11 @@ function RowAction({ action, tokens, feedback }: Readonly<{ action: ListRowProps
   )
 }
 
-/** `onTitleWraps` tells a list that lays rows side by side when a label title takes a second line. */
-export function ListRow({ ref, onTitleWraps, ...original }: Readonly<ListRowProps & { ref?: Ref<View>; onTitleWraps?: (wrapped: boolean) => void }>) {
+/**
+ * `onTitleWraps` tells a list that lays rows side by side when a label title takes a second line. `busy` marks a row
+ * that waits for its own request: it keeps its word and its size, takes no press, and its face beats (`DESIGN.md`, Motion).
+ */
+export function ListRow({ ref, onTitleWraps, busy = false, ...original }: Readonly<ListRowProps & { ref?: Ref<View>; onTitleWraps?: (wrapped: boolean) => void; busy?: boolean }>) {
   const disclosedProps = useRowDisclosure(original)
   const props = disclosedProps.toggle ? { ...disclosedProps, textMode: 'label' as const } : disclosedProps
   const [titleLayout, setTitleLayout] = useState({ wrapped: false, height: 0 })
@@ -173,7 +177,7 @@ export function ListRow({ ref, onTitleWraps, ...original }: Readonly<ListRowProp
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
   const { icon, danger = false, action, chevron = true, disabled = false, readOnly = false } = props
-  const blocked = Boolean(disabled || props.toggle?.pending)
+  const blocked = Boolean(disabled || props.toggle?.pending || busy)
   const interaction = useRowPressFeedback(blocked)
   const actionFeedback = useRowPressFeedback()
   const rowColors = { iconColor: danger ? tokens.statusBadText : tokens.fg3 }
@@ -182,6 +186,7 @@ export function ListRow({ ref, onTitleWraps, ...original }: Readonly<ListRowProp
   const switchLine = accessoryLineStyle(props, labelWrapped, titleLayout.height)
   const body: ReactNode = (
     <PressScale slot="list-row-content" pressed={interaction.state.pressed} disabled={blocked} style={[styles.bodyContent, rowContentStyle(props, rowTrailing, labelWrapped)]}>
+      {busy ? <View style={styles.busyFace}><SkeletonFace /></View> : null}
       {icon ? (
         <View data-slot="list-row-icon" importantForAccessibility="no-hide-descendants" style={[styles.iconSlot, switchLine]}>
           {renderLeadingIcon(icon, rowColors.iconColor)}
@@ -196,7 +201,7 @@ export function ListRow({ ref, onTitleWraps, ...original }: Readonly<ListRowProp
   return (
     <View style={styles.row}>
       {action && interaction.state.focused ? <FocusLine color={tokens.fg1} /> : null}
-      <RowControl ref={ref} props={props} bodyStyle={bodyStyle} interaction={interaction} tokens={tokens}>{body}</RowControl>
+      <RowControl ref={ref} props={props} busy={busy} bodyStyle={bodyStyle} interaction={interaction} tokens={tokens}>{body}</RowControl>
       <RowAction feedback={actionFeedback} action={action} tokens={tokens} />
     </View>
   )
@@ -207,6 +212,7 @@ const styles = StyleSheet.create({
   body: { position: 'relative', minHeight: SIZES.cell.height, paddingVertical: SIZES.cell.block, flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center' },
   fieldBody: { paddingHorizontal: SPACING.s8 },
   focus: { ...StyleSheet.absoluteFill, borderRadius: 12, outlineWidth: 2, outlineOffset: -2, outlineStyle: 'solid' },
+  busyFace: { ...StyleSheet.absoluteFill, borderRadius: 12, overflow: 'hidden' },
   bodyContent: { minHeight: 24, flex: 1, minWidth: 0, gap: SIZES.cell.gap, flexDirection: 'row', alignItems: 'center' },
   action: { width: TOUCH_TARGET_MIN, height: TOUCH_TARGET_MIN, marginEnd: SPACING.s8, alignSelf: 'center', flexShrink: 0, alignItems: 'center', justifyContent: 'center', borderRadius: 999 },
   iconSlot: { width: 24, minHeight: 24, flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
