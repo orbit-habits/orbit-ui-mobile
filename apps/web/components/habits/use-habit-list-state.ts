@@ -1,6 +1,7 @@
 'use client'
 
-import { createHabitProgressReader,createUseHabitRecentCompletions } from '@orbit/shared/hooks'
+import { createHabitProgressReader,createUseHabitRecentCompletions,getSingleMoveNoticeKeys } from '@orbit/shared/hooks'
+import { reportsAccountChanged } from '@/app/actions/action-result'
 
 import { useAppToast } from '@/hooks/use-app-toast'
 import { MAX_BULK_OPERATION_SIZE } from '@orbit/shared/api'
@@ -8,7 +9,7 @@ import { habitViewQueryOptions } from '@orbit/shared/utils/habit-list-pagination
 import { useMemo,useCallback,useEffect,useId,useState,useRef,useImperativeHandle } from 'react'
 import { useTranslations,useLocale } from 'next-intl'
 import { useOpenHabit } from '@/hooks/use-open-habit'
-import { createAllViewNextDateReader,filterHabitViewRoots,collectVisibleHabitTreeIds,sameHabitIds,formatAPIDate,isTodayLaunchCache,EMPTY_CHILDREN_BY_PARENT,EMPTY_HABITS_BY_ID,EMPTY_NORMALIZED_HABITS,type HabitFlowStepKey } from '@orbit/shared/utils'
+import { createAllViewNextDateReader,filterHabitViewRoots,collectVisibleHabitTreeIds,sameHabitIds,formatAPIDate,isTodayLaunchCache,EMPTY_CHILDREN_BY_PARENT,EMPTY_HABITS_BY_ID,EMPTY_NORMALIZED_HABITS,getFriendlyErrorMessage,rescheduleMoveIds,rescheduleNextDay,type HabitFlowStepKey } from '@orbit/shared/utils'
 import type { HabitView } from './habit-list/tree-helpers'
 import { useHabits, useHabitCountLoaded } from '@/hooks/use-habit-queries'
 import { useLogHabit,useSkipHabit } from '@/hooks/use-habit-logging'
@@ -222,7 +223,8 @@ export function useHabitListModalState({ view }: Pick<HabitListModalStateInputs,
   const [subHabitParent, setSubHabitParent] = useAccountScopedState<NormalizedHabit | null>(null)
   const [showRescheduleSheet, setShowRescheduleSheet] = useAccountScopedState(false)
   const [habitToReschedule, setHabitToReschedule] = useAccountScopedState<NormalizedHabit | null>(null)
-  return { showEditModal, showSubHabitModal, showRescheduleSheet, habitToEdit, editStartStep, setEditStartStep, setShowEditModal, setHabitToEdit, setEditModalOnSaved, setRefusedSubHabitParentId, setSubHabitParent, setShowSubHabitModal, cardSelectedDate, setHabitToReschedule, setShowRescheduleSheet, refusedSubHabitParentId, editModalOnSaved, habitToReschedule, subHabitParent }
+  const [habitToMove, setHabitToMove] = useAccountScopedState<NormalizedHabit | null>(null)
+  return { habitToMove, setHabitToMove, showEditModal, showSubHabitModal, showRescheduleSheet, habitToEdit, editStartStep, setEditStartStep, setShowEditModal, setHabitToEdit, setEditModalOnSaved, setRefusedSubHabitParentId, setSubHabitParent, setShowSubHabitModal, cardSelectedDate, setHabitToReschedule, setShowRescheduleSheet, refusedSubHabitParentId, editModalOnSaved, habitToReschedule, subHabitParent }
 }
 
 type HabitListMoveStateInputs = Pick<ReturnType<typeof useHabitListQueries>, 'habitsById' | 'accountGeneration'> & Pick<HabitListProps, 'selectedHabitIds' | 'onBulkMove'>
@@ -243,9 +245,9 @@ export function useHabitListMoveState({ habitsById, accountGeneration }: Pick<Ha
   return { moveIntent, openBulkMove, openMoveParentPicker, closeMoveParentPicker }
 }
 
-type HabitListSurfaceStateInputs = Pick<ReturnType<typeof useHabitRecentCompletions>, 'recentlyCompletedTimersRef'> & Pick<ReturnType<typeof useParentPromptQueue>, 'parentPrompt'> & { confirmations: ReturnType<typeof useHabitListConfirmations> } & Pick<ReturnType<typeof useHabitListVisibility>, 'drill'> & Pick<ReturnType<typeof useHabitListModalState>, 'showEditModal' | 'showSubHabitModal' | 'showRescheduleSheet'> & Pick<ReturnType<typeof useHabitListMoveState>, 'moveIntent'> & Pick<HabitListProps, 'onSurfaceOpenChange'>
+type HabitListSurfaceStateInputs = Pick<ReturnType<typeof useHabitRecentCompletions>, 'recentlyCompletedTimersRef'> & Pick<ReturnType<typeof useParentPromptQueue>, 'parentPrompt'> & { confirmations: ReturnType<typeof useHabitListConfirmations> } & Pick<ReturnType<typeof useHabitListVisibility>, 'drill'> & Pick<ReturnType<typeof useHabitListModalState>, 'showEditModal' | 'showSubHabitModal' | 'showRescheduleSheet' | 'habitToMove'> & Pick<ReturnType<typeof useHabitListMoveState>, 'moveIntent'> & Pick<HabitListProps, 'onSurfaceOpenChange'>
 
-export function useHabitListSurfaceState({ recentlyCompletedTimersRef }: Pick<HabitListSurfaceStateInputs, 'recentlyCompletedTimersRef'>, confirmations: HabitListSurfaceStateInputs['confirmations'], { drill }: Pick<HabitListSurfaceStateInputs, 'drill'>, { showEditModal, showSubHabitModal, showRescheduleSheet }: Pick<HabitListSurfaceStateInputs, 'showEditModal' | 'showSubHabitModal' | 'showRescheduleSheet'>, { parentPrompt }: Pick<HabitListSurfaceStateInputs, 'parentPrompt'>, { moveIntent }: Pick<HabitListSurfaceStateInputs, 'moveIntent'>, { onSurfaceOpenChange }: Pick<HabitListSurfaceStateInputs, 'onSurfaceOpenChange'>) {
+export function useHabitListSurfaceState({ recentlyCompletedTimersRef }: Pick<HabitListSurfaceStateInputs, 'recentlyCompletedTimersRef'>, confirmations: HabitListSurfaceStateInputs['confirmations'], { drill }: Pick<HabitListSurfaceStateInputs, 'drill'>, { showEditModal, showSubHabitModal, showRescheduleSheet, habitToMove }: Pick<HabitListSurfaceStateInputs, 'showEditModal' | 'showSubHabitModal' | 'showRescheduleSheet' | 'habitToMove'>, { parentPrompt }: Pick<HabitListSurfaceStateInputs, 'parentPrompt'>, { moveIntent }: Pick<HabitListSurfaceStateInputs, 'moveIntent'>, { onSurfaceOpenChange }: Pick<HabitListSurfaceStateInputs, 'onSurfaceOpenChange'>) {
   useResetOnAccountChange(() => {
     for (const timer of recentlyCompletedTimersRef.current.values()) clearTimeout(timer)
     recentlyCompletedTimersRef.current.clear()
@@ -257,6 +259,7 @@ export function useHabitListSurfaceState({ recentlyCompletedTimersRef }: Pick<Ha
     showEditModal ||
     showSubHabitModal ||
     showRescheduleSheet ||
+    habitToMove ||
     showDeleteConfirm ||
     deletePending ||
     habitToDuplicate ||
@@ -267,6 +270,26 @@ export function useHabitListSurfaceState({ recentlyCompletedTimersRef }: Pick<Ha
     onSurfaceOpenChange?.(surfaceOpen)
   }, [onSurfaceOpenChange, surfaceOpen])
 
+}
+
+type HabitListRescheduleMoveInputs = Pick<ReturnType<typeof useHabitListQueries>, 'bulkSkip' | 'selectedDateStr' | 'todayStr' | 'locale' | 'showError' | 't'> & Pick<ReturnType<typeof useParentPromptQueue>, 'settleBulkHabitResolutions'> & Pick<ReturnType<typeof useHabitListVisibility>, 'getVisibleChildren'>
+
+/** Reschedule of a habit that is not late: moves only the turn of the open day, with the skip of the API, so the repeat stays (orbit-tickets#3184). */
+export function useHabitListRescheduleMove({ bulkSkip, selectedDateStr, todayStr, locale, showError, t }: Pick<HabitListRescheduleMoveInputs, 'bulkSkip' | 'selectedDateStr' | 'todayStr' | 'locale' | 'showError' | 't'>, { settleBulkHabitResolutions }: Pick<HabitListRescheduleMoveInputs, 'settleBulkHabitResolutions'>, { getVisibleChildren }: Pick<HabitListRescheduleMoveInputs, 'getVisibleChildren'>) {
+  const rescheduleNext = rescheduleNextDay(selectedDateStr, todayStr, { locale, tomorrowLabel: t('dates.tomorrow') })
+  async function moveHabitToDay(habit: NormalizedHabit, toDate: string) {
+    const date = selectedDateStr
+    try {
+      const result = await bulkSkip.mutateAsync(rescheduleMoveIds(habit, getVisibleChildren).map((habitId) => ({ habitId, date, toDate })))
+      const moved = result.results.flatMap((entry) => entry.status === 'Success' ? [{ habitId: entry.habitId, mode: 'skip' as const }] : [])
+      if (moved.length > 0) settleBulkHabitResolutions(moved, date)
+      const keys = getSingleMoveNoticeKeys(result)
+      if (keys.length > 0) showError(keys.map((key) => t(key)).join('\n'))
+    } catch (error) {
+      if (!reportsAccountChanged(error)) showError(getFriendlyErrorMessage(error, t, 'common.error'))
+    }
+  }
+  return { rescheduleNext, moveHabitToDay }
 }
 
 type HabitListEditStateInputs = Pick<ReturnType<typeof useHabitListModalState>, 'habitToEdit' | 'setShowEditModal' | 'setHabitToEdit' | 'setEditModalOnSaved'> & Pick<ReturnType<typeof useHabitListQueries>, 'habitsById' | 'openHabit' | 'selectedDateStr'>

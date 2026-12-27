@@ -11,6 +11,10 @@ import { useProfile } from '@/hooks/use-profile'
 export interface SkipToDaySheetProps {
   open: boolean
   today?: string
+  /** The title of the sheet. The selection keeps "Skip to when?". */
+  title?: string
+  /** The label of the first way. The selection keeps "Next occurrence". */
+  firstWayLabel?: string
   onClose: () => void
   onSkipNextOccurrence: () => void
   onSkipToDate: (toDate: string) => void
@@ -22,6 +26,8 @@ export function SkipToDaySheet({ open, ...rest }: Readonly<SkipToDaySheetProps>)
 
 function SkipToDaySheetOpen({
   today,
+  title,
+  firstWayLabel,
   onClose,
   onSkipNextOccurrence,
   onSkipToDate,
@@ -50,10 +56,10 @@ function SkipToDaySheetOpen({
   }
 
   return (
-    <Sheet ref={sheetRef} open title={t('habits.bulkSkip.title')} onClose={onClose}>
+    <Sheet ref={sheetRef} open title={title ?? t('habits.bulkSkip.title')} onClose={onClose}>
       <View style={{ gap: 16 }}>
         <ToolPill icon={SkipForward} onPress={chooseNextOccurrence}>
-          {t('habits.bulkSkip.nextOccurrence')}
+          {firstWayLabel ?? t('habits.bulkSkip.nextOccurrence')}
         </ToolPill>
         <DateField
           value=""

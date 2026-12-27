@@ -787,7 +787,8 @@
       "accept": "Usar plano",
       "dismiss": "Agora não",
       "freePrompt": "Com o Pro, o Orbit transforma um hábito atrasado em um plano realista.",
-      "upgrade": "Ver Pro"
+      "upgrade": "Ver Pro",
+      "toDayTitle": "Reagendar para quando?"
     },
     "backToHabits": "Hábitos",
     "completed": "concluídos",

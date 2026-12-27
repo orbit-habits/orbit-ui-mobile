@@ -1,5 +1,8 @@
-import type { RescheduleSuggestion } from '../types/habit'
+import type { NormalizedHabit, RescheduleSuggestion } from '../types/habit'
 import { parseAPIDate } from './dates'
+import { getTomorrowDateString } from './habit-optimistic'
+import { isHabitDoneForRange } from './habit-visibility'
+import { collectSelectableDescendantIds } from './habits'
 import { computeHabitFrequencyLabel, type HabitCardTranslationAdapter } from './habit-card-helpers'
 import { formatLocaleDate } from './locale-format'
 
@@ -42,12 +45,29 @@ export function buildRescheduleProposalLabels(
   }
 }
 
-export type RescheduleWay = 'plan' | 'when'
+export type RescheduleWay = 'plan' | 'move'
 
-/** Where "Reschedule" of a habit leads. An overdue habit gets the plan of Orbit. Any other open habit opens its edit flow on the "when" step. A general habit has no schedule, and a done habit or a read-only day has nothing to move. */
+/** Where "Reschedule" of a habit leads. An overdue habit gets the plan of Orbit. Any other open habit gets the sheet that moves this one turn to another day,
+ *  so its repeat never changes: a date in the When step of the edit flow means "a task on that day" and drops the repeat (orbit-tickets#3184).
+ *  A general habit has no schedule, and a done habit or a read-only day has nothing to move. */
 export function rescheduleWay(habit: Readonly<{ isGeneral: boolean; isOverdue?: boolean | null }>, state: Readonly<{ readOnly: boolean; done: boolean }>): RescheduleWay | null {
   if (state.readOnly || state.done || habit.isGeneral) return null
-  return habit.isOverdue ? 'plan' : 'when'
+  return habit.isOverdue ? 'plan' : 'move'
+}
+
+/** The first way of the reschedule sheet: the day after the open day. It reads "Tomorrow" when the open day is the account day, and its date on a later day. */
+export function rescheduleNextDay(openDay: string, accountDay: string, { locale, tomorrowLabel }: Readonly<{ locale: string; tomorrowLabel: string }>): { date: string; label: string } {
+  const date = getTomorrowDateString(openDay)
+  if (openDay <= accountDay) return { date, label: tomorrowLabel }
+  return { date, label: formatLocaleDate(parseAPIDate(date), locale, { weekday: 'short', day: 'numeric', month: 'short' }) }
+}
+
+type MovableHabit = Pick<NormalizedHabit, 'id' | 'isCompleted' | 'isLoggedInRange'>
+
+/** The habits that one reschedule moves: the habit and its open sub-habits of the open day, as the selection takes a parent with its sub-habits.
+ *  An open sub-habit that stayed would keep its parent on the day. */
+export function rescheduleMoveIds(habit: Pick<MovableHabit, 'id'>, getVisibleChildren: (parentId: string) => readonly MovableHabit[]): string[] {
+  return [habit.id, ...collectSelectableDescendantIds(habit.id, (parentId) => getVisibleChildren(parentId).flatMap((child) => isHabitDoneForRange(child) ? [] : [child.id]))]
 }
 
 export function resolveRescheduleSheetActions({

@@ -1,0 +1,59 @@
+# Ticket 3184: Reschedule, Tomorrow moves one turn of a daily habit, keeps its repeat, and Undo brings it back in one press.
+appId: org.useorbit.app
+tags:
+  - regression-android
+  - regression-ios
+---
+- runScript: parts/seed-reschedule-habit.js
+- runFlow: parts/sign-in.yaml
+- extendedWaitUntil:
+    visible: ".*Take the vitamin.*"
+    timeout: 60000
+- tapOn: "Reschedule|Reagendar"
+- extendedWaitUntil:
+    visible: "Reschedule to when\\?|Reagendar para quando\\?"
+    timeout: 30000
+- assertVisible: "Pick a day|Escolher um dia"
+- tapOn:
+    text: "Tomorrow|Amanhã"
+    waitToSettleTimeoutMs: 0
+- extendedWaitUntil:
+    visible:
+      id: "toast-action"
+    timeout: 30000
+# The notice leaves after 5 seconds, and a tap by id lands while the notice still slides in, so the flow taps the point of Undo on each phone.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          point: "70%,76%"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          point: "73%,80%"
+- extendedWaitUntil:
+    visible: ".*Take the vitamin.*"
+    timeout: 30000
+- runScript:
+    file: parts/assert-reschedule-kept.js
+    env:
+      MOVED: "false"
+- tapOn: "Reschedule|Reagendar"
+- extendedWaitUntil:
+    visible: "Reschedule to when\\?|Reagendar para quando\\?"
+    timeout: 30000
+- tapOn:
+    text: "Tomorrow|Amanhã"
+    waitToSettleTimeoutMs: 0
+- extendedWaitUntil:
+    visible: "1 habit moved to .*|1 hábito foi para .*"
+    timeout: 30000
+- assertNotVisible: ".*Take the vitamin.*"
+- runScript:
+    file: parts/assert-reschedule-kept.js
+    env:
+      MOVED: "true"
+- takeScreenshot: reschedule-keeps-repeat

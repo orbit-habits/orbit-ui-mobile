@@ -1,11 +1,11 @@
-import { createHabitProgressReader,createUseHabitRecentCompletions } from '@orbit/shared/hooks'
+import { createHabitProgressReader,createUseHabitRecentCompletions,getSingleMoveNoticeKeys } from '@orbit/shared/hooks'
 import { useAppToast } from '@/hooks/use-app-toast'
 import { useRetainedHabitList } from '@/hooks/use-retained-habit-list'
 import { useListScrollReservation } from '@/hooks/use-list-scroll-reservation'
 import { useKeptListOffset } from '@/hooks/use-kept-list-offset'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { createListCellMotion } from '@/lib/list-motion'
-import { getFriendlyErrorMessage,isTodayLaunchCache,getHabitInlineDepthLimit,buildHabitDateBuckets,filterHabitViewRoots,formatHabitDateBucketLabel,collectSelectableDescendantIds,collectVisibleHabitTreeIds,sameHabitIds,formatAPIDate,formatAPIDateInTimeZone,getTodayBoundary,EMPTY_HABITS_BY_ID,EMPTY_NORMALIZED_HABITS } from '@orbit/shared/utils'
+import { getFriendlyErrorMessage,isTodayLaunchCache,getHabitInlineDepthLimit,buildHabitDateBuckets,filterHabitViewRoots,formatHabitDateBucketLabel,collectSelectableDescendantIds,collectVisibleHabitTreeIds,sameHabitIds,formatAPIDate,formatAPIDateInTimeZone,getTodayBoundary,rescheduleMoveIds,rescheduleNextDay,EMPTY_HABITS_BY_ID,EMPTY_NORMALIZED_HABITS } from '@orbit/shared/utils'
 import { getMoveParentInventory } from '@orbit/shared/utils/move-parent'
 import { createMoveParentActions,createMoveParentState } from '@orbit/shared/hooks/move-parent-core'
 import { useAccountGeneration,useAccountScopedState } from '@/hooks/use-session-reset'
@@ -192,7 +192,29 @@ export function useHabitListModalState() {
   const [showRescheduleSheet, setShowRescheduleSheet] = useState(false)
   const [habitToReschedule, setHabitToReschedule] =
     useState<NormalizedHabit | null>(null)
-  return { setSubHabitParent, setShowSubHabitModal, setHabitToReschedule, setShowRescheduleSheet, showSubHabitModal, subHabitParent, showRescheduleSheet, habitToReschedule }
+  const [habitToMove, setHabitToMove] = useState<NormalizedHabit | null>(null)
+  return { habitToMove, setHabitToMove, setSubHabitParent, setShowSubHabitModal, setHabitToReschedule, setShowRescheduleSheet, showSubHabitModal, subHabitParent, showRescheduleSheet, habitToReschedule }
+}
+
+type HabitListRescheduleMoveInputs = Pick<ReturnType<typeof useHabitListQueries>, 'bulkSkip' | 'showError'> & Pick<ReturnType<typeof useHabitListAccount>, 'selectedDateStr' | 'todayStr' | 't' | 'i18n'> & { settleBulkHabitResolutions: (resolutions: readonly { habitId: string; mode: 'skip' }[], date: string) => void } & Pick<ReturnType<typeof useHabitListRoots>, 'getVisibleChildren'>
+
+/** Reschedule of a habit that is not late: moves only the turn of the open day, with the skip of the API, so the repeat stays (orbit-tickets#3184).
+ *  With no connection the move waits in the queue with its day, as the skip of the selection does. */
+export function useHabitListRescheduleMove({ bulkSkip, showError }: Pick<HabitListRescheduleMoveInputs, 'bulkSkip' | 'showError'>, { selectedDateStr, todayStr, t, i18n }: Pick<HabitListRescheduleMoveInputs, 'selectedDateStr' | 'todayStr' | 't' | 'i18n'>, { settleBulkHabitResolutions }: Pick<HabitListRescheduleMoveInputs, 'settleBulkHabitResolutions'>, { getVisibleChildren }: Pick<HabitListRescheduleMoveInputs, 'getVisibleChildren'>) {
+  const rescheduleNext = rescheduleNextDay(selectedDateStr, todayStr, { locale: i18n.language, tomorrowLabel: t('dates.tomorrow') })
+  async function moveHabitToDay(habit: NormalizedHabit, toDate: string) {
+    const date = selectedDateStr
+    try {
+      const result = await bulkSkip.mutateAsync(rescheduleMoveIds(habit, getVisibleChildren).map((habitId) => ({ habitId, date, toDate })))
+      const moved = result.results.flatMap((entry) => entry.status === 'Success' && !result.queuedIds.includes(entry.habitId) ? [{ habitId: entry.habitId, mode: 'skip' as const }] : [])
+      if (moved.length > 0) settleBulkHabitResolutions(moved, date)
+      const keys = getSingleMoveNoticeKeys(result)
+      if (keys.length > 0) showError(keys.map((key) => t(key)).join('\n'))
+    } catch (error) {
+      showError(getFriendlyErrorMessage(error, t, 'common.error'))
+    }
+  }
+  return { rescheduleNext, moveHabitToDay }
 }
 
 export function useHabitListMoveState() {

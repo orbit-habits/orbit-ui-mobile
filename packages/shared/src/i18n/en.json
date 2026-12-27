@@ -787,7 +787,8 @@
       "accept": "Use plan",
       "dismiss": "Not now",
       "freePrompt": "With Pro, Orbit turns a missed habit into a realistic plan.",
-      "upgrade": "See Pro"
+      "upgrade": "See Pro",
+      "toDayTitle": "Reschedule to when?"
     },
     "backToHabits": "All habits",
     "completed": "completed",

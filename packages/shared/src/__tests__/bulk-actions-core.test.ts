@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getBulkActionFailures, getKeptSelectionBulkHabitIds, isBulkCompletionAllowed } from '../hooks/bulk-actions-core'
+import { getBulkActionFailures, getKeptSelectionBulkHabitIds, getSingleMoveNoticeKeys, isBulkCompletionAllowed } from '../hooks/bulk-actions-core'
 import { bulkSkipResultSchema } from '../types/habit'
 import { formatAPIDateInTimeZone } from '../utils/dates'
 
@@ -59,5 +59,21 @@ describe('bulk skip failure classification', () => {
       { status: 'Failed', habitId: 'c' },
       { status: 'Failed', habitId: 'c' },
     ])).toEqual({ retryIds: ['c'], reasonKeys: ['errors.api.habitNotYetDue'] })
+  })
+})
+
+describe('the notice of a reschedule of one habit', () => {
+  const failed = (errorCode: string | null) => ({ status: 'Failed', habitId: 'vitamin', errorCode })
+
+  it('says nothing more when the undo notice came or the move went through', () => {
+    expect(getSingleMoveNoticeKeys({ results: [{ status: 'Success', habitId: 'vitamin' }], undoShown: true })).toEqual([])
+    expect(getSingleMoveNoticeKeys({ results: [{ status: 'Success', habitId: 'vitamin' }] })).toEqual([])
+  })
+
+  it('gives the reason of the API, a phone with no connection, or a lost answer', () => {
+    expect(getSingleMoveNoticeKeys({ results: [failed('MOVE_AFTER_END_DATE')] })).toEqual(['errors.api.moveAfterEndDate'])
+    expect(getSingleMoveNoticeKeys({ results: [], offlineFailureIds: ['vitamin'] })).toEqual(['habits.bulkBar.offlineFailure'])
+    expect(getSingleMoveNoticeKeys({ results: [], ambiguousIds: ['vitamin'] })).toEqual(['common.error'])
+    expect(getSingleMoveNoticeKeys({ results: [failed('SOMETHING_ELSE')] })).toEqual(['common.error'])
   })
 })
