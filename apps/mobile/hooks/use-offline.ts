@@ -32,7 +32,7 @@ export function useOffline(manageQueue = false): UseOfflineReturn {
   const [replayState, setReplayState] = useState(getReplayState)
   const isFlushing = replayState === 'flushing'
 
-  // react-doctor-disable-next-line effect-needs-cleanup -- FP: the effect cleans up — `return () => unsubscribe()` invokes NetInfo's unsubscribe; RD only recognizes removeEventListener/subscription.remove(), not an unsubscribe callback. https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+  // react-doctor-disable-next-line effect-needs-cleanup -- FP: the effect cleans up — `return () => unsubscribe()` invokes NetInfo's unsubscribe; RD only recognizes removeEventListener/subscription.remove(), not an unsubscribe callback. https://github.com/orbit-habits/orbit-ui-mobile/issues/243
   useEffect(() => {
     void getCurrentConnectivity().then((online) => {
       setCachedConnectivity(online)

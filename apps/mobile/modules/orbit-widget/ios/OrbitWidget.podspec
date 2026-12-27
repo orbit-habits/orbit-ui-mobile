@@ -6,7 +6,7 @@ Pod::Spec.new do |s|
   s.license = 'MIT'
   s.author = 'Orbit'
   s.homepage = 'https://useorbit.org'
-  s.source = { git: 'https://github.com/thomasluizon/orbit-ui-mobile.git' }
+  s.source = { git: 'https://github.com/orbit-habits/orbit-ui-mobile.git' }
   s.platform = :ios, '17.4'
   s.swift_version = '5.9'
   s.static_framework = true

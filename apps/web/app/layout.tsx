@@ -33,7 +33,7 @@ async function loadInitialAccount(hasSessionCookie: boolean, cookieTheme: string
       const profile = await readRenderProfile()
       return { theme: resolveInitialTheme(cookieTheme, profile?.themePreference), timeZone: profile?.timeZone ?? null, now: Date.now() }
     } catch (error) {
-      // WHY: Public routes must still render when the profile API or session is unavailable; https://github.com/thomasluizon/orbit-tickets/issues/1311.
+      // WHY: Public routes must still render when the profile API or session is unavailable; https://github.com/orbit-habits/orbit-tickets/issues/1311.
       captureException(error)
     }
   }

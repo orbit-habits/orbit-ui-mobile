@@ -41,7 +41,7 @@ function connectMobileTransport(): Promise<PreAccountTransport | null> {
         .then(() => { client.reset() })
         .then(() => client.shutdown())
         .catch(() => {
-          // WHY: The count has ended and this client keeps its state in memory, so a failure only loses the last events: https://github.com/thomasluizon/orbit-tickets/issues/2704
+          // WHY: The count has ended and this client keeps its state in memory, so a failure only loses the last events: https://github.com/orbit-habits/orbit-tickets/issues/2704
         })
     },
   })

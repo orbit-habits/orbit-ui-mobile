@@ -1,6 +1,6 @@
 # A person asks Orbit for a new title, drags the conversation so the keyboard closes, opens the edit sheet and cancels,
 # then opens it again, edits the title above the keyboard, saves, and approves without the keyboard opening over the card again.
-# https://github.com/thomasluizon/orbit-tickets/issues/2985
+# https://github.com/orbit-habits/orbit-tickets/issues/2985
 # https://github.com/orbit-habits/orbit-tickets/issues/3133
 appId: org.useorbit.app
 tags:

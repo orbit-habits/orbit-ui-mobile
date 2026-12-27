@@ -43,7 +43,7 @@ export function hasComposerContent(
   value: string,
   attachments: readonly ComposerAttachment[] = [],
 ): boolean {
-  // WHY: ChatController.cs:180 rejects blank messages, including images; https://github.com/thomasluizon/orbit-api/blob/main/src/Orbit.Api/Controllers/ChatController.cs#L180
+  // WHY: ChatController.cs:180 rejects blank messages, including images; https://github.com/orbit-habits/orbit-api/blob/main/src/Orbit.Api/Controllers/ChatController.cs#L180
   return value.trim().length > 0 || attachments.some((attachment) => attachment.kind === 'file')
 }
 

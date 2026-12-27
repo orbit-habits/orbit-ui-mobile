@@ -61,7 +61,7 @@ function snapshot() { return pendingGoogleAuthSession }
 function queuePendingAttempt(operation: () => Promise<void>): Promise<void> {
   const result = pendingAttemptOperation.then(operation, operation)
   pendingAttemptOperation = result.then(() => {}, () => {
-    // WHY: The caller of queuePendingAttempt receives this rejection through result, and the tail only orders the next operation: https://github.com/thomasluizon/orbit-tickets/issues/2704
+    // WHY: The caller of queuePendingAttempt receives this rejection through result, and the tail only orders the next operation: https://github.com/orbit-habits/orbit-tickets/issues/2704
   })
   return result
 }

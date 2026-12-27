@@ -274,7 +274,7 @@ export async function executeSkipUndo(mutation: Pick<PersistedQueuedMutation, 'e
   try {
     await apiClient<void>(mutation.endpoint, { method: 'POST', idempotencyKey: mutation.id })
   } catch (error) {
-    // WHY: a cancelled skip may never reach the API, so SKIP_NOT_FOUND means that nothing is left to undo: https://github.com/thomasluizon/orbit-tickets/issues/1053
+    // WHY: a cancelled skip may never reach the API, so SKIP_NOT_FOUND means that nothing is left to undo: https://github.com/orbit-habits/orbit-tickets/issues/1053
     if (extractBackendErrorCode(error) !== 'SKIP_NOT_FOUND') throw error
   }
 }
@@ -647,7 +647,7 @@ function namesLostConnection(error: Error): boolean {
 }
 
 function isTransientNetworkError(error: unknown, endpoint: string): boolean {
-  // WHY: Queue retries retain their broader transport policy: https://github.com/thomasluizon/orbit-tickets/issues/1980.
+  // WHY: Queue retries retain their broader transport policy: https://github.com/orbit-habits/orbit-tickets/issues/1980.
   if ((endpoint === API.habits.bulkLog || endpoint === API.habits.bulkSkip) && isBulkGatewayFailure(error)) return true
   if (error instanceof TypeError || isNetworkUnavailableError(error)) return true
   return error instanceof Error && namesLostConnection(error)

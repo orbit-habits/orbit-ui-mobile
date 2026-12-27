@@ -93,7 +93,7 @@ export function useOlderNotifications(list: NotificationsResponse | undefined) {
   const { data: older, fetchNextPage, hasNextPage } = query
   const items = useMemo(() => mergeNotificationPages(list, older), [list, older])
   const lastPage = older?.pages.at(-1)
-  // WHY: an API without the two parameters answers with the first page again, so a page with no new notice is the end. https://github.com/thomasluizon/orbit-api/blob/main/src/Orbit.Api/Controllers/NotificationController.cs
+  // WHY: an API without the two parameters answers with the first page again, so a page with no new notice is the end. https://github.com/orbit-habits/orbit-api/blob/main/src/Orbit.Api/Controllers/NotificationController.cs
   const repeated = lastPage !== undefined && !lastPage.items.some((item) => !list?.items.some((first) => first.id === item.id))
   const hasMore = lastPage === undefined
     ? list !== undefined && nextNotificationsOffset(list, 0) !== undefined

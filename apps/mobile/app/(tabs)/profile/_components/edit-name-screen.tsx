@@ -41,7 +41,7 @@ export function EditNameScreen({ open, onClose }: Readonly<EditNameScreenProps>)
     }
   }
 
-  // react-doctor-disable-next-line query-mutation-missing-invalidation -- Deliberate optimistic update: patchProfile() in onMutate writes the exact submitted name to the profile cache and rolls back on error; the server stores it verbatim, so no post-success refetch is needed. https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+  // react-doctor-disable-next-line query-mutation-missing-invalidation -- Deliberate optimistic update: patchProfile() in onMutate writes the exact submitted name to the profile cache and rolls back on error; the server stores it verbatim, so no post-success refetch is needed. https://github.com/orbit-habits/orbit-ui-mobile/issues/243
   const mutation = useAccountScopedMutation<unknown, Error, string, { previous: string | undefined }>({
     mutationFn: (nextName) =>
       performQueuedApiMutation({

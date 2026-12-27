@@ -259,7 +259,7 @@ export default [
       "local/no-text-icon-action": "error",
 
       // `error` with zero recorded violations. No suppression baseline exists.
-      // https://github.com/thomasluizon/orbit-ui-mobile/issues/175
+      // https://github.com/orbit-habits/orbit-ui-mobile/issues/175
       "local/spacing-scale": "error",
 
       "local/no-mutating-server-auth-fetch": "error",
@@ -285,7 +285,7 @@ export default [
 
       // Staged at `warn` until remaining drag interactions are keyboard-operable.
       // This becomes `error` once that accessibility work lands.
-      // https://github.com/thomasluizon/orbit-ui-mobile/issues/539
+      // https://github.com/orbit-habits/orbit-ui-mobile/issues/539
       "jsx-a11y/no-noninteractive-element-interactions": "warn",
     },
   },

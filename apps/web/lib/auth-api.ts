@@ -57,7 +57,7 @@ type RefreshSessionResult =
 const refreshRuntime = globalThis as typeof globalThis & {
   orbitSessionRefreshRequests?: Map<string, Promise<RefreshSessionResult>>
 }
-// WHY: Separate server bundles and requests with old cookie snapshots must share a rotation. https://github.com/thomasluizon/orbit-tickets/issues/1629
+// WHY: Separate server bundles and requests with old cookie snapshots must share a rotation. https://github.com/orbit-habits/orbit-tickets/issues/1629
 const refreshRequests = refreshRuntime.orbitSessionRefreshRequests ??= new Map<string, Promise<RefreshSessionResult>>()
 
 function getCookieValue(source: CookieValueReader, name: string): string | null {

@@ -45,7 +45,7 @@ export function TrialExpiredModal() {
     pathname !== '/upgrade' &&
     !dismissed &&
     trialExpired &&
-    // react-doctor-disable-next-line no-unguarded-browser-global-in-render-or-hook-init -- guarded by the `mounted` (useIsClient) short-circuit at the head of this expression; localStorage is only read on the client, never during SSR https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+    // react-doctor-disable-next-line no-unguarded-browser-global-in-render-or-hook-init -- guarded by the `mounted` (useIsClient) short-circuit at the head of this expression; localStorage is only read on the client, never during SSR https://github.com/orbit-habits/orbit-ui-mobile/issues/243
     !readAccountScopedFlag(localStorage.getItem(scopedKey), localStorage.getItem(STORAGE_KEY)).seen
   const presented = usePromptOverlayReservation(scopedKey, isOpen)
   const { plans } = useSubscriptionPlans({ enabled: presented })

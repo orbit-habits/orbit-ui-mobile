@@ -84,7 +84,7 @@ function HabitRowCompletion(props: Readonly<HabitRowTrailingProps>) {
     accessibilityHint={props.completionReadOnly ? props.completionReason : undefined} />
 }
 
-// react-doctor-disable-next-line no-many-boolean-props -- private row-internal cluster; the flags are independent render inputs from the parent row, not a combinatorial public API https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+// react-doctor-disable-next-line no-many-boolean-props -- private row-internal cluster; the flags are independent render inputs from the parent row, not a combinatorial public API https://github.com/orbit-habits/orbit-ui-mobile/issues/243
 export function HabitRowTrailing(props: Readonly<HabitRowTrailingProps>) {
   const {
   actions,

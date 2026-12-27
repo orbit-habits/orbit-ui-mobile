@@ -218,7 +218,7 @@ jobs:
       # The isolated node_modules copy + Expo prebuild + a full Gradle release
       # bundle (with Sentry sourcemaps) overrun the ~14 GB free on ubuntu-latest,
       # crashing the runner with "No space left on device" mid-build:
-      # https://github.com/thomasluizon/orbit-ui-mobile/actions/runs/29030329772
+      # https://github.com/orbit-habits/orbit-ui-mobile/actions/runs/29030329772
       # Reclaim the unused preinstalled toolchains, but keep the Android SDK this
       # build depends on (android: false).
       - name: Free disk space for the Android release build

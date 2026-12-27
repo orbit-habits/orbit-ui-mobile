@@ -2,7 +2,7 @@
 
 > **At a glance** - the features of the app on web, on the desktop, on Android and on iPhone, the counts of the Orbit AI
 > and MCP tools, and the social references that stay for compatibility.
-> The counts are pinned to `thomasluizon/orbit-api` commit
+> The counts are pinned to `orbit-habits/orbit-api` commit
 > `50c3fd23d7572a3a23fae67b04a792a9644710ea`; recount after API changes.
 
 ## The app

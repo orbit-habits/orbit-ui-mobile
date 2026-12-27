@@ -20,7 +20,7 @@ function computeGoalProgressPercentage(currentValue: number, targetValue: number
 }
 
 function resolveDefinedValue<T>(value: T | undefined, fallback: T): T {
-  // WHY: null is an explicit clear that must survive, so `??` would restore the old value. https://github.com/thomasluizon/orbit-tickets/issues/1516
+  // WHY: null is an explicit clear that must survive, so `??` would restore the old value. https://github.com/orbit-habits/orbit-tickets/issues/1516
   if (value === undefined) return fallback
   return value
 }

@@ -351,7 +351,7 @@ export async function assertCompletionFill(control: Locator, scale: number, pres
   testExpect(measured.row.bottom - measured.fill.bottom).toBeGreaterThanOrEqual(4)
 }
 
-// WHY: These fixtures disable transitions and animations; repeated locator stability waits add two frames per target. https://github.com/thomasluizon/orbit-tickets/issues/1693
+// WHY: These fixtures disable transitions and animations; repeated locator stability waits add two frames per target. https://github.com/orbit-habits/orbit-tickets/issues/1693
 async function hoverStaticTarget(target: Locator, offset?: { x: number; y: number }) {
   const point = await target.evaluate((element, offset) => {
     element.scrollIntoView({ block: 'nearest', inline: 'nearest' })

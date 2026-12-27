@@ -83,6 +83,6 @@ export function CommandPaletteDialog({ navItems, onCreateHabit, modalId, panelRe
     </div></OrbitOverlayLayer>
   ) : null
 
-  // react-doctor-disable-next-line no-unguarded-browser-global-in-render-or-hook-init -- reached only after the useIsClient mounted gate returns null on the server; https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+  // react-doctor-disable-next-line no-unguarded-browser-global-in-render-or-hook-init -- reached only after the useIsClient mounted gate returns null on the server; https://github.com/orbit-habits/orbit-ui-mobile/issues/243
   return createPortal(overlay, document.body)
 }

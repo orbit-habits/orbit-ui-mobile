@@ -1,5 +1,5 @@
 export function getMediaQuery(query: string): MediaQueryList | null {
-  // WHY: Crawlers can omit matchMedia, so browser consumers must check the capability. https://github.com/thomasluizon/orbit-tickets/issues/1713
+  // WHY: Crawlers can omit matchMedia, so browser consumers must check the capability. https://github.com/orbit-habits/orbit-tickets/issues/1713
   return typeof globalThis.matchMedia === 'function' ? globalThis.matchMedia(query) : null
 }
 

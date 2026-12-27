@@ -341,7 +341,7 @@ interface MockConfigResponse {
   minVersion: string
 }
 
-// WHY: https://github.com/thomasluizon/orbit-api/blob/1b886bdfe11bce7248d1bade793b703e6e374343/src/Orbit.Api/Controllers/ConfigController.cs#L20-L35 and src/Orbit.Infrastructure/Services/AppConfigService.cs#L38-L54 define the wire response, including string-valued limits.
+// WHY: https://github.com/orbit-habits/orbit-api/blob/1b886bdfe11bce7248d1bade793b703e6e374343/src/Orbit.Api/Controllers/ConfigController.cs#L20-L35 and src/Orbit.Infrastructure/Services/AppConfigService.cs#L38-L54 define the wire response, including string-valued limits.
 export function createMockConfigResponse(
   features: Record<string, FeatureFlag> = { analytics: { enabled: false, planRequirement: null } },
   limits: Record<string, string> = {},

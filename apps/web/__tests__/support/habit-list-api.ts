@@ -98,7 +98,7 @@ export async function stopHabitListApi(): Promise<void> {
   useUIStore.setState(useUIStore.getInitialState()); useAuthStore.setState(useAuthStore.getInitialState())
   vi.unstubAllGlobals(); vi.useRealTimers()
 }
-// WHY: a skipped row shows again on a timer that outlives its unmount, and React reads `window` there after jsdom is gone. https://github.com/thomasluizon/orbit-tickets/issues/2767
+// WHY: a skipped row shows again on a timer that outlives its unmount, and React reads `window` there after jsdom is gone. https://github.com/orbit-habits/orbit-tickets/issues/2767
 afterAll(() => new Promise<void>((resolve) => { setTimeout(resolve, motionDurations.fast) }))
 export async function settle(client: QueryClient): Promise<void> {
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })

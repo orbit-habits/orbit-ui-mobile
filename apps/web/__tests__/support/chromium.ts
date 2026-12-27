@@ -43,7 +43,7 @@ function withinLaunchBudget(serverLaunch: Promise<BrowserServer>): Promise<Brows
     }, CHROME_LAUNCH_TIMEOUT_MS)
   })
   void serverLaunch.then(async (server) => { if (expired) await server.kill() }, () => {
-    // WHY: a failed launch reaches the caller through the race below, so this branch only closes a server that arrives after the deadline. https://github.com/thomasluizon/orbit-tickets/issues/2704
+    // WHY: a failed launch reaches the caller through the race below, so this branch only closes a server that arrives after the deadline. https://github.com/orbit-habits/orbit-tickets/issues/2704
   })
   return Promise.race([serverLaunch, budget]).finally(() => { clearTimeout(launchTimer) })
 }
@@ -80,7 +80,7 @@ async function discardDeadSession(session: ChromeSession): Promise<void> {
 }
 
 function startChromeSession(options?: ChromeLaunchOptions): Promise<ChromeSession> {
-  // WHY: launchServer runs its launch without a deadline and ignores this timeout. https://github.com/thomasluizon/orbit-tickets/issues/315
+  // WHY: launchServer runs its launch without a deadline and ignores this timeout. https://github.com/orbit-habits/orbit-tickets/issues/315
   const serverLaunch = withinLaunchBudget(chromium.launchServer({
     ...options,
     channel: CHROME_CHANNEL,
@@ -182,7 +182,7 @@ export function launchChrome(options?: ChromeLaunchOptions): BrowserLaunch {
       shutdown ??= sessionLaunch.then(
         (session) => closeChromeSession(session),
         () => {
-          // WHY: a failed launch already rejected browserLaunch for its caller, and no browser or server exists to close. https://github.com/thomasluizon/orbit-tickets/issues/2704
+          // WHY: a failed launch already rejected browserLaunch for its caller, and no browser or server exists to close. https://github.com/orbit-habits/orbit-tickets/issues/2704
         },
       )
       return shutdown
@@ -192,11 +192,11 @@ export function launchChrome(options?: ChromeLaunchOptions): BrowserLaunch {
 
 type WarmStartStep = 'launch' | 'first page' | 'first content' | 'close'
 
-// WHY: a fresh runner pays its first Chrome start and first page inside the first case's timer unless that cost is paid before suites start. https://github.com/thomasluizon/orbit-tickets/issues/2074
+// WHY: a fresh runner pays its first Chrome start and first page inside the first case's timer unless that cost is paid before suites start. https://github.com/orbit-habits/orbit-tickets/issues/2074
 export async function warmChrome(): Promise<void> {
   let step: WarmStartStep = 'launch'
   let deadlineTimer: ReturnType<typeof setTimeout> | undefined
-  // WHY: global setup runs with no Vitest timer, and Playwright opens a page and closes the browser with no timeout of its own. https://github.com/thomasluizon/orbit-tickets/issues/2074
+  // WHY: global setup runs with no Vitest timer, and Playwright opens a page and closes the browser with no timeout of its own. https://github.com/orbit-habits/orbit-tickets/issues/2074
   const deadline = new Promise<never>((_, reject) => {
     deadlineTimer = setTimeout(() => {
       reject(new Error(`Chrome warm start exceeded ${CHROME_WARM_START_TIMEOUT_MS}ms in the ${step} step.`))
@@ -217,7 +217,7 @@ export async function warmChrome(): Promise<void> {
   } catch (cause) {
     if (step === 'launch') {
       void browserLaunch.then((lateBrowser) => lateBrowser.close(), () => {
-        // WHY: the deadline already failed this warm start, and a launch that fails later leaves no browser to close. https://github.com/thomasluizon/orbit-tickets/issues/2704
+        // WHY: the deadline already failed this warm start, and a launch that fails later leaves no browser to close. https://github.com/orbit-habits/orbit-tickets/issues/2704
       })
     }
     throw new Error('Chrome warm start failed.', { cause })
@@ -234,7 +234,7 @@ export function registerChromeLaunchHook(
   registerHook(async () => { await useBrowserLaunch(launchChrome(options)) }, CHROME_LAUNCH_HOOK_TIMEOUT_MS)
 }
 
-// WHY: page.goto and page.setContent take the page default timeout; CI job 132852684001 loaded the sweep page past 3000 ms, and a CPU-starved local render took 10.9 s for all its steps, so each setup step gets 10 s, under the 15 s case limit. https://github.com/thomasluizon/orbit-ui-mobile/actions/runs/43727552146/job/132852684001
+// WHY: page.goto and page.setContent take the page default timeout; CI job 132852684001 loaded the sweep page past 3000 ms, and a CPU-starved local render took 10.9 s for all its steps, so each setup step gets 10 s, under the 15 s case limit. https://github.com/orbit-habits/orbit-ui-mobile/actions/runs/43727552146/job/132852684001
 export const PAGE_SETUP_TIMEOUT_MS = 10_000
 
 export async function setUpPage<Result>(page: Page, interactionTimeout: number, setup: () => Promise<Result>): Promise<Result> {

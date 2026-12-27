@@ -254,7 +254,7 @@ export function useHabitListRoots({ visibility }: Pick<HabitListRootsInputs, 'vi
 
   const visibleHabits = useMemo(() => {
     return filterHabitViewRoots(topLevelHabits, view, showCompleted, recentlyCompletedIds, visibility)
-    // react-doctor-disable-next-line exhaustive-deps -- topLevelHabits is the extracted habitsQuery.data.topLevelHabits and already listed; the analyzer wants the qualified member path but the alias tracks it https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+    // react-doctor-disable-next-line exhaustive-deps -- topLevelHabits is the extracted habitsQuery.data.topLevelHabits and already listed; the analyzer wants the qualified member path but the alias tracks it https://github.com/orbit-habits/orbit-ui-mobile/issues/243
   }, [topLevelHabits, view, showCompleted, recentlyCompletedIds, visibility])
 
   const allLoadedIds = useMemo(() => {
@@ -305,7 +305,7 @@ export function useHabitListCollapse({ getVisibleChildren, visibleHabits, allLoa
   )
 
   useEffect(() => {
-    // react-doctor-disable-next-line no-pass-data-to-parent, no-pass-live-state-to-parent, no-prop-callback-in-effect -- documented parent-mirror callback: HabitList computes allCollapsed internally and notifies the parent so it can mirror it in render-time state (refs cannot be read during render, see the prop JSDoc) https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+    // react-doctor-disable-next-line no-pass-data-to-parent, no-pass-live-state-to-parent, no-prop-callback-in-effect -- documented parent-mirror callback: HabitList computes allCollapsed internally and notifies the parent so it can mirror it in render-time state (refs cannot be read during render, see the prop JSDoc) https://github.com/orbit-habits/orbit-ui-mobile/issues/243
     onAllCollapsedChange?.(allCollapsed)
   }, [allCollapsed, onAllCollapsedChange])
 
@@ -313,7 +313,7 @@ export function useHabitListCollapse({ getVisibleChildren, visibleHabits, allLoa
   useEffect(() => {
     if (sentIds.current && sameHabitIds(sentIds.current, allLoadedIds)) return
     sentIds.current = allLoadedIds
-    // react-doctor-disable-next-line no-pass-data-to-parent, no-pass-live-state-to-parent, no-prop-callback-in-effect -- documented parent-mirror callback: HabitList computes allLoadedIds internally and notifies the parent so it can mirror it in render-time state (refs cannot be read during render, see the prop JSDoc) https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+    // react-doctor-disable-next-line no-pass-data-to-parent, no-pass-live-state-to-parent, no-prop-callback-in-effect -- documented parent-mirror callback: HabitList computes allLoadedIds internally and notifies the parent so it can mirror it in render-time state (refs cannot be read during render, see the prop JSDoc) https://github.com/orbit-habits/orbit-ui-mobile/issues/243
     onAllLoadedIdsChange?.(allLoadedIds)
   }, [allLoadedIds, onAllLoadedIdsChange])
 
@@ -550,7 +550,7 @@ export function useHabitListHandle({ ref }: Pick<HabitListHandleInputs, 'ref'>, 
         target?.scrollToOffset({ offset, animated })
       },
     }),
-    // react-doctor-disable-next-line exhaustive-deps -- refetch is the extracted habitsQuery.refetch and already listed; the analyzer wants the qualified path but the alias tracks it https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+    // react-doctor-disable-next-line exhaustive-deps -- refetch is the extracted habitsQuery.refetch and already listed; the analyzer wants the qualified path but the alias tracks it https://github.com/orbit-habits/orbit-ui-mobile/issues/243
     [allCollapsed, allLoadedIds, collapseAll, expandAll, markRecentlyCompleted, checkAndPromptParentLog, settleBulkHabitResolutions, openBulkMove, refetch, scrollContainerRef, allListRef, drillListRef],
   )
 

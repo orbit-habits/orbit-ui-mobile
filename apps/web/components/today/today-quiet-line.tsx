@@ -16,7 +16,7 @@ interface TodayQuietLineProps {
   loading?: boolean
 }
 
-// WHY: a one line sentence keeps the room of two lines, as the wait does (min-h-[2lh]), so the habit row below never moves when the sentence arrives https://github.com/thomasluizon/orbit-tickets/issues/3698
+// WHY: a one line sentence keeps the room of two lines, as the wait does (min-h-[2lh]), so the habit row below never moves when the sentence arrives https://github.com/orbit-habits/orbit-tickets/issues/3698
 const LINE_CLASS = 'today-quiet-line block w-full min-h-[44px] py-1 text-start text-[15px] leading-[1.4] text-[var(--fg-3)]'
 
 /** What Orbit has to say about the day, as quiet text in the dock under the dial, with the margin of the dock. Orbit itself stands in the scene. */

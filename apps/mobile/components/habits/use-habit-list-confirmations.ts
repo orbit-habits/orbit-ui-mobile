@@ -30,7 +30,7 @@ export function useHabitListConfirmations(queries: { queries: ConfirmationQuerie
     try {
       await deleteMutation.mutateAsync(habitToDelete.id)
     } catch {
-      // WHY: The delete mutation puts the habit back in the list on failure, which shows it to the user: https://github.com/thomasluizon/orbit-tickets/issues/2704
+      // WHY: The delete mutation puts the habit back in the list on failure, which shows it to the user: https://github.com/orbit-habits/orbit-tickets/issues/2704
     } finally {
       setDeletePending(false)
     }

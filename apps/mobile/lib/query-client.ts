@@ -106,7 +106,7 @@ function keepLoggableDays(entries: SavedEntry[], newestUpdate: number): SavedEnt
     return day !== null && day > latest ? day : latest
   }, '')
   const updateDay = getAccountDay(new Date(newestUpdate), queryClient.getQueryData<Profile>(profileKeys.detail())?.timeZone)
-  // WHY: An offline log is newer than every loaded day, so the days count from the last day that the phone loaded: https://github.com/thomasluizon/orbit-tickets/issues/2910
+  // WHY: An offline log is newer than every loaded day, so the days count from the last day that the phone loaded: https://github.com/orbit-habits/orbit-tickets/issues/2910
   const lastDay = newestListDay < updateDay ? newestListDay : updateDay
   return entries.filter(({ queryKey }) => {
     const day = getSingleListDay(queryKey)
@@ -136,7 +136,7 @@ export async function persistQueryCache({ discardHabitSearches = false } = {}): 
         },
       })
     }
-    // WHY: The age counts from the newest entry and not from today, so a device that stays offline keeps its last data: https://github.com/thomasluizon/orbit-tickets/issues/2910
+    // WHY: The age counts from the newest entry and not from today, so a device that stays offline keeps its last data: https://github.com/orbit-habits/orbit-tickets/issues/2910
     const newest = serializable.reduce((latest, entry) => Math.max(latest, entry.state.dataUpdatedAt), 0)
     const entries = keepLoggableDays(serializable.filter((entry) => newest - entry.state.dataUpdatedAt <= MAX_AGE_BEHIND_NEWEST_MS), newest)
     await Storage.setItem(key, JSON.stringify({ version: QUERY_CACHE_VERSION, entries }))
@@ -171,10 +171,10 @@ async function readPersistedCache(key: string): Promise<string | null> {
     try {
       previous = await AsyncStorage.getItem(key)
     } catch {
-      // WHY: Android cannot read a row over its 2 MB CursorWindow, so this value is lost and each start would fail on it again: https://github.com/thomasluizon/orbit-tickets/issues/2910
+      // WHY: Android cannot read a row over its 2 MB CursorWindow, so this value is lost and each start would fail on it again: https://github.com/orbit-habits/orbit-tickets/issues/2910
     }
   }
-  // WHY: A logout during the reads already deleted the cache, so a write here would bring it back: https://github.com/thomasluizon/orbit-tickets/issues/2910
+  // WHY: A logout during the reads already deleted the cache, so a write here would bring it back: https://github.com/orbit-habits/orbit-tickets/issues/2910
   if (deletionsAtStart !== cacheDeletionCount) return null
   try {
     if (previous !== null) await Storage.setItem(key, previous)

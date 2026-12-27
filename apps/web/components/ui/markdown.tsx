@@ -110,7 +110,7 @@ export function Markdown({ content, className, copyableBlocks = false }: Readonl
 
 function proseHtml(tokens: Token[], tightList = false): string {
   const raw = marked.parser(tokens, { renderer: new ProseRenderer(tightList) })
-  // Node's DOMPurify export has isSupported=false and no sanitize; the renderer enforces the policy before this client pass. https://github.com/thomasluizon/orbit-tickets/issues/314
+  // Node's DOMPurify export has isSupported=false and no sanitize; the renderer enforces the policy before this client pass. https://github.com/orbit-habits/orbit-tickets/issues/314
   const sanitized = DOMPurify.isSupported ? DOMPurify.sanitize(raw, { ALLOWED_TAGS, ALLOWED_ATTR }) : raw
   return sanitized.replaceAll('<pre>', '<pre tabindex="0">').replaceAll('<table>', '<table tabindex="0">')
 }
@@ -120,7 +120,7 @@ const ProseHtml = memo(function ProseHtml({ html, className }: Readonly<{ html: 
     className={className}
     data-prose-html
     style={className ? undefined : { display: 'contents' }}
-    // react-doctor-disable-next-line dangerous-html-sink -- the renderer escapes raw HTML, validates hrefs and emits allowlisted tags; DOMPurify adds client sanitization at this single sink https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+    // react-doctor-disable-next-line dangerous-html-sink -- the renderer escapes raw HTML, validates hrefs and emits allowlisted tags; DOMPurify adds client sanitization at this single sink https://github.com/orbit-habits/orbit-ui-mobile/issues/243
     dangerouslySetInnerHTML={{ __html: html }}
   />
 })
