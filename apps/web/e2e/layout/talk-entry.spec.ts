@@ -19,7 +19,8 @@ async function reachable(page: Page) {
   const entry = page.getByRole('button', TALK).filter({ visible: true }).first()
   await expect(entry, 'a person has a way to the conversation').toBeVisible()
   await expect.poll(async () => {
-    const box = (await entry.boundingBox())!
+    const box = await entry.boundingBox()
+    if (!box) return null
     const name = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('button')?.getAttribute('aria-label') ?? null, { x: box.x + box.width / 2, y: box.y + box.height / 2 })
     return { name, large: box.width >= 44 && box.height >= 44 }
   }, { message: 'the entry is 44 or more, and its centre takes the press' }).toEqual({ name: TALK.name, large: true })

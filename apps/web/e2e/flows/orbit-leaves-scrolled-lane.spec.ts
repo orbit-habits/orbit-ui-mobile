@@ -32,7 +32,7 @@ async function wordsUnderOrbitAboveTheBar(page: Page) {
   }, { share: ORBIT_MASCOT_PLANET_RADIUS / ORBIT_MASCOT_BOX_WIDTH })
 }
 
-const TOP_BAR = { x: 180, y: 20 }
+const ROWS = { x: 180, y: 400 }
 
 const middleOf = async (page: Page, selector: string) => {
   const box = (await page.locator(selector).first().boundingBox())!
@@ -52,7 +52,8 @@ for (const language of ['pt-BR', 'en'] as const) {
         const lane = await middleOf(page, '[data-screen] [data-scene="lane"]')
         await expect.poll(async () => Math.abs((await middleOf(page, '[data-scene-layer] .k-scene-flat')).y - lane.y)).toBeLessThan(60)
 
-        await page.mouse.move(TOP_BAR.x, TOP_BAR.y)
+        expect(await page.evaluate(({ x, y }) => Boolean(document.elementFromPoint(x, y)?.closest('.k-scroll')), ROWS)).toBe(true)
+        await page.mouse.move(ROWS.x, ROWS.y)
         await page.mouse.wheel(0, 400)
         await expect.poll(() => page.locator('[data-shell-scroller]').evaluate((main) => main.scrollTop)).toBeGreaterThan(200)
         await expect(page.locator('[data-screen] [data-scene="lane"]').first()).not.toBeInViewport()
