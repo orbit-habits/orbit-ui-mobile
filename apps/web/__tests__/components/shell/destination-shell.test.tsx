@@ -1004,12 +1004,30 @@ describe('DestinationShell', () => {
 it.each(['/', '/calendar', '/progress', '/profile'].flatMap((pathname) => [false, true].map((wide) => ({ pathname, wide }))))('scrolls the owning root on reselect at $pathname, wide=$wide', ({ pathname, wide }) => {
   mocks.pathname = pathname
   mocks.wide = wide
-  render(<ShellScrollerProvider><DestinationShell onCreate={() => {}}><h1>Root</h1><input aria-label="Draft" defaultValue="Written draft" /></DestinationShell></ShellScrollerProvider>)
-  const scroller = document.querySelector<HTMLElement>('[data-shell-scroller]')!
-  const scrollTo = vi.fn()
-  scroller.scrollTo = scrollTo
+  const docked = pathname === '/'
+  render(
+    <ShellScrollerProvider>
+      <DestinationShell onCreate={() => {}}>
+        <PageScreen name="Root" dock={docked ? <div>Dock</div> : undefined}>
+          <input aria-label="Draft" defaultValue="Written draft" />
+        </PageScreen>
+      </DestinationShell>
+    </ShellScrollerProvider>,
+  )
+  const shellScroller = document.querySelector<HTMLElement>('[data-shell-scroller]')!
+  const pageScroller = document.querySelector<HTMLElement>('.k-scroll')!
+  const shellScrollTo = vi.fn()
+  const pageScrollTo = vi.fn()
+  shellScroller.scrollTo = shellScrollTo
+  pageScroller.scrollTo = pageScrollTo
   fireEvent.click(document.querySelector<HTMLAnchorElement>('a[aria-current="page"]')!)
-  expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'instant' })
+  if (docked) {
+    expect(pageScrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'instant' })
+    expect(shellScrollTo).not.toHaveBeenCalled()
+  } else {
+    expect(shellScrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'instant' })
+    expect(pageScrollTo).not.toHaveBeenCalled()
+  }
   expect(mocks.push).not.toHaveBeenCalled()
   expect(screen.getByRole('textbox', { name: 'Draft' })).toHaveValue('Written draft')
 })
