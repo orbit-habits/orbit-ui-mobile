@@ -20,7 +20,7 @@ import { agentLog, home, isLate, isLost, runAgent, stopAgents } from "./agent.mj
 import { dailyCases } from "./daily-cases.mjs"
 import { EVALUATION_KEY } from "./evaluate.mjs"
 import { DRAFT_LABEL, hourlyIntake, modelOf } from "./intake.mjs"
-import { inWindow, nightOf, release } from "./release.mjs"
+import { SERVICES, inWindow, nightOf, release } from "./release.mjs"
 import { HERE, REPOSITORIES, ROOT, TEST_PATH, TICKETS, brasilia, config, exec, fetchMain, fileBug, gh, ghJson, git, hasPass, online, readJson, say, sh, sleep } from "./shared.mjs"
 
 const SOURCES = { ui: "orbit-ui-mobile", api: "orbit-api", landing: "orbit-landing-page" }
@@ -89,6 +89,29 @@ const STORES = {
   "android-release": { page: "https://play.google.com/store/apps/details?id=org.useorbit.app&hl=en", version: /\[\[\["(\d+\.\d+\.\d+)"\]\]/ },
   "ios-release": { page: "https://itunes.apple.com/lookup?id=6831372835&country=br", version: /"version":"(\d+\.\d+\.\d+)"/ },
 }
+/** The task of a `deploy-first:<environment>/min-version` need: the API refuses every phone app without the merge. */
+const FLOOR = "min-version"
+const WAIT = /\b(wait\w*|until|after|once|before)\b/i
+const RELEASE = /\b(releas\w*|deploy\w*|in production|in the hands)\b/i
+/** A wait for the phone app of a `repo:ui` blocker also waits for both stores. */
+const PHONE = /\b(stores?|App Store|Google Play|build|phones?|iPhone|Android|app version)\b/i
+const FLOOR_TEXT = /MinSupportedVersion|\b(version floor|minimum (supported )?version|floor)\b/i
+/** A line that tells to raise the floor gives the work of the ticket, not a wait for it: `After #1, raise MinSupportedVersion`. */
+const RAISE = /(^|[,.;:]\s*|\b(then|and|to)\s+)(raise|bump|lift|set)\b/i
+
+const newer = (a, b) => {
+  const [x, y] = [a, b].map((version) => version.split(".").map(Number))
+  for (let index = 0; index < 3; index += 1) if ((x[index] ?? 0) !== (y[index] ?? 0)) return (x[index] ?? 0) > (y[index] ?? 0)
+  return false
+}
+
+/** The floor of the API at `origin`: the version that it names when it refuses an app that is too old. */
+export async function floorOf(origin, get = fetch) {
+  const answer = await get(origin, { headers: { "X-App-Version": "0.0.0" }, signal: AbortSignal.timeout(30_000) })
+  if (answer.status === 426) return (await answer.json()).minVersion
+  if (answer.ok) return "0.0.0"
+  throw new Error(`${origin} answered ${answer.status}`)
+}
 
 const RELEASED = {
   async store(task) {
@@ -105,21 +128,67 @@ const RELEASED = {
     }
     return null
   },
+  /** The oldest phone version whose commit is from `since` or later, or null when no release has one yet. */
+  async firstVersion(repository, environment, task, since) {
+    let first = null
+    for (const { sha, payload } of await ghJson(["api", `repos/${repository}/deployments?environment=${environment}&task=${task}&per_page=50`])) {
+      if (Date.parse((await ghJson(["api", `repos/${repository}/commits/${sha}`])).commit.committer.date) < since) break
+      first = payload.app_version ?? first
+    }
+    return first
+  },
+  floor: (environment) => floorOf(SERVICES.find(({ name }) => name === "api").origins[environment]),
 }
 
 /**
- * True while a closed blocker with a `deploy-first:<environment>/<task>` label is not in the hands of people yet. A phone app
- * counts only when the public page of its store shows a version with the merge, so nothing closes the app of a person who
- * cannot update.
+ * The `<environment>/<task>` releases that each closed blocker must reach: its `deploy-first:` labels, and the production
+ * releases that a line of the ticket waits for. A line that names no blocker waits for each of them. The labels were the only
+ * source, and a blocker without them let #2124 start while both stores still served the version before #2123.
  */
-export async function waitsForRelease({ blockedBy }, released = RELEASED) {
-  for (const { closedAt, labels: { nodes } } of (blockedBy?.nodes ?? []).filter((blocker) => blocker.closedAt)) {
-    const names = nodes.map(({ name }) => name)
-    const repository = REPOSITORIES[names.find((name) => name.startsWith("repo:"))?.slice("repo:".length)] ?? REPOSITORIES.ui
-    for (const [, environment, task] of names.map((name) => /^deploy-first:(\w+)\/(.+)$/.exec(name)).filter(Boolean)) {
+function needsOf({ body, blockedBy }) {
+  const closed = (blockedBy?.nodes ?? []).filter((blocker) => blocker.closedAt)
+  const waits = (body ?? "").split("\n").filter((line) => WAIT.test(line))
+  return closed.map((blocker) => {
+    const names = blocker.labels.nodes.map(({ name }) => name)
+    const repo = names.find((name) => name.startsWith("repo:"))?.slice("repo:".length) ?? "ui"
+    const lines = waits.filter((line) => {
+      const named = [...line.matchAll(/#(\d+)/g)].map(([, number]) => Number(number))
+      return named.includes(blocker.number) || !named.some((number) => closed.some((other) => other.number === number))
+    })
+    const floor = lines.some((line) => FLOOR_TEXT.test(line) && !RAISE.test(line))
+    const phone = repo === "ui" && (floor || lines.some((line) => PHONE.test(line)))
+    const released = phone || lines.some((line) => RELEASE.test(line))
+    const needs = [
+      ...names.map((name) => /^deploy-first:(\w+\/.+)$/.exec(name)?.[1]).filter(Boolean),
+      ...(released ? ["production/deploy"] : []),
+      ...(phone ? Object.keys(STORES).map((task) => `production/${task}`) : []),
+      ...(floor ? [`production/${FLOOR}`] : []),
+    ]
+    return { closedAt: Date.parse(blocker.closedAt), repository: REPOSITORIES[repo] ?? REPOSITORIES.ui, needs: [...new Set(needs)] }
+  })
+}
+
+/**
+ * True while a closed blocker is not in the hands of people yet. A blocker needs this when it has a
+ * `deploy-first:<environment>/<task>` label, or when the text of the ticket waits for its release. A phone app counts only when
+ * the public page of its store shows a version with the merge, so nothing closes the app of a person who cannot update. A
+ * `min-version` need, or a text that waits for the floor, also waits until the API refuses every phone version without the merge.
+ */
+export async function waitsForRelease(ticket, released = RELEASED) {
+  for (const { closedAt, repository, needs } of needsOf(ticket)) {
+    for (const need of needs) {
+      const [, environment, task] = /^(\w+)\/(.+)$/.exec(need)
+      if (task === FLOOR) {
+        const floor = await released.floor(environment)
+        for (const store of Object.keys(STORES)) {
+          const first = await released.firstVersion(repository, environment, store, closedAt)
+          if (first === null || newer(first, floor)) return true
+        }
+        continue
+      }
       const version = STORES[task] ? await released.store(task) : null
       const at = await released.commitTime(repository, environment, task, version)
-      if (at === null || at < Date.parse(closedAt)) return true
+      if (at === null || at < closedAt) return true
     }
   }
   return false
