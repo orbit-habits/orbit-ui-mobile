@@ -227,6 +227,7 @@ to { stroke-dashoffset:0; }
 .k-cell.k-lead1 { min-height:54px; }
 .k-duo { display:grid; grid-template-columns:minmax(0,42fr) minmax(0,54fr); gap:0 12px; }
 @media (max-width: 21.5rem) { .k-duo { grid-template-columns:minmax(0,1fr); } }
+.k-duo.k-duo-one { grid-template-columns:minmax(0,1fr); }
 .k-duo .k-cell { min-height:52px; gap:10px; }
 .k-duo .k-cell .k-txt b { font-size:15px; line-height:1.2; }
 .k-switch { position:relative; flex:none; width:44px; height:26px; border-radius:13px; background:var(--track-empty); transition:background .2s; }
