@@ -222,7 +222,7 @@ fn navigate_main(
     false
 }
 
-// WKWebView reports subframe loads to on_navigation without a frame flag (#2050), so the web CSP frame-src origins and the Turnstile challenge documents stay in the webview (#2056).
+// WKWebView reports subframe loads to on_navigation without a frame flag, so the web CSP frame-src origins and the Turnstile challenge documents stay in the webview.
 const EMBEDDED_FRAME_ORIGINS: [&str; 1] = ["https://challenges.cloudflare.com"];
 const EMBEDDED_FRAME_DOCUMENTS: [&str; 2] = ["about:srcdoc", "about:blank"];
 

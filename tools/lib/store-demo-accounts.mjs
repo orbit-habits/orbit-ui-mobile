@@ -1,5 +1,4 @@
 // The two disposable demo accounts of the store images and the pure builders that the seed uses.
-// Moved from the generator that lived outside the repository (build.cjs, getDemoAccounts).
 import { createCipheriv, randomBytes } from "node:crypto"
 
 export const addDays = (date, delta) => {

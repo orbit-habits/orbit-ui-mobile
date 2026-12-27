@@ -9,7 +9,7 @@ import {
   announceAccountToOtherTabs,
   subscribeToAccountSignal,
 } from '@/lib/cross-tab-account-signal'
-import { clearPendingNotificationDeletes } from '@/lib/pending-notification-deletes'
+import { clearPendingNotificationDeletes } from '@orbit/shared/utils/pending-notification-deletes'
 import { getQueryClient } from '@/lib/query-client'
 import { advanceAccountGeneration, advanceSessionEpoch, getSessionEpoch } from '@/lib/session-epoch'
 import { forgetStoredSupportDraft } from '@/lib/support-draft-storage'

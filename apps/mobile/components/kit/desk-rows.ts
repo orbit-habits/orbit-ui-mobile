@@ -20,7 +20,7 @@ export function firstCutTop(rows: readonly { top: number; height: number }[], ro
 
 /**
  * Ends the scroll of the desk above the first row of pills that its room would cut, so that each pill shows whole or not at all, and
- * the rest scroll in (#3122). The room is measured with no end, again whenever `basis` (the keyboard, the window, the caption) or the
+ * the rest scroll in. The room is measured with no end, again whenever `basis` (the keyboard, the window, the caption) or the
  * content changes. The New Architecture measures in a layout effect at once, before the paint. The other parts of the screen shrink
  * with the desk, so the end can leave the scroll less room than itself: it then moves up a row, never down, so it settles. A renderer
  * with no native views, as in the tests, has no measure, and the scroll keeps its whole room.

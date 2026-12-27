@@ -24,7 +24,7 @@ import { useApiKeyManagement } from '@/hooks/use-api-key-management'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
 import { getAccountGeneration } from '@/lib/session-epoch'
 import { beginStepUpChallenge, clearPendingApiKeyPermission, readPendingApiKeyPermission, rememberApiKeyCreationPermission, readApiKeyExpiryDraft, retainApiKeyExpiryDraft } from '@/lib/step-up-storage'
-import { setPendingApiKeyRevoke } from '@/lib/pending-api-key-revoke'
+import { setPendingApiKeyRevoke } from '@orbit/shared/utils'
 import { getHeldAccountId, useHeldAccountId } from '@/stores/auth-store'
 
 interface ProfileApiKeysProps {

@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import {
-  // react-doctor-disable-next-line rn-prefer-reanimated -- Deliberate React Native Animated API; migrating to reanimated risks the pinned worklets 0.10.0 / reanimated 4.5.0 ABI (SDK 57) and would require rewriting the shared lib/motion.ts Animated helpers + cross-component Animated.Value props. https://github.com/orbit-habits/orbit-ui-mobile/issues/243
+  // react-doctor-disable-next-line rn-prefer-reanimated -- Deliberate React Native Animated API shared across lib/motion.ts helpers and Animated.Value props. https://github.com/orbit-habits/orbit-ui-mobile/issues/243
   Animated,
   Appearance,
   StyleSheet,

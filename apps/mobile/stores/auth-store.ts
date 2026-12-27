@@ -31,7 +31,7 @@ import {
 import { learnServerClock, loadServerClock, localExpiryOf } from '@/lib/server-clock'
 import { setRuntimeTheme } from '@/lib/theme'
 import { bindStepUpStateToAccount, clearStepUpState } from '@/lib/step-up-storage'
-import { clearPendingNotificationDeletes } from '@/lib/pending-notification-deletes'
+import { clearPendingNotificationDeletes } from '@orbit/shared/utils/pending-notification-deletes'
 import { forgetStoredSupportDraft } from '@/lib/support-draft-storage'
 import { advanceAccountGeneration, advanceSessionEpoch, getSessionEpoch } from '@/lib/session-epoch'
 import { useChatStore } from './chat-store'

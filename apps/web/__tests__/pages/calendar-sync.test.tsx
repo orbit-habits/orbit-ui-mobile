@@ -15,7 +15,6 @@ import type { CalendarSyncEvent } from '@orbit/shared'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { createMockCalendarSyncEvent } from '@orbit/shared/__tests__/factories'
-import { plural as resolvePlural } from '@orbit/shared/utils/plural'
 import { describe, it, expect, vi, beforeEach, beforeAll, afterAll } from 'vitest'
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -56,10 +55,6 @@ vi.mock('next/navigation', () => ({
     refresh: vi.fn(),
   }),
   useSearchParams: () => mockSearchParams,
-}))
-
-vi.mock('@/lib/plural', () => ({
-  plural: (text: string, count: number) => resolvePlural(text, count),
 }))
 
 vi.mock('@/hooks/use-go-back-or-fallback', () => ({

@@ -13,7 +13,7 @@ import {
 } from '@orbit/shared/utils'
 import type { ZodType } from 'zod'
 import { responseReportsSessionRefreshFailure } from './session-refresh'
-import { getAccountEventOrigin } from './account-event-origin'
+import { getAccountEventOrigin } from '@orbit/shared/query'
 import { isUpstreamStarting } from '@orbit/shared/query'
 import { wakeUpstream } from './wake-upstream'
 

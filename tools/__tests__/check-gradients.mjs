@@ -82,17 +82,6 @@ export const cases = () => {
     { status: 1, stderr: /expo-linear-gradient import/ },
   )
 
-  const agendaFunctional = stageRepository("agenda-functional", {
-    "apps/web/components/calendar/calendar-agenda-view.tsx":
-      "export const pane = {\n  backgroundImage: 'linear-gradient(var(--bg-card), var(--bg-card))',\n}\nexport const lines =\n  'repeating-linear-gradient(to bottom, var(--hairline) 0, var(--hairline) 1px, transparent 1px, transparent ' +\n  '56px)'\n",
-  })
-  check(
-    "check-gradients.mjs",
-    "accepts the agenda functional allowances",
-    ["--root", agendaFunctional],
-    { status: 0, stdout: /Gradient guard passed/ },
-  )
-
   for (const [label, css, expected] of [
     ["a rotation keyframe", "@keyframes busy-ring {\n  to { transform: rotate(360deg); }\n}\n", /apps\/web\/app\/globals\.css:1: spinner keyframes "busy-ring"/],
     ["a rotate property keyframe", "@keyframes wheel { from { rotate: 0deg; } to { rotate: 1turn; } }\n", /apps\/web\/app\/globals\.css:1: spinner keyframes "wheel"/],
@@ -122,17 +111,6 @@ export const cases = () => {
     "check-gradients.mjs",
     "accepts a hue rotation loop",
     ["--root", hueLoop],
-    { status: 0, stdout: /Gradient guard passed/ },
-  )
-
-  const timeGridFunctional = stageRepository("time-grid-functional", {
-    "apps/web/components/calendar/calendar-time-grid.tsx":
-      "export const pane = {\n  backgroundImage: 'linear-gradient(var(--bg-card), var(--bg-card))',\n}\nexport const lines =\n  'repeating-linear-gradient(to bottom, var(--hairline) 0, var(--hairline) 1px, transparent 1px, transparent ' +\n  '56px)'\n",
-  })
-  check(
-    "check-gradients.mjs",
-    "accepts the time grid functional allowances",
-    ["--root", timeGridFunctional],
     { status: 0, stdout: /Gradient guard passed/ },
   )
 }

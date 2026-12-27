@@ -7,7 +7,7 @@ import { useVisibleUnreadCount } from '@/hooks/use-notification-inbox'
 import { requestHabitCreateNavigation } from '@/hooks/use-habit-create-navigation-guard'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
-import { plural } from '@/lib/plural'
+import { plural } from '@orbit/shared/utils/plural'
 import { createStyles } from './notification-bell.styles'
 import { useUIStore } from '@/stores/ui-store'
 

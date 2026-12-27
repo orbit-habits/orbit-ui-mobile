@@ -1,4 +1,4 @@
-// The shared drawing kit: flat two-tone solids, a hard shadow on the page, eyes, a ribbon and text on a surface.
+// The shared drawing kit: flat two-tone solids, a hard shadow on the page, eyes and confetti.
 import * as THREE from "three";
 import { paint, repaint } from "./engine/paint.js";
 import { box, capsule, cut, ellipsoid, mesh, move, smooth, sphere, turn, union } from "./engine/sdf.js";
@@ -22,21 +22,6 @@ export function plate(width, height, radius, depth, inks, bevel = 0.02) {
   const g = new THREE.ExtrudeGeometry(s, { depth: Math.max(0.001, depth - bevel * 2), bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelOffset: -bevel, bevelSegments: 4, curveSegments: 20 });
   g.translate(0, 0, -depth / 2 + bevel);
   return solid(g, inks);
-}
-
-/** A drawing on a surface: draw(ink, width, height) paints a 2D canvas. */
-export function print(width, height, pixels, draw, options = {}) {
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(pixels);
-  canvas.height = Math.round((pixels * height) / width);
-  const ink = canvas.getContext("2d");
-  const map = new THREE.CanvasTexture(canvas);
-  map.anisotropy = 8;
-  map.colorSpace = THREE.NoColorSpace;
-  const part = new THREE.Mesh(new THREE.PlaneGeometry(width, height), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, ...options }));
-  part.redraw = (...rest) => { ink.clearRect(0, 0, canvas.width, canvas.height); draw(ink, canvas.width, canvas.height, ...rest); map.needsUpdate = true; };
-  part.redraw();
-  return part;
 }
 
 /** A hard shadow on the ground: one darker tone of the page. */
@@ -90,43 +75,6 @@ export function eye({ size = 0.2, white = "#FFFFFF", dark = "#14152B", arc = whi
 
 /** A blink now and then, the same for the same t. */
 export const blink = (t, every = 3.4, shift = 0) => { const k = ((t + shift) % every) / 0.16; return k < 1 ? Math.abs(1 - 2 * k) : 1; };
-
-/**
- * A ribbon along a path, held like a broad pen, so that it is wide in one direction and thin in the other.
- * set(points, { from, to }): the path and the drawn part, from 0 to 1.
- */
-export function ribbon({ width = 0.3, inks, steps = 220, pen = [0.32, 0.86, 0.4] }) {
-  const g = new THREE.BufferGeometry();
-  const spots = new Float32Array((steps + 1) * 6);
-  const sides = new Float32Array((steps + 1) * 6);
-  const faces = [];
-  for (let i = 0; i < steps; i += 1) { const a = i * 2; faces.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
-  g.setAttribute("position", new THREE.BufferAttribute(spots, 3));
-  g.setAttribute("normal", new THREE.BufferAttribute(sides, 3));
-  g.setIndex(faces);
-  const part = new THREE.Mesh(g, paint(inks, { side: THREE.DoubleSide, edge: 0.3 }));
-  part.frustumCulled = false;
-  const nib = new THREE.Vector3(...pen).normalize();
-  const [p, d, n] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-  part.set = (points, { from = 0, to = 1 } = {}) => {
-    const curve = new THREE.CatmullRomCurve3(points.map((q) => new THREE.Vector3(...q)), false, "centripetal");
-    curve.arcLengthDivisions = 240;
-    for (let i = 0; i <= steps; i += 1) {
-      const s = Math.min(1, Math.max(0, from + (to - from) * (i / steps)));
-      curve.getPointAt(s, p);
-      curve.getTangentAt(s, d);
-      n.crossVectors(d, nib).normalize();
-      const w = width / 2;
-      spots.set([p.x + nib.x * w, p.y + nib.y * w, p.z + nib.z * w, p.x - nib.x * w, p.y - nib.y * w, p.z - nib.z * w], i * 6);
-      sides.set([n.x, n.y, n.z, n.x, n.y, n.z], i * 6);
-    }
-    g.attributes.position.needsUpdate = true;
-    g.attributes.normal.needsUpdate = true;
-    part.visible = to - from > 0.002;
-    part.curve = curve;
-  };
-  return part;
-}
 
 /** Small flat papers that fly from one place. set(t): seconds after the burst. */
 export function confetti({ count = 60, colors, speed = 5, spread = 1.4, seed = 5, size = 0.12 }) {

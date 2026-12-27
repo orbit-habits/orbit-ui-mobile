@@ -9,7 +9,7 @@ import { NotificationBell } from '@/components/navigation/notification-bell'
 import { NotificationInbox } from '@/components/navigation/notification-inbox'
 import { NotificationDeleteNotice } from '@/components/navigation/notification-delete-notice'
 import { apiClient } from '@/lib/api-client'
-import { getNotificationDeleteNoticeSnapshot, resetPendingNotificationDeletesForTests } from '@/lib/pending-notification-deletes'
+import { getNotificationDeleteNoticeSnapshot, resetPendingNotificationDeletesForTests } from '@orbit/shared/utils/pending-notification-deletes'
 import { useAppToastStore } from '@/stores/app-toast-store'
 import { i18n } from '@/lib/i18n'
 

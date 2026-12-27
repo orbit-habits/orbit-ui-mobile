@@ -1,6 +1,6 @@
 name: Desktop Acceptance Producers
 
-# WHY: Checks runs the producer tests on Linux, where the macOS cases skip, so each push to main runs them on macOS.
+# WHY: Suites runs the producer tests on Linux, where the macOS cases skip, so each push to main runs them on macOS.
 on:
   workflow_dispatch:
   push:

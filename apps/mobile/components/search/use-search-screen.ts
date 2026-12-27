@@ -6,7 +6,7 @@ import { useLogHabit, useSkipHabit } from '@/hooks/use-habit-logging'
 import { useHabitSearch } from '@/hooks/use-habit-search'
 import { useOverlayBack } from '@/hooks/use-overlay-back'
 
-/** The state and the actions of the search screen. The current frame and the guided frame render the same model, so both send the same requests. */
+/** The state and the actions of the search screen. */
 export function useSearchScreen() {
   const { t } = useTranslation()
   const router = useRouter()

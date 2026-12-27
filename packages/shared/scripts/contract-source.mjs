@@ -95,9 +95,8 @@ export function readProducerFile(commit, path) {
       process.stderr.write('raw.githubusercontent.com is down, so the pinned API is read from api.github.com.\n')
     }
   }
-  // raw.githubusercontent.com answered 503 on each attempt for minutes, and main went red (orbit-habits/orbit-tickets#3099).
-  // The GitHub API is another service that serves the same file at the same commit. The token of the run keeps it off the
-  // limit of 60 anonymous requests an hour, and goes through stdin so that no error message prints it.
+  // When raw.githubusercontent.com answers 5xx, the GitHub API serves the same file at the same commit.
+  // The token of the run keeps it off the limit of 60 anonymous requests an hour, and goes through stdin so that no error message prints it.
   const token = process.env.GITHUB_TOKEN?.trim()
   return curl(['--location', '--config', '-', '--header', 'Accept: application/vnd.github.raw+json',
     '--header', 'X-GitHub-Api-Version: 2022-11-28',
@@ -107,7 +106,7 @@ export function readProducerFile(commit, path) {
 
 let rawHostDown = false
 
-// raw.githubusercontent.com answers 429 when the CI runners ask too often (orbit-habits/orbit-tickets#3093).
+// raw.githubusercontent.com can answer 429 when CI runners fetch concurrently.
 // curl retries 408, 429, 5xx and timeouts, waits as long as Retry-After says, and still fails at once on a 404.
 function curl(args, input = '') {
   return execFileSync('curl', ['--fail', '--silent', '--show-error', '--max-time', '60', '--retry', '6', '--retry-max-time', '180',

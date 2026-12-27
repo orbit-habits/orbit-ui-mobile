@@ -3,7 +3,7 @@
 import { useEffect, useId } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
-import { buildAccountScopedStorageKey, readAccountScopedFlag, TRIAL_EXPIRED_SEEN_KEY, TRIAL_PAUSED_FEATURE_KEYS } from '@orbit/shared/utils'
+import { buildAccountScopedStorageKey, buildUpgradeHref, readAccountScopedFlag, TRIAL_EXPIRED_SEEN_KEY, TRIAL_PAUSED_FEATURE_KEYS } from '@orbit/shared/utils'
 import { createUsePromptOverlayReservation } from '@orbit/shared/hooks'
 import { useIsClient } from '@/hooks/use-is-client'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
@@ -60,7 +60,7 @@ export function TrialExpiredModal() {
   const seePlans = () =>
     closeSheet(() => {
       hide()
-      router.push(`/upgrade?from=${encodeURIComponent(pathname)}`)
+      router.push(buildUpgradeHref(pathname))
     })
 
   return (

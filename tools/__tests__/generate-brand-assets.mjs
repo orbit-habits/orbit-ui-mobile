@@ -135,11 +135,6 @@ export const cases = async () => {
     [...faviconLayers, ...windowsLayers].every(({ png }) => png.subarray(1, 4).toString() === "PNG"),
     "an ICO layer is not an embedded PNG",
   )
-  T(
-    "generate-brand-assets.mjs: both ICO files store every layer as an embedded PNG",
-    [...faviconLayers, ...windowsLayers].every(({ png }) => png.subarray(1, 4).toString() === "PNG"),
-    "an ICO layer is not an embedded PNG",
-  )
 
   for (const locale of ["en-US", "pt-BR"]) {
     const featureGraphicMetadata = await sharp(join(REPO_ROOT, "apps", "mobile", "store", "images", "feature-graphic", `${locale}.png`)).metadata()
@@ -167,9 +162,7 @@ export const cases = async () => {
     `${JSON.stringify(playIconMetadata)}; corner ${playIconCorner.join(",")}`,
   )
 
-  // design/spec/identity.md, The accent: the mark carries the accent on exactly one element, its moon, and a surface takes
-  // the accent file rather than tinting the monochrome one. Before this, every coloured raster was
-  // flattened to one ink and the moon disappeared from the launcher, splash, PWA, OG and store art.
+  // BRAND.md: the mark carries the accent on its moon, and colored rasters use the accent source rather than flattening to one ink.
   const accentPixelCount = async (relativePath) => {
     const { data, info } = await sharp(join(outputRoot, ...relativePath.split("/")))
       .ensureAlpha()

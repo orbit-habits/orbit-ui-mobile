@@ -3,7 +3,7 @@ name: Mobile Android Build
 # Compiles the native module graph on main when a native input changes.
 
 on:
-  # A main run saves the Gradle and compiler caches and the pass marker that pull requests read.
+  # Saves the Gradle and compiler caches and the pass marker on main.
   push:
     branches: [main]
     paths:
@@ -46,8 +46,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      # The path filter matches the whole pull request diff, so every push of a native change starts this
-      # workflow. A pass recorded for the same native inputs skips the compile.
+      # A pass recorded for the same native inputs skips the Android compile on push.
       - name: Hash the native inputs
         id: key
         run: echo "value=android-compile-pass-v1-${{ hashFiles('package.json', 'package-lock.json', 'patches/**', 'apps/mobile/package.json', 'apps/mobile/app.json', 'apps/mobile/app.config.js', 'apps/mobile/babel.config.js', 'apps/mobile/metro.config.js', 'apps/mobile/assets/**', 'apps/mobile/locales/**', 'apps/mobile/plugins/**', 'apps/mobile/modules/**', 'apps/mobile/scripts/android-release-apk.js', 'apps/mobile/scripts/fix-hoisting.js', '.github/workflows/mobile-build.yml', '.github/scripts/install-android-sdk-package.sh', '.github/actions/restore-ccache/**') }}" >> "$GITHUB_OUTPUT"
@@ -95,7 +94,7 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      # The default writes the Gradle caches on main only, so a pull request reads the main entries.
+      # Writes the Gradle caches on main.
       - name: Set up Gradle caching
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
@@ -143,7 +142,7 @@ jobs:
       # Runs the Expo prebuild and the Gradle release assemble across the whole
       # native module graph, which is where a broken native dependency or a
       # Gradle change actually surfaces. This compile checks the ARM slices;
-      # release and startup proof AABs also compile x86_64 for native emulator execution.
+      # Play release builds also compile x86_64 for native emulator execution.
       - name: Build the release APK
         run: npm run android:apk -w @orbit/mobile
 

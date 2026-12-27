@@ -58,7 +58,6 @@ const LIE_1_EXCEPTIONS = [
 ]
 const LIE_2_EXCEPTIONS = [
   "__tests__/components/otp-input.test.tsx",
-  "__tests__/components/ui/navigation-source.test.ts",
   "__tests__/lib/native-design-compatibility.test.ts",
   "__tests__/lib/orbit-widget.test.ts",
   "__tests__/lib/press-shape-contract.test.ts",
@@ -69,10 +68,9 @@ const LIE_2_EXCEPTIONS = [
   "__tests__/reanimated-event-flush-patch.test.ts",
   "__tests__/screens/login-keyboard-geometry.test.tsx",
   "__tests__/scripts/configure-android-release-signing.test.ts",
-  "__tests__/scripts/widget-header.test.ts",
 ]
 
-// https://github.com/expo/expo/issues/43758 — eslint-config-expo@56 bundles react-hooks v7 and
+// https://github.com/expo/expo/issues/43758 - eslint-config-expo bundles react-hooks v7 and
 // turns on its full recommended set (refs, immutability, purity, …) at error. This project owns
 // the react-hooks rule surface (the curated subset re-registered below), so strip both the plugin
 // registration and its rule entries from the Expo config before re-registering v7 with only the
@@ -210,7 +208,6 @@ module.exports = defineConfig([
       ],
 
       // CSS-specific rules have no React Native StyleSheet surface.
-      // `local/react19-api` remains scoped to web under #539.
       "local/animate-presence-exit": "error",
       "local/animate-presence-stable-key": "error",
       "local/no-arbitrary-zindex": "error",
@@ -278,10 +275,6 @@ module.exports = defineConfig([
       "react-hooks/set-state-in-effect": "error",
       "react-hooks/preserve-manual-memoization": "error",
       "react-hooks/static-components": "error",
-      // refs is enforced at "error": the former useRef-lazy-init reads during
-      // render were converted to stable useState instances (Animated.Value) and
-      // the render-phase ref writes were moved into effects, so no ref is read
-      // or written during render. Keeps future ref-read-during-render out of CI.
       "react-hooks/refs": "error",
       "react-hooks/exhaustive-deps": "warn",
       "@typescript-eslint/no-unused-vars": [

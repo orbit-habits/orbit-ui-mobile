@@ -1,8 +1,7 @@
 import type { PaperTone } from '../../theme/papers'
 import type { DayCircleState } from '../../utils/day-circle'
 
-/** The kit of the redesign. Web and phone have the same parts with the same props. */
-
+/** The shared UI kit contracts. Web and phone have the same parts with the same props. */
 export interface PaperProps {
   tone: PaperTone
   children: React.ReactNode
@@ -28,7 +27,6 @@ export interface WaysProps {
   children: React.ReactNode
 }
 
-/** The way to try again of a screen or a part that did not load. */
 /** The way to the next step of a flow: an arrow at the right end of the ways. */
 export interface NextWayProps {
   label: string
@@ -38,6 +36,7 @@ export interface NextWayProps {
   hint?: string
 }
 
+/** The way to try again of a screen or a part that did not load. */
 export interface RetryWayProps {
   label: string
   loading?: boolean

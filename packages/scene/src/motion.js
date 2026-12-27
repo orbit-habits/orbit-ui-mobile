@@ -43,17 +43,3 @@ export function track(keys) {
     return keys.at(-1)[1];
   };
 }
-
-/** Repeatable random numbers. */
-export function random(seed) {
-  let s = seed >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let x = Math.imul(s ^ (s >>> 15), 1 | s);
-    x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
-    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-/** Slow drift for a held camera: no real camera stands perfectly still. */
-export const drift = (t, seed = 0) => Math.sin(t * 0.71 + seed) * 0.55 + Math.sin(t * 1.37 + seed * 2.1) * 0.3 + Math.sin(t * 2.3 + seed * 3.7) * 0.15;

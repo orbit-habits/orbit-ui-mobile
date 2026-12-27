@@ -1,7 +1,7 @@
 # Contract drift
 
-The whole-tree blocking `Contract Drift` steps in `.github/workflows/guards.yml`
-regenerate `src/types/__generated__/api.generated.ts` from the full producer SHA
+`tools/guards.mjs` (run by `.github/workflows/guards.yml`)
+regenerates `src/types/__generated__/api.generated.ts` (`generate-contract.mjs --check`) from the full producer SHA
 in `api.spec.commit` and the optional `api.spec.selection.json` beside it.
 The pin, selection and output form one atomic contract snapshot. Later API
 merges cannot change an existing UI pull request's immutable input.
@@ -34,7 +34,7 @@ separately under the append-only and deploy-API-first rules in `AGENTS.md`.
 ## Negotiated habit ranking contract
 
 The handwritten `habitRankingCardSchema` and `habitRankingResponseSchema` consume the deployed
-ranking producer from API change #1615. The block is append-only and negotiated through
+ranking producer. The block is append-only and negotiated through
 `supportsParts` and `partKinds`; clients lacking `habitRanking` continue on the legacy path.
 The signed query token and revision stay with their answer. Paging appends the producer's ranks;
 refresh passes that token with no relative period or replacement filters.
@@ -45,8 +45,7 @@ controller and all four published OpenAPI documents establish the handwritten ad
 rebaseline adopts the newer pin and generated output together. The negotiated ranking contract test
 checks the handwritten boundary separately from the older pinned block inventory.
 
-Deploy the API first and complete live ranking evaluation before client activation. To disable new
-emission, remove its advertised kind while retaining historical parsing and rendering. Rollback
+To disable new emission, remove its advertised kind while retaining historical parsing and rendering. Rollback
 does not raise the supported-version floor.
 
 ## Regenerating locally
@@ -108,34 +107,32 @@ Root development dependencies retain `ajv@^8.20.0` for Orval's parser and
 `ajv-draft-04`, and `commander@~15.0.0` for its CLI. ESLint retains nested `ajv@6`
 and Expo autolinking retains nested `commander@7`.
 
-## Focused read activation
+## Focused read blocks
 
 The optional `read` metadata, dated habits, history rows, period metrics, `periodTotal` and
-`periodComparison` consume #1616's API contracts. The signed `refreshToken` and `nextCursor`
+`periodComparison` follow the deployed read contracts. The signed `refreshToken` and `nextCursor`
 are opaque: clients send them to `POST /api/chat/reads/refresh` with their carrying context.
 Refresh replaces the original query snapshot. Paging requires the same query id, kind, family
 and revision. No relative-date recap query substitutes for a saved period.
 
-Deploy the API contract before a carrying client advertises the new kinds, dated habit lists
-and history. Existing history without metadata continues to parse using optional defaults.
+Existing history without metadata continues to parse using optional defaults.
 No supported-version floor changes. Remove new-kind advertisement or roll back the carrying
 client to disable new period kinds; retain optional historical fields. The generated snapshot
 pin remains independent of these handwritten runtime schemas and is adopted atomically by the
-normal contract rebaseline workflow. Source schema evidence belongs in the implementation PR.
+normal contract rebaseline workflow.
 
 ## Dated habit read compatibility
 
 The handwritten habit-list schema accepts `today`, `all` and `date` scopes. Dated query
 results carry their resolved ISO date through chat parsing and signed refresh parsing before
-rendering on web and Android. Producer evidence is `QueryHabitsTool.cs:95-103` and
-`HabitListCard.cs:7-19` at API commit `316877abe6dfe7aa978a0d086ca5eb3295851719`.
+rendering on web and Android.
 This append-only acceptance retains historical `today` and `all` payloads and does not
 change the generated contract pin or the supported client version floor.
 
 ## Orbit answer composition
 
 The append-only `supportsFollowUpContext` capability and optional `followUpContext` entries come
-from the composition producer in API pull request #853. Runtime schemas validate label, complete
+from the API composition producer. Runtime schemas validate label, complete
 question, optional context, target and query identity before either renderer consumes them.
 Legacy `followUps` strings remain accepted; only short untruncated labels become optional pills.
 Malformed optional context cannot discard the final answer. Negotiated parts become authoritative
@@ -156,8 +153,7 @@ existing refresh path; saved notification facts never stand in for read results.
 
 The snapshot pins the deployed producer with catalog identity `orbit-http-v1-r2` and HTTP version
 `1.0`. Pin and generated output move together. Removing capability advertisement disables new
-emission while retaining historical parsing. The API deploys first; the independent #26 bilingual
-composition gate remains required before broad rollout through the `main` release workflows.
+emission while retaining historical parsing.
 
 ## Apple billing and sign-in
 
@@ -165,7 +161,6 @@ The optional nullable `billingProvider` accepts `stripe`, `play` and `app_store`
 subscription status. Existing source enums retain their values. Provider presentation resolves
 `billingProvider ?? source` (or `subscriptionSource` for profile), preserving older API responses.
 Apple requests follow the deployed native, start, handoff and subscription verification contracts.
-Apple configuration and TestFlight acceptance remain rollout prerequisites.
 
 ## Negotiated gamification contract
 

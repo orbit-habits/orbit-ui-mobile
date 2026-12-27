@@ -3,7 +3,7 @@ import { buildClientTimeZoneHeaders } from '@orbit/shared'
 import { API } from '@orbit/shared/api'
 import { getToken } from './secure-store'
 import { useThrottleStore } from '@/stores/throttle-store'
-import { getAccountEventOrigin } from './account-event-origin'
+import { getAccountEventOrigin } from '@orbit/shared/query'
 
 const API_BASE = process.env.EXPO_PUBLIC_API_BASE ?? 'https://api.useorbit.org'
 

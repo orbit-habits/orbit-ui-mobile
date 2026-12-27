@@ -234,7 +234,7 @@ export function registerChromeLaunchHook(
   registerHook(async () => { await useBrowserLaunch(launchChrome(options)) }, CHROME_LAUNCH_HOOK_TIMEOUT_MS)
 }
 
-// WHY: page.goto and page.setContent take the page default timeout; CI job 132852684001 loaded the sweep page past 3000 ms, and a CPU-starved local render took 10.9 s for all its steps, so each setup step gets 10 s, under the 15 s case limit. https://github.com/orbit-habits/orbit-ui-mobile/actions/runs/43727552146/job/132852684001
+// WHY: page.goto and page.setContent share the page default timeout, so each setup step gets 10 s under the 15 s test budget on shared runners. https://playwright.dev/docs/api/class-page#page-set-default-timeout
 export const PAGE_SETUP_TIMEOUT_MS = 10_000
 
 export async function setUpPage<Result>(page: Page, interactionTimeout: number, setup: () => Promise<Result>): Promise<Result> {

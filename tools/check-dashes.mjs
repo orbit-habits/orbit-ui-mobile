@@ -12,7 +12,6 @@ const SKIP = [
   /(^|\/)node_modules\//,
   /(^|\/)\.git\//,
   /(^|\/)\.(claude|agents)\//,
-  /(^|\/)\.opencode\//,
   /(^|\/)dist\//,
   /(^|\/)coverage\//,
   /(^|\/)\.next\//,

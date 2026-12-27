@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useLocale, useTranslations } from 'next-intl'
 import {
+  buildUpgradeHref,
   getDateTimeFormat,
   buildProtectedDayLabels,
   buildStreakWeekDays,
@@ -177,7 +178,7 @@ export function StreakPage({ access }: Readonly<{ access: GamificationAccess }>)
   const gate = streakGate({ access, streak, state, back: plain, later, repaired, onRepaired: setRepaired, onLater: () => { if (streak.repair.isError) streak.repair.reset(); setLater(true) } })
   if (gate) return gate
   if (!access.available) {
-    return <MomentScreen bar={false} top={plain} scene={{ act: 'frost', options: { target: 'sky' } }} title={t('progressSun.lockTitle')} line={t('progressScreen.streak.lockedBody')} ways={<PillLink href="/upgrade?from=%2Fprogress">{t('progressScreen.streak.lockedAction')}</PillLink>}><Figures streak={streak} available={false} /></MomentScreen>
+    return <MomentScreen bar={false} top={plain} scene={{ act: 'frost', options: { target: 'sky' } }} title={t('progressSun.lockTitle')} line={t('progressScreen.streak.lockedBody')} ways={<PillLink href={buildUpgradeHref('/progress')}>{t('progressScreen.streak.lockedAction')}</PillLink>}><Figures streak={streak} available={false} /></MomentScreen>
   }
   const line = freeze.streakInfo ? resolveStreakOrbitLine({ repair: state, banked: freeze.streakFreezesAccumulated, ceiling: freeze.maxStreakFreezesAccumulated, daysUntilNextFreeze: freeze.daysUntilNextFreeze }) : null
   const main = (

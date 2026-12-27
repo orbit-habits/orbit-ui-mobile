@@ -12,7 +12,7 @@ import {
   dismissPendingNotificationDeleteNotice,
   retryFailedNotificationDelete,
   subscribePendingNotificationDeleteIds,
-} from '@/lib/pending-notification-deletes'
+} from '@orbit/shared/utils/pending-notification-deletes'
 
 function FailedDeleteToast({ notificationId }: Readonly<{ notificationId: string }>) {
   const { t } = useTranslation()

@@ -30,7 +30,7 @@ import { Bell, Calendar, Settings2 } from '@/components/ui/icons'
 
 export type GuidedFlow = ReturnType<typeof useGuidedHabitFlow>
 
-/** The inputs of every detail question: the same props the full form takes, so both views share one form state. */
+/** The inputs of every detail question in the guided habit flow. */
 export type GuidedHabitFields = Omit<HabitFormCommonProps<HabitFormHelpers, TagSelectionState, ReactNode>, 'formHelpers'> & HabitFlowAnswerFields & { onUpgrade: () => void }
 
 export type GuidedHabitFlowProps = SharedGuidedHabitFlowProps<HabitFormHelpers, GuidedHabitFields, ReactNode>

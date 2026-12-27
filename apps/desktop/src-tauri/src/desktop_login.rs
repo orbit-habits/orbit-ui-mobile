@@ -294,7 +294,7 @@ fn cookie_for_native_host(
 ) -> Result<tauri::webview::Cookie<'static>, String> {
     let mut native = cookie.clone();
     if native.domain().is_none() {
-        // WHY: Native cookie stores require an explicit exact host; an empty domain has no origin (#1964).
+        // WHY: Native cookie stores require an explicit exact host; an empty domain has no origin.
         native.set_domain(
             origin
                 .host_str()

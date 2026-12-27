@@ -44,7 +44,7 @@ The people, the habits and the numbers are examples. The app shows real data or 
 | `/terms`, `/privacy`, `/delete-account` | `terms`, `privacy`, `bye-how` |
 | The page that does not exist, and the system states | `lost`, `fault`, `offline`, `saved-off`, `slow`, `must-update`, `new-version`, `version-ready` |
 | The celebrations and the prompts that open over a screen | `party-*`, `rate`, `news`, `bring-*`, `invite-ask` |
-| The home screen widget of Android | `widget`, `widget-*` |
+| The home screen widgets | `widget`, `widget-*` |
 
 ## Change a drawing
 

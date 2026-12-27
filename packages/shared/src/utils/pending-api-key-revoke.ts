@@ -26,3 +26,7 @@ export function createPendingApiKeyRevoke(): PendingApiKeyRevokeStore {
     },
   }
 }
+
+const defaultPendingApiKeyRevoke = createPendingApiKeyRevoke()
+export const setPendingApiKeyRevoke = defaultPendingApiKeyRevoke.setPendingApiKeyRevoke
+export const takePendingApiKeyRevoke = defaultPendingApiKeyRevoke.takePendingApiKeyRevoke

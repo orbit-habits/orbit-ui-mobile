@@ -12,9 +12,8 @@ import {
   consumeApiKeyCreationGrant,
   hasApiKeyCreationGrant,
 } from '@/lib/step-up-storage'
-import { takePendingApiKeyRevoke } from '@/lib/pending-api-key-revoke'
 import { useAuthStore } from '@/stores/auth-store'
-import { activeApiKeys, getFriendlyErrorMessage, isApiKeyCreationChallengeRequired, prependCreatedApiKey } from '@orbit/shared/utils'
+import { activeApiKeys, getFriendlyErrorMessage, isApiKeyCreationChallengeRequired, prependCreatedApiKey, takePendingApiKeyRevoke } from '@orbit/shared/utils'
 
 import { useConfig } from '@/hooks/use-config'
 

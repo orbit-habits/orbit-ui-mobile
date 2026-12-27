@@ -2,7 +2,7 @@
 
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslations } from 'next-intl'
-import { plural } from '@/lib/plural'
+import { plural } from '@orbit/shared/utils/plural'
 import { useBulkCreateHabits } from '@/hooks/use-bulk-create-habits'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
 import { getAccountGeneration } from '@/lib/session-epoch'

@@ -56,7 +56,7 @@ ruleTester.run('no-decorative-glow', rule('no-decorative-glow'), {
     '<PillButton glow={false}>Save</PillButton>',
     'const ring = "shadow-[inset_0_0_0_1.5px_var(--primary)]"',
     '<div className="shadow-sm" />',
-    // The sanctioned shadows are pure greyscale occlusion (DESIGN.md "Shape, shadow, motion, icons"), so a
+    // The sanctioned shadows are pure greyscale occlusion (DESIGN.md), so a
     // hue is what separates a shadow from a glow - not which token produced it.
     'const shadow = { boxShadow: "0 1px 2px rgba(0,0,0,0.2)" }',
     'const sh2 = { boxShadow: "0 4px 16px rgba(0,0,0,.28)" }',
@@ -80,8 +80,7 @@ ruleTester.run('no-decorative-glow', rule('no-decorative-glow'), {
       code: '<div style={{ boxShadow: "0 0 60px color-mix(in srgb, var(--status-frozen) 40%, transparent)" }} />',
       errors: [{ messageId: 'noHandRolledGlow' }],
     },
-    // Shadow properties are read in ANY object now, not only a JSX `style`
-    // attribute, so the entire mobile StyleSheet surface is no longer invisible.
+    // Shadow properties are checked in any object literal, including mobile StyleSheet definitions.
     {
       code: 'const styles = StyleSheet.create({ orb: { boxShadow: "0 0 40px rgba(134,89,234,0.5)" } })',
       errors: [{ messageId: 'noHandRolledGlow' }],
@@ -1004,28 +1003,27 @@ typedTester.run('icon-size-grid', rule('icon-size-grid'), {
       code: "import { Check } from './icons'; export const a = <Check size={\"18\"} />",
       errors: [{ messageId: 'offGridIconSize' }],
     },
-    // round 2: the barrel alias
+    // barrel alias
     {
       code: "import { Check } from './icons'; const Icon = Check; export const a = <Icon size={22} />",
       errors: [{ messageId: 'offGridIconSize' }],
     },
-    // round 5: a lookup map indexed at render time
+    // lookup map indexed at render time
     {
       code: "import { Check, Trash2 } from './icons'; declare const key: 'a' | 'b'; const map = { a: Check, b: Trash2 }; const Icon = map[key]; export const el = <Icon size={18} />",
       errors: [{ messageId: 'offGridIconSize' }],
     },
-    // round 8: `as const` wraps the initializer in a TSAsExpression
+    // `as const` wraps the initializer in a TSAsExpression
     {
       code: "import { Check } from './icons'; declare const k: 'a'; const M = { a: Check } as const; const Icon = M[k]; export const el = <Icon size={22} />",
       errors: [{ messageId: 'offGridIconSize' }],
     },
-    // round 9: a descriptor array carrying the icon under a key
+    // descriptor array carrying the icon under a key
     {
       code: "import { Check } from './icons'; const CARDS = [{ key: 'a', icon: Check }]; const Icon = CARDS[0].icon; export const el = <Icon size={18} />",
       errors: [{ messageId: 'offGridIconSize' }],
     },
-    // round 10: the root identifier is the callback parameter, not the array. This is the hop
-    // that stopped the AST revision converging, and it needs no rule of its own here.
+    // callback parameter mapped from a descriptor array
     {
       code: "import { Check } from './icons'; const CARDS = [{ key: 'a', icon: Check }]; export const el = CARDS.map((card) => { const Row = card.icon; return <Row key={card.key} size={28} /> })",
       errors: [{ messageId: 'offGridIconSize' }],
@@ -1066,7 +1064,7 @@ ruleTester.run('no-pill-radius-on-static', rule('no-pill-radius-on-static'), {
   ],
   invalid: [
     { code: '<div className="rounded-full bg-surface">Pro</div>', errors: [{ messageId: 'pillOnStatic' }] },
-    // the canonical class builder in this repository, previously invisible to the scan
+    // class array builder
     {
       code: "const a = <div className={['rounded-full', tone].filter(Boolean).join(' ')}>Pro</div>",
       errors: [{ messageId: 'pillOnStatic' }],
@@ -1145,7 +1143,7 @@ ruleTester.run('max-button-words', rule('max-button-words'), {
       options: maxButtonWordsOptions,
     },
     {
-      code: '<div>\n{/* eslint-disable-next-line rule-to-test/max-button-words -- D69 deletes this surface. */}\n<PillButton>Open all insights</PillButton>\n</div>',
+      code: '<div>\n{/* eslint-disable-next-line rule-to-test/max-button-words -- fixture justification. */}\n<PillButton>Open all insights</PillButton>\n</div>',
       options: maxButtonWordsOptions,
     },
   ],

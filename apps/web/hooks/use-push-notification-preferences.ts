@@ -291,7 +291,7 @@ export async function unsubscribeFromPushNotifications(
 
 /**
  * Releases only the held account's endpoint. Cleanup has a deadline because it runs inside the cookie
- * lock, and uses a settling action failure mode instead of waiting for a UI reload (#994).
+ * lock, and uses a settling action failure mode instead of waiting for a UI reload.
  */
 export async function releasePushSubscription(accountId = getHeldAccountId()): Promise<void> {
   if (isDesktopPush()) {

@@ -448,7 +448,7 @@ export function discardCachedHabitSearches(queryClient: QueryClient): void {
 export function finalizeHabitMutation(
   queryClient: QueryClient,
   data: unknown,
-  error: Error | null,
+  _error: Error | null,
   options?: HabitInvalidationOptions,
 ): void {
   if (isQueuedResult(data)) {

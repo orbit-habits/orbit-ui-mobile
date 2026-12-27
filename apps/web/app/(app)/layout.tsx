@@ -1,5 +1,6 @@
 'use client'
 
+import { buildUpgradeHref } from '@orbit/shared/utils'
 import { useQueryClient } from '@tanstack/react-query'
 import { openCurrentProactiveItem } from '@/lib/proactive-item'
 import { readConversationEntry } from '@/lib/conversation-entry-query'
@@ -316,7 +317,7 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
     if (showCreateRefusal) setShowCreateRefusal(false)
     if (profile !== undefined && !hasProAccess && habitCountLoaded && totalHabitCount >= 10) {
       setRouteTransitionIntent('forward')
-      router.push(`/upgrade?from=${encodeURIComponent(pathname)}`)
+      router.push(buildUpgradeHref(pathname))
       return
     }
     setShowCreateModal(true)

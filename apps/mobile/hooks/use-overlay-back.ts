@@ -3,7 +3,7 @@ import { useOrbitScreenFocused } from '@/components/ui/orbit-screen-focus'
 import { registerOverlay, unregisterOverlay } from '@/lib/overlay-stack'
 
 /**
- * Registers a non-Modal blocking layer (level-up) in the shared overlay
+ * Registers a non-Modal blocking layer in the shared overlay
  * stack while it is active, so the root hardware-back handler dismisses the
  * top-most layer LIFO and returns true instead of falling through to
  * navigation. A layer on a screen that is not in front never takes the back

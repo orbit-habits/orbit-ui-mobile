@@ -11,7 +11,7 @@ internal class WidgetAccountState(
         clearCache: () -> Unit,
         repaint: () -> Unit
     ) {
-        // WHY: #1656 credential completion must follow older cards and include the replacement repaint.
+        // WHY: credential completion must follow older cards and include the replacement repaint.
         publisher.runAndWait {
             synchronized(lock) {
                 if (session == null || currentSession() != session) clearCache()

@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { Check, Search } from '@/components/ui/icons'
-import { plural } from '@/lib/plural'
+import { plural } from '@orbit/shared/utils/plural'
 import { getMoveParentRowAvailability, getMoveParentPickerRows, type MoveParentOption, type MoveParentPickerProps, type MoveParentRowProps } from '@orbit/shared/utils/move-parent'
 import { ErrorState } from '@/components/ui/error-state'
 import { Skeleton } from '@/components/ui/skeleton'

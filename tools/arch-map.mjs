@@ -29,9 +29,8 @@ dependency edges, i18n ownership, test coverage), architecture.html (a
 self-contained viewer that embeds the JSON so file:// works), and
 architecture.mmd (a Mermaid flowchart of the dependency graph).
 
-NONE of the three is committed (#470). Run this to produce them; the arch-map CI
-job generates twice, compares the two runs for determinism, and publishes them as
-a build artifact. architecture.json carries a provenance block whose
+None of the three is committed. Run this script to produce them locally.
+architecture.json carries a provenance block whose
 generatedFrom is a sha256 over the paths and contents of every input read,
 truncated to 12 hex, so a copy can be checked against the tree in front of you.
 

@@ -15,7 +15,7 @@ import { cancelScheduledFlush, clearCompactedCreatesForUndo } from '@/lib/offlin
 import * as offlineQueue from '@/lib/offline-queue'
 import { clearOfflineState } from '@/lib/offline-state'
 import { __setOrbitWidgetModuleForTests } from '@/lib/orbit-widget'
-import { resetPendingNotificationDeletesForTests } from '@/lib/pending-notification-deletes'
+import { resetPendingNotificationDeletesForTests } from '@orbit/shared/utils/pending-notification-deletes'
 import { applyPostHogGate, resetPostHogUser } from '@/lib/posthog'
 import { queryClient, setQueryCacheScope } from '@/lib/query-client'
 import { clearStepUpState } from '@/lib/step-up-storage'

@@ -1,3 +1,5 @@
+'use client'
+
 import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { createUseMenuState, type MenuStateHook } from '@orbit/shared/hooks'
 

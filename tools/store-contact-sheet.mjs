@@ -14,7 +14,7 @@ const USAGE = `usage: store-contact-sheet.mjs [--root <path>] [--out <dir>] [--i
 
   --root <path>    repository root (defaults to the parent of tools/)
   --images <dir>   store images (defaults to <root>/apps/mobile/store/images)
-  --out <dir>      output directory (defaults to ~/.ecliptic-build/shots), files store-<store>-<locale>.png
+  --out <dir>      output directory (defaults to ~/.orbit-build/shots), files store-<store>-<locale>.png
   --help, -h       print this usage and exit 0
 
 exit codes: 0 sheets written, 1 render failed, 2 usage error`
@@ -190,7 +190,7 @@ const main = async () => {
   }
   const root = resolve(options.root ?? join(dirname(fileURLToPath(import.meta.url)), ".."))
   try {
-    const written = await run({ root, images: resolve(options.images ?? join(root, "apps", "mobile", "store", "images")), out: resolve(options.out ?? join(homedir(), ".ecliptic-build", "shots")) })
+    const written = await run({ root, images: resolve(options.images ?? join(root, "apps", "mobile", "store", "images")), out: resolve(options.out ?? join(homedir(), ".orbit-build", "shots")) })
     for (const file of written) console.log(`store-contact-sheet: wrote ${file}`)
     return 0
   } catch (error) {

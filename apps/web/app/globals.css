@@ -149,7 +149,7 @@ select[aria-hidden="true"] {
   transition-timing-function: var(--motion-ease-standard), var(--ease-out);
 }
 
-/* WHY: only the innermost control under the pointer or finger paints a fill, so a surface lights from its body and never from any nested control (#2057). */
+/* WHY: only the innermost control under the pointer or finger paints a fill, so a surface lights from its body and never from any nested control. */
 
 .orbit-sheet-header {
   display: flex;
@@ -279,7 +279,7 @@ html [data-flow-screen] [data-pointer-focus]:focus-visible {
 }
 
 .orbit-sheet-close:active { background: var(--bg-hover); }
-/* WHY: the close presses its glyph and never the control, so its fill and its 48px target stay whole while pressed (orbit-habits/orbit-tickets#2096). */
+/* WHY: the close presses its glyph and never the control, so its fill and its 48px target stay whole while pressed. */
 @media (prefers-reduced-motion: no-preference) {
   .orbit-sheet-close:active > svg { scale: 0.96; }
 }
@@ -786,8 +786,6 @@ html [data-flow-screen] [data-pointer-focus]:focus-visible {
   /* Spacing rhythm (8px base grid) */
   --space-6: var(--orbit-space-24);
 
-  /* Composite transitions */
-
   /* Type scale */
   --fs-xs: 12px;
   --fs-sm: 14px;
@@ -831,8 +829,7 @@ html [data-flow-screen] [data-pointer-focus]:focus-visible {
 }
 
 /* ═══════════════════════════════════════════════════════
-   LIGHT MODE — pale canvas (handoff slate ramp), opaque white cards,
-   ink-alpha hairlines. Ships with every phase.
+   Light mode: pale canvas, opaque white cards, ink-alpha hairlines.
    ═══════════════════════════════════════════════════════ */
 :root.light, .light {
   --track-empty: #7E7E82;
@@ -927,11 +924,6 @@ button {
 }
 
 /* ═══════════════════════════════════════════════════════
-   KEYFRAME ANIMATIONS
-   All use transform/opacity only for GPU compositing
-   ═══════════════════════════════════════════════════════ */
-
-/* ═══════════════════════════════════════════════════════
    PRIMARY TAB SWITCH
    Every view transition in the app starts from the orbit-tab-page
    boundary, either a tab switch or the first mount of the shell
@@ -984,10 +976,6 @@ button {
     animation-duration: 0s !important;
   }
 }
-
-/* ═══════════════════════════════════════════════════════
-   SKELETON & LOADING
-   ═══════════════════════════════════════════════════════ */
 
 /* ═══════════════════════════════════════════════════════
    FORM ELEMENTS
@@ -1453,7 +1441,7 @@ button.chip:not(:disabled):active { background: var(--bg-hover); }
 }
 
 @media (forced-colors: active) {
-  /* WHY: a field that paints its own forced-colors perimeter must not also take the outline above (#950). */
+  /* WHY: a field that paints its own forced-colors perimeter must not also take the outline above. */
   :is(input, textarea)[data-focus-perimeter]:focus-visible,
   [data-focus-perimeter] :is(input, textarea):focus-visible {
     outline: none !important;
@@ -1529,11 +1517,7 @@ button.chip:not(:disabled):active { background: var(--bg-hover); }
 }
 
 /* ═══════════════════════════════════════════════════════
-   UTILITY CLASSES
-   ═══════════════════════════════════════════════════════ */
-
-/* ═══════════════════════════════════════════════════════
-   PROSE / MARKDOWN (DescriptionViewer)
+   PROSE / MARKDOWN
    ═══════════════════════════════════════════════════════ */
 
 .prose-orbit {

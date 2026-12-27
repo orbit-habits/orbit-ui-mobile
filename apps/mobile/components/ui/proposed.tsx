@@ -2,13 +2,26 @@ import {
   PROPOSED_RADIUS,
   type ProposedProps,
 } from '@orbit/shared/contracts/blocks'
-import { tintProposedChildren, type ProposedTintAdapter } from './proposed-tint'
-import { cloneElement, Fragment } from 'react'
+import {
+  createTintProposedChildren,
+  type ProposedTintAdapter,
+  type ProposedTintElementProps,
+} from '@orbit/shared/utils'
+import { Children, cloneElement, Fragment, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { Pressable, StyleSheet, Text, TextInput, type StyleProp, type TextStyle, View } from 'react-native'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
 
-function createTintAdapter(color: string): ProposedTintAdapter {
+type MobileProposedElement = ReactElement<ProposedTintElementProps<ReactNode>>
+type MobileProposedTintAdapter = ProposedTintAdapter<ReactNode, MobileProposedElement>
+
+const tintProposedChildren = createTintProposedChildren<ReactNode, MobileProposedElement>({
+  isElement: isValidElement,
+  mapChildren: (nested, visit) => Children.map(nested, visit),
+  cloneWithChildren: (child, nested) => cloneElement(child, { children: nested }),
+})
+
+function createTintAdapter(color: string): MobileProposedTintAdapter {
   return {
     wrapText(child) {
       return <Text style={{ color }}>{child}</Text>
@@ -32,7 +45,7 @@ function createTintAdapter(color: string): ProposedTintAdapter {
   }
 }
 
-const mountedAdapter: ProposedTintAdapter = {
+const mountedAdapter: MobileProposedTintAdapter = {
   wrapText: (child) => child,
   visitElement: (child) => (createTintAdapter('').visitElement(child).kind === 'recurse' ? { kind: 'recurse' } : { kind: 'keep' }),
 }

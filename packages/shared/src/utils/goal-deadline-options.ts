@@ -18,7 +18,7 @@ export function resolveYearEndDeadline(now: Date, timeZone: string | null | unde
   return `${getAccountDay(now, timeZone).slice(0, 4)}-12-31`
 }
 
-/** The deadline a quick option saves: an empty string for no deadline, the same value the current form sends. */
+/** The deadline a quick option saves, or an empty string for no deadline. */
 export function resolveGoalDeadlineChoice(choice: GoalDeadlineChoice, now: Date, timeZone: string | null | undefined): string {
   if (choice === 'monthEnd') return resolveMonthEndDeadline(now, timeZone)
   if (choice === 'yearEnd') return resolveYearEndDeadline(now, timeZone)

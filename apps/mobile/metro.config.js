@@ -15,7 +15,7 @@ const config = getDefaultConfig(__dirname);
 config.watchFolders = Array.from(new Set([monorepoRoot, realMonorepoRoot]));
 
 // Pin the server root to the app directory so Metro resolves the entry file
-// relative to apps/mobile, not the monorepo root (C:\orbit).
+// relative to apps/mobile, not the monorepo root.
 // Without this, @expo/config's getMetroServerRoot walks up to the workspace
 // root and entry-file resolution fails in release builds.
 // The dev server keeps the monorepo root: it serves each lazy `import()` as a bundle URL

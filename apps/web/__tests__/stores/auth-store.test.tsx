@@ -25,7 +25,7 @@ import {
   queuePendingNotificationDelete,
   resetPendingNotificationDeletesForTests,
   retryFailedNotificationDelete,
-} from '@/lib/pending-notification-deletes'
+} from '@orbit/shared/utils/pending-notification-deletes'
 
 const PINNED_TEST_TIME = new Date('2026-09-12T09:00:00.000Z')
 vi.setSystemTime(PINNED_TEST_TIME)

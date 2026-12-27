@@ -15,7 +15,7 @@ import {
   applyServerActionFailure,
   runServerAction,
 } from '@/lib/client-action'
-import { setAccountEventOrigin } from '@/lib/account-event-origin'
+import { setAccountEventOrigin } from '@orbit/shared/query'
 import { UpdateAvailableBanner } from '@/components/ui/update-available-banner'
 import { useVersionGateStore } from '@/stores/version-gate-store'
 

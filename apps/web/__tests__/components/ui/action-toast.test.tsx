@@ -5,7 +5,7 @@ import { AppToastHost } from '@/components/ui/app-toast-host'
 import { FlowScreen } from '@/components/ui/flow-screen'
 import { Toast } from '@/components/ui/toast'
 import { NotificationDeleteNotice } from '@/components/navigation/notification-delete-notice'
-import { getPendingNotificationDeleteIdsSnapshot, queuePendingNotificationDelete, resetPendingNotificationDeletesForTests } from '@/lib/pending-notification-deletes'
+import { getPendingNotificationDeleteIdsSnapshot, queuePendingNotificationDelete, resetPendingNotificationDeletesForTests } from '@orbit/shared/utils/pending-notification-deletes'
 import { NavigationHistoryTracker } from '@/components/navigation/navigation-history-tracker'
 import { useAppToastStore } from '@/stores/app-toast-store'
 

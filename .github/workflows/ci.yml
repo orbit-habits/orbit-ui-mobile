@@ -46,7 +46,7 @@ jobs:
           if-no-files-found: error
           overwrite: true
           retention-days: 7
-      # The build writes a type file for each page and route. `next typegen` in the job `type-check` writes less, so only this check sees a wrong page export.
+      # The production build writes route types for every page and route handler, catching invalid page exports that typegen alone does not.
       - name: Type check of the build
         working-directory: apps/web
         run: |

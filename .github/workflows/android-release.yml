@@ -62,7 +62,7 @@ permissions:
   checks: read
 
 concurrency:
-  group: android-design-release-${{ inputs.track == 'internal' && 'staging' || 'production' }}
+  group: android-release-${{ inputs.track == 'internal' && 'staging' || 'production' }}
   cancel-in-progress: false
 
 jobs:
@@ -132,7 +132,7 @@ jobs:
             exit 1
           fi
           if [ "$RELEASE_TRACK" = open ]; then
-            echo "::error::The app is on the production track since 2026-12-22, so a release to open reaches nobody. Use production" >&2
+            echo "::error::The app is on the production track, so a release to open reaches nobody. Use production" >&2
             exit 1
           fi
       - uses: actions/checkout@v7
@@ -190,11 +190,8 @@ jobs:
           done
 
       # Google Play's API track names differ from this workflow's user-facing track
-      # input: "open" testing is the beta track. eas.json's submit profiles
-      # held that mapping; keep it in one explicit
-      # place now that the upload talks to the Play Developer API directly. Resolved
-      # here rather than next to the upload so an unmappable track fails in seconds
-      # instead of after the ~15 minute Gradle build.
+      # input ("open" testing is the beta track). Resolve it before the Gradle build
+      # so an unknown track fails immediately.
       - name: Resolve Google Play track
         shell: bash
         env:
@@ -215,12 +212,9 @@ jobs:
           echo "PLAY_TRACK=${play_track}" >> "${GITHUB_ENV}"
           echo "Release track ${RELEASE_TRACK} uploads to the Google Play ${play_track} track."
 
-      # The isolated node_modules copy + Expo prebuild + a full Gradle release
-      # bundle (with Sentry sourcemaps) overrun the ~14 GB free on ubuntu-latest,
-      # crashing the runner with "No space left on device" mid-build:
-      # https://github.com/orbit-habits/orbit-ui-mobile/actions/runs/29030329772
-      # Reclaim the unused preinstalled toolchains, but keep the Android SDK this
-      # build depends on (android: false).
+      # Expo prebuild and a full Gradle release bundle with Sentry sourcemaps
+      # exceed the default free space on ubuntu-latest. Reclaim unused preinstalled
+      # toolchains while keeping the Android SDK (android: false).
       - name: Free disk space for the Android release build
         uses: jlumbroso/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6 # v2.0.0
         with:
@@ -501,12 +495,8 @@ jobs:
       - name: Write the news of this version for Google Play
         run: node tools/google-play-listing.mjs --news "$RUNNER_TEMP/play-news"
 
-      # Uploads straight to the Play Developer API. eas-cli submit routed the AAB
-      # through Expo's GCS bucket and sent the Play service account key to Expo's
-      # backend to make this same androidpublisher call, which put a third party and
-      # an Expo account (EXPO_TOKEN) on the release path for no capability gained.
-      # Pinned to the v1.1.5 commit: this step handles the Play signing credential,
-      # and a floating tag would let an upstream retag change what runs here.
+      # Upload directly to the Play Developer API. Pinned to the v1.1.5 commit
+      # because this step handles the Play signing credential.
       - name: Submit build to Google Play
         uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
         with:

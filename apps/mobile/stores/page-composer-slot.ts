@@ -2,7 +2,7 @@ import { useLayoutEffect } from 'react'
 import { create } from 'zustand'
 
 /** Where the message field of the page of one habit or one goal stands: `shell` is the field pinned at the bottom of the window, `none` is a page with nothing to talk about. */
-export type PageComposerSlot = 'shell' | 'page' | 'none'
+export type PageComposerSlot = 'shell' | 'none'
 
 export const usePageComposerSlot = create<{ slot: PageComposerSlot; setSlot: (slot: PageComposerSlot) => void }>((set) => ({ slot: 'shell', setSlot: (slot) => set({ slot }) }))
 

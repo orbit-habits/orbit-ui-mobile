@@ -91,7 +91,6 @@
     "markRead": "Mark {title} as read",
     "deleteAll": "Delete all",
     "deleteAllAction": "Delete",
-    "deleteAllConfirmTitle": "Delete all alerts?",
     "deleteAllConfirmDescription": "{count, plural, one {The alert leaves the list.} other {All # alerts leave the list.}} There is no way to undo this.",
     "delete": "Delete",
     "deleteNotification": "Delete: {title}",
@@ -732,7 +731,6 @@
     "emptyGeneral": "No undated tasks yet",
     "sectionLabel": "Habits",
     "frequencyFilter": "Filter by frequency",
-    "closeSearch": "Close search",
     "showCompleted": "Show completed",
     "showCompletedMenu": "Show completed",
     "collapseAll": "Collapse all",
@@ -1133,7 +1131,6 @@
       "reminders": "Reminders",
       "askAiSeedDefault": "How am I doing with my habit \"{title}\"? Give me your read and one tip to improve.",
       "orbit": {
-        "loadError": "I could not load this habit.",
         "slippingLine": "This habit has slowed down. A new date might fit it better.",
         "turns": {
           "day": "{done, plural, one {You did this on # of the last 7 days.} other {You did this on # of the last 7 days.}}",
@@ -1389,7 +1386,6 @@
       "allDay": "All-day",
       "noSetTime": "No set time",
       "now": "Now",
-      "empty": "Nothing scheduled",
       "moreLabel": "{count} more"
     },
     "status": {
@@ -1426,8 +1422,7 @@
       "monthEmpty": "Nothing planned in {month}.",
       "monthFuture": "This month has not arrived yet.",
       "askDay": "Tell me about {date} in my calendar.",
-      "askMonth": "Tell me about {month} in my calendar.",
-      "loadError": "I could not load your calendar."
+      "askMonth": "Tell me about {month} in my calendar."
     },
     "title": "Google Calendar",
     "fetchingEvents": "Fetching your calendar events...",
@@ -1527,7 +1522,6 @@
     "habitSuggestions": {
       "title": "Habit ideas",
       "add": "Add",
-      "edit": "Edit",
       "tweak": "Tweak",
       "swap": "Swap",
       "addNamed": "Add {name}",
@@ -1638,7 +1632,6 @@
       "title": "Ideas",
       "loadError": "The ideas did not open. Try again.",
       "browse": "Browse ideas",
-      "back": "Back to conversation",
       "search": "Search ideas",
       "searchQuestion": "Which idea are you looking for?",
       "forYou": "For you now",
@@ -3204,7 +3197,6 @@
       "year": "This was your year"
     },
     "periodGroup": "Period",
-    "periodQuestion": "Which period do you want to see?",
     "start": "Start",
     "close": "Close Wrapped",
     "next": "Continue",
@@ -3255,11 +3247,6 @@
       }
     },
     "player": {
-      "eyebrow": {
-        "week": "Closing the week",
-        "month": "Closing the month",
-        "year": "Closing the year"
-      },
       "window": {
         "week": "This week so far",
         "month": "The last 30 days",
@@ -4831,7 +4818,6 @@
     "shareTitle": "Orbit data export"
   },
   "aiDisclosure": {
-    "isAiLabel": "AI",
     "notMedicalAdvice": "Orbit is AI and can be wrong. This is not medical or professional advice."
   },
   "milestoneShare": {
@@ -4864,19 +4850,15 @@
   "celebration": {
     "close": "Close",
     "streak": {
-      "eyebrow": "Streak",
       "line": "{count, plural, one {Your streak reached # day.} other {Your streak reached # days.}}"
     },
     "goal": {
-      "eyebrow": "Goal",
       "line": "You completed the goal \"{name}\"."
     },
     "level": {
-      "eyebrow": "Level",
       "line": "You reached level {level}."
     },
     "day": {
-      "eyebrow": "Today",
       "line": "{count, plural, =0 {The day is complete.} one {You did the habit for today.} other {You did all # habits for today.}}"
     }
   },

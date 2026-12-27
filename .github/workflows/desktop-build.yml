@@ -1,7 +1,7 @@
 name: Desktop Build
 
 on:
-  # A main run compiles all four targets and saves the Rust compile caches that pull requests read.
+  # A main run compiles all four targets and saves the Rust compile caches.
   push:
     branches: [main]
     paths:
@@ -21,8 +21,7 @@ permissions:
   contents: read
 
 jobs:
-  # Every run compiles all four targets. A pull request compiles only when the shell or this workflow changed,
-  # and a pass recorded for the same inputs skips the compile.
+  # Compiles all four targets unless a pass already exists for these shell inputs on push.
   plan:
     name: Plan desktop build
     runs-on: ubuntu-latest
@@ -40,7 +39,7 @@ jobs:
         run: echo "value=desktop-build-pass-v1-${{ hashFiles('apps/desktop/**', '!apps/desktop/**/*.md', '.github/workflows/desktop-build.yml') }}" >> "$GITHUB_OUTPUT"
       - name: Look up a pass for these shell inputs
         id: pass
-        if: github.event_name == 'pull_request'
+        if: github.event_name != 'workflow_dispatch'
         uses: actions/cache/restore@v6
         with:
           path: .ci-pass/desktop-macos
@@ -52,13 +51,7 @@ jobs:
           PASS_HIT: ${{ steps.pass.outputs.cache-hit }}
         run: |
           set -euo pipefail
-          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
-            echo 'run=true' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          git diff --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/desktop-paths.txt"
-          # WHY: one awk reads the whole file. A grep pipe into a grep that stops at its first match dies of SIGPIPE under pipefail.
-          if awk '/^apps\/desktop\/|^\.github\/workflows\/desktop-build\.yml$/ && !/\.md$/ { found = 1 } END { exit !found }' "$RUNNER_TEMP/desktop-paths.txt" && [ "${PASS_HIT:-}" != true ]; then
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [ "${PASS_HIT:-}" != true ]; then
             echo 'run=true' >> "$GITHUB_OUTPUT"
           else
             echo 'run=false' >> "$GITHUB_OUTPUT"
@@ -91,7 +84,7 @@ jobs:
       - name: Point the Windows App SDK download cache
         if: runner.os == 'Windows'
         run: echo "ORBIT_WINDOWS_DOWNLOAD_CACHE=$RUNNER_TEMP/windows-app-sdk-downloads" >> "$GITHUB_ENV"
-      # About 200 MB per target: main saves it, and a pull request only reads it.
+      # About 200 MB per target: saved on main and restored on subsequent builds.
       - name: Cache Windows App SDK downloads
         id: windows-downloads
         if: runner.os == 'Windows'
@@ -115,7 +108,7 @@ jobs:
           # One key per target. This job is its only writer: Desktop Installed Acceptance and Desktop Release only read it.
           shared-key: desktop-${{ matrix.target }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      # Checks and the web jsdom shards of Unit Tests prove the desktop types and the web bridge on every pull request.
+      # Suites proves the desktop types and the web bridge.
       - name: Test the desktop shell
         run: npm run test -w @orbit/desktop
       - name: Test native context on the runner host

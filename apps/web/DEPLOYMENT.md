@@ -6,12 +6,7 @@ The image lives at `ghcr.io/<owner>/orbit-web`, where `<owner>` is the lowercase
 
 ## Negotiated habit rankings
 
-Deploy the API's `habitRanking` producer and `/api/chat/habit-ranking` paging and refresh endpoint
-before releasing clients that advertise that part kind. Release the paired web and Android
-renderers with shared validation and action support. Run the ranking cases in the Orbit capability
-evaluation against the deployed producer before activation, including calendar-month windows,
-complete multi-page results, stale cursors, exact-query refresh and legacy clients without the kind.
-Android text and TalkBack acceptance requires a device; hermetic web or Yoga checks do not replace it.
+Clients advertise `habitRanking` in `partKinds` and page or refresh results through `/api/chat/habit-ranking` with shared validation and action support. Android text and TalkBack acceptance requires a device; hermetic web or Yoga checks do not replace it.
 
 To stop new ranking emission, remove only `habitRanking` from carrying clients' advertised
 `partKinds`. Retain its parser and both registries so historical valid answers remain readable.
@@ -20,7 +15,7 @@ refresh retain the producer's `habit_ranking_query` telemetry and send no names 
 
 ## GitHub settings
 
-In repository **Settings > Secrets and variables > Actions**, set the repository secrets `SMOKE_TEST_EMAIL` and `SMOKE_TEST_CODE`. The smoke credentials must belong to the dedicated production smoke account. Set `STAGING_SMOKE_TEST_EMAIL` and `STAGING_SMOKE_TEST_CODE` in the same Actions secret screen for a dedicated staging account whose code is seeded through the staging API `TEST_ACCOUNTS` configuration. The release refuses missing staging credentials; production credentials are not reused. In **Settings > Environments**, restrict both `production` and `staging` to deployments from `main` and leave required reviewers empty. Both environments hold their own `RENDER_API_KEY` secret. Dispatch every web release with `--ref main`; staging can still build the branch selected by the workflow input. The Android internal track uses `android-internal` so it can build its selected branch without entering the web staging environment. After both web release paths succeed and `/api/health` reports their selected commits, delete the repository secret `RENDER_API_KEY` from **Settings > Secrets and variables > Actions**. Set these repository variables:
+In repository **Settings > Secrets and variables > Actions**, set the repository secrets `SMOKE_TEST_EMAIL` and `SMOKE_TEST_CODE`. The smoke credentials must belong to the dedicated production smoke account. Set `STAGING_SMOKE_TEST_EMAIL` and `STAGING_SMOKE_TEST_CODE` in the same Actions secret screen for a dedicated staging account whose code is seeded through the staging API `TEST_ACCOUNTS` configuration. The release refuses missing staging credentials; production credentials are not reused. In **Settings > Environments**, restrict both `production` and `staging` to deployments from `main` and leave required reviewers empty. Both environments hold their own `RENDER_API_KEY` secret. Dispatch every web release with `--ref main`; staging can still build the branch selected by the workflow input. The Android internal track uses `android-internal` so it can build its selected branch without entering the web staging environment. Set these repository variables:
 
 | Variable | Purpose |
 | --- | --- |
@@ -41,7 +36,7 @@ These `NEXT_PUBLIC_*` values are embedded during the image build. Set server-onl
 
 Keep automatic deploys disabled on both Render services; releases use explicit digest deployments.
 
-In **Settings > Branches > main > Branch protection**, remove the retired `Post-deploy smoke (required)` check if it is listed as required. The production smoke suite now runs as the final job of the manual release workflow and fails that run when a core flow fails.
+The production smoke suite runs as the final job of the manual release workflow and fails that run when a core flow fails.
 
 
 ## Workflows
@@ -54,7 +49,7 @@ A release build restores a missing copy before it builds, and records the restor
 
 Publishing with the repository's `GITHUB_TOKEN` automatically links the new package to this repository. In **<owner> > Packages > orbit-node-base > Package settings > Manage Actions access**, confirm `orbit-ui-mobile` has **Write** access. The refresh publishes with it, and each release build pulls with it. If access is absent, add that repository with **Write** access. A successful refresh and a successful release build prove the grant. No personal token is needed. See GitHub's [workflow package access](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility#ensuring-workflow-access-to-your-package) documentation. GitHub's [package billing](https://docs.github.com/en/billing/concepts/product-billing/github-packages#package-downloads-by-github-actions) documentation states that downloads authenticated with `GITHUB_TOKEN` do not count against package data transfer usage, so shared runner IPs do not consume an anonymous ECR allowance.
 
-Web releases use `release.yml` through `workflow_dispatch` from `main`. Choose `production` for `main`, or `staging` and enter the branch to release. Pass the planned full commit SHA through `sha`; staging requires it, while production defaults to the dispatch commit if it is omitted. The workflow verifies checkout identity and selected-branch ancestry, builds with the matching repository `NEXT_PUBLIC_*` variables, and pushes the image. Production refuses any other source branch. Both release adapters require successful PR Tests and Guards push or `workflow_dispatch` runs and their checks on the selected SHA before building. Pull request runs test a merge result and cannot admit a release of the feature head. Web builds require the selected environment's browser Sentry DSN and `NEXT_PUBLIC_APPLE_CLIENT_ID` variable, and Android validates `EXPO_PUBLIC_SENTRY_DSN` and `EXPO_PUBLIC_APPLE_CLIENT_ID`. Staging runs the smoke suite against the healthy selected commit and records a successful `web-staging-smoke` status on that SHA only after a pass. Immediately before staging smoke signs in, the release polls `${STAGING_NEXT_PUBLIC_EVENT_API_BASE%/}/health` for HTTP 200 and `Healthy` for up to five minutes, with bounded requests, to wake the free API instance before authentication starts. A new staging attempt first marks that context pending so an older pass cannot admit a failed retry. Production requires both that smoke status and healthy staging at the selected commit unless `force_unstaged` is enabled with a non-empty `override_reason`. Both admission steps record that reason in the run summary. Each target uses its own environment's Render API key. Each release job deploys the selected digest and waits for that deploy to reach `live` before checking `/api/health` and recording a GitHub Deployment. Production checks both the service URL and public host; staging checks the public staging URL. For `production`, the post-deploy smoke job still runs and uploads its Playwright report. Tests and Guards run automatically on pushes to `main` and on pull requests. For a branch-selected staging or internal release, dispatch `test.yml` and `guards.yml` on that branch in **Actions > PR Tests / Guards > Run workflow**, wait for both runs to succeed on the selected SHA, then rerun the release. Push and dispatch runs retain separate concurrency groups per SHA.
+Web releases use `release.yml` through `workflow_dispatch` from `main`. Choose `production` for `main`, or `staging` and enter the branch to release. Pass the planned full commit SHA through `sha`; staging requires it, while production defaults to the dispatch commit if it is omitted. The workflow verifies checkout identity and selected-branch ancestry, builds with the matching repository `NEXT_PUBLIC_*` variables, and pushes the image. Production refuses any other source branch. Both release adapters require successful Main suites (`test.yml`) and Guards (`guards.yml`) push or `workflow_dispatch` runs and their checks on the selected SHA before building. Pull request runs test a merge result and cannot admit a release of the feature head. Web builds require the selected environment's browser Sentry DSN and `NEXT_PUBLIC_APPLE_CLIENT_ID` variable, and Android validates `EXPO_PUBLIC_SENTRY_DSN` and `EXPO_PUBLIC_APPLE_CLIENT_ID`. Staging runs the smoke suite against the healthy selected commit and records a successful `web-staging-smoke` status on that SHA only after a pass. Immediately before staging smoke signs in, the release polls `${STAGING_NEXT_PUBLIC_EVENT_API_BASE%/}/health` for HTTP 200 and `Healthy` for up to five minutes, with bounded requests, to wake the free API instance before authentication starts. A new staging attempt first marks that context pending so an older pass cannot admit a failed retry. Production requires both that smoke status and healthy staging at the selected commit unless `force_unstaged` is enabled with a non-empty `override_reason`. Both admission steps record that reason in the run summary. Each target uses its own environment's Render API key. Each release job deploys the selected digest and waits for that deploy to reach `live` before checking `/api/health` and recording a GitHub Deployment. Production checks both the service URL and public host; staging checks the public staging URL. For `production`, the post-deploy smoke job still runs and uploads its Playwright report. Main suites and Guards run automatically on pushes to `main`. For a branch-selected staging or internal release, dispatch `test.yml` and `guards.yml` on that branch in **Actions > Main suites / Guards > Run workflow**, wait for both runs to succeed on the selected SHA, then rerun the release. Push and dispatch runs retain separate concurrency groups per SHA.
 
 If `RENDER_WEB_SERVICE_ID` is absent during the first production release, the workflow pushes the image, records its digest in the job summary, and fails with the missing service ID. Create the production image-backed Render service from that digest, then set `RENDER_WEB_SERVICE_ID` in **Settings > Secrets and variables > Actions > Variables** and rerun the release. The service's existence and a successful release with a matching health commit prove the setting took effect.
 
@@ -77,8 +72,7 @@ The image must exist under the new path before step 2. Render fetches the image 
 ## Streaming shutdown
 
 Terraform owns the production web shutdown delay: `render_web_service.production_web` in
-`orbit-api` `infra/production.tf` sets `max_shutdown_delay_seconds = 300`. Apply that resource
-before the next production web release. Read back `GET /v1/services/{serviceId}` for `orbit-web`;
+`orbit-api` `infra/production.tf` sets `max_shutdown_delay_seconds = 300`. Read back `GET /v1/services/{serviceId}` for `orbit-web`;
 `serviceDetails.maxShutdownDelaySeconds` must be the number `300`. The production release
 workflow checks that value before requesting a deploy and fails if the read fails or the value
 is missing or different. It reports the Terraform resource to apply and never writes the setting.
@@ -92,7 +86,6 @@ The standalone image runs Node directly. Next.js handles SIGTERM by closing the 
 waiting for active responses, then closing its runtime. Keep `NEXT_MANUAL_SIG_HANDLE` unset so
 Next.js retains this handler. Streams that exceed the platform window can still be interrupted;
 failed sends retain the original composer draft and require an explicit Retry on web and Android.
-Automatic resend requires the API idempotency contract tracked by #1675.
 
 PostHog's `/ingest` route streams through a Route Handler instead of Next.js's external
 rewrite proxy. Static SDK and `/array` configuration requests use the US asset host; all
@@ -115,12 +108,6 @@ If `rewrites()` later returns an object, Sentry prepends the rewrite to `beforeF
 the handler. Then the rewrite sends the session cookies and the `proxy.ts` request headers to
 Sentry again.
 
-## Focused read block rollout
+## Focused read blocks
 
-Deploy #1616's API contracts before shipping the client advertisement for `periodTotal`,
-`periodComparison`, dated habit lists and habit history. Verify the carrying context advertises
-only its paired renderers. `POST /api/chat/reads/refresh` must accept the saved signed query token
-and return that query's kind, snapshot and read metadata; signed paging must retain its revision.
-Historical replies without optional read metadata remain readable. No minimum client version
-change is needed. Roll back the carrying client or remove new-kind advertisement to stop new
-period cards. The existing lazy conversation import keeps these renderers out of Today loading.
+Carrying contexts advertise `periodTotal`, `periodComparison`, dated habit lists and habit history alongside their paired renderers. `POST /api/chat/reads/refresh` accepts the saved signed query token and returns that query's kind, snapshot and read metadata; signed paging retains its revision. Historical replies without optional read metadata remain readable. No minimum client version change is needed. Roll back the carrying client or remove new-kind advertisement to stop new period cards. The lazy conversation import keeps these renderers out of Today loading.

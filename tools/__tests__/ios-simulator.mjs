@@ -33,7 +33,7 @@ const phone = (udid, state) => ({
   state, name: "iPhone Duo",
 })
 
-const OWNER = "thomasluizon"
+const OWNER = "orbit-habits"
 
 function exercise(label, scenario = {}, argumentsList = [], callerEnvironment = {}, owner = OWNER) {
   const checkout = join(root, "ios-simulator", label)

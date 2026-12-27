@@ -61,7 +61,7 @@ export async function ensureNsisTools(toolsDirectory: string, dependencies: Nsis
 function extractZip(archive: Buffer, destination: string) {
   const file = join(destination, 'archive.zip')
   writeFileSync(file, archive)
-  // WHY: Git Bash puts GNU tar first on PATH, and only the Windows bsdtar reads a zip file: https://github.com/thomasluizon/orbit-ui-mobile/pull/2391
+  // WHY: Git Bash puts GNU tar first on PATH, and only the Windows bsdtar reads a zip file: https://github.com/orbit-habits/orbit-ui-mobile/pull/2391
   const result = spawnSync(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe'), ['-xf', file, '-C', destination], { encoding: 'utf8' })
   if (result.status !== 0) throw new Error(`Cannot extract ${file}: ${result.stderr || result.error?.message}`)
   rmSync(file)

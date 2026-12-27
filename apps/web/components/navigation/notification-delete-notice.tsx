@@ -12,7 +12,7 @@ import {
   dismissPendingNotificationDeleteNotice,
   retryFailedNotificationDelete,
   subscribePendingNotificationDeleteIds,
-} from '@/lib/pending-notification-deletes'
+} from '@orbit/shared/utils/pending-notification-deletes'
 import { onFirstInput } from '@/lib/first-input'
 import { loadToast } from '@/lib/load-toast'
 

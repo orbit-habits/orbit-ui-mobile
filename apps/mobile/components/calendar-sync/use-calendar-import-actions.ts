@@ -10,7 +10,7 @@ import {
   createHabitsInChunks,
   getFriendlyErrorMessage,
 } from '@orbit/shared/utils'
-import { plural } from '@/lib/plural'
+import { plural } from '@orbit/shared/utils/plural'
 import { startMobileGoogleAuth } from '@/lib/google-auth'
 import { getAccountGeneration } from '@/lib/session-epoch'
 import { allowGoogleErrorLogin } from '@/lib/google-auth-callback'

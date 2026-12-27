@@ -1,4 +1,4 @@
-// The one host rule of the home-screen widgets: a widget fetches from the API that its own build signs in on (#2714).
+// The one host rule of the home-screen widgets: a widget fetches from the API that its own build signs in on.
 const STAGING_API = 'https://api-staging.useorbit.org'
 const PRODUCTION_API = 'https://api.useorbit.org'
 

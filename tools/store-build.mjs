@@ -6,7 +6,7 @@ import { homedir, tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 
-const DEFAULT_WORKTREE = join(homedir(), ".ecliptic-build", "wt", "orbit-store-ui-capture")
+const DEFAULT_WORKTREE = join(homedir(), ".orbit-build", "wt", "orbit-store-ui-capture")
 const DEFAULT_API = "http://127.0.0.1:5055"
 const DEVELOPER_DIR = "/Applications/Xcode.app/Contents/Developer"
 const PLIST_BUDDY = "/usr/libexec/PlistBuddy"

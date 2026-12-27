@@ -19,29 +19,6 @@ exit codes: 0 no banned gradients or spinners, 1 banned gradient or spinner foun
 const SOURCE_EXTENSIONS = new Set([".cjs", ".css", ".js", ".jsx", ".mjs", ".ts", ".tsx"])
 const SKIPPED_DIRECTORIES = new Set([".expo", ".next", "coverage", "dist", "node_modules"])
 
-const allowlist = new Map([
-  [
-    "apps/web/components/calendar/calendar-agenda-view.tsx",
-    {
-      gradientLines: [
-        /^\s*backgroundImage:\s*'linear-gradient\(var\(--bg-card\), var\(--bg-card\)\)',\s*$/,
-        /^\s*'repeating-linear-gradient\(to bottom, var\(--hairline\) 0, var\(--hairline\) 1px, transparent 1px, transparent '\s*\+\s*$/,
-      ],
-      reason: "The flat card layer makes pinned panes opaque, and the repeating gradient draws structural hour hairlines.",
-    },
-  ],
-  [
-    "apps/web/components/calendar/calendar-time-grid.tsx",
-    {
-      gradientLines: [
-        /^\s*backgroundImage:\s*'linear-gradient\(var\(--bg-card\), var\(--bg-card\)\)',\s*$/,
-        /^\s*'repeating-linear-gradient\(to bottom, var\(--hairline\) 0, var\(--hairline\) 1px, transparent 1px, transparent '\s*\+\s*$/,
-      ],
-      reason: "The flat card layer makes pinned panes opaque, and the repeating gradient draws structural hour hairlines.",
-    },
-  ],
-])
-
 function parseArguments(argv) {
   let repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..")
   for (let index = 0; index < argv.length; index += 1) {
@@ -81,10 +58,6 @@ function collectSourceFiles(directory) {
 
 function normalizedRelativePath(repositoryRoot, file) {
   return relative(repositoryRoot, file).replaceAll("\\", "/")
-}
-
-function isAllowedGradientLine(path, line) {
-  return allowlist.get(path)?.gradientLines?.some((pattern) => pattern.test(line)) ?? false
 }
 
 /**
@@ -133,7 +106,7 @@ function inspectFile(repositoryRoot, file) {
 
   lines.forEach((line, index) => {
     const lineNumber = index + 1
-    if (/(?:repeating-)?(?:linear|radial|conic)-gradient\s*\(/i.test(line) && !isAllowedGradientLine(path, line)) {
+    if (/(?:repeating-)?(?:linear|radial|conic)-gradient\s*\(/i.test(line)) {
       violations.push(`${path}:${lineNumber}: decorative gradient function`)
     }
     if (/\b(?:GradientTop|gradientHeader(?:From|To)?)\b|--gradient-header\b/.test(line)) {

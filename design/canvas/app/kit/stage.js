@@ -1,5 +1,5 @@
 // One WebGL renderer draws every scene of a page. Each scene copies its frame to its own 2D canvas, so a page holds many
-// scenes with one context. A scene is a pure function of time, so the film renderer and the page draw the same frame.
+// scenes with one context. A scene is a pure function of time.
 import * as THREE from "three";
 
 THREE.ColorManagement.enabled = false;
@@ -88,5 +88,3 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 export const run = () => requestAnimationFrame(loop);
-/** The film renderer calls this for one exact frame. */
-export const drawAt = (t) => { time.fixed = t; views.forEach((v) => v.draw(t)); };

@@ -183,7 +183,7 @@ jobs:
           workspaces: apps/desktop/src-tauri -> target
           shared-key: desktop-${{ matrix.target }}
           save-if: "false"
-      # The two legs of one operating system run the same host tests, and PR Tests proves the types on this SHA.
+      # The two legs of one operating system run the same host tests, and Main suites proves the types on this SHA.
       - name: Test the shell on the native leg of each operating system
         if: matrix.target == 'aarch64-apple-darwin' || matrix.target == 'x86_64-pc-windows-msvc'
         run: |

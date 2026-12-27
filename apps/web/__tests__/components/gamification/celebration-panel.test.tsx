@@ -18,7 +18,7 @@ beforeEach(() => {
     get matches() { return motion.reduced }, addEventListener: vi.fn(), removeEventListener: vi.fn(),
   })))
 })
-vi.mock('@/lib/plural', () => ({ plural: selectPlural }))
+vi.mock('@orbit/shared/utils/plural', () => ({ plural: selectPlural }))
 vi.mock('next-intl', () => ({
   useLocale: () => 'en',
   useTranslations: () => (key: string, values?: Record<string, unknown>) => `${key}:${JSON.stringify(values ?? {})}${copy.suffix}`,

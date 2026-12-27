@@ -2,8 +2,21 @@ import {
   PROPOSED_RADIUS,
   type ProposedProps,
 } from '@orbit/shared/contracts/blocks'
-import { tintProposedChildren, type ProposedTintAdapter } from './proposed-tint'
-import { cloneElement, Fragment, type CSSProperties } from 'react'
+import {
+  createTintProposedChildren,
+  type ProposedTintAdapter,
+  type ProposedTintElementProps,
+} from '@orbit/shared/utils'
+import { Children, cloneElement, Fragment, isValidElement, type CSSProperties, type ReactElement, type ReactNode } from 'react'
+
+type WebProposedElement = ReactElement<ProposedTintElementProps<ReactNode>>
+type WebProposedTintAdapter = ProposedTintAdapter<ReactNode, WebProposedElement>
+
+const tintProposedChildren = createTintProposedChildren<ReactNode, WebProposedElement>({
+  isElement: isValidElement,
+  mapChildren: (nested, visit) => Children.map(nested, visit),
+  cloneWithChildren: (child, nested) => cloneElement(child, { children: nested }),
+})
 
 const proposedColorClass = 'text-[var(--fg-3)]'
 const tailwindThemeColorKeys = new Set([
@@ -117,7 +130,7 @@ export function hasExplicitTextColorClass(className: unknown): boolean {
   })
 }
 
-const tintAdapter: ProposedTintAdapter = {
+const tintAdapter: WebProposedTintAdapter = {
   wrapText(child) {
     return <span className={proposedColorClass}>{child}</span>
   },
@@ -139,7 +152,7 @@ const tintAdapter: ProposedTintAdapter = {
   },
 }
 
-const mountedAdapter: ProposedTintAdapter = {
+const mountedAdapter: WebProposedTintAdapter = {
   wrapText: (child) => child,
   visitElement: (child) => (tintAdapter.visitElement(child).kind === 'recurse' ? { kind: 'recurse' } : { kind: 'keep' }),
 }

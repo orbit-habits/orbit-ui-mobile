@@ -134,7 +134,7 @@ fn system_is_dark() -> bool {
     unsafe { orbit_launch_is_dark() }
 }
 
-// The webview colour scheme follows the page's mode, not the system's (#2084).
+// The webview colour scheme follows the page's mode, not the system's.
 fn theme(dark: bool) -> Theme {
     if dark {
         Theme::Dark

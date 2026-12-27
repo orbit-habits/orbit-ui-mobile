@@ -140,7 +140,7 @@ for, and building that instead is the defect.
 | **Habit create and edit** | describe a habit in as few decisions as possible | not a schedule configuration form |
 | **Goal** | what a set of habits adds up to | **not an object you create from a menu** |
 | **The conversation** | say what you did or what you want, and have it happen | not a transcript, not a help desk |
-| **Onboarding** | produce one real habit the person typed. Per the owner’s decision, onboarding ends with the free Pro trial step, or the Orbit Pro paywall for an account not on a trial. Orbit leads it as a sentence flow. | not a tour, not a quiz, not a preference survey |
+| **Onboarding** | produce one real habit the person typed. Onboarding ends with the free Pro trial step, or the Orbit Pro paywall for an account not on a trial. Orbit leads it as a sentence flow. | not a tour, not a quiz, not a preference survey |
 | **Upgrade** | more AI messages with Orbit | not a feature matrix |
 | **Subscription** | understand the current plan and hand billing changes to its provider | not a shell destination or a billing back office |
 | **Auth** | get in without friction | not a place to explain the product |
@@ -169,7 +169,7 @@ Hoje has three views as words in its top line: Hoje, Todos and Geral. The chosen
 
 ### The first steps
 
-Onboarding has the steps mode, details, time and summary. The invite screen comes first when the address has a valid `?ref=`. The first time step starts at 8:00. The moment of creating shows only after 350 ms. The page after the first habit has one line and tells the person to tap the circle. The first steps join the dial as moons after the habits, and a first step that is done shows its mark on Hoje. An account with no habit has no dial, so its empty page shows the first steps as rows, and Todos and Geral show the same rows after their habits. The rows have a title, the count (`1 of 3 done`, then `You're all set.`) and a close control. An open row takes the person to its step. A trial, a filter and a selection show no rows. The guide rows are Habits, Calendar, Orbit, Connect, Rewards, Goals, Reminders and Widget.
+Onboarding introduces Orbit and builds the first habit as one sentence (what, when and reminder), then finishes with the day and the Pro step. The invite screen comes first when the address has a valid `?ref=`. The first time step starts at 8:00. The moment of creating shows only after 350 ms. The page after the first habit has one line and tells the person to tap the circle. The first steps join the dial as moons after the habits, and a first step that is done shows its mark on Hoje. An account with no habit has no dial, so its empty page shows the first steps as rows, and Todos and Geral show the same rows after their habits. The rows have a title, the count (`1 of 3 done`, then `You're all set.`) and a close control. An open row takes the person to its step. A trial, a filter and a selection show no rows. The guide rows are Habits, Calendar, Orbit, Connect, Rewards, Goals, Reminders and Widget.
 
 The login has the Google pill and the Apple pill in one shape and one width, and the Google pill keeps its line. The providers leave while the keyboard is open. An expired code is announced. The first question has no microphone, because its API needs a sign in.
 
@@ -367,7 +367,7 @@ To design one of these is the defect, not the omission.
 - **A celebration for each habit.** A moment of the full paper belongs to a streak milestone, a goal that ends, a new level, a day with everything done and a return. A normal check answers in place, and Orbit jumps. The first check that adds a day to the streak shows the new number once a day, and it closes itself.
 - **The separate tour and push prompt.** One system.
 - **A create-goal entry in navigation.** A goal starts from Metas, from a habit, or in the conversation.
-- **The social layer, the colour-scheme picker and AI memory**, per the deletions already decided.
+- **The social layer, the colour-scheme picker and AI memory**.
 - **The persistent reminder** of Android with the streak and the progress of the day.
 
 ## Tokens
@@ -735,7 +735,7 @@ pt-BR is written as a Brazilian would say it. A word-for-word translation of the
 
 ### The banned-word set
 
-Enumerated and greppable, so `/deslop` can execute it over 2,905 i18n keys without a taste call. Each entry declares its scope. **microcopy** = i18n string values. **long-form** = the landing page, ADRs and store copy. **both** = everywhere.
+Enumerated and greppable, enforced across copy and i18n strings without a taste call. Each entry declares its scope. **microcopy** = i18n string values. **long-form** = the landing page, ADRs and store copy. **both** = everywhere.
 
 | # | pattern | scope |
 |---|---|---|

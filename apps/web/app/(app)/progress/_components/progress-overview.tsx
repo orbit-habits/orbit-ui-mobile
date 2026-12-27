@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
-import { getBestRetrospectiveWeekdayKey, getHabitsToAvoid, buildSunRays, resolveProgressOrbitLine, sunRayShape, resolveProgressWindowStatus } from '@orbit/shared/utils'
+import { buildUpgradeHref, getBestRetrospectiveWeekdayKey, getHabitsToAvoid, buildSunRays, resolveProgressOrbitLine, sunRayShape, resolveProgressWindowStatus } from '@orbit/shared/utils'
 import { PROGRESS_SUBMENUS } from '@orbit/shared/utils/progress-navigation'
 import { BigTitle } from '@/components/kit/big-title'
 import { Band } from '@/components/kit/band'
@@ -122,7 +122,7 @@ function LockWords() {
       <BigTitle level={2} max={56}>{t('progressScreen.window.lockedTitle')}</BigTitle>
       <p className="k-lead">{t('progressScreen.window.lockedBody')}</p>
       <div className="k-s16" />
-      <div data-scene="ways" className="flex"><PillLink href="/upgrade?from=%2Fprogress">{t('progressScreen.window.lockedAction')}</PillLink></div>
+      <div data-scene="ways" className="flex"><PillLink href={buildUpgradeHref('/progress')}>{t('progressScreen.window.lockedAction')}</PillLink></div>
       <div className="k-s28" />
       <SectionRows />
       <AvoidGroup />
@@ -160,7 +160,7 @@ export function ProgressOverviewRoute() {
     return (
       <PageScreen name={name} top={<ProgressTop />} scene={sunScene(wide)} talk {...pageParts(wide,
         <SunChart rays={off} label="" size={size} hole={hole} wide={wide} off />,
-        wide ? <LockWords /> : <><Band note="Orbit Pro" title={t('progressScreen.window.lockedTitle')} ways={<PillLink href="/upgrade?from=%2Fprogress">{t('progressScreen.window.lockedAction')}</PillLink>}><p>{t('progressScreen.window.lockedBody')}</p></Band><div className="k-s28" /><SectionRows /><AvoidGroup /></>)} />
+        wide ? <LockWords /> : <><Band note="Orbit Pro" title={t('progressScreen.window.lockedTitle')} ways={<PillLink href={buildUpgradeHref('/progress')}>{t('progressScreen.window.lockedAction')}</PillLink>}><p>{t('progressScreen.window.lockedBody')}</p></Band><div className="k-s28" /><SectionRows /><AvoidGroup /></>)} />
     )
   }
   const metrics = retrospective.data!.metrics

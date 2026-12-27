@@ -53,12 +53,12 @@ i18n.t('common.save')`,
     const target = `t('${key}')`
     T(`check-i18n-usage.mjs: ${platform} production probe has exactly one target`, source.split(target).length === 2)
     const line = source.slice(0, source.indexOf(target)).split("\n").length
-    const missingKey = platform === "web" ? "round2ProbeMissing" : "stepUp.round2ProbeMissing"
+    const missingKey = platform === "web" ? "stepUpProbeMissing" : "stepUp.stepUpProbeMissing"
     writeFileSync(join(directory, path), source.replace(target, `t('${missingKey}')`))
     check("check-i18n-usage.mjs", `rejects the forwarded attemptsOne probe in a copy of ${platform} production source`,
       ["--root", directory], {
         status: 1,
-        stderr: new RegExp(`${path.replaceAll(".", "\\.")}:${line}: missing stepUp\\.round2ProbeMissing in en\\.json, pt-BR\\.json`),
+        stderr: new RegExp(`${path.replaceAll(".", "\\.")}:${line}: missing stepUp\\.stepUpProbeMissing in en\\.json, pt-BR\\.json`),
         stdout: /; 1 misses/,
       })
   }
@@ -97,10 +97,10 @@ i18n.t('common.save')`,
     path, readFileSync(join(REPO_ROOT, path), "utf8"),
   ]))
   for (const [path, target, replacement] of [
-    ["apps/mobile/components/auth/email-step.tsx", "t('auth.signInWithGoogle'", "t('ticket430.mobileEmail'"],
-    ["apps/web/app/(auth)/login/email-step.tsx", "t('auth.signInWithGoogle'", "t('ticket430.webEmail'"],
-    ["apps/mobile/components/upgrade/subscription-notice.tsx", "t('upgrade.billing.lapsed.title'", "t('ticket430.mobileBilling'"],
-    ["apps/web/components/upgrade/billing-screen.tsx", "t('upgrade.billing.invoices.title'", "t('ticket430.webBilling'"],
+    ["apps/mobile/components/auth/email-step.tsx", "t('auth.signInWithGoogle'", "t('boundaryProbe.mobileEmail'"],
+    ["apps/web/app/(auth)/login/email-step.tsx", "t('auth.signInWithGoogle'", "t('boundaryProbe.webEmail'"],
+    ["apps/mobile/components/upgrade/subscription-notice.tsx", "t('upgrade.billing.lapsed.title'", "t('boundaryProbe.mobileBilling'"],
+    ["apps/web/components/upgrade/billing-screen.tsx", "t('upgrade.billing.invoices.title'", "t('boundaryProbe.webBilling'"],
   ]) {
     T(`check-i18n-usage.mjs: ${path} production probe has exactly one target`, boundaryFiles[path].split(target).length === 2)
     boundaryFiles[path] = boundaryFiles[path].replace(target, replacement)
@@ -111,10 +111,10 @@ i18n.t('common.save')`,
   const productionBoundaryResult = check("check-i18n-usage.mjs", "rejects missing keys at all four production module boundaries",
     ["--root", productionBoundaries], { status: 1 })
   for (const [path, key] of [
-    ["apps/mobile/components/auth/email-step.tsx", "ticket430.mobileEmail"],
-    ["apps/web/app/(auth)/login/email-step.tsx", "ticket430.webEmail"],
-    ["apps/mobile/components/upgrade/subscription-notice.tsx", "ticket430.mobileBilling"],
-    ["apps/web/components/upgrade/billing-screen.tsx", "ticket430.webBilling"],
+    ["apps/mobile/components/auth/email-step.tsx", "boundaryProbe.mobileEmail"],
+    ["apps/web/app/(auth)/login/email-step.tsx", "boundaryProbe.webEmail"],
+    ["apps/mobile/components/upgrade/subscription-notice.tsx", "boundaryProbe.mobileBilling"],
+    ["apps/web/components/upgrade/billing-screen.tsx", "boundaryProbe.webBilling"],
   ]) {
     T(`check-i18n-usage.mjs: rejects the ${path} production boundary probe`,
       productionBoundaryResult.stderr.includes(`${path}:`) && productionBoundaryResult.stderr.includes(`missing ${key} in en.json, pt-BR.json`))

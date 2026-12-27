@@ -40,7 +40,7 @@
     observer.observe({ type: 'paint', buffered: true });
     window.addEventListener('pagehide', () => observer.disconnect(), { once: true });
   } else {
-    // WHY: Older WKWebView versions omit Paint Timing; reveal after the parsed document's next paint (#1983).
+    // WHY: Older WKWebView versions omit Paint Timing; reveal after the parsed document's next paint. https://developer.mozilla.org/en-US/docs/Web/API/PerformancePaintTiming
     const parsed = () => requestAnimationFrame(() => requestAnimationFrame(() => {
       if (!active || finished) return;
       const body = document.body;

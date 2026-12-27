@@ -4,5 +4,5 @@ import { captureGuidedFlowEvent } from '@/lib/posthog'
 
 const { useGuidedFlowTracking } = createQuestionFlowHooks({ useState, useEffect, useRef, capture: (event) => captureGuidedFlowEvent(event) })
 
-/** Reports the step views and the abandon of one run of a profile flow, as the question frame did. */
+/** Reports the step views and the abandon of one run of a profile flow. */
 export const useProfileFlowTracking = useGuidedFlowTracking

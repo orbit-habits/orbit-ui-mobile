@@ -17,7 +17,7 @@ import {
   consumeApiKeyCreationGrant,
   hasApiKeyCreationGrant,
 } from '@/lib/step-up-storage'
-import { takePendingApiKeyRevoke } from '@/lib/pending-api-key-revoke'
+import { takePendingApiKeyRevoke } from '@orbit/shared/utils'
 
 import { useConfig } from '@/hooks/use-config'
 

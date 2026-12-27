@@ -53,7 +53,7 @@ class OrbitWidgetResponsiveRemoteViewsTest {
 
     @Before
     fun setUp() {
-        // Header-only tests must not let the list factory fetch or replace fixture ownership (#1392).
+        // Header-only tests must not let the list factory fetch or replace fixture ownership.
         previousServiceState = context.packageManager.getComponentEnabledSetting(widgetService)
         context.packageManager.setComponentEnabledSetting(
             widgetService,

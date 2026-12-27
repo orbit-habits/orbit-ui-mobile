@@ -19,17 +19,17 @@ Olhando has no file. It is the Parado face with the eyes moved.
 
 The planet and the ring paint with `currentColor`. The moon paints with `var(--primary, currentColor)`, so a viewer that defines no `--primary` still draws the whole mark. The eyes paint with `var(--bg, #09090B)`, and the ring outline paints with `var(--orbit-surface, var(--bg, #09090B))`, so a viewer with no tokens still shows the face. No file carries a background rectangle.
 
-**Set `color` on whatever renders the mascot.** `design/spec/identity.md` (`## Identity & anchor (locked)`) puts the planet and the ring in `--fg-1`, so a component renders the file with `color: var(--fg-1)`. A standalone viewer that sets no `color` falls back to the browser default, which is black on white.
+**Set `color` on whatever renders the mascot.** `DESIGN.md` puts the planet and the ring in `--fg-1`, so a component renders the file with `color: var(--fg-1)`. A standalone viewer that sets no `color` falls back to the browser default, which is black on white.
 
 **Inline these files. Never load one through an image primitive.** `currentColor` and the custom properties resolve against the render tree the SVG participates in. An `<img src>`, a CSS `background-image` or a React Native `<Image source>` puts the file in its own document, where the surrounding `color` does not reach it. A surface that needs a flat file takes a baked raster instead.
 
 **There is no 24 grid variant of the rig.** In the app, the live mascot renders at 48, 96 and 128 and never below 40, because each eye needs at least 2px. The landing page draws Orbit in 3D at the size of each scene. From 16 to 24 the mark is the small static face. Export sizes stay 16, 48, 128 and 512.
 
-**The accent tints exactly one element.** `design/spec/identity.md` (`## The accent: warm orange`) says where the accent goes. In the mascot the moon carries it and nothing else does. A second tinted element is a violation, not a variation.
+**The accent tints exactly one element.** `DESIGN.md` says where the accent goes. In the mascot the moon carries it and nothing else does. A second tinted element is a violation, not a variation.
 
 **The raster pipeline reads two sources.** `tools/generate-brand-assets.mjs` draws every raster from `orbit-mascot.svg` and `orbit-mascot-small.svg`. The small static face serves each raster below 40px, and each raster that a platform draws below 40px. The macOS menu bar tray is one: it draws `tray.png` 18pt tall, so that file is the 24 face at 2x. The Windows tray is another: it draws its image at the small icon size of the display scale, so each `tray-windows-<size>.png` is the small face from 16 to 48px. The live rig serves the rest.
 
-**The lockup's 28 measures the MARK, not a 28 box.** `design/spec/identity.md` (`## Identity & anchor (locked)`) says so. The 1024
+**The lockup's 28 measures the MARK, not a 28 box.** The 1024
 art carries wide empty margin, so a literal 28 box draws ink about 8px tall beside a 15.4px cap
 height and the word swamps the mark. Sized on the ink it stands 15.04px and the pair reads as one
 lockup.
@@ -87,8 +87,8 @@ They are committed so the console updates do not depend on a local render at upl
 ## Covers and link cards
 
 The Play feature graphics (`apps/mobile/store/images/feature-graphic/`) and the link card of the web app
-(`apps/web/app/opengraph-image.png`, `apps/web/public/og-image.png`) come from
-`thomas-brain/orbit/brand/src/render-covers.mjs`. The generator of this folder does not write them.
+(`apps/web/app/opengraph-image.png`, `apps/web/public/og-image.png`) are authored separately.
+The generator of this folder does not write them.
 
 ## Type, in `fonts/`
 
@@ -99,7 +99,7 @@ The Play feature graphics (`apps/mobile/store/images/feature-graphic/`) and the 
 | `SpaceGrotesk[wght].ttf` | Space Grotesk | 2.000 | `wght` 300 to 700 |
 
 All three come from `github.com/google/fonts`, the canonical OFL source. Each licence sits beside it
-as `OFL-*.txt`. Orbit loads Geist Sans 400/500/600, Space Grotesk 500/600 and Geist Mono 400/500. No
+as `OFL-*.txt`. Orbit loads Geist Sans 400/500/600, Space Grotesk 500/600 and Geist Mono 500. No
 other weight is legal.
 
 **Two traps live in these files. Read both before you import them.**

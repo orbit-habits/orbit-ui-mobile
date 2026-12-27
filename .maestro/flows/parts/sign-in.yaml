@@ -15,14 +15,14 @@ appId: org.useorbit.app
             visible: "Orbit isn.t responding"
           commands:
             - tapOn: "Wait"
-      # Android ends an app that stalls in the background at its start ("bg anr" in logcat), and the home screen then shows (#3100).
+      # Android ends an app that stalls in the background at its start ("bg anr" in logcat), and the home screen then shows.
       - runFlow:
           when:
             visible:
               id: "com.google.android.apps.nexuslauncher:id/hotseat"
           commands:
             - openLink: ${output.link}
-      # Maestro matches the whole text of an element, and the iPhone red screen goes on after its first line with the steps and the URL (#3100).
+      # Maestro matches the whole text of an element, and the iPhone red screen goes on after its first line with the steps and the URL.
       - runFlow:
           when:
             visible: "Could not connect to development server[\\s\\S]*|There was a problem loading the project[\\s\\S]*|Unable to load script[\\s\\S]*|Searching for development servers.*|Development Build"
@@ -62,7 +62,7 @@ appId: org.useorbit.app
     id: "input-control"
 - inputText: ${EMAIL}
 # A starved Android emulator can type a key twice ("aanndroid@orbit.test"), and the code then does not match, so the email is typed again until the field holds it exactly.
-# A loaded iPhone can miss the tap on the field, so the keyboard stays closed and the email goes nowhere (#3104).
+# A loaded iPhone can miss the tap on the field, so the keyboard stays closed and the email goes nowhere.
 - runFlow:
     when:
       notVisible: ${EMAIL}
@@ -92,7 +92,7 @@ appId: org.useorbit.app
           text: "Don.t Allow|Não Permitir"
           optional: true
 # The first sign-in on a cold phone leaves a blank screen for over 30 seconds while the screens load, so the wait above is long.
-# Maestro counts a timeout from the last input, so this one also covers the wait for Today. On a Mac at load 300, Today took 96 seconds and the sheet opened two minutes after the code.
+# Maestro counts a timeout from the last input, so this one also covers the wait for Today.
 - extendedWaitUntil:
     visible: "Maybe later|Talvez depois|A new version is in the store|Uma versão nova está na loja"
     timeout: 240000

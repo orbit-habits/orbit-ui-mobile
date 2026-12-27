@@ -102,7 +102,7 @@ const compareOf = (repository) => (from, to) => api(`repos/${repository}/compare
 /**
  * The newest commit of the app that staging had on Android and on the iPhone, from the records, newest first. A staging release
  * that still builds the iPhone, or an iPhone build that failed, leaves the two phones on different commits for a while, and then
- * production takes the last commit that both phones had (#3117). Null when the phones never shared a commit on staging.
+ * production takes the last commit that both phones had. Null when the phones never shared a commit on staging.
  */
 export function stagedApp(android, ios) {
   const apple = new Set(ios.filter((entry) => entry.environment === "staging").map((entry) => entry.sha))

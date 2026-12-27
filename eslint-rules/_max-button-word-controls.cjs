@@ -8,6 +8,6 @@ module.exports = [
   { name: "SegmentedControl", collectionProps: ["options"] },
   { name: "BottomTabBar", collectionProps: ["items"] },
   { name: "ListRow", labelProps: ["title", "action.label"], iconAction: true },
-  // Ruling 7 of #2121: a quick option is an answer of at most 4 words, and the destination action of a result dialog takes 4.
+  // A quick option is an answer of at most 4 words, and the destination action of a result dialog takes 4.
   { name: "ResultDialog", labelProps: ["primaryLabel"], maxWords: 4 },
 ]

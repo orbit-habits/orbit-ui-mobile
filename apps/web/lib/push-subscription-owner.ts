@@ -43,7 +43,7 @@ export async function getExistingPushSubscription(): Promise<PushSubscription | 
 
 /**
  * Releases a foreign endpoint with its device keys while the replacement account holds the session.
- * The API opt-in is restricted to this cleanup and rotation of a foreign subscription (#994).
+ * The API opt-in is restricted to this cleanup and rotation of a foreign subscription.
  */
 export async function discardForeignPushSubscription(accountId: string): Promise<void> {
   return serializePushSubscriptionMutation(async () => {
@@ -55,7 +55,7 @@ export async function discardForeignPushSubscription(accountId: string): Promise
   })
 }
 
-/** A settled failure allows replacement registration; account refusal or an unknown decision preserves the endpoint (#1012). */
+/** A settled failure allows replacement registration; account refusal or an unknown decision preserves the endpoint. */
 export async function releaseExistingPushSubscriptionOnServer(subscription: PushSubscription, accountId: string | null): Promise<void> {
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(new Error('Push release timed out')), 5000)

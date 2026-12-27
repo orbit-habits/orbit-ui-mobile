@@ -6,7 +6,7 @@ import type { ParentPromptChain } from '@orbit/shared/utils'
 import { Checkbox } from '@/components/ui/checkbox'
 import { PersonalText } from '@/components/ui/personal-text'
 import { ConfirmSheet } from '@/components/ui/confirm-sheet'
-import { plural } from '@/lib/plural'
+import { plural } from '@orbit/shared/utils/plural'
 
 interface HabitListConfirmDialogsProps {
   t: (key: string, params?: Record<string, string | number | Date>) => string

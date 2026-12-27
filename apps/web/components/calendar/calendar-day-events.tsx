@@ -9,7 +9,7 @@ import { ListRow } from '@/components/ui/list-row'
 import { Sheet } from '@/components/ui/sheet'
 import { useSheetHost } from '@/hooks/use-sheet-host'
 import { useTimeFormat } from '@/hooks/use-time-format'
-import { plural } from '@/lib/plural'
+import { plural } from '@orbit/shared/utils/plural'
 
 interface CalendarEventLineProps {
   event: CalendarSyncEvent

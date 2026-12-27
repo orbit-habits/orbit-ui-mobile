@@ -13,7 +13,7 @@ import { PillButton } from '@/components/ui/pill-button'
 import { Share2 } from '@/components/ui/icons'
 import { useOverlayEscape } from '@/hooks/use-overlay-escape'
 import { useUIStore } from '@/stores/ui-store'
-import { plural } from '@/lib/plural'
+import { plural } from '@orbit/shared/utils/plural'
 import { useCelebrationPresentation } from './use-celebration-presentation'
 
 export function CelebrationItem({ active, reduced, closeRef, complete, beforeDismiss, onShare }: {

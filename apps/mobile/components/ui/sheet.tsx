@@ -52,8 +52,6 @@ export interface SheetHandle {
 /**
  * The one close path a sheet host may use. Direct navigation from a presented TrueSheet requires the react-native-screens patch (https://sheet.lodev09.com/guides/navigation).
  * This app ships without it, so dismiss before navigating and never flip the open state directly.
- * The all-Modals claim was an inference: `main`'s `anchored-menu.tsx`, absent from this branch, raced render-phase `setState` with queued async `setState` at mount (orbit-habits/orbit-tickets#134; fixed in orbit-habits/orbit-ui-mobile#1041).
- * Apply D136: "Reproduce a device bug on the exact shipped build before calling it fixed."
  */
 export function useSheetHost() {
   const sheetRef = useRef<SheetHandle>(null)
@@ -79,20 +77,12 @@ function canPresentSheet(hasActions: boolean, isMounted: boolean, footerHeight: 
   return footerLayoutStalled || (footerHeight > 0 && Math.abs(footerHeight - footerSpaceHeight) < PIXEL_ROUNDING_TOLERANCE)
 }
 
-/** Reads the footer and its reserved space as they lay out, for the Android update sheet footer report (#2030). */
-export interface SheetFooterProbe {
-  footerRef: RefObject<View | null>
-  onFooterLayout: (height: number) => void
-  onFooterSpaceLayout: (height: number) => void
-}
-
 interface MobileSheetProps extends SheetProps {
   initialFocus?: RefObject<View | null>
   onDidPresent?: (event: DidPresentEvent) => void
   onBackPress?: () => void
   ref?: Ref<SheetHandle>
   virtualizedBody?: boolean
-  footerProbe?: SheetFooterProbe
 }
 
 /** The native overlay surface. Callers mount it only while it is open, and keep it mounted until its native dismissal finishes (`useSheetPresence`). */
@@ -131,7 +121,6 @@ function SheetSurface({
   virtualizedBody = false,
   initialFocus,
   onDidPresent,
-  footerProbe,
   children,
   scene = SHEET_SCENE,
   closable = true,
@@ -276,9 +265,9 @@ function SheetSurface({
   const expandedTitle = title && titleExpanded && titleMode === 'typed' ? <View style={styles.fullTitle}><PersonalText expanded selectable role="body" size="md">{title}</PersonalText></View> : null
 
   const showSheetError = topOverlayId === sheetId && modalError !== undefined
-  const footer = renderSheetFooter(actions, showSheetError, sheetId, styles, setFooterHeight, footerProbe)
+  const footer = renderSheetFooter(actions, showSheetError, sheetId, styles, setFooterHeight)
   const { extraFooterSpace, startFooterResync, onFooterSpaceHeight } = useFooterResync(Boolean(actions), footerHeight, setFooterSpaceHeight)
-  const handleFooterSpaceLayout = footerSpaceLayoutHandler(onFooterSpaceHeight, footerProbe)
+  const handleFooterSpaceLayout = (event: LayoutChangeEvent) => onFooterSpaceHeight(event.nativeEvent.layout.height)
   // WHY: Native padding owns the footer inset, so the measured child height needs no inset subtraction. https://github.com/lodev09/react-native-true-sheet/blob/v4.0.1/common/cpp/react/renderer/components/TrueSheetSpec/TrueSheetFooterViewShadowNode.cpp#L36-L56
   const reservedFooterHeight = footer ? footerHeight + extraFooterSpace : 0
   const maxBodyHeight = Math.max(0, height * MAX_HEIGHT_RATIO - SCROLL_EDGE_PEEK - headerHeight - bottomInset)
@@ -445,29 +434,17 @@ function renderSheetFooter(
   sheetId: string,
   styles: ReturnType<typeof createStyles>,
   setFooterHeight: (height: number) => void,
-  footerProbe: SheetFooterProbe | undefined,
 ) {
   if (!actions && !showSheetError) return undefined
   const handleFooterLayout = (event: LayoutChangeEvent) => {
     setFooterHeight(event.nativeEvent.layout.height)
-    footerProbe?.onFooterLayout(event.nativeEvent.layout.height)
   }
   return (
-    <View ref={footerProbe?.footerRef} testID="sheet-footer" style={styles.footer} onLayout={handleFooterLayout}>
+    <View testID="sheet-footer" style={styles.footer} onLayout={handleFooterLayout}>
       {showSheetError ? <View style={styles.notice}><AppToast placement="sheet" sheetId={sheetId} /></View> : null}
       {actions ? <View style={styles.actions}><ActionRow>{actions}</ActionRow></View> : null}
     </View>
   )
-}
-
-function footerSpaceLayoutHandler(
-  setFooterSpaceHeight: (height: number) => void,
-  footerProbe: SheetFooterProbe | undefined,
-) {
-  return (event: LayoutChangeEvent) => {
-    setFooterSpaceHeight(event.nativeEvent.layout.height)
-    footerProbe?.onFooterSpaceLayout(event.nativeEvent.layout.height)
-  }
 }
 
 function virtualizedBodyStyle(maxHeight: number, hasFooter: boolean) {

@@ -21,7 +21,7 @@ export function shiftCalendarDate(date: string, days: number): string {
 
 /**
  * A quick option of the "when" step. The type is a result: a repetition makes a habit, a date or no date
- * makes a task. The writes match the ones the current form makes for the same choice.
+ * makes a task.
  */
 export function answerHabitWhen(port: HabitFlowFormPort, choice: HabitWhenChoice, today: string): void {
   port.setField('datePhrase', '')
@@ -53,7 +53,7 @@ export function habitRepeatLacksStart(values: { dueDate?: string | null | undefi
 }
 
 /**
- * A quick option of the "time" step. `null` is "no set time": it clears the time and the end time, as the full form does.
+ * A quick option of the "time" step. `null` is "no set time": it clears the time and the end time.
  * An offset reminder needs a time, but a clock reminder and a repeat reminder do not. The reminder switch goes off
  * only when no such reminder remains (`hasTimelessReminder`), because the form refuses to save a switch that is on with nothing to send.
  */

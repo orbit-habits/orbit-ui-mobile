@@ -103,7 +103,7 @@ export function RootStackScreens() {
 
       {/* Public, unguarded screens MUST stay declared LAST: Expo Router anchors the
           stack to the first AVAILABLE screen, so after login flips the guards the
-          user lands on (tabs), not /privacy. Regression from #400; fix #431.
+          user lands on (tabs), not /privacy.
           https://docs.expo.dev/router/advanced/protected/ */}
       <Stack.Screen
         name="privacy"

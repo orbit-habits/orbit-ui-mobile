@@ -1,7 +1,7 @@
 import type { HabitFlowStepKey } from '@orbit/shared/utils'
 import { useTranslation } from "react-i18next";
 import type { NormalizedHabit } from "@orbit/shared/types/habit";
-import { plural } from "@/lib/plural";
+import { plural } from '@orbit/shared/utils/plural';
 import { EditHabitModal } from "@/components/habits/edit-habit-modal";
 import { SkipToDaySheet } from "@/components/habits/skip-to-day-sheet";
 

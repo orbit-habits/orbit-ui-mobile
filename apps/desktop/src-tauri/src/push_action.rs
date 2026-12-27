@@ -110,7 +110,7 @@ mod tests {
     const HABIT: &str = "11111111-1111-4111-8111-111111111111";
 
     fn repeat() -> Reminder {
-        // WHY: Fields follow ReminderSchedulerService.Repeat.cs RecordRepeat and PushNotificationService.cs CreateWebPushPayload in orbit-api (#1861).
+        // WHY: Fields follow ReminderSchedulerService.Repeat.cs RecordRepeat and PushNotificationService.cs CreateWebPushPayload in orbit-api.
         serde_json::from_value(serde_json::json!({
             "habitId": HABIT, "url": "/", "doneToken": "one-use-token", "doneLabel": "Concluir",
             "tag": "orbit-repeat-11111111111141118111111111111111",

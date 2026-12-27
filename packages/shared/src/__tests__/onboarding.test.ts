@@ -70,14 +70,12 @@ describe('onboarding helpers', () => {
     }
     for (const key of ONBOARDING_STARTERS) {
       const phrase = starters[key]
-      for (const guided of [false, true]) {
-        const schedule = buildOnboardingScheduleFromPhrase(phrase, locale, guided)
-        expect(schedule.isGeneral, `${locale} ${key} guided=${guided}`).toBe(false)
-        expect(schedule.days.length, `${locale} ${key} guided=${guided}`).toBeGreaterThan(0)
-        expect(schedule.dueTime, `${locale} ${key} guided=${guided}`).toMatch(/^\d{2}:\d{2}$/u)
-        for (const day of schedule.days) {
-          expect(isOnboardingHabitDueToday(schedule, new Date(instants[day]!), 'UTC'), `${locale} ${key} on ${day}`).toBe(true)
-        }
+      const schedule = buildOnboardingScheduleFromPhrase(phrase, locale)
+      expect(schedule.isGeneral, `${locale} ${key}`).toBe(false)
+      expect(schedule.days.length, `${locale} ${key}`).toBeGreaterThan(0)
+      expect(schedule.dueTime, `${locale} ${key}`).toMatch(/^\d{2}:\d{2}$/u)
+      for (const day of schedule.days) {
+        expect(isOnboardingHabitDueToday(schedule, new Date(instants[day]!), 'UTC'), `${locale} ${key} on ${day}`).toBe(true)
       }
       expect(getHabitPhraseTitle(phrase, locale), `${locale} ${key} title`).toBe(titles[key])
     }
@@ -333,12 +331,10 @@ describe('onboarding helpers', () => {
     expect(proposal).toMatchObject({ schedule: { ...schedule, isGeneral: false }, emoji })
   })
 
-  it('reads a day of the month as the month unit only in the guided flow, and keeps the legacy flow open with the Orbit suggestion', () => {
+  it('reads a day of the month as the month unit and keeps it over the Orbit suggestion', () => {
     const sentence = 'Pay the rent every 5th of the month'
-    expect(buildOnboardingScheduleFromPhrase(sentence, 'en', true)).toMatchObject({ frequencyUnit: 'Month', frequencyQuantity: 1, isGeneral: false })
-    expect(buildOnboardingProposal(everyDayAtSeven, sentence, 'en', true).schedule).toMatchObject({ frequencyUnit: 'Month', frequencyQuantity: 1, days: [], isGeneral: false, dueTime: '07:00' })
-    expect(buildOnboardingScheduleFromPhrase(sentence, 'en')).toMatchObject({ frequencyUnit: null, frequencyQuantity: null, isGeneral: true })
-    expect(buildOnboardingProposal(everyDayAtSeven, sentence, 'en').schedule).toMatchObject({ frequencyUnit: 'Day', frequencyQuantity: 1, days: [], isGeneral: false, dueTime: '07:00' })
+    expect(buildOnboardingScheduleFromPhrase(sentence, 'en')).toMatchObject({ frequencyUnit: 'Month', frequencyQuantity: 1, isGeneral: false })
+    expect(buildOnboardingProposal(everyDayAtSeven, sentence, 'en').schedule).toMatchObject({ frequencyUnit: 'Month', frequencyQuantity: 1, days: [], isGeneral: false, dueTime: '07:00' })
   })
 })
 

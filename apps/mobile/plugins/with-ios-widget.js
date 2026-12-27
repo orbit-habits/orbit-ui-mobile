@@ -77,7 +77,7 @@ function addWidgetTarget(config, project) {
     APPLICATION_EXTENSION_API_ONLY: 'YES', SKIP_INSTALL: 'YES',
     CURRENT_PROJECT_VERSION: config.ios.buildNumber, MARKETING_VERSION: config.version,
     GENERATE_INFOPLIST_FILE: 'NO', CLANG_ENABLE_MODULES: 'YES',
-    // WHY: #1732 inherited React Native ccache wrappers resolve through PODS_ROOT on the non-pod widget.
+    // WHY: inherited React Native ccache wrappers resolve through PODS_ROOT on the non-pod widget.
     PODS_ROOT: '"$(SRCROOT)/Pods"',
     PRODUCT_BUNDLE_IDENTIFIER: widgetIdentifiers(config).bundleIdentifier,
     ...(config.ios.appleTeamId ? { DEVELOPMENT_TEAM: config.ios.appleTeamId } : {}),
@@ -90,7 +90,7 @@ function addWidgetTarget(config, project) {
       CODE_SIGN_STYLE: 'Manual', PROVISIONING_PROFILE_SPECIFIER: `"${process.env.IOS_PROVISIONING_PROFILE_NAME}"`,
     })
   }
-  // WHY: #1561 xcode serializes absent file attributes as literal undefined values.
+  // WHY: xcode serializes absent file attributes as literal undefined values.
   for (const reference of Object.values(project.pbxFileReferenceSection())) {
     if (typeof reference !== 'object') continue
     for (const key of Object.keys(reference)) if (reference[key] === undefined) delete reference[key]
