@@ -342,6 +342,7 @@ vi.mock('@/lib/offline-mutations', () => ({
 
 vi.mock('@/lib/offline-queue', () => ({
   clear: vi.fn(),
+  count: vi.fn(() => 0),
   enqueue: vi.fn(),
 }))
 

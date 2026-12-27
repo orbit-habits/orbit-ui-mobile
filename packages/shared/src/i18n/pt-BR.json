@@ -2873,6 +2873,12 @@
       "devicesUnavailable": "Não foi possível carregar os aparelhos.",
       "pushDeviceLimit": "Desligue as notificações em outro aparelho para usar este."
     },
+    "signOutUnsent": {
+      "title": "Sair sem enviar?",
+      "message": "{count, plural, =0 {# alterações ainda estão só neste aparelho. Se você sair agora, elas se perdem.} one {# alteração ainda está só neste aparelho. Se você sair agora, ela se perde.} other {# alterações ainda estão só neste aparelho. Se você sair agora, elas se perdem.}}",
+      "stay": "Continuar aqui",
+      "confirm": "Sair"
+    },
     "allowance": {
       "title": "Mensagens hoje",
       "titleWeekly": "Mensagens da semana",

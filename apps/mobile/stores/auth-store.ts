@@ -86,6 +86,11 @@ export function getSessionGeneration(): SessionSnapshot {
 
 export type SessionPhase = 'signed-out' | 'establishing' | 'signed-in'
 
+/** `keepQueue` leaves the changes that wait on this device for the next sign-in to the same account, as on a session that ended without a press of the person (#3164). */
+export interface LogoutOptions {
+  keepQueue?: boolean
+}
+
 interface AuthState {
   sessionPhase: SessionPhase
   isAuthenticated: boolean
@@ -94,7 +99,7 @@ interface AuthState {
   profileHydrating: boolean
   expiresAt: number | null
   login: (token: string, refreshToken: string | null, user: User, expectedEpoch?: number, isAttemptCurrent?: () => boolean, onSessionCommitted?: (epoch: number) => void) => Promise<(() => boolean) | null>
-  logout: (observedCredential?: SessionSnapshot) => Promise<boolean>
+  logout: (observedCredential?: SessionSnapshot, options?: LogoutOptions) => Promise<boolean>
   checkAuth: (savedContentWaitMs?: number) => Promise<boolean>
   initialize: () => Promise<void>
 }
@@ -579,7 +584,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
-  logout: async (observedCredential) => {
+  logout: async (observedCredential, options) => {
     const ownership = observedCredential ?? getSessionGeneration()
     if (observedCredential && !isCurrentCredentialObservation(observedCredential)) return false
     const returnUrlAttempt = getAuthReturnUrlAttempt()
@@ -605,7 +610,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (!isCurrentSessionTeardown(teardown.epoch)) return false
     await clearStoredAuthReturnUrl(returnUrlAttempt, () => isCurrentSessionTeardown(teardown.epoch))
     if (!isCurrentSessionTeardown(teardown.epoch)) return false
-    offlineQueue.clear()
+    if (!options?.keepQueue) offlineQueue.clear()
     return true
   },
 

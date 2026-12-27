@@ -2873,6 +2873,12 @@
       "devicesUnavailable": "Could not load devices.",
       "pushDeviceLimit": "Turn off notifications on another device to use this one."
     },
+    "signOutUnsent": {
+      "title": "Sign out without sending?",
+      "message": "{count, plural, one {# change is only on this device. If you sign out now, you lose it.} other {# changes are only on this device. If you sign out now, you lose them.}}",
+      "stay": "Stay here",
+      "confirm": "Sign out"
+    },
     "allowance": {
       "title": "Today's messages",
       "titleWeekly": "This week's messages",

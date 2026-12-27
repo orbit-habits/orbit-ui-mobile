@@ -14,6 +14,7 @@ import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { PillButton } from '@/components/ui/pill-button'
 
 const WARN_AT_MINUTES = 5
+const KEEP_QUEUE_FOR_NEXT_SIGN_IN = { keepQueue: true }
 
 type RefreshState = 'ready' | 'refreshing' | 'retrying' | 'network-error' | 'rejected'
 
@@ -106,7 +107,7 @@ export function ExpiryWarning() {
 
   const handleAction = useCallback(async () => {
     if (isTerminal) {
-      await handleLogout()
+      await handleLogout(undefined, KEEP_QUEUE_FOR_NEXT_SIGN_IN)
       return
     }
 
@@ -145,7 +146,7 @@ export function ExpiryWarning() {
         return
       case 'unauthorized':
         setRefreshState('rejected')
-        await handleLogout(attemptGeneration)
+        await handleLogout(attemptGeneration, KEEP_QUEUE_FOR_NEXT_SIGN_IN)
     }
   }, [handleLogout, isTerminal])
 

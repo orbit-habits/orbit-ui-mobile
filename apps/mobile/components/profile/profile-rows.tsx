@@ -4,11 +4,11 @@ import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { ShareCardEntryButton } from '@/components/share/share-card-entry-button'
 import { WidgetInfoSheet } from '@/components/profile/advanced-sections'
+import { SignOutRow } from '@/components/profile/sign-out-row'
 import { LeadRow } from '@/components/progress/lead-row'
 import { ReferralDrawer } from '@/components/referral/referral-drawer'
 import { ListRow } from '@/components/ui/list-row'
 import { ProBadge } from '@/components/ui/pro-badge'
-import { useLogout } from '@/hooks/use-logout'
 import { useProfile } from '@/hooks/use-profile'
 import { buildUpgradeHref } from '@/lib/upgrade-route'
 import { createTokensV2 } from '@/lib/theme'
@@ -27,7 +27,6 @@ const TWO_COLUMNS_WIDTH = 360
 export function ProfileRows() {
   const { t, i18n } = useTranslation()
   const router = useRouter()
-  const logout = useLogout()
   const { profile } = useProfile()
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
@@ -60,8 +59,7 @@ export function ProfileRows() {
     if (item.id === 'calendar-sync') return [row, cell('invite', <ListRow textMode="label" compact chevron={false} onTitleWraps={onTitleWraps} title={t('referral.drawer.title')} onClick={() => setShowInvite(true)} />)]
     return [row]
   })
-  // eslint-disable-next-line local/max-button-words -- Canvas Orbit Perfil signOut controls this label under D42.
-  const signOut = <ListRow textMode="label" compact chevron={false} onTitleWraps={onTitleWraps} title={t('profile.settingsRows.signOut')} onClick={() => void logout()} />
+  const signOut = <SignOutRow onTitleWraps={onTitleWraps} />
   const cells = [...more, cell('sign-out', signOut)]
   return (
     <View testID="profile-settings-groups" style={styles.groups}>
