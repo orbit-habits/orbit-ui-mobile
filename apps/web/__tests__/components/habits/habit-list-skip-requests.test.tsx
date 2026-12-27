@@ -113,7 +113,7 @@ it('offers one skip chain with only the nearest ancestor selected', async () => 
   await confirmSheet('habits.autoSkipParentTitle', 'chat.pendingOp.action.applyChanges')
   await settle(client)
   expect(skipCalls(CHILD)).toHaveLength(1)
-  expect(bulkSkipItems()).toEqual([[{ habitId: PARENT, date: TODAY }]])
+  expect(bulkSkipItems()).toEqual([[{ habitId: PARENT, date: TODAY, skipId: expect.any(String) }]])
   expect(bulkLogItems()).toEqual([])
   noDialog('habits.autoSkipParentTitle')
 })
@@ -141,7 +141,7 @@ it('settles a skip chain after the refreshed list omits the skipped child', asyn
   await act(async () => { await client.refetchQueries({ queryKey: habitKeys.lists() }); await new Promise((resolve) => setTimeout(resolve, 0)) })
   await confirmSheet('habits.autoSkipParentTitle', 'chat.pendingOp.action.applyChanges')
   await settle(client)
-  expect(bulkSkipItems()).toEqual([[{ habitId: PARENT, date: TODAY }]])
+  expect(bulkSkipItems()).toEqual([[{ habitId: PARENT, date: TODAY, skipId: expect.any(String) }]])
 })
 it('skips the final child and every ancestor on the viewed historical date', async () => {
   seedChain(YESTERDAY)
@@ -151,7 +151,7 @@ it('skips the final child and every ancestor on the viewed historical date', asy
   await confirmAllAncestors('habits.autoSkipParentTitle')
   await settle(client)
   expect(skipCalls(CHILD).map((req) => (req.body as { date: string }).date)).toEqual([YESTERDAY])
-  expect(bulkSkipItems()).toEqual([[{ habitId: PARENT, date: YESTERDAY }, { habitId: ROOT, date: YESTERDAY }]])
+  expect(bulkSkipItems()).toEqual([[{ habitId: PARENT, date: YESTERDAY, skipId: expect.any(String) }, { habitId: ROOT, date: YESTERDAY, skipId: expect.any(String) }]])
 })
 it('asks before skipping the parent once every sub-habit is skipped', async () => {
   server.habits = [makeRoot(PARENT, { title: 'Parent', hasSubHabits: true, scheduledDates: [TODAY, TOMORROW], children: [makeChild(CHILD), makeChild(SECOND)] })]
@@ -167,7 +167,7 @@ it('asks before skipping the parent once every sub-habit is skipped', async () =
   expect(bulkSkipItems()).toEqual([])
   await confirmSheet('habits.autoSkipParentTitle', 'habits.autoSkipParentConfirm')
   await settle(client)
-  expect(bulkSkipItems()).toEqual([[{ habitId: PARENT, date: TODAY }]])
+  expect(bulkSkipItems()).toEqual([[{ habitId: PARENT, date: TODAY, skipId: expect.any(String) }]])
   noDialog('habits.autoSkipParentTitle')
 })
 

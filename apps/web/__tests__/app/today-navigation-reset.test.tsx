@@ -36,8 +36,9 @@ vi.mock('@/app/(app)/use-today-habits-data', () => ({ useTodayHabitsData: () => 
 }) }))
 vi.mock('@/app/(app)/use-today-selection', () => ({ useTodaySelection: () => {
   const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] = useState(false)
+  const [showBulkSkipSheet, setShowBulkSkipSheet] = useState(false)
   screenBoundary.openBulkDelete = () => setShowBulkDeleteConfirm(true)
-  return { showBulkDeleteConfirm, setShowBulkDeleteConfirm }
+  return { showBulkDeleteConfirm, setShowBulkDeleteConfirm, showBulkSkipSheet, setShowBulkSkipSheet }
 } }))
 vi.mock('@/components/habits/selection-tray', () => ({ SelectionTray: () => null }))
 vi.mock('@/components/habits/habit-list', () => ({

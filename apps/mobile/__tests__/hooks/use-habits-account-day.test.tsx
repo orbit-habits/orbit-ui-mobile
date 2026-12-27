@@ -95,10 +95,11 @@ describe('mobile habit hooks retrospective refresh and queued parent batches', (
     setOnline(false)
     const hook = await harness.renderHook(() => ({ log: useBulkLogHabits(), skip: useBulkSkipHabits() }))
     const items = [{ habitId: 'parent', date: '2026-09-12' }]
+    const expectedItems = mode === 'log' ? items : items.map((item) => ({ ...item, skipId: expect.any(String) }))
 
     await act(async () => { await hook.current[mode].mutateAsync(items) })
 
-    expect(getAll()).toEqual([expect.objectContaining({ type: mode === 'log' ? 'bulkLogHabits' : 'bulkSkipHabits', payload: { items } })])
+    expect(getAll()).toEqual([expect.objectContaining({ type: mode === 'log' ? 'bulkLogHabits' : 'bulkSkipHabits', payload: { items: expectedItems } })])
     expect(getAll()[0]!.parentPromptContinuation).toBeUndefined()
   })
 
@@ -106,11 +107,12 @@ describe('mobile habit hooks retrospective refresh and queued parent batches', (
     setOnline(false)
     const hook = await harness.renderHook(() => ({ log: useBulkLogHabits(), skip: useBulkSkipHabits() }))
     const items = [{ habitId: 'parent', date: '2026-09-12' }]
+    const expectedItems = mode === 'log' ? items : items.map((item) => ({ ...item, skipId: expect.any(String) }))
     const parentPromptContinuation = [{ habitId: 'root', date: '2026-09-12', mode: mode === 'log' ? 'skip' as const : 'log' as const }]
 
     await act(async () => { await hook.current[mode].mutateAsync({ items, parentPromptContinuation }) })
 
-    expect(getAll()).toEqual([expect.objectContaining({ parentPromptContinuation, payload: { items } })])
+    expect(getAll()).toEqual([expect.objectContaining({ parentPromptContinuation, payload: { items: expectedItems } })])
   })
 
   it.each(['log', 'skip', 'delete'] as const)('restores the cached list when a bulk %s mutation fails after its optimistic write', async (operation) => {
