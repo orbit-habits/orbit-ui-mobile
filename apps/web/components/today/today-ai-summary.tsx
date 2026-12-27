@@ -2,7 +2,6 @@
 
 import { useLocale, useTranslations } from 'next-intl'
 import { getSummaryFirstSentence } from '@orbit/shared/utils'
-import { useFlag } from '@/hooks/use-flag'
 import { useProfile } from '@/hooks/use-profile'
 import { useSummary } from '@/hooks/use-summary'
 import { useUIStore } from '@/stores/ui-store'
@@ -11,11 +10,10 @@ import { TodayQuietLine } from './today-quiet-line'
 
 export function TodayAISummary({ date }: Readonly<{ date: string }>) {
   const t = useTranslations()
-  const guided = useFlag('orbit_guided_flows')
   const { profile } = useProfile()
   if (!profile || (profile.hasProAccess && !profile.aiSummaryEnabled)) return null
   if (profile.hasProAccess) return <DailySummary key={date} date={date} language={profile.language} timeZone={profile.timeZone} />
-  return <TodayQuietLine text={guided ? t('summary.guided.freePrompt') : t('summary.freePrompt')} destination={t('summary.upgrade')}
+  return <TodayQuietLine text={t('summary.guided.freePrompt')} destination={t('summary.upgrade')}
     href="/upgrade" />
 }
 

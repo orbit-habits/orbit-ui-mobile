@@ -5,7 +5,6 @@ import { RepeatReminderDetail } from '@/components/habits/repeat-reminder-detail
 import { createMockHabit } from '@orbit/shared/__tests__/factories'
 import { createTimeDisplay } from '@orbit/shared/utils'
 import en from '@orbit/shared/i18n/en.json'
-import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 
 const mutation = vi.hoisted(() => ({ mutateAsync: vi.fn(), isPending: false }))
 vi.mock('@/hooks/use-correct-habit-dose', () => ({ useCorrectHabitDose: () => mutation }))
@@ -59,7 +58,6 @@ it('offers the reminder time as a named action', () => {
 })
 
 it('asks when the dose was done as one question, and the quick option saves the reminder time in one press', async () => {
-  enableTestFlags('orbit_guided_flows')
   render(<RepeatReminderDetail habit={habit} logs={[log]} />)
   fireEvent.click(screen.getByRole('button', { name: 'Change time' }))
   const group = screen.getByRole('group', { name: en.habits.takenAtQuestion })
@@ -71,7 +69,6 @@ it('asks when the dose was done as one question, and the quick option saves the 
 })
 
 it('closes the quick option and Save while the reminder time saves, with no wait on Save', () => {
-  enableTestFlags('orbit_guided_flows')
   mutation.mutateAsync.mockImplementation(() => { mutation.isPending = true; return new Promise(() => {}) })
   render(<RepeatReminderDetail habit={habit} logs={[log]} />)
   fireEvent.click(screen.getByRole('button', { name: 'Change time' }))
@@ -83,7 +80,6 @@ it('closes the quick option and Save while the reminder time saves, with no wait
 })
 
 it('shows the wait on Save, and not on the quick option, when the person saves the fields', () => {
-  enableTestFlags('orbit_guided_flows')
   mutation.mutateAsync.mockImplementation(() => { mutation.isPending = true; return new Promise(() => {}) })
   const view = render(<RepeatReminderDetail habit={habit} logs={[log]} />)
   fireEvent.click(screen.getByRole('button', { name: 'Change time' }))
@@ -95,7 +91,6 @@ it('shows the wait on Save, and not on the quick option, when the person saves t
 })
 
 it('keeps Save for the date and the time fields, and shows no quick option without a reminder time', async () => {
-  enableTestFlags('orbit_guided_flows')
   render(<RepeatReminderDetail habit={habit} logs={[{ ...log, reminderAtUtc: null }]} />)
   fireEvent.click(screen.getByRole('button', { name: 'Change time' }))
   expect(screen.queryByRole('button', { name: en.habits.useReminderTime })).toBeNull()

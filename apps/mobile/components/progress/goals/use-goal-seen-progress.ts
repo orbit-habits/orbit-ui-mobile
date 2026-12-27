@@ -21,28 +21,25 @@ function writeSeen(seen: GoalSeenProgress) {
  * waits for it (`ready`) before it mounts the rings: a ring that mounted first would never sweep. The list records
  * what it shows now after each change, and only after the read, so it never overwrites the last visit first.
  */
-export function useGoalSeenProgress(goals: readonly Goal[], enabled: boolean, sweep: boolean) {
-  const [read, setRead] = useState<{ enabled: boolean; seen: GoalSeenProgress | null | undefined }>(() => ({ enabled, seen: enabled ? undefined : null }))
-  if (read.enabled !== enabled) setRead({ enabled, seen: enabled ? undefined : null })
-  const seen = read.enabled === enabled ? read.seen : undefined
+export function useGoalSeenProgress(goals: readonly Goal[], sweep: boolean) {
+  const [seen, setSeen] = useState<GoalSeenProgress | null | undefined>(undefined)
   const [swept, setSwept] = useState<ReadonlySet<string>>(() => new Set())
   const markSwept = useCallback((goalId: string) => setSwept((current) => new Set(current).add(goalId)), [])
   useEffect(() => {
-    if (!enabled) return
     let current = true
-    void AsyncStorage.getItem(accountStorageKey(GOAL_SEEN_PROGRESS_STORAGE_KEY)).then(parseGoalSeenProgress, () => null).then((seen) => {
-      if (current) setRead({ enabled: true, seen })
+    void AsyncStorage.getItem(accountStorageKey(GOAL_SEEN_PROGRESS_STORAGE_KEY)).then(parseGoalSeenProgress, () => null).then((lastVisit) => {
+      if (current) setSeen(lastVisit)
     })
     return () => { current = false }
-  }, [enabled])
+  }, [])
   const loaded = seen !== undefined
   useEffect(() => {
-    if (!enabled || !loaded || goals.length === 0) return
+    if (!loaded || goals.length === 0) return
     writeSeen(recordGoalSeenProgress(goals))
-  }, [enabled, goals, loaded])
+  }, [goals, loaded])
   return {
     ready: loaded,
-    sweepFrom: (goal: Goal) => (enabled && sweep && seen && !swept.has(goal.id) ? goalProgressSweepStart(seen, goal.id, goal.progressPercentage) : null),
+    sweepFrom: (goal: Goal) => (sweep && seen && !swept.has(goal.id) ? goalProgressSweepStart(seen, goal.id, goal.progressPercentage) : null),
     markSwept,
   }
 }

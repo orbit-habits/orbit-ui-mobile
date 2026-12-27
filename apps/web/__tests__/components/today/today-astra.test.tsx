@@ -62,8 +62,8 @@ function renderTodayAstra() {
 describe('web Today Astra', () => {
   it.each([
     ['proactive', 'Check in', 'todayAstra.openConversation'],
-    ['elapsed', 'todayAstra.returningElapsed:3', 'todayAstra.viewProgress'],
-    ['bounded', 'todayAstra.returningBounded', 'todayAstra.viewProgress'],
+    ['elapsed', 'todayAstra.guided.returning', 'todayAstra.viewProgress'],
+    ['bounded', 'todayAstra.guided.returning', 'todayAstra.viewProgress'],
   ])('makes the %s sentence the whole row target with a destination description', (variant, sentence, destination) => {
     mocks.profile.lastCompletionDate = variant === 'bounded' ? '2026-07-29' : '2026-08-26'
     if (variant === 'proactive') mocks.item = createMockProactiveItem({
@@ -131,16 +131,16 @@ describe('web Today Astra', () => {
   })
 
   it.each([
-    ['three-day completion', '2026-08-26', 'todayAstra.returningElapsed:3'],
-    ['four-day completion', '2026-08-25', 'todayAstra.returningElapsed:4'],
-    ['window boundary', '2026-07-30', 'todayAstra.returningElapsed:30'],
-    ['gap beyond the window', '2026-07-29', 'todayAstra.returningBounded'],
-  ])('shows the profile interval for %s', (_scenario, lastCompletionDate, expected) => {
+    ['three-day completion', '2026-08-26'],
+    ['four-day completion', '2026-08-25'],
+    ['window boundary', '2026-07-30'],
+    ['gap beyond the window', '2026-07-29'],
+  ])('shows one sentence with no count of days for %s', (_scenario, lastCompletionDate) => {
     mocks.profile = { id: 'profile', timeZone: 'UTC', lastCompletionDate }
 
     renderTodayAstra()
 
-    expect(screen.getByText(expected, { exact: false })).toBeInTheDocument()
+    expect(screen.getByText('todayAstra.guided.returning')).toBeInTheDocument()
   })
 
   it.each([null, undefined])('shows no interval for %s completion', (lastCompletionDate) => {
@@ -155,7 +155,7 @@ describe('web Today Astra', () => {
     mocks.profile = { id: 'profile', timeZone: 'UTC', lastCompletionDate: '2026-08-26' }
 
     renderTodayAstra()
-    expect(screen.getByRole('link', { name: 'todayAstra.returningElapsed:3' })).toHaveAttribute('href', '/progress')
+    expect(screen.getByRole('link', { name: 'todayAstra.guided.returning' })).toHaveAttribute('href', '/progress')
 
     expect(mocks.markRead).not.toHaveBeenCalled()
     expect(useUIStore.getState().astraConversationOpen).toBe(false)
@@ -174,7 +174,7 @@ describe('web Today Astra', () => {
       </RouterContext.Provider>,
     )
 
-    const action = screen.getByRole('link', { name: 'todayAstra.returningElapsed:3' })
+    const action = screen.getByRole('link', { name: 'todayAstra.guided.returning' })
     expect(action).toHaveAttribute('href', '/progress')
     const click = fireEvent.click(action)
 
@@ -184,7 +184,7 @@ describe('web Today Astra', () => {
     })
   })
 
-  it.each(['offline', 'quota exhausted'])('keeps Progress available when %s', (state) => {
+  it.each([['offline', 'todayAstra.guided.offline'], ['quota exhausted', 'conversation.restLimit']])('says why Orbit rests in place of the returning sentence when %s', (state, reason) => {
     mocks.profile = {
       id: 'profile', timeZone: 'UTC', lastCompletionDate: '2026-08-26',
       aiMessagesUsed: state === 'quota exhausted' ? 10 : 0, aiMessagesLimit: 10,
@@ -193,8 +193,8 @@ describe('web Today Astra', () => {
 
     renderTodayAstra()
 
-    expect(screen.getByText('todayAstra.returningElapsed:3', { exact: false })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'todayAstra.returningElapsed:3' })).toHaveAttribute('href', '/progress')
+    expect(screen.getByRole('button', { name: reason })).toHaveAccessibleDescription('todayAstra.openConversation')
+    expect(screen.queryByText('todayAstra.guided.returning')).not.toBeInTheDocument()
   })
 
   it('renders a proactive check-in and opens its conversation', () => {
@@ -209,12 +209,13 @@ describe('web Today Astra', () => {
     expect(useUIStore.getState().astraConversationOpen).toBe(true)
   })
 
-  it.each(['offline', 'quota exhausted'])('keeps the fetched item available when %s', (state) => {
+  it.each([['offline', 'todayAstra.guided.offline'], ['quota exhausted', 'conversation.restLimit']])('says why Orbit rests in place of the fetched item when %s', (state, reason) => {
     mocks.profile = { id: 'profile', timeZone: 'UTC', aiMessagesUsed: state === 'quota exhausted' ? 10 : 0, aiMessagesLimit: 10 }
     mocks.item = createMockProactiveItem()
     if (state === 'offline') vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
     renderTodayAstra()
-    expect(screen.getByRole('button', { name: mocks.item.text })).toBeEnabled()
+    expect(screen.getByRole('button', { name: reason })).toBeEnabled()
+    expect(screen.queryByText(mocks.item.text)).not.toBeInTheDocument()
   })
 
   it.each(['proactive', 'elapsed', 'bounded'])('keeps the pt-BR %s variant within two lines at 320 and grows at 200% text in both themes', async (variant) => {

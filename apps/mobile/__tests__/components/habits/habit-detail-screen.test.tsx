@@ -11,7 +11,6 @@ import { __setWindowDimensions } from '../../../test-mocks/react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApiClientError, formatLocaleDateTime, isHabitSlipping, normalizeHabitQueryData } from '@orbit/shared/utils'
 import type { Time24 } from '@orbit/shared/contracts/forms'
-import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import {
@@ -774,7 +773,6 @@ describe('HabitDetailScreen', () => {
   })
 
   it('gives the offline reason with no PillButton while the rescue request waits offline', () => {
-    enableTestFlags('orbit_guided_flows')
     openRescueGate()
     mocks.reschedulePaused = true
     let tree!: ReturnType<typeof TestRenderer.create>
@@ -785,7 +783,6 @@ describe('HabitDetailScreen', () => {
   })
 
   it('shows the two loading rows while the reschedule suggestion loads', () => {
-    enableTestFlags('orbit_guided_flows')
     openRescueGate()
     let tree!: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => { tree = TestRenderer.create(<HabitDetailScreen habitId="habit-1" />) })
@@ -900,8 +897,7 @@ describe('HabitDetailScreen', () => {
     expect(status.findAllByType('PillButton')).toHaveLength(0)
   })
 
-  it('writes the slipping line in the first person while the guided flows are on', () => {
-    enableTestFlags('orbit_guided_flows')
+  it('writes the slipping line in the first person', () => {
     openRescueGate()
     let tree!: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => { tree = TestRenderer.create(<HabitDetailScreen habitId="habit-1" />) })

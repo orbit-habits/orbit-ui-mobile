@@ -15,7 +15,6 @@ import { useGoals } from '@/hooks/use-goals'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
 import { GoalsSection } from './goals-section'
 import { useGoalSeenProgress } from './use-goal-seen-progress'
-import { useFlag } from '@/hooks/use-flag'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { RetryWay } from '@/components/kit/ways'
 
@@ -47,7 +46,6 @@ export function ProgressGoalsContent({ goalId }: Readonly<{ goalId?: string }>) 
   const { t } = useTranslation()
   const router = useRouter()
   const tokens = usePaperTokens()
-  const guided = useFlag('orbit_guided_flows')
   const reducedMotion = usePrefersReducedMotion()
   const [filter, setFilter] = useAccountScopedState<ProgressGoalFilter>('active')
   const [creating, setCreating] = useAccountScopedState(false)
@@ -55,7 +53,7 @@ export function ProgressGoalsContent({ goalId }: Readonly<{ goalId?: string }>) 
   const focus = useGoalFocusReturn(creating, createdGoalId)
   const goals = useGoals()
   const all = goals.data?.allGoals ?? []
-  const seen = useGoalSeenProgress(all, guided, !reducedMotion)
+  const seen = useGoalSeenProgress(all, !reducedMotion)
   const openCreate = () => { setCreatedGoalId(null); setCreating(true) }
   const openGoal = (id: string) => { focus.openingGoalIdRef.current = id; router.push(`/progress/goals/${id}` as never) }
   const create = creating ? <CreateGoalSheet open onCreated={(goalId) => { setFilter('active'); setCreatedGoalId(goalId) }} onOpenGoal={(goalId) => { setCreatedGoalId(null); openGoal(goalId) }} onClose={() => setCreating(false)} /> : null

@@ -9,7 +9,6 @@ import { act, render, renderHook, screen, fireEvent, waitFor } from '@testing-li
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMockHabit } from '@orbit/shared/__tests__/factories'
-import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
 
 Element.prototype.scrollIntoView = vi.fn()
@@ -597,9 +596,7 @@ describe('CommandPalette', () => {
   })
 })
 
-describe.each([{ guided: false }, { guided: true }])('the command palette with orbit_guided_flows $guided', ({ guided }) => {
-  beforeEach(() => { if (guided) enableTestFlags('orbit_guided_flows') })
-
+describe('the command palette', () => {
   it('returns the focus to its opener in the page behind, which refuses the focus while it is inert', async () => {
     const focus = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'focus')!
     const plainFocus = focus.value as (this: HTMLElement, options?: FocusOptions) => void

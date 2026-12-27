@@ -2,7 +2,6 @@ import React from 'react'
 import { Animated } from 'react-native'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useTodayMotion } from '@/app/(tabs)/use-today-motion'
-import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 import { calendarSlideMotion } from '@orbit/shared/utils'
 import { useUIStore } from '@/stores/ui-store'
 
@@ -50,39 +49,17 @@ async function renderMotion(initialDate: string) {
 }
 
 function transitionValues(result: MotionResult) {
-  const translateY = result.dayAnimatedStyle.transform[0]?.translateY
-  if (!translateY) throw new Error('Today transition is missing translateY')
+  const translateX = result.dayAnimatedStyle.transform[0]?.translateX
+  if (!translateX) throw new Error('Today transition is missing translateX')
   return {
     opacity: animatedValue(result.dayAnimatedStyle.opacity),
-    translateY: animatedValue(translateY),
+    translateX: animatedValue(translateX),
   }
 }
 
 describe('useTodayMotion', () => {
   beforeEach(() => {
     useUIStore.setState({ isSelectMode: false })
-  })
-
-  it('enters the next day from 8px with the shared 220ms ease-out timing', async () => {
-    const timing = vi.spyOn(Animated, 'timing')
-    const motion = await renderMotion('2026-04-08')
-
-    await motion.update('2026-04-09')
-
-    const values = transitionValues(motion.latest)
-    expect(values.opacity.value).toBeCloseTo(0.9)
-    expect(values.translateY.value).toBe(8)
-    expect(timing).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ duration: 220, toValue: 1, useNativeDriver: true }),
-    )
-    expect(timing).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ duration: 220, toValue: 0, useNativeDriver: true }),
-    )
-
-    await motion.unmount()
-    timing.mockRestore()
   })
 
   it('starts no animation on mount or on a re-render of the same date', async () => {
@@ -97,26 +74,17 @@ describe('useTodayMotion', () => {
     timing.mockRestore()
   })
 
-  it('enters the previous day from negative 8px', async () => {
-    const motion = await renderMotion('2026-04-08')
-
-    await motion.update('2026-04-07')
-
-    expect(transitionValues(motion.latest).translateY.value).toBe(-8)
-    await motion.unmount()
-  })
-
   it('retargets a rapid date change from the live transition values', async () => {
     const motion = await renderMotion('2026-04-08')
     await motion.update('2026-04-09')
     const values = transitionValues(motion.latest)
     values.opacity.setValue(0.95)
-    values.translateY.setValue(3)
+    values.translateX.setValue(3)
 
     await motion.update('2026-04-10')
 
     expect(values.opacity.value).toBeCloseTo(0.95)
-    expect(values.translateY.value).toBe(3)
+    expect(values.translateX.value).toBe(3)
     await motion.unmount()
   })
 
@@ -203,14 +171,12 @@ describe('useTodayMotion', () => {
   })
 
   it('slides the next day in from 12px on the horizontal axis with the calendar tokens', async () => {
-    enableTestFlags('orbit_guided_flows')
     const timing = vi.spyOn(Animated, 'timing')
     const motion = await renderMotion('2026-04-08')
 
     await motion.update('2026-04-09')
 
-    const [slide] = motion.latest.dayAnimatedStyle.transform as [{ translateX?: Animated.Value }]
-    expect(animatedValue(slide.translateX).value).toBe(calendarSlideMotion.distance)
+    expect(transitionValues(motion.latest).translateX.value).toBe(calendarSlideMotion.distance)
     expect(animatedValue(motion.latest.dayAnimatedStyle.opacity).value).toBe(0)
     expect(timing).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ duration: calendarSlideMotion.duration, toValue: 0, useNativeDriver: true }))
 
@@ -219,13 +185,11 @@ describe('useTodayMotion', () => {
   })
 
   it('slides the previous day in from the other side', async () => {
-    enableTestFlags('orbit_guided_flows')
     const motion = await renderMotion('2026-04-08')
 
     await motion.update('2026-04-07')
 
-    const [slide] = motion.latest.dayAnimatedStyle.transform as [{ translateX?: Animated.Value }]
-    expect(animatedValue(slide.translateX).value).toBe(-calendarSlideMotion.distance)
+    expect(transitionValues(motion.latest).translateX.value).toBe(-calendarSlideMotion.distance)
     await motion.unmount()
   })
 })

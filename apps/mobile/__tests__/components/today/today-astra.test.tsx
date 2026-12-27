@@ -137,8 +137,8 @@ describe('mobile Today Astra', () => {
 
   it.each([
     ['proactive', 'Check in', 'todayAstra.openConversation'],
-    ['elapsed', 'todayAstra.returningElapsed:3', 'todayAstra.viewProgress'],
-    ['bounded', 'todayAstra.returningBounded', 'todayAstra.viewProgress'],
+    ['elapsed', 'todayAstra.guided.returning', 'todayAstra.viewProgress'],
+    ['bounded', 'todayAstra.guided.returning', 'todayAstra.viewProgress'],
   ])('makes the %s sentence the whole row target with a destination hint', async (variant, sentence, destination) => {
     mocks.profile.lastCompletionDate = variant === 'bounded' ? '2026-07-29' : '2026-08-26'
     if (variant === 'proactive') mocks.item = createMockProactiveItem({
@@ -173,16 +173,16 @@ describe('mobile Today Astra', () => {
   })
 
   it.each([
-    ['three-day completion', '2026-08-26', 'todayAstra.returningElapsed:3'],
-    ['four-day completion', '2026-08-25', 'todayAstra.returningElapsed:4'],
-    ['window boundary', '2026-07-30', 'todayAstra.returningElapsed:30'],
-    ['gap beyond the window', '2026-07-29', 'todayAstra.returningBounded'],
-  ])('shows the profile interval for %s', async (_scenario, lastCompletionDate, expected) => {
+    ['three-day completion', '2026-08-26'],
+    ['four-day completion', '2026-08-25'],
+    ['window boundary', '2026-07-30'],
+    ['gap beyond the window', '2026-07-29'],
+  ])('shows one sentence with no count of days for %s', async (_scenario, lastCompletionDate) => {
     mocks.profile = { timeZone: 'UTC', lastCompletionDate }
 
     const tree = await renderTodayAstra()
 
-    expect(hasText(tree, expected)).toBe(true)
+    expect(hasText(tree, 'todayAstra.guided.returning')).toBe(true)
   })
 
   it.each([null, undefined])('shows no interval for %s completion', async (lastCompletionDate) => {
@@ -190,8 +190,7 @@ describe('mobile Today Astra', () => {
 
     const tree = await renderTodayAstra()
 
-    expect(hasText(tree, 'todayAstra.returningBounded')).toBe(false)
-    expect(hasText(tree, 'todayAstra.returningElapsed:3')).toBe(false)
+    expect(hasText(tree, 'todayAstra.guided.returning')).toBe(false)
   })
 
   it('opens Progress from the returning line without marking a notification read', async () => {
@@ -210,7 +209,7 @@ describe('mobile Today Astra', () => {
     expect(useUIStore.getState().astraConversationOpen).toBe(false)
   })
 
-  it.each(['offline', 'quota exhausted'])('keeps Progress available when %s', async (state) => {
+  it.each([['offline', 'todayAstra.guided.offline'], ['quota exhausted', 'conversation.restLimit']])('says why Orbit rests in place of the returning sentence when %s', async (state, reason) => {
     mocks.profile = {
       timeZone: 'UTC', lastCompletionDate: '2026-08-26',
       aiMessagesUsed: state === 'quota exhausted' ? 10 : 0, aiMessagesLimit: 10,
@@ -219,11 +218,8 @@ describe('mobile Today Astra', () => {
 
     const tree = await renderTodayAstra()
 
-    expect(hasText(tree, 'todayAstra.returningElapsed:3')).toBe(true)
-    expect(tree.root.findAll((node) =>
-      node.props.accessibilityRole === 'link' &&
-      node.props.accessibilityHint === 'todayAstra.viewProgress',
-    ).length).toBeGreaterThan(0)
+    expect(hasText(tree, reason)).toBe(true)
+    expect(hasText(tree, 'todayAstra.guided.returning')).toBe(false)
   })
 
   it('renders a proactive check-in and opens its conversation', async () => {
@@ -241,12 +237,13 @@ describe('mobile Today Astra', () => {
     expect(useUIStore.getState().astraConversationOpen).toBe(true)
   })
 
-  it.each(['offline', 'quota exhausted'])('keeps the fetched item available when %s', async (state) => {
+  it.each([['offline', 'todayAstra.guided.offline'], ['quota exhausted', 'conversation.restLimit']])('says why Orbit rests in place of the fetched item when %s', async (state, reason) => {
     mocks.profile = { timeZone: 'UTC', aiMessagesUsed: state === 'quota exhausted' ? 10 : 0, aiMessagesLimit: 10 }
     mocks.item = createMockProactiveItem()
     mocks.isOnline = state !== 'offline'
     const tree = await renderTodayAstra()
-    expect(hasText(tree, mocks.item.text)).toBe(true)
+    expect(hasText(tree, reason)).toBe(true)
+    expect(hasText(tree, mocks.item.text)).toBe(false)
   })
 
   it('does not add retired inline Astra content to a 50 habit list', async () => {

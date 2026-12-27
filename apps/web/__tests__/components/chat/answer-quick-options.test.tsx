@@ -4,12 +4,11 @@ import { NextIntlClientProvider } from 'next-intl'
 import en from '@orbit/shared/i18n/en.json'
 import pt from '@orbit/shared/i18n/pt-BR.json'
 import { choiceBlockFixture, pickListBlockFixture } from '@orbit/shared/test-support/chat-fixtures'
-import { enableTestFlags, resetTestFlags } from '@orbit/shared/test-support/flag-state'
 import type { BlockAnswerInteraction } from '@orbit/shared/chat'
 import { ChoiceBlock } from '@/components/chat/choice-block'
 import { PickListBlock } from '@/components/chat/pick-list-block'
 
-afterEach(() => { cleanup(); resetTestFlags() })
+afterEach(cleanup)
 
 type Locale = 'en' | 'pt-BR'
 const plainChoice = { ...choiceBlockFixture, options: choiceBlockFixture.options.map(option => ({ ...option, description: null })) }
@@ -27,9 +26,7 @@ function mount(kind: 'choice' | 'multi' | 'pick', locale: Locale, send = interac
   return send
 }
 
-async function answer(kind: 'choice' | 'multi' | 'pick', locale: Locale, flag: boolean) {
-  resetTestFlags()
-  if (flag) enableTestFlags('orbit_guided_flows')
+async function answer(kind: 'choice' | 'multi' | 'pick', locale: Locale) {
   const send = mount(kind, locale)
   const role = kind === 'choice' ? 'radio' : 'checkbox'
   const labels = kind === 'pick' ? plainPickList.items.map(item => item.label) : plainChoice.options.map(option => option.label)
@@ -42,15 +39,11 @@ async function answer(kind: 'choice' | 'multi' | 'pick', locale: Locale, flag: b
 }
 
 describe.each(['pt-BR', 'en'] as const)('the answer words of the conversation blocks in %s', (locale) => {
-  it.each(['choice', 'multi', 'pick'] as const)('answers a %s block with words and sends the same payload whatever the guided flag says', async (kind) => {
-    resetTestFlags()
+  it.each(['choice', 'multi', 'pick'] as const)('answers a %s block with words and sends one answer', async (kind) => {
     mount(kind, locale)
     expect(options(kind === 'choice' ? 'radio' : 'checkbox')).toHaveLength(kind === 'pick' ? 3 : plainChoice.options.length)
     cleanup()
-    const withFlag = await answer(kind, locale, true)
-    const without = await answer(kind, locale, false)
-    expect(withFlag).toHaveLength(1)
-    expect(withFlag).toEqual(without)
+    expect(await answer(kind, locale)).toHaveLength(1)
   })
 })
 

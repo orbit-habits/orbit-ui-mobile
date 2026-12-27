@@ -6,7 +6,6 @@ import { waitForStreamedDocument } from '../../test-support/streamed-document'
 import { configFixture } from '../../test-support/hermetic/mock-api/fixtures/config'
 import { FLAGS_STORAGE_KEY } from '../../lib/flags-storage-key'
 import { lastKnownFlagsOf, type LastKnownFlags } from '@orbit/shared/utils'
-import { guidedFlowsConfig, pinGuidedFlows } from './profile-session'
 
 export async function advanceLayoutClock(page: Page, milliseconds: number): Promise<void> {
   await page.clock.setFixedTime(new Date(Date.parse(LAYOUT_FIXED_TIME) + milliseconds))
@@ -17,18 +16,12 @@ export async function seedDeviceFlags(page: Pick<Page, 'addInitScript'>, flags: 
   await page.addInitScript({ content: `try { localStorage.setItem(${JSON.stringify(FLAGS_STORAGE_KEY)}, ${JSON.stringify(JSON.stringify(flags))}) } catch { /* WHY: setItem throws when storage is full or blocked, and the page then loads with no cached flags. https://developer.mozilla.org/en-US/docs/Web/API/Storage/setItem */ }` })
 }
 
-/** Stores the flags that production serves, for a page with no session, where no config ever loads. */
-export async function seedGuidedDeviceFlags(page: Pick<Page, 'addInitScript'>): Promise<void> {
-  await seedDeviceFlags(page, lastKnownFlagsOf(guidedFlowsConfig))
-}
-
 function isLayoutAppDocument(page: Page): boolean {
   return new URL(page.url()).origin === LAYOUT_ORIGIN
 }
 
-/** The device holds the flags that the hermetic config serves, as it does after any earlier launch, so the first frame is the screen that the loaded config shows and no context flips after load. A spec that serves another config through the session override sets the flags of that config here. A spec that covers the flag-off path on purpose sets `guidedFlows` to false, which serves that config and stores its flags. */
-export const test = base.extend<{ layoutHydrationGuard: void; deviceFlags: LastKnownFlags; guidedFlows: boolean | undefined }>({
-  guidedFlows: [undefined, { option: true }],
+/** The device holds the flags that the hermetic config serves, as it does after any earlier launch, so the first frame is the screen that the loaded config shows and no context flips after load. A spec that serves another config through the session override sets the flags of that config here. */
+export const test = base.extend<{ layoutHydrationGuard: void; deviceFlags: LastKnownFlags }>({
   deviceFlags: [lastKnownFlagsOf(configFixture), { option: true }],
   layoutHydrationGuard: [async ({ context }, runTest) => {
     const messages: string[] = []
@@ -44,9 +37,8 @@ export const test = base.extend<{ layoutHydrationGuard: void; deviceFlags: LastK
       assertNoHydrationErrors(messages)
     }
   }, { auto: true }],
-  page: async ({ page, context, javaScriptEnabled, deviceFlags, guidedFlows }, runTest) => {
-    const pinned = guidedFlows === undefined ? undefined : await pinGuidedFlows(context, guidedFlows)
-    await seedDeviceFlags(page, pinned ? lastKnownFlagsOf(pinned) : deviceFlags)
+  page: async ({ page, javaScriptEnabled, deviceFlags }, runTest) => {
+    await seedDeviceFlags(page, deviceFlags)
     await advanceLayoutClock(page, 0)
     await page.addInitScript({ content: hydrationProbeScript })
     const navigate = page.goto.bind(page)

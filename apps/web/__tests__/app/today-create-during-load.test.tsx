@@ -211,10 +211,10 @@ describe('Today create during first load', () => {
       </HabitCreateFrame>
     </QueryAppLayout>)
     expect(screen.getByRole('textbox', { name: 'Habit title' })).toBeInTheDocument()
-    expect(screen.queryByText('onboarding.wizard.calendarTitle')).toBeNull()
+    expect(screen.queryByText('onboarding.wizard.calendarQuestion')).toBeNull()
     state.pathname = '/'
     await act(async () => view.rerender(<QueryAppLayout><div>Today</div></QueryAppLayout>))
-    expect(screen.getByText('onboarding.wizard.calendarTitle')).toBeInTheDocument()
+    expect(screen.getByText('onboarding.wizard.calendarQuestion')).toBeInTheDocument()
   })
 
   it.each([
@@ -253,10 +253,10 @@ describe('Today create during first load', () => {
     }
     useUIStore.getState().registerOpenOverlay('already-open')
     render(<QueryAppLayout><div>Today</div></QueryAppLayout>)
-    expect(screen.queryByText('onboarding.wizard.calendarTitle')).toBeNull()
+    expect(screen.queryByText('onboarding.wizard.calendarQuestion')).toBeNull()
 
     await act(async () => useUIStore.getState().unregisterOpenOverlay('already-open'))
-    expect(screen.getByText('onboarding.wizard.calendarTitle')).toBeInTheDocument()
+    expect(screen.getByText('onboarding.wizard.calendarQuestion')).toBeInTheDocument()
   })
 
   it('waits to offer Astra import while another sheet is open', async () => {

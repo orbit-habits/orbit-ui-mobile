@@ -4,7 +4,6 @@ import { StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Press } from '@/components/kit/press'
-import { useFlag } from '@/hooks/use-flag'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { createTokensV2 } from '@/lib/theme'
 import { useAppTheme } from '@/lib/use-app-theme'
@@ -39,10 +38,9 @@ function useSentenceFade(text: string, still: boolean) {
 
 /** What Orbit has to say about the day, as quiet text under the day row. Orbit itself stands in the scene. */
 export function TodayQuietLine({ text, destination, role = 'button', onPress, disabled = false, busy = false, announce = false, loading = false }: Readonly<TodayQuietLineProps>) {
-  const guided = useFlag('orbit_guided_flows')
   const { fontScale } = useWindowDimensions()
   const reducedMotion = usePrefersReducedMotion()
-  const sentenceStyle = useSentenceFade(text, !guided || reducedMotion)
+  const sentenceStyle = useSentenceFade(text, reducedMotion)
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
   return (

@@ -84,7 +84,7 @@ const sent = () => requests.filter((request) => request.method === 'POST')
 
 function answerRead(path: string): Response {
   if (path === API.profile.get) return Response.json(createMockProfile({ email: 'person@example.com', ...mocks.profile }))
-  if (path === API.config.get) return Response.json(createMockConfigResponse({ orbit_guided_flows: { enabled: true, planRequirement: null } }))
+  if (path === API.config.get) return Response.json(createMockConfigResponse())
   throw new Error(`Unexpected read: ${path}`)
 }
 

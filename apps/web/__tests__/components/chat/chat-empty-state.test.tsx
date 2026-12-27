@@ -16,7 +16,6 @@ import { createMockHabit, createMockProfile } from '@orbit/shared/__tests__/fact
 import { AstraConversation } from '@/components/chat/conversation'
 import { useChatStore } from '@/stores/chat-store'
 import { ChatEmptyState } from '@/components/chat/chat-empty-state'
-import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 
 describe('ChatEmptyState', () => {
   afterEach(() => {

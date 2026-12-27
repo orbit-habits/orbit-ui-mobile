@@ -3,7 +3,6 @@ import { StyleSheet, type ViewStyle } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nextProvider } from 'react-i18next'
 import { createMockHabit } from '@orbit/shared/__tests__/factories'
-import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 import type { HabitsFilter, NormalizedHabit } from '@orbit/shared/types/habit'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
@@ -71,8 +70,7 @@ afterEach(async () => {
 })
 
 describe('the search page', () => {
-  it.each([['off', false], ['on', true]] as const)('is the same page with the guided flows %s: one field that names the question, and no Orbit drawn by the page', async (_name, guided) => {
-    if (guided) enableTestFlags('orbit_guided_flows')
+  it('is one page: one field that names the question, and no Orbit drawn by the page', async () => {
     const messages = await mount('en')
     expect(hosts((node) => String(node.type) === 'TextInput')).toHaveLength(1)
     expect(input().props.accessibilityLabel).toBe(messages.habits.search.question)

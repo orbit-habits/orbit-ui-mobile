@@ -5,9 +5,8 @@ import { fatalLogcat, firstScreenRendered, notRespondingWaitControl, startupLabe
 import { BASH, REPO_ROOT, root, stage, T, toolPath } from "./_harness.mjs"
 
 const packageName = "org.useorbit.app"
-const firstRoute = ["en", "pt-BR"].map((locale) => JSON.parse(readFileSync(join(REPO_ROOT, "packages/shared/src/i18n", `${locale}.json`), "utf8")).onboarding.flow.what)
-const labels = firstRoute.map((what) => what.label)
-const titles = firstRoute.map((what) => what.title)
+const markers = startupLabels().firstScreen
+const firstScreen = (overrides = {}) => hierarchy("", { "resource-id": markers[0], ...overrides })
 
 function hierarchy(text, overrides = {}) {
   const attributes = {
@@ -80,20 +79,11 @@ function replayBoot(name, screens, logcat = "I ReactNativeJS: Running applicatio
 
 function checkRecordedStartup() {
   const screen = (name) => readFileSync(join(REPO_ROOT, "tools/__tests__/fixtures", `android-startup-${name}.xml`), "utf8")
-  // Recorded dump of a cold start after clearing storage: the app opens the first intro screen, not the first question.
+  // Recorded dump of a cold start after clearing storage: the app opens the first intro screen.
   const onboarding = screen("intro")
-  const question = screen("onboarding")
   const blocked = screen("update-required")
   const ready = replayBoot("ready", [onboarding])
-  T("android-boot: the recorded intro screen is the first screen", firstScreenRendered(onboarding, packageName, startupLabels().firstScreen) && ready.status === 0 && ready.verdict.trim() === "passed", ready.verdict + ready.stderr)
-  T("android-boot: the recorded intro screen holds none of the first question copy", !firstScreenRendered(onboarding, packageName, [...titles, ...labels]))
-  const asked = replayBoot("ready-question", [question])
-  T("android-boot: recorded first question still counts as the first screen", asked.status === 0 && asked.verdict.trim() === "passed", asked.verdict + asked.stderr)
-  // Android AAB first screen run 42598912752: the autofocused input opened the keyboard, which clipped the input label and kept the title visible.
-  const keyboard = screen("onboarding-keyboard")
-  T("android-boot: the recorded keyboard dump shows the title and clips the input label", firstScreenRendered(keyboard, packageName, titles) && !firstScreenRendered(keyboard, packageName, labels))
-  const titled = replayBoot("ready-keyboard", [keyboard])
-  T("android-boot: recorded onboarding survives despite the keyboard-clipped input label", titled.status === 0 && titled.verdict.trim() === "passed", titled.verdict + titled.stderr)
+  T("android-boot: the recorded intro screen is the first screen", firstScreenRendered(onboarding, packageName, markers) && ready.status === 0 && ready.verdict.trim() === "passed", ready.verdict + ready.stderr)
   for (const [name, screens] of [["update", [blocked]], ["deferred-update", [onboarding, blocked]]]) {
     const result = replayBoot(name, screens)
     T(`android-boot: ${name} reports a build below the server minimum`, result.status === 1 && result.verdict.includes("build version is below the server minimum"), result.stderr)
@@ -121,7 +111,7 @@ function checkFailedCapture(onboarding) {
   const settledMissing = replayBoot("capture-settled-missing", [onboarding, FAILED_CAPTURE])
   T("android-boot: only failed settled captures keep the settle failure", settledMissing.status === 1 && settledMissing.verdict.trim() === "signed-out first screen unavailable after settling", settledMissing.verdict + settledMissing.stderr)
   T("android-boot: the last failed settled capture is kept as text", evidence("capture-settled-missing", "screen-capture-failure.txt") === FAILED_CAPTURE)
-  const malformed = replayBoot("capture-malformed", [`<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation="0"><node text="${labels[0]}"`])
+  const malformed = replayBoot("capture-malformed", [`<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation="0"><node resource-id="${markers[0]}"`])
   T("android-boot: a malformed real dump never passes", malformed.status !== 0 && malformed.verdict.trim() !== "passed", malformed.verdict + malformed.stderr)
 }
 
@@ -140,14 +130,15 @@ function checkApplicationNotResponding(onboarding) {
 }
 
 export const cases = () => {
-  for (const label of labels) T("android-boot: accepts the actual first route input label in each locale", firstScreenRendered(hierarchy(label), packageName, labels))
-  T("android-boot: accepts an accessibility description", firstScreenRendered(hierarchy("", { "content-desc": labels[0] }), packageName, labels))
-  T("android-boot: rejects the splash logo", !firstScreenRendered(hierarchy("Orbit"), packageName, labels))
-  T("android-boot: rejects another package's matching title", !firstScreenRendered(hierarchy(labels[0], { package: "com.android.launcher3" }), packageName, labels))
-  T("android-boot: rejects zero-area nodes", !firstScreenRendered(hierarchy(labels[0], { bounds: "[0,0][0,0]" }), packageName, labels))
-  T("android-boot: rejects disabled nodes", !firstScreenRendered(hierarchy(labels[0], { enabled: "false" }), packageName, labels))
+  T("android-boot: accepts the resource id of the onboarding", firstScreenRendered(firstScreen(), packageName, markers))
+  T("android-boot: accepts a visible text", firstScreenRendered(hierarchy("Update Orbit"), packageName, ["Update Orbit"]))
+  T("android-boot: accepts an accessibility description", firstScreenRendered(hierarchy("", { "content-desc": "Update Orbit" }), packageName, ["Update Orbit"]))
+  T("android-boot: rejects the splash logo", !firstScreenRendered(hierarchy("Orbit"), packageName, markers))
+  T("android-boot: rejects another package's matching id", !firstScreenRendered(firstScreen({ package: "com.android.launcher3" }), packageName, markers))
+  T("android-boot: rejects zero-area nodes", !firstScreenRendered(firstScreen({ bounds: "[0,0][0,0]" }), packageName, markers))
+  T("android-boot: rejects disabled nodes", !firstScreenRendered(firstScreen({ enabled: "false" }), packageName, markers))
   let malformedRejected = false
-  try { firstScreenRendered("<hierarchy><node>", packageName, labels) } catch { malformedRejected = true }
+  try { firstScreenRendered("<hierarchy><node>", packageName, markers) } catch { malformedRejected = true }
   T("android-boot: rejects incomplete XML", malformedRejected)
   for (const failure of [
     "E AndroidRuntime: FATAL EXCEPTION: mqt_native_modules",

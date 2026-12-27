@@ -3,7 +3,6 @@
 import { useTranslations } from 'next-intl'
 import { getOrbitRest } from '@orbit/shared/chat'
 import { getReturningInterval, getTodayAstraSlot } from '@orbit/shared/utils'
-import { useFlag } from '@/hooks/use-flag'
 import { useOffline } from '@/hooks/use-offline'
 import { useProactiveItem } from '@/hooks/use-proactive-item'
 import { useUIStore } from '@/stores/ui-store'
@@ -22,11 +21,10 @@ export function TodayAstra({ today, isTodaySelected, suppressed }: Readonly<Toda
   const t = useTranslations()
   const { profile } = useProfile()
   const { item: proactive, openItem } = useProactiveItem()
-  const guided = useFlag('orbit_guided_flows')
   const { isOnline } = useOffline()
-  const rest = guided ? getOrbitRest({ isOnline, profile }) : null
+  const rest = getOrbitRest({ isOnline, profile })
   const line = getTodayAstraSlot({
-    isTodaySelected, inDrillOrSurface: suppressed, item: proactive, guided,
+    isTodaySelected, inDrillOrSurface: suppressed, item: proactive,
     returning: getReturningInterval(profile?.lastCompletionDate, profile?.timeZone),
   }, t)
 

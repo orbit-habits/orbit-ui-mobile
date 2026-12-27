@@ -1,5 +1,4 @@
 import { referralCopyCases } from '@orbit/shared/__tests__/referral-copy-fixtures'
-import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import en from '@orbit/shared/i18n/en.json'
@@ -99,8 +98,7 @@ describe('ReferralDrawer', () => {
     expect(document.body.textContent).toContain('https://app.useorbit.org/ref/abc123')
   })
 
-  it('holds no Orbit line and no live mascot with the guided flows on', () => {
-    enableTestFlags('orbit_guided_flows')
+  it('holds no Orbit line and no live mascot', () => {
     render(<ReferralDrawer open={true} onOpenChange={vi.fn()} />)
     expect(document.body.textContent).toContain('https://app.useorbit.org/ref/abc123')
     expect(document.querySelector('[data-orbit-face="rig"]')).toBeNull()

@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMockProactiveItem } from '@orbit/shared/__tests__/factories'
-import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 import { formatAPIDateInTimeZone } from '@orbit/shared/utils'
 import { TodayAstra } from '@/components/today/today-astra'
 import { useUIStore } from '@/stores/ui-store'
@@ -42,7 +41,6 @@ describe('Android Orbit line on Hoje', () => {
   })
 
   it('names the row by the sentence and hints the conversation', async () => {
-    enableTestFlags('orbit_guided_flows')
     const tree = await renderLine()
     expect(tree.root.findAll((node) => String(node.type) === 'OrbitMascotProbe' || node.props.testID === 'orbit-mascot')).toHaveLength(0)
     expect(row(tree).props.accessibilityLabel).toBe('Check in')
@@ -50,7 +48,6 @@ describe('Android Orbit line on Hoje', () => {
   })
 
   it('shows a first person reason offline, and the press opens the conversation', async () => {
-    enableTestFlags('orbit_guided_flows')
     mocks.online = false
     const tree = await renderLine()
     expect(row(tree).props.accessibilityLabel).toBe('todayAstra.guided.offline')
@@ -59,32 +56,17 @@ describe('Android Orbit line on Hoje', () => {
   })
 
   it('shows the rest reason at the message limit', async () => {
-    enableTestFlags('orbit_guided_flows')
     mocks.profile = { ...mocks.profile, aiMessagesUsed: 5 }
     const tree = await renderLine()
     expect(row(tree).props.accessibilityLabel).toBe('conversation.restLimit')
   })
 
   it('shows the sentence with no count of days for a gap beyond the window, as a link to Progresso', async () => {
-    enableTestFlags('orbit_guided_flows')
     mocks.proactive = false
     mocks.profile = { ...mocks.profile, lastCompletionDate: beyondTheWindow() }
     const tree = await renderLine()
     expect(row(tree).props.accessibilityLabel).toBe('todayAstra.guided.returning')
     expect(row(tree).props.accessibilityRole).toBe('link')
     expect(row(tree).props.accessibilityHint).toBe('todayAstra.viewProgress')
-  })
-
-  it('keeps the bounded sentence for a gap beyond the window while the flag is off', async () => {
-    mocks.proactive = false
-    mocks.profile = { ...mocks.profile, lastCompletionDate: beyondTheWindow() }
-    const tree = await renderLine()
-    expect(row(tree).props.accessibilityLabel).toBe('todayAstra.returningBounded')
-  })
-
-  it('keeps the sentence row while the flag is off and the phone is offline', async () => {
-    mocks.online = false
-    const tree = await renderLine()
-    expect(row(tree).props.accessibilityLabel).toBe('Check in')
   })
 })

@@ -131,7 +131,6 @@ for (const width of [412, 1352]) {
 
       for (const route of ['/', '/progress', '/progress/goals', '/progress/streak', '/progress/achievements', '/profile/account', '/profile/preferences', '/profile/ai', '/profile/notifications', '/habits/new', `/habits/${habitId}`, '/upgrade', '/notifications', '/about', '/support']) {
         test.describe(route, () => {
-          if (route === '/habits/new') test.use({ guidedFlows: false })
           test(`${route} keeps adjacent pills in one size with sufficient clearance`, async ({ page }) => {
             if (route === '/progress/streak') {
               await page.addLocatorHandler(page.getByRole('dialog', { name: messages.marketingConsent.prompt.title }), async (dialog) => {

@@ -6,8 +6,8 @@ import ptBR from '../i18n/pt-BR.json'
 
 describe('today Astra line', () => {
   const item = createMockProactiveItem()
-  const available = { isTodaySelected: true, inDrillOrSurface: false, item: null, returning: null, guided: false }
-  const translate = (key: string, values?: { days: number }) => values ? `${key}:${values.days}` : key
+  const available = { isTodaySelected: true, inDrillOrSurface: false, item: null, returning: null }
+  const translate = (key: string) => key
 
   it('prefers the proactive item over a returning line', () => {
     expect(getTodayAstraLine({ ...available, item, returning: { kind: 'elapsed', days: 5 } }, translate))
@@ -21,28 +21,21 @@ describe('today Astra line', () => {
     expect(getTodayAstraLine({ ...available, item, ...state }, translate)).toBe(expected)
   })
 
-  it('falls back to each returning interval or no line', () => {
+  it('falls back to one sentence with no count of days for each returning interval, or no line', () => {
     expect(getTodayAstraLine({ ...available, returning: { kind: 'elapsed', days: 5 } }, translate))
-      .toEqual({ text: 'todayAstra.returningElapsed:5', destination: 'todayAstra.viewProgress', item: null })
+      .toEqual({ text: 'todayAstra.guided.returning', destination: 'todayAstra.viewProgress', item: null })
     expect(getTodayAstraLine({ ...available, returning: { kind: 'bounded' } }, translate))
-      .toEqual({ text: 'todayAstra.returningBounded', destination: 'todayAstra.viewProgress', item: null })
+      .toEqual({ text: 'todayAstra.guided.returning', destination: 'todayAstra.viewProgress', item: null })
     expect(getTodayAstraLine(available, translate)).toBeNull()
-  })
-
-  it('shows the sentence with no count of days for a gap beyond the window while the guided flows are on', () => {
-    const expected = { text: 'todayAstra.guided.returning', destination: 'todayAstra.viewProgress', item: null }
-    expect(getTodayAstraLine({ ...available, guided: true, returning: { kind: 'bounded' } }, translate)).toEqual(expected)
-    expect(getTodayAstraSlot({ ...available, guided: true, returning: { kind: 'bounded' } }, translate)).toEqual(expected)
-    expect(getTodayAstraLine({ ...available, guided: true, returning: { kind: 'elapsed', days: 5 } }, translate)).toEqual(expected)
   })
 
   it('uses the summary only after the proactive and returning lines', () => {
     expect(getTodayAstraSlot({ ...available, item, returning: { kind: 'elapsed', days: 5 } }, translate))
       .toEqual({ text: item.text, destination: 'todayAstra.openConversation', item })
     expect(getTodayAstraSlot({ ...available, returning: { kind: 'elapsed', days: 5 } }, translate))
-      .toEqual({ text: 'todayAstra.returningElapsed:5', destination: 'todayAstra.viewProgress', item: null })
+      .toEqual({ text: 'todayAstra.guided.returning', destination: 'todayAstra.viewProgress', item: null })
     expect(getTodayAstraSlot({ ...available, returning: { kind: 'bounded' } }, translate))
-      .toEqual({ text: 'todayAstra.returningBounded', destination: 'todayAstra.viewProgress', item: null })
+      .toEqual({ text: 'todayAstra.guided.returning', destination: 'todayAstra.viewProgress', item: null })
     expect(getTodayAstraSlot(available, translate)).toBe('summary')
   })
 

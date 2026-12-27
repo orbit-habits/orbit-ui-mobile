@@ -1,6 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
-import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 
 vi.mock('next-intl', () => ({
   useTranslations: () => (key: string) => key,
@@ -30,8 +29,7 @@ describe('ProBadge', () => {
   it.each([
     { isTrialActive: true, text: 'trial.proBadge' },
     { isTrialActive: false, text: 'common.proBadge' },
-  ])('keeps the text $text and draws no mascot with the guided flows on', ({ isTrialActive, text }) => {
-    enableTestFlags('orbit_guided_flows')
+  ])('keeps the text $text and draws no mascot', ({ isTrialActive, text }) => {
     mockProfile.isTrialActive = isTrialActive
     mockProfile.hasProAccess = true
     const { container } = render(<ProBadge />)

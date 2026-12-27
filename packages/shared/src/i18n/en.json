@@ -347,7 +347,6 @@
     "returningBounded": "You last completed a habit over 30 days ago.",
     "viewProgress": "See my progress",
     "offline": "Orbit needs the internet, but you can still log your habits.",
-    "offlineLog": "Saved on this device. Orbit will sync it when you reconnect.",
     "guided": {
       "offline": "I need a connection to talk.",
       "returning": "I kept your progress right where you left it.",
@@ -3393,7 +3392,6 @@
     "error": "Couldn't load your summary. Try again.",
     "retry": "Try again",
     "upgrade": "Upgrade",
-    "freePrompt": "Pro gets a daily summary of your habits.",
     "guided": {
       "freePrompt": "Pro gets a daily summary of your habits."
     }
@@ -3683,7 +3681,6 @@
       }
     },
     "wizard": {
-      "calendarTitle": "Import calendar",
       "calendarQuestion": "Import calendar?",
       "calendarDescription": "Already have events in Google Calendar? Import them as habits in Orbit with one tap.",
       "calendarButton": "Import calendar",

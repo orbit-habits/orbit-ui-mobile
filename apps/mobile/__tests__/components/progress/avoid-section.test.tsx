@@ -4,7 +4,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactTestInstance, ReactTestRenderer } from 'react-test-renderer'
 import { API } from '@orbit/shared/api'
 import { createMockHabitScheduleItem, createMockProfile, createMockRetrospectiveMetrics } from '@orbit/shared/__tests__/factories'
-import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { testI18n } from '@/__tests__/support/i18n'
@@ -73,8 +72,7 @@ const pressable = (name: string): ReactTestInstance | undefined => hosts().find(
 const press = (name: string) => renderer.act(() => { (pressable(name)!.props.onPress as () => void)() })
 
 describe('Progresso root habits to avoid (Android)', () => {
-  it.each([['en', true, '10 days without a slip'], ['pt-BR', false, '10 dias sem deslize']] as const)('lists each one with its clean days and its route in %s, guided %s', async (locale, guided, value) => {
-    if (guided) enableTestFlags('orbit_guided_flows')
+  it.each([['en', '10 days without a slip'], ['pt-BR', '10 dias sem deslize']] as const)('lists each one with its clean days and its route in %s', async (locale, value) => {
     await renderIn(locale)
     expect(texts()).toContain(catalogs[locale].progressScreen.sections.avoid)
     await press(`Sugar, ${value}`)

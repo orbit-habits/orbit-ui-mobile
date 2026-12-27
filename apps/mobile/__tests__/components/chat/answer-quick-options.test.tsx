@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ReactTestInstance, ReactTestRenderer } from 'react-test-renderer'
 import { choiceBlockFixture, pickListBlockFixture } from '@orbit/shared/test-support/chat-fixtures'
-import { enableTestFlags, resetTestFlags } from '@orbit/shared/test-support/flag-state'
 import type { BlockAnswerInteraction } from '@orbit/shared/chat'
 import { ChoiceBlock } from '@/components/chat/choice-block'
 import { PickListBlock } from '@/components/chat/pick-list-block'
@@ -10,7 +9,7 @@ import { PillButton } from '@/components/ui/pill-button'
 vi.unmock('react-i18next')
 const renderer = require('react-test-renderer') as typeof import('react-test-renderer')
 let tree: (ReactTestRenderer & { unmount: () => void }) | undefined
-afterEach(async () => { await renderer.act(() => tree?.unmount()); tree = undefined; resetTestFlags() })
+afterEach(async () => { await renderer.act(() => tree?.unmount()); tree = undefined })
 
 type Kind = 'choice' | 'multi' | 'pick'
 const plainChoice = { ...choiceBlockFixture, options: choiceBlockFixture.options.map(option => ({ ...option, description: null })) }
@@ -30,9 +29,7 @@ async function mount(kind: Kind, send = interaction()) {
 
 async function pressNode(node: ReactTestInstance) { await renderer.act(async () => { (node.props.onPress as () => void)(); await Promise.resolve() }) }
 
-async function answer(kind: Kind, quick: boolean) {
-  resetTestFlags()
-  if (quick) enableTestFlags('orbit_guided_flows')
+async function answer(kind: Kind) {
   const send = await mount(kind)
   const labels = labelsOf(kind)
   const control = (label: string) => tree!.root.findAll(node => typeof node.type === 'string' && typeof node.props.onPress === 'function' && (node.props.accessibilityRole === 'radio' || node.props.accessibilityRole === 'checkbox') && (node.props.accessibilityLabel === label || node.findAll(child => child.props.children === label).length > 0))[0]!
@@ -45,16 +42,12 @@ async function answer(kind: Kind, quick: boolean) {
 }
 
 describe('the quick options of the Android conversation blocks', () => {
-  it.each(['choice', 'multi', 'pick'] as const)('answers a %s block of 2 to 4 options with rows, and sends the same payload with the guided flag on or off', async (kind) => {
-    enableTestFlags('orbit_guided_flows')
+  it.each(['choice', 'multi', 'pick'] as const)('answers a %s block of 2 to 4 options with rows, and sends one answer', async (kind) => {
     await mount(kind)
     expect(rows().map(row => row.props.accessibilityLabel)).toEqual(labelsOf(kind))
     await renderer.act(() => tree!.unmount())
     tree = undefined
-    const guided = await answer(kind, true)
-    const plain = await answer(kind, false)
-    expect(guided).toHaveLength(1)
-    expect(guided).toEqual(plain)
+    expect(await answer(kind)).toHaveLength(1)
   })
 
   it('marks one pressed option of a single choice and toggles several of a multiple choice', async () => {

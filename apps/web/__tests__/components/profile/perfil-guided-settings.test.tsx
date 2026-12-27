@@ -36,7 +36,7 @@ beforeEach(() => {
   holdAccount('user-1')
 })
 
-describe.each(locales)('Perfil settings with orbit_guided_flows in $locale', ({ locale, messages }) => {
+describe.each(locales)('Perfil settings in $locale', ({ locale, messages }) => {
   it('answers the product email question with two quick options', async () => {
     mount(locale, messages, <MarketingConsentSection />)
     expect(screen.getByText(messages.profile.marketingEmails.question)).toBeInTheDocument()

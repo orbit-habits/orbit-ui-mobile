@@ -1,5 +1,4 @@
 import en from '@orbit/shared/i18n/en.json'
-import { enableTestFlags } from '@orbit/shared/test-support/flag-state'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { referralCopyCases } from '@orbit/shared/__tests__/referral-copy-fixtures'
 import React from 'react'
