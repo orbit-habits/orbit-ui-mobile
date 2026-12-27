@@ -188,6 +188,7 @@ test("the desktop acceptance probe reaches Hoje, opens Orbit and closes it acros
     await exerciseOrbitCycle(page, proxy, "800x600 plus seat")
 
     for (const [width, height] of [[360, 640], [1280, 800]]) {
+      await page.goto("about:blank")
       await page.close()
       proxy.reset({ expectAuthenticated: true })
       page = await context.newPage()
@@ -201,6 +202,7 @@ test("the desktop acceptance probe reaches Hoje, opens Orbit and closes it acros
       assert.equal(hoje.nativeVersion, "1.0.0")
       await exerciseOrbitCycle(page, proxy, `${width}x${height}`)
     }
+    await page.goto("about:blank")
     await page.close()
     await context.close()
   } finally {
