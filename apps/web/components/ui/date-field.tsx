@@ -83,13 +83,13 @@ export function DateField({
       key,
       label: t(`dates.daysShort.${key}`).charAt(0),
     }))
-    // react-doctor-disable-next-line exhaustive-deps -- weekStartsOn is derived from profile.weekStartDay every render and already listed; no staleness possible https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+    // react-doctor-disable-next-line exhaustive-deps -- weekStartsOn is derived from profile.weekStartDay every render and already listed; no staleness possible https://github.com/orbit-habits/orbit-ui-mobile/issues/243
   }, [weekStartsOn, t])
 
   const calendarDays = useMemo(() => {
     const calStart = startOfWeek(startOfMonth(viewDate), { weekStartsOn })
     return Array.from({ length: 42 }, (_, index) => addDays(calStart, index))
-    // react-doctor-disable-next-line exhaustive-deps -- weekStartsOn is derived from profile.weekStartDay every render and already listed; no staleness possible https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+    // react-doctor-disable-next-line exhaustive-deps -- weekStartsOn is derived from profile.weekStartDay every render and already listed; no staleness possible https://github.com/orbit-habits/orbit-ui-mobile/issues/243
   }, [viewDate, weekStartsOn])
 
   const calendarWeeks = (() => {

@@ -147,7 +147,7 @@ export async function readFieldIndicators(
           ? []
           : [...style.boxShadow.matchAll(/\b0(?:px)?\s+0(?:px)?\s+0(?:px)?\s+(\d*\.?\d+)px\b/g)].filter((ring) => Number(ring[1]) > 0)
         const border = ['Top', 'Right', 'Bottom', 'Left'].some((side) => (style as unknown as Record<string, string>)[`border${side}Style`] !== 'none' && Number.parseFloat((style as unknown as Record<string, string>)[`border${side}Width`]!) > 0)
-        // WHY: Positioned perimeter pseudo-elements paint above the control fill that can cover the element's inset ring https://github.com/thomasluizon/orbit-tickets/issues/969
+        // WHY: Positioned perimeter pseudo-elements paint above the control fill that can cover the element's inset ring https://github.com/orbit-habits/orbit-tickets/issues/969
         if ((rings.length > 0 || border) && (pseudo || !isCoveredByFill(element))) {
           visible.push(...rings.map(() => `${owner}:shadow`))
           if (border) visible.push(`${owner}:border`)

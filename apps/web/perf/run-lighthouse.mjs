@@ -109,7 +109,7 @@ export async function runLighthouseGate() {
     try { await browser?.disconnect() } finally {
       try {
         await chrome?.kill()
-        // WHY: chrome-launcher keeps a Chrome whose launch failed in its own registry, and that child holds Node open until the job limit. https://github.com/thomasluizon/orbit-tickets/issues/2074
+        // WHY: chrome-launcher keeps a Chrome whose launch failed in its own registry, and that child holds Node open until the job limit. https://github.com/orbit-habits/orbit-tickets/issues/2074
         killAll()
       } finally { stopServer(server) }
     }

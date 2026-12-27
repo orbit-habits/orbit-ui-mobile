@@ -14,7 +14,7 @@ export async function loadInitialNotifications(hasSessionCookie: boolean): Promi
     )
     return notifications === null ? null : { notifications, updatedAt: Date.now() }
   } catch (error) {
-    // WHY: A failed preload must leave the notifications query able to retry; https://github.com/thomasluizon/orbit-tickets/issues/1349.
+    // WHY: A failed preload must leave the notifications query able to retry; https://github.com/orbit-habits/orbit-tickets/issues/1349.
     captureException(error)
     return null
   }

@@ -25,13 +25,13 @@ export async function dismissChatOffers(conversationId: string, offerKeys: strin
   }, intendedAccountId))
 }
 
-// react-doctor-disable-next-line server-auth-actions -- serverAuthMutate enforces auth through wrapServerAction. https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+// react-doctor-disable-next-line server-auth-actions -- serverAuthMutate enforces auth through wrapServerAction. https://github.com/orbit-habits/orbit-ui-mobile/issues/243
 export async function closeChatBlock(blockId: string, intendedAccountId: string | null) {
   const id = blockAnswerSchema.shape.blockId.parse(blockId)
   return wrapServerAction(() => serverAuthMutate(API.chat.closeBlock(id), { method: 'POST' }, intendedAccountId))
 }
 
-// react-doctor-disable-next-line server-auth-actions -- FP: serverAuthMutate enforces auth (resolveServerSession throws 401 before any request); RD cannot trace the call nested in wrapServerAction. https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+// react-doctor-disable-next-line server-auth-actions -- FP: serverAuthMutate enforces auth (resolveServerSession throws 401 before any request); RD cannot trace the call nested in wrapServerAction. https://github.com/orbit-habits/orbit-ui-mobile/issues/243
 export async function revisePendingOperation(
   id: string,
   request: RevisePendingOperationRequest,
@@ -47,7 +47,7 @@ export async function revisePendingOperation(
   )
 }
 
-// react-doctor-disable-next-line server-auth-actions -- serverAuthMutate enforces auth through wrapServerAction. https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+// react-doctor-disable-next-line server-auth-actions -- serverAuthMutate enforces auth through wrapServerAction. https://github.com/orbit-habits/orbit-ui-mobile/issues/243
 export async function refreshPendingOperation(
   id: string,
   intendedAccountId: string | null,
@@ -62,7 +62,7 @@ export async function refreshPendingOperation(
   )
 }
 
-// react-doctor-disable-next-line server-auth-actions -- FP: serverAuthMutate enforces auth (resolveServerSession throws 401 before any request); RD can't trace the call nested in the wrapServerAction closure. https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+// react-doctor-disable-next-line server-auth-actions -- FP: serverAuthMutate enforces auth (resolveServerSession throws 401 before any request); RD can't trace the call nested in the wrapServerAction closure. https://github.com/orbit-habits/orbit-ui-mobile/issues/243
 export async function confirmPendingOperation(
   id: string,
   intendedAccountId: string | null,
@@ -77,7 +77,7 @@ export async function confirmPendingOperation(
   )
 }
 
-// react-doctor-disable-next-line server-auth-actions -- FP: serverAuthMutate enforces auth (resolveServerSession throws 401 before any request); RD can't trace the call nested in the wrapServerAction closure. https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+// react-doctor-disable-next-line server-auth-actions -- FP: serverAuthMutate enforces auth (resolveServerSession throws 401 before any request); RD can't trace the call nested in the wrapServerAction closure. https://github.com/orbit-habits/orbit-ui-mobile/issues/243
 export async function issuePendingOperationStepUp(
   id: string,
   language: string,
@@ -91,7 +91,7 @@ export async function issuePendingOperationStepUp(
   )
 }
 
-// react-doctor-disable-next-line server-auth-actions -- FP: serverAuthMutate enforces auth (resolveServerSession throws 401 before any request); RD can't trace the call nested in the wrapServerAction closure. https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+// react-doctor-disable-next-line server-auth-actions -- FP: serverAuthMutate enforces auth (resolveServerSession throws 401 before any request); RD can't trace the call nested in the wrapServerAction closure. https://github.com/orbit-habits/orbit-ui-mobile/issues/243
 export async function verifyPendingOperationStepUp(
   id: string,
   challengeId: string,
@@ -106,7 +106,7 @@ export async function verifyPendingOperationStepUp(
   )
 }
 
-// react-doctor-disable-next-line server-auth-actions -- FP: serverAuthMutate enforces auth (resolveServerSession throws 401 before any request); RD can't trace the call nested in the wrapServerAction closure. https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+// react-doctor-disable-next-line server-auth-actions -- FP: serverAuthMutate enforces auth (resolveServerSession throws 401 before any request); RD can't trace the call nested in the wrapServerAction closure. https://github.com/orbit-habits/orbit-ui-mobile/issues/243
 export async function executePendingOperation(
   id: string,
   confirmationToken: string,
@@ -124,7 +124,7 @@ export async function executePendingOperation(
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-// react-doctor-disable-next-line server-auth-actions -- FP: serverAuthMutate enforces auth (resolveServerSession throws 401 before any request); RD can't trace the call nested in the wrapServerAction closure. https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+// react-doctor-disable-next-line server-auth-actions -- FP: serverAuthMutate enforces auth (resolveServerSession throws 401 before any request); RD can't trace the call nested in the wrapServerAction closure. https://github.com/orbit-habits/orbit-ui-mobile/issues/243
 export async function resolveClarification(
   operationId: string,
   value: string,

@@ -13,7 +13,7 @@ export function subscribeKeyboardViewport(viewport: VisualViewport, listener: ()
   if (!subscription) {
     const listeners = new Set<() => void>()
     const notify = () => listeners.forEach(callback => callback())
-    // eslint-disable-next-line local/no-scroll-listener-motion -- Keyboard panning updates DOM clearance without driving React state https://github.com/thomasluizon/orbit-tickets/issues/1907
+    // eslint-disable-next-line local/no-scroll-listener-motion -- Keyboard panning updates DOM clearance without driving React state https://github.com/orbit-habits/orbit-tickets/issues/1907
     viewport.addEventListener('scroll', notify)
     viewport.addEventListener('resize', notify)
     subscription = {

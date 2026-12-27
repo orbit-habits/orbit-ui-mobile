@@ -56,7 +56,7 @@ export function useAstraSettingsController(
       void queryClient.invalidateQueries({ queryKey: habitKeys.summaryPrefix() })
     },
   })
-  // react-doctor-disable-next-line query-mutation-missing-invalidation -- The optimistic profile cache update mirrors the stored boolean and rolls back on error. https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+  // react-doctor-disable-next-line query-mutation-missing-invalidation -- The optimistic profile cache update mirrors the stored boolean and rolls back on error. https://github.com/orbit-habits/orbit-ui-mobile/issues/243
   const proactiveMutation = useAccountScopedMutation({
     mutationFn: (enabled: boolean, intendedAccountId) =>
       updateProactiveAstra({ enabled }, intendedAccountId),

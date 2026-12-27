@@ -144,7 +144,7 @@ function resolveCreateSheetTitle(
   return t(isSubHabitMode ? 'habits.createSubHabit' : task ? 'habits.form.newTask' : 'habits.form.newHabit')
 }
 
-// react-doctor-disable-next-line no-giant-component -- form-modal shell already decomposed into create-habit-modal/* and HabitFormFields subcomponents; the remaining body is cohesive submit/suggest/reset orchestration, extraction deferred to avoid regression without device QA https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+// react-doctor-disable-next-line no-giant-component -- form-modal shell already decomposed into create-habit-modal/* and HabitFormFields subcomponents; the remaining body is cohesive submit/suggest/reset orchestration, extraction deferred to avoid regression without device QA https://github.com/orbit-habits/orbit-ui-mobile/issues/243
 export function CreateHabitModal({
   open,
   onClose,
@@ -391,7 +391,7 @@ export function CreateHabitModal({
         JSON.stringify(initialReminderTimes),
       )
     })
-    // react-doctor-disable-next-line exhaustive-deps -- reset-on-open must run once per open transition only, never re-fire on formHelpers/tags/parentHabit reference churn while already open; latest values are read from resetOnOpenRef, updated every render https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+    // react-doctor-disable-next-line exhaustive-deps -- reset-on-open must run once per open transition only, never re-fire on formHelpers/tags/parentHabit reference churn while already open; latest values are read from resetOnOpenRef, updated every render https://github.com/orbit-habits/orbit-ui-mobile/issues/243
   }, [open, replaceSubHabits, flowRun])
 
   useEffect(() => {

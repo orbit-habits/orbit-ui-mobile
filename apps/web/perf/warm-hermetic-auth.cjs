@@ -54,7 +54,7 @@ module.exports = async (browser, context) => {
       )
     } finally {
       if (page) await page.close().catch(() => {
-        // WHY: A tab that does not close changes no warmup result, which the lines above already log: https://github.com/thomasluizon/orbit-tickets/issues/2704
+        // WHY: A tab that does not close changes no warmup result, which the lines above already log: https://github.com/orbit-habits/orbit-tickets/issues/2704
       })
     }
   }

@@ -9,7 +9,7 @@ module.exports = {
     docs: {
       description:
         'Ban onScroll/scrollEventThrottle on DraggableFlatList - the library discards them; use onScrollOffsetChange.',
-      url: 'https://github.com/thomasluizon/orbit-ui-mobile/pull/568',
+      url: 'https://github.com/orbit-habits/orbit-ui-mobile/pull/568',
     },
     schema: [],
     messages: {

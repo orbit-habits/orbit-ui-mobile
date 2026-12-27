@@ -162,7 +162,7 @@ function AuthInitializer({
         try {
           await restoreQueryCache()
         } catch {
-          // WHY: restoreQueryCache reports its own storage errors, and the profile prefetch below fetches from the network: https://github.com/thomasluizon/orbit-tickets/issues/2704
+          // WHY: restoreQueryCache reports its own storage errors, and the profile prefetch below fetches from the network: https://github.com/orbit-habits/orbit-tickets/issues/2704
         }
         const hasCachedProfile = queryClient.getQueryData(profileKeys.detail()) !== undefined
         const profileRefresh = queryClient.prefetchQuery({
@@ -190,7 +190,7 @@ function AuthInitializer({
         try {
           await clearPersistedQueryCache()
         } catch {
-          // WHY: clearPersistedQueryCache reports its own storage errors, and resetAccountQueries above already cleared the live cache: https://github.com/thomasluizon/orbit-tickets/issues/2704
+          // WHY: clearPersistedQueryCache reports its own storage errors, and resetAccountQueries above already cleared the live cache: https://github.com/orbit-habits/orbit-tickets/issues/2704
         }
       }
 

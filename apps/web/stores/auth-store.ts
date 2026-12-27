@@ -119,7 +119,7 @@ function queueSessionRevalidation(task: (requestVersion: number) => Promise<void
     () => task(requestVersion),
   )
   sessionRevalidationQueue = next.catch(() => {
-    // WHY: The caller receives this rejection through `next`, and the queue tail only orders the next revalidation: https://github.com/thomasluizon/orbit-tickets/issues/2704
+    // WHY: The caller receives this rejection through `next`, and the queue tail only orders the next revalidation: https://github.com/orbit-habits/orbit-tickets/issues/2704
   })
   return next
 }
@@ -292,7 +292,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
-  // WHY: the cross-tab signal reports an account change at once, and the poll stays as the fallback for a browser or context that the signal does not reach: https://github.com/thomasluizon/orbit-tickets/issues/597
+  // WHY: the cross-tab signal reports an account change at once, and the poll stays as the fallback for a browser or context that the signal does not reach: https://github.com/orbit-habits/orbit-tickets/issues/597
   startExpiryMonitor: () => {
     void get().checkSession()
     let remainingRecoveryChecks = SESSION_RECOVERY_CHECK_LIMIT

@@ -414,7 +414,7 @@ export function HabitChecklist({
         items.length > 0 && (
           <View testID="habit-checklist-items" style={styles.itemsCard}>
             {items.map((item, index) => (
-              // react-doctor-disable-next-line no-array-index-as-key -- ChecklistItem is a value object with no stable id; the interactive list is toggle-only and never reorders, so the positional key is stable https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+              // react-doctor-disable-next-line no-array-index-as-key -- ChecklistItem is a value object with no stable id; the interactive list is toggle-only and never reorders, so the positional key is stable https://github.com/orbit-habits/orbit-ui-mobile/issues/243
               <InteractiveChecklistItem
                 key={`${item.text}-${index}`}
                 item={item}

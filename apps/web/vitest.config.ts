@@ -12,7 +12,7 @@ const { chromiumTests, crossAppTests } = findProjectTests(__dirname)
 
 const stallDiagnostics = createStallDiagnostics()
 
-// WHY: `.dockerignore` excludes `**/__tests__`, so `next build` type-checks this file without `__tests__/`. https://github.com/thomasluizon/orbit-tickets/issues/2465
+// WHY: `.dockerignore` excludes `**/__tests__`, so `next build` type-checks this file without `__tests__/`. https://github.com/orbit-habits/orbit-tickets/issues/2465
 const delayLazyModulesUrl = pathToFileURL(path.resolve(__dirname, '__tests__/support/delay-lazy-modules.mjs')).href
 const delayLazyModules = () => (import(delayLazyModulesUrl) as Promise<{ delayLazyModules: () => Plugin }>)
   .then((module) => module.delayLazyModules())
@@ -29,11 +29,11 @@ export default defineConfig({
     testTimeout: 15000,
     hookTimeout: 15000,
     sequence: { sequencer: TimedSequencer },
-    // WHY: Chrome owns a process tree per suite, so CPU-based worker percentages do not bound browser contention. https://github.com/thomasluizon/orbit-tickets/issues/1451
+    // WHY: Chrome owns a process tree per suite, so CPU-based worker percentages do not bound browser contention. https://github.com/orbit-habits/orbit-tickets/issues/1451
     projects: [
       {
         extends: true,
-        // WHY: the delay puts each lazy component import past the 1000 ms findBy budget, so a test without waitForLazyContent fails. https://github.com/thomasluizon/orbit-tickets/issues/2553
+        // WHY: the delay puts each lazy component import past the 1000 ms findBy budget, so a test without waitForLazyContent fails. https://github.com/orbit-habits/orbit-tickets/issues/2553
         plugins: [delayLazyModules()],
         test: {
           name: 'jsdom',

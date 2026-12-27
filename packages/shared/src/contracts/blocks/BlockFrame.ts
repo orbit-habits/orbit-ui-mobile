@@ -112,7 +112,7 @@ export function resolveBlockFrameState(props: BlockFrameProps): {
   return {
     missingLabels,
     hasIrreversibleItem: props.items.some(item => item.irreversible === true),
-    // WHY: Missing consequence labels must prevent execution. https://github.com/thomasluizon/orbit-tickets/issues/349
+    // WHY: Missing consequence labels must prevent execution. https://github.com/orbit-habits/orbit-tickets/issues/349
     canRenderActions: missingLabels.length === 0 && props.state !== 'stale',
   }
 }

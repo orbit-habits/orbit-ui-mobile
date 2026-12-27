@@ -31,7 +31,7 @@ export function getSystemLocale(): string {
     return cachedSystemLocale
   }
   try {
-    // react-doctor-disable-next-line js-hoist-intl -- Runs at most once: the resolved system locale is memoized into `cachedSystemLocale`, so this no-arg formatter (the only way to detect the environment default, kept lazy inside try/catch to tolerate an Intl-less runtime) is never rebuilt per call. https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+    // react-doctor-disable-next-line js-hoist-intl -- Runs at most once: the resolved system locale is memoized into `cachedSystemLocale`, so this no-arg formatter (the only way to detect the environment default, kept lazy inside try/catch to tolerate an Intl-less runtime) is never rebuilt per call. https://github.com/orbit-habits/orbit-ui-mobile/issues/243
     const resolved = new Intl.DateTimeFormat().resolvedOptions().locale
     if (resolved && isValidBcp47(resolved)) {
       cachedSystemLocale = resolved

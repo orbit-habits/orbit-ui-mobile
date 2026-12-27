@@ -52,7 +52,7 @@ export function OnboardingProStep({ onFinish, onLeave, ref }: Readonly<{ onFinis
   function exit(destination?: string) {
     if (finishing || (checkoutLoading !== null && plan === 'Free')) return
     void finish(destination).catch(() => {
-      // WHY: finish shows the completion error on this step before it throws it again: https://github.com/thomasluizon/orbit-tickets/issues/2704
+      // WHY: finish shows the completion error on this step before it throws it again: https://github.com/orbit-habits/orbit-tickets/issues/2704
     })
   }
   useImperativeHandle(ref, () => ({ exit }))
@@ -60,7 +60,7 @@ export function OnboardingProStep({ onFinish, onLeave, ref }: Readonly<{ onFinis
     if (plan !== 'Pro' || paidExitStarted.current) return
     paidExitStarted.current = true
     void finish().catch(() => {
-      // WHY: finish shows the completion error on this step before it throws it again: https://github.com/thomasluizon/orbit-tickets/issues/2704
+      // WHY: finish shows the completion error on this step before it throws it again: https://github.com/orbit-habits/orbit-tickets/issues/2704
     })
   })
 

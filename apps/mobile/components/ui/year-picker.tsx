@@ -56,7 +56,7 @@ export function YearPicker({
       onContentSizeChange={revealSelection}
       showsVerticalScrollIndicator={false}
     >
-      {/* react-doctor-disable-next-line rn-no-scrollview-mapped-list -- bounded year-range grid with programmatic scroll-to-selection via scrollTo(row); FlatList virtualization breaks the row-offset centering https://github.com/thomasluizon/orbit-ui-mobile/issues/243 */}
+      {/* react-doctor-disable-next-line rn-no-scrollview-mapped-list -- bounded year-range grid with programmatic scroll-to-selection via scrollTo(row); FlatList virtualization breaks the row-offset centering https://github.com/orbit-habits/orbit-ui-mobile/issues/243 */}
       {years.map((year) => <YearCell key={year} year={year} isSelected={year === selectedYear} onSelectYear={onSelectYear} tokens={tokens} />)}
     </ScrollView>
   )

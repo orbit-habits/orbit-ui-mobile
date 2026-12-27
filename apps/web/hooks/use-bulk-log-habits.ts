@@ -67,7 +67,7 @@ export function useBulkLogHabits() {
           results.push(...chunkResponse.results)
         } catch (error) {
           if (reportsAccountChanged(error)) throw error
-          // WHY: Server Action transport errors can omit HTTP status: https://github.com/thomasluizon/orbit-tickets/issues/2004.
+          // WHY: Server Action transport errors can omit HTTP status: https://github.com/orbit-habits/orbit-tickets/issues/2004.
           if (isBulkGatewayFailure(error) || !(error instanceof ApiClientError)) {
             ambiguousIds.push(...chunk.items.map(item => item.habitId))
             retryChunks.push({ items: chunk.items, idempotencyKey: chunk.idempotencyKey })

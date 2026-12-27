@@ -26,7 +26,7 @@ interface TodayModalsProps {
  * the bulk-action confirm dialog and the referral drawer. The root
  * layout owns the create navigation, so a press works before Today mounts.
  */
-// react-doctor-disable-next-line no-many-boolean-props -- Deliberate presentational modal aggregator: each boolean is an independent modal/confirm visibility flag owned by TodayScreen; an options-object rewrite would churn the caller and the web parity mirror for no runtime benefit. https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+// react-doctor-disable-next-line no-many-boolean-props -- Deliberate presentational modal aggregator: each boolean is an independent modal/confirm visibility flag owned by TodayScreen; an options-object rewrite would churn the caller and the web parity mirror for no runtime benefit. https://github.com/orbit-habits/orbit-ui-mobile/issues/243
 export function TodayModals({
   editHabit,
   editHabitParentIsGeneral,

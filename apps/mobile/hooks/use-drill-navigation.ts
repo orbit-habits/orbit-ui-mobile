@@ -158,7 +158,7 @@ export function useDrillNavigation(
         if (isActiveNavigation()) setDrillError('')
       } catch (err: unknown) {
         if (!canCommitSettlement()) return
-        // WHY: Failed and offline refreshes must release settlement against cached children. https://github.com/thomasluizon/orbit-tickets/issues/1984
+        // WHY: Failed and offline refreshes must release settlement against cached children. https://github.com/orbit-habits/orbit-tickets/issues/1984
         setSettlementUpdatedAtById(previous => {
           const next = new Map(previous)
           for (const id of drillHabitsById.keys()) next.set(id, lastUpdated)

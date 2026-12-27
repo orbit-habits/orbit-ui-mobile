@@ -103,7 +103,7 @@ export async function expectInteractionFill(control: Locator) {
     return hovered.background !== resting.background || hovered.opacity !== resting.opacity
   }, { message: 'hover paints the control fill', timeout: 3000 }).toBe(true)
   await expectFillShape(control, 'hover')
-  // WHY: An open sheet hides its trigger from role queries. https://github.com/thomasluizon/orbit-tickets/issues/577
+  // WHY: An open sheet hides its trigger from role queries. https://github.com/orbit-habits/orbit-tickets/issues/577
   const pressedControl = await control.elementHandle()
   try {
     const menuTrigger = await pressedControl.evaluate((element) => element.hasAttribute('data-menu-trigger'))

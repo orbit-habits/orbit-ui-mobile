@@ -157,7 +157,7 @@ export default [
       "local/no-oklch-outside-web-tokens": "error",
 
       // WHY: `warn` until each exported function has an explicit return type.
-      // https://github.com/thomasluizon/orbit-ui-mobile/issues/539
+      // https://github.com/orbit-habits/orbit-ui-mobile/issues/539
       "@typescript-eslint/explicit-module-boundary-types": "warn",
     },
   },

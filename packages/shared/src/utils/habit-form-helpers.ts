@@ -835,7 +835,7 @@ export function isHabitAstraLimitReached(used: number, allowance: number): boole
 }
 
 export function getHabitDisplayStartDate(habit: Pick<NormalizedHabit, 'startDate' | 'createdAtUtc'>): string {
-  // Preserve older API responses until #227 step 3 removes this fallback: https://github.com/thomasluizon/orbit-tickets/issues/227
+  // Preserve older API responses until #227 step 3 removes this fallback: https://github.com/orbit-habits/orbit-tickets/issues/227
   return habit.startDate ?? habit.createdAtUtc
 }
 

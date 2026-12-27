@@ -22,7 +22,7 @@ describe('habit row standard in Chromium', () => {
   })
   afterAll(async () => { vi.unstubAllGlobals(); await closeChrome(browserLaunch) }, 30_000)
 
-  // WHY: Independent pages overlap animation waits; DOM renders finish before the first await. https://github.com/thomasluizon/orbit-tickets/issues/1693
+  // WHY: Independent pages overlap animation waits; DOM renders finish before the first await. https://github.com/orbit-habits/orbit-tickets/issues/1693
   it.concurrent.for((['light', 'dark'] as const).flatMap((mode) => [320, 412, 1352].flatMap((width) =>
     [1, 2].flatMap((scale) => [false, true].flatMap((parent) => (['reduce', 'no-preference'] as const).map((motion) => ({ mode, width, scale, parent, motion })))),
   )))('contains completion feedback in $mode at $width with $scale text, parent=$parent motion=$motion', async ({ mode, width, scale, parent, motion }, { expect }) => {

@@ -309,13 +309,13 @@ export function DateField({
       key,
       label: t(`dates.daysShort.${key}`).charAt(0),
     }))
-    // react-doctor-disable-next-line exhaustive-deps -- weekStartsOn is the extracted profile.weekStartDay and already listed; the analyzer wants the qualified member path but the alias tracks it https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+    // react-doctor-disable-next-line exhaustive-deps -- weekStartsOn is the extracted profile.weekStartDay and already listed; the analyzer wants the qualified member path but the alias tracks it https://github.com/orbit-habits/orbit-ui-mobile/issues/243
   }, [weekStartsOn, t])
 
   const calendarDays = useMemo(() => {
     const calStart = startOfWeek(startOfMonth(viewDate), { weekStartsOn })
     return Array.from({ length: 42 }, (_, index) => addDays(calStart, index))
-    // react-doctor-disable-next-line exhaustive-deps -- weekStartsOn is the extracted profile.weekStartDay and already listed; the analyzer wants the qualified member path but the alias tracks it https://github.com/thomasluizon/orbit-ui-mobile/issues/243
+    // react-doctor-disable-next-line exhaustive-deps -- weekStartsOn is the extracted profile.weekStartDay and already listed; the analyzer wants the qualified member path but the alias tracks it https://github.com/orbit-habits/orbit-ui-mobile/issues/243
   }, [viewDate, weekStartsOn])
 
   const calendarWeeks = useMemo(() => {

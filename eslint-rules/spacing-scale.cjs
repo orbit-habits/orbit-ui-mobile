@@ -6,7 +6,7 @@
 // DESIGN.md "Spacing (base 4)": "The scale is these ten values and nothing else"
 // and 56, which are the values the existing violations cluster around, so there is
 // less to choose wrongly between, and its jumps widen at the top to serve the
-// spacious direction. https://github.com/thomasluizon/orbit-tickets/issues/36
+// spacious direction. https://github.com/orbit-habits/orbit-tickets/issues/36
 const DEFAULT_SCALE = Object.values(require('../packages/shared/src/theme/spacing.json').scale)
 
 const INSET_PROPS = new Set([

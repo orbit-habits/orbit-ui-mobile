@@ -107,7 +107,7 @@ export async function setAnalyticsOptOut(next: boolean): Promise<void> {
       persistedOptOut = next
     })
     storageQueue = write.catch(() => {
-      // WHY: The await on the next line rethrows this rejection, and storageQueue only orders the next write: https://github.com/thomasluizon/orbit-tickets/issues/2704
+      // WHY: The await on the next line rethrows this rejection, and storageQueue only orders the next write: https://github.com/orbit-habits/orbit-tickets/issues/2704
     })
     await write
   } catch (error) {

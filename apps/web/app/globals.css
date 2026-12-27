@@ -279,7 +279,7 @@ html [data-flow-screen] [data-pointer-focus]:focus-visible {
 }
 
 .orbit-sheet-close:active { background: var(--bg-hover); }
-/* WHY: the close presses its glyph and never the control, so its fill and its 48px target stay whole while pressed (thomasluizon/orbit-tickets#2096). */
+/* WHY: the close presses its glyph and never the control, so its fill and its 48px target stay whole while pressed (orbit-habits/orbit-tickets#2096). */
 @media (prefers-reduced-motion: no-preference) {
   .orbit-sheet-close:active > svg { scale: 0.96; }
 }
@@ -1016,7 +1016,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   margin: var(--orbit-space-0) var(--orbit-space-0) var(--orbit-space-8) var(--orbit-space-0);
 }
 
-/* WHY: Opaque inset fills cover native autofill without adding a perimeter https://github.com/thomasluizon/orbit-tickets/issues/1001 */
+/* WHY: Opaque inset fills cover native autofill without adding a perimeter https://github.com/orbit-habits/orbit-tickets/issues/1001 */
 @media (forced-colors: none) {
   [data-input-root] :is(input, textarea):autofill {
     box-shadow: inset 0 0 0 100vmax var(--bg-field), inset 0 0 0 100vmax var(--bg);

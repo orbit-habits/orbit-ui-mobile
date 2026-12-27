@@ -325,7 +325,7 @@ async function rotateSessionToken(
   let data: RefreshResponse
   let receivedAt: number
   const controller = new AbortController()
-  // WHY: https://github.com/thomasluizon/orbit-tickets/issues/1525 accepts a server-committed rotation whose response exceeds the ceiling.
+  // WHY: https://github.com/orbit-habits/orbit-tickets/issues/1525 accepts a server-committed rotation whose response exceeds the ceiling.
   const transportTimeout = setTimeout(() => controller.abort(), 60_000)
   try {
     const response = await fetch(`${MOBILE_API_BASE}${API.auth.refresh}`, {
@@ -555,7 +555,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           email: profile.email,
         }
       } catch {
-        // WHY: Login already has the user from the sign-in response, and the profile query loads the profile later: https://github.com/thomasluizon/orbit-tickets/issues/2704
+        // WHY: Login already has the user from the sign-in response, and the profile query loads the profile later: https://github.com/orbit-habits/orbit-tickets/issues/2704
       }
 
       if (!isCurrentSessionEpoch(ownership.epoch)) return null

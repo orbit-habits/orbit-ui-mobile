@@ -99,12 +99,12 @@ export function habitListQueryOptions(
         if (query.getObserversCount() === 0) void queryClient.cancelQueries({ queryKey, exact: true })
         throw new CancelledError({ silent: true })
       }
-      /** https://github.com/thomasluizon/orbit-tickets/issues/1985: a new read consumes the prior invalidation so another write can invalidate it. */
+      /** https://github.com/orbit-habits/orbit-tickets/issues/1985: a new read consumes the prior invalidation so another write can invalidate it. */
       query.setState({ isInvalidated: false })
       const unsubscribe = queryClient.getQueryCache().subscribe(event => {
         if (event.type !== 'updated' || event.action.type !== 'invalidate' || event.query !== query) return
         unsubscribe()
-        /** https://github.com/thomasluizon/orbit-tickets/issues/1985: invalidation must also fence inactive, empty prefetches. */
+        /** https://github.com/orbit-habits/orbit-tickets/issues/1985: invalidation must also fence inactive, empty prefetches. */
         void queryClient.cancelQueries({ queryKey, exact: true })
         event.query.invalidate()
       })

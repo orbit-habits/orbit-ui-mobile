@@ -42,7 +42,7 @@ function renderExitingMenu() {
   vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => {
     const styles = computeStyle(element, pseudo)
     if (element.getAttribute('role') === 'menu') {
-      // WHY: Radix retains live browser styles; jsdom snapshots them. https://github.com/thomasluizon/orbit-tickets/issues/1839
+      // WHY: Radix retains live browser styles; jsdom snapshots them. https://github.com/orbit-habits/orbit-tickets/issues/1839
       Object.defineProperty(styles, 'animationName', { get: () => computeStyle(element, pseudo).getPropertyValue('animation-name') })
     }
     return styles
