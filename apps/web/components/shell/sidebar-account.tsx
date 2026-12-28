@@ -3,7 +3,7 @@
 import { useTranslations } from 'next-intl'
 import * as Menu from '@/components/ui/dropdown-menu'
 import { PersonalText } from '@/components/ui/personal-text'
-import { SignOutQuestion } from '@/components/profile/sign-out-question'
+import { SignOutQuestion } from '@/components/shell/kept-checks-notice'
 import { useSignOut } from '@/hooks/use-sign-out'
 
 export function SidebarAccount({ account, accountEmail, collapsed }: Readonly<{ account?: string; accountEmail?: string; collapsed: boolean }>) {

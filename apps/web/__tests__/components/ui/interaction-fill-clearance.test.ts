@@ -221,7 +221,7 @@ describe('interaction clearance inspector in Chromium', () => {
               return { contents, loader: 'tsx' };
             });
             builder.onResolve({ filter: /^@\\/stores\\/auth-store$/ }, args => ({ path: args.path, namespace: 'account-session' }));
-            builder.onLoad({ filter: /.*/, namespace: 'account-session' }, () => ({ contents: 'export const useAuthStore = selector => selector({ logout: () => {} }); export const getHeldAccountId = () => null;', loader: 'js' }));
+            builder.onLoad({ filter: /.*/, namespace: 'account-session' }, () => ({ contents: 'export const useAuthStore = selector => selector({ logout: () => {} }); export const getHeldAccountId = () => null; export const useHeldAccountId = () => null;', loader: 'js' }));
           } }],
         });
         process.stdout.write(result.outputFiles[0].text);

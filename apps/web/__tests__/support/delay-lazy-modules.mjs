@@ -31,6 +31,7 @@ export const LAZY_COMPONENT_MODULES = [
   'habits/habit-list/habit-drill',
   'desktop-window-bar-frame',
   'profile/profile-rows',
+  'shell/kept-checks-sync',
 ]
 
 /**

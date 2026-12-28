@@ -3,7 +3,6 @@ import {
   addKeptCheck,
   dropKeptCheck,
   forgetKeptChecks,
-  isSettledOnServer,
   keepCheck,
   keptChecksStorageKey,
   markSending,
@@ -11,6 +10,7 @@ import {
   updateKeptCheck,
   type KeptCheck,
 } from '@/lib/kept-checks'
+import { isSettledOnServer } from '@/lib/kept-check-sender'
 
 const NONE_SENDING = new Set<string>()
 

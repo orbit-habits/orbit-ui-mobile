@@ -2,6 +2,7 @@
 
 import type { StateStorage } from 'zustand/middleware'
 import { getPersistStorage } from '@/lib/persist-storage'
+import { onDemand } from '@/lib/on-demand'
 
 /**
  * A check or an undo of a habit that waits in this browser until the API saves it.
@@ -19,6 +20,16 @@ export interface KeptCheck {
   waited: boolean
   mayHaveArrived: boolean
 }
+
+/** A check that waits in this browser (`waiting`), that an undo cancelled before it left (`cancelled`), or that the API already had (`settled`). */
+export type KeptCheckResult = { kept: 'waiting' | 'cancelled' | 'settled' }
+
+export function isKeptCheckResult(value: unknown): value is KeptCheckResult {
+  return typeof value === 'object' && value !== null && 'kept' in value
+}
+
+/** After an attempt with no answer, the next one goes out this soon, so a server that works again saves the check well within 20 seconds (#3160). */
+export const KEPT_CHECK_RETRY_MS = 3_000
 
 const PREFIX = 'orbit_kept_checks:v1:'
 
@@ -50,12 +61,6 @@ export function addKeptCheck(checks: readonly KeptCheck[], check: KeptCheck, sen
     return { checks: checks.filter((_, at) => at !== index), cancelled: true }
   }
   return { checks: [...checks, check], cancelled: false }
-}
-
-/** True when the API already has the state that the check wants on its day, because this check or another device made it. */
-export function isSettledOnServer(check: Pick<KeptCheck, 'date' | 'intent'>, logsOfDay: readonly { date: string }[]): boolean {
-  const logged = logsOfDay.some((log) => log.date.slice(0, 10) === check.date)
-  return logged === (check.intent === 'log')
 }
 
 const listeners = new Set<() => void>()
@@ -156,3 +161,12 @@ export function subscribeKeptChecks(listener: () => void): () => void {
     globalThis.removeEventListener('storage', onStorage)
   }
 }
+
+/**
+ * The part of the kept checks that sends them again, draws their progress and asks before a sign-out. Keeping and sending a check and the word with no connection
+ * need no load, so this part waits for the first input or for a check that waits (#3160): the first page of Today carries none of it.
+ */
+export const keptChecksSync = onDemand(() => import('@/components/shell/kept-checks-sync'))
+
+/** The question before a sign-out deletes the checks that wait. It loads at the sign-out; with no connection by then, the browser asks. */
+export const signOutSheet = onDemand(() => import('@/components/ui/confirm-sheet'))

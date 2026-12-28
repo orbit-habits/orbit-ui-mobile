@@ -1,6 +1,6 @@
 'use client'
 
-import { applyHabitLogSuccess,checkTodayCompletionAfterLog,rollbackHabitLogCalendars,rollbackOptimisticHabitLogsCache,settleHabitLogLists,writeOptimisticHabitLog } from '@orbit/shared/hooks'
+import { applyHabitLogSuccess,checkTodayCompletionAfterLog,optimisticHabitLogId,rollbackHabitLogCalendars,rollbackOptimisticHabitLogsCache,setOptimisticCalendarHabitLog,settleHabitLogLists,writeOptimisticHabitLog } from '@orbit/shared/hooks'
 
 import type { QueryClient, UseMutationOptions } from '@tanstack/react-query'
 import type { LogHabitResponse } from '@orbit/shared/types/habit'
@@ -9,8 +9,8 @@ import type { LogHabitResponse } from '@orbit/shared/types/habit'
 import { checkCompletionAfterSkip } from '@orbit/shared/query/skip-completion'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslations } from 'next-intl'
-import { invalidateDerivedHabitLogQueries,habitKeys,goalKeys,gamificationKeys,profileKeys,applyCachedHabitSkip,rollbackCachedHabitSkip,rollbackDatedHabitLists,invalidateHabitDependents,clearCachedOptimisticSkip,restoreCachedHabitSkip,getTodayHabitListAfterRefetch,habitListMutationKey,showsAfterHabitLog } from '@orbit/shared/query'
-import { findHabitInList,getAccountDay,normalizeHabits,buildChildrenIndex,getFriendlyErrorMessage } from '@orbit/shared/utils'
+import { invalidateDerivedHabitLogQueries,habitKeys,goalKeys,gamificationKeys,profileKeys,updateHabitListsForDate,applyCachedHabitSkip,rollbackCachedHabitSkip,rollbackDatedHabitLists,invalidateHabitDependents,clearCachedOptimisticSkip,restoreCachedHabitSkip,getTodayHabitListAfterRefetch,habitListMutationKey,showsAfterHabitLog } from '@orbit/shared/query'
+import { findHabitInList,getAccountDay,normalizeHabits,buildChildrenIndex,getFriendlyErrorMessage,optimisticSetDatedCompletion,optimisticSetHabitLogs } from '@orbit/shared/utils'
 import { snapshotHabitLists,type HabitListSnapshots } from '@/lib/habit-mutation-helpers'
 import type { CalendarMonthResponse } from '@orbit/shared/types/habit'
 import type { HabitLog } from '@orbit/shared/types/calendar'
@@ -18,8 +18,8 @@ import type { Profile } from '@orbit/shared/types/profile'
 import { logHabit as logHabitAction,skipHabit as skipHabitAction,undoSkipHabit as undoSkipHabitAction } from '@/lib/actions/habits'
 import { useAccountScopedMutation } from '@/hooks/use-account-scoped-mutation'
 import { heldAccountOf } from '@/lib/api-mutate'
-import { keepCheck, readKeptChecks, type KeptCheck } from '@/lib/kept-checks'
-import { flushKeptChecks, sendKeptCheck } from '@/lib/kept-check-sender'
+import { isKeptCheckResult, keepCheck, type KeptCheck, type KeptCheckResult } from '@/lib/kept-checks'
+import { sendNewCheck } from '@/lib/kept-check-sender'
 import { useUIStore } from '@/stores/ui-store'
 import { useEngagementPromptStore } from '@/stores/referral-prompt-store'
 import { useAppToast } from '@/hooks/use-app-toast'
@@ -27,6 +27,25 @@ import { useUndoToast } from '@/hooks/use-undo-toast'
 import { captureHabitLogged } from '@/lib/posthog'
 import { captureAccountIntent,reportAccountChanged } from '@/lib/client-action'
 
+
+/**
+ * Draws the kept checks over the lists, the calendar and the logs that the API sends before it saves them, so a page opened again shows them done (#3160).
+ * It lives with the optimistic log, so the first page of Today keeps that code in one module.
+ */
+export function showKeptChecks(queryClient: QueryClient, checks: readonly KeptCheck[]) {
+  if (checks.length === 0) return
+  const today = getAccountDay(new Date(), queryClient.getQueryData<Profile>(profileKeys.detail())?.timeZone)
+  for (const check of checks) {
+    const completed = check.intent === 'log'
+    const logId = optimisticHabitLogId(check.habitId, check.date)
+    updateHabitListsForDate(queryClient, check.date, (items, range) => optimisticSetDatedCompletion(items, check.habitId, check.date, completed, logId, range), { includeUnfiltered: check.date === today })
+    setOptimisticCalendarHabitLog(queryClient, check.habitId, check.date, completed, check.madeAtUtc)
+    const logsKey = habitKeys.logs(check.habitId)
+    if (queryClient.getQueryData<HabitLog[]>(logsKey) !== undefined) {
+      queryClient.setQueryData<HabitLog[]>(logsKey, (old) => optimisticSetHabitLogs(old ?? [], check.date, completed, logId, check.madeAtUtc))
+    }
+  }
+}
 
 export function useLogHabit() {
   const context = useLogHabitContext()
@@ -128,14 +147,8 @@ function useLogHabitContext() {
 
 type HabitLogVariables = { habitId: string; date?: string; takenAtUtc?: string; intent: 'log' | 'unlog' }
 
-/** A check that waits in this browser (`waiting`), that an undo cancelled before it left (`cancelled`), or that the API already had (`settled`). */
-export type KeptCheckResult = { kept: 'waiting' | 'cancelled' | 'settled' }
 
-export function isKeptCheckResult(value: unknown): value is KeptCheckResult {
-  return typeof value === 'object' && value !== null && 'kept' in value
-}
-
-// WHY: the check is kept in this browser before the first attempt, so a page that closes before the answer still sends it, once, with the same key; a check of a habit and day that already has a waiting change goes out after it, any other at once, https://github.com/orbit-habits/orbit-tickets/issues/3160
+// WHY: the check is kept in this browser before the first attempt, so a page that closes before the answer still sends it, once, with the same key; with no connection it only waits, https://github.com/orbit-habits/orbit-tickets/issues/3160
 async function keepAndSendCheck(queryClient: QueryClient, { habitId, date, takenAtUtc, intent }: HabitLogVariables, intendedAccountId: string | null): Promise<LogHabitResponse | KeptCheckResult> {
   const firstBody = date || takenAtUtc ? { ...(date ? { date } : {}), ...(takenAtUtc ? { takenAtUtc } : {}) } : undefined
   const accountId = heldAccountOf(intendedAccountId)
@@ -146,16 +159,7 @@ async function keepAndSendCheck(queryClient: QueryClient, { habitId, date, taken
     ...(takenAtUtc ? { takenAtUtc } : {}),
   }
   if (keepCheck(accountId, check).cancelled) return { kept: 'cancelled' }
-  if (readKeptChecks(accountId).some((kept) => kept.key !== check.key && kept.habitId === habitId && kept.date === check.date)) {
-    void flushKeptChecks(accountId)
-    return { kept: 'waiting' }
-  }
-  const outcome = await sendKeptCheck(accountId, check, intendedAccountId, firstBody)
-  if (outcome.kind === 'refused') throw outcome.error
-  // WHY: the check stays kept for the account that made it, and the press still reports the account change as before, https://github.com/orbit-habits/orbit-tickets/issues/3160
-  if (outcome.kind === 'kept' && outcome.accountChanged) throw outcome.accountChanged
-  if (outcome.kind === 'kept') return { kept: 'waiting' }
-  return outcome.response ?? { kept: 'settled' }
+  return sendNewCheck(accountId, check, intendedAccountId, firstBody)
 }
 
 type HabitLogSnapshot = { occurrenceDate: string; optimisticLogId: string; previousLists: HabitListSnapshots; previousLogs: HabitLog[] | undefined; previousCalendars: readonly (readonly [readonly unknown[], CalendarMonthResponse | undefined])[]; hadPendingListRefetch: boolean; retryAllDoneDate: string | null }

@@ -10,7 +10,7 @@ import { ProBadge } from '@/components/ui/pro-badge'
 import { useProfile } from '@/hooks/use-profile'
 import { observeResize } from '@/lib/shared-resize-observer'
 import { useSignOut } from '@/hooks/use-sign-out'
-import { SignOutQuestion } from '@/components/profile/sign-out-question'
+import { SignOutQuestion } from '@/components/shell/kept-checks-notice'
 import { WorkingMark } from '@/components/ui/toast-marks'
 import { buildUpgradeHref } from '@orbit/shared/utils'
 import {

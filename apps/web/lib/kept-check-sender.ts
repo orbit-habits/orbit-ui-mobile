@@ -10,15 +10,12 @@ import { reportsAccountChanged } from '@/app/actions/action-result'
 import { fetchJson } from '@/lib/api-fetch'
 import { logHabit } from '@/lib/actions/habits'
 import { getHeldAccountId } from '@/stores/auth-store'
-import { dropKeptCheck, isSending, isSettledOnServer, markSending, readKeptChecks, updateKeptCheck, type KeptCheck } from '@/lib/kept-checks'
+import { dropKeptCheck, isSending, KEPT_CHECK_RETRY_MS, markSending, readKeptChecks, updateKeptCheck, type KeptCheck, type KeptCheckResult } from '@/lib/kept-checks'
 
 export type KeptCheckOutcome =
   | { kind: 'saved'; response: LogHabitResponse | null }
   | { kind: 'kept'; accountChanged?: Error }
   | { kind: 'refused'; error: unknown }
-
-/** After an attempt with no answer, the next one goes out this soon, so a server that works again saves the check well within 20 seconds (#3160). */
-export const KEPT_CHECK_RETRY_MS = 3_000
 
 const TRANSIENT_STATUSES = new Set([408, 429, 502, 503, 504])
 
@@ -32,11 +29,24 @@ const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine ===
 
 type Listener = { saved: (check: KeptCheck) => void; refused: (check: KeptCheck, error: unknown) => void }
 let listener: Listener | null = null
+const untold: ((heard: Listener) => void)[] = []
 
-/** The app layout hears a kept check that another moment saved or that the API refused, to refresh the screen or put the habit back. */
+function tell(event: (heard: Listener) => void) {
+  if (listener) event(listener)
+  else untold.push(event)
+}
+
+/** The app layout hears a kept check that another moment saved or that the API refused, to refresh the screen or put the habit back. What happened before it listens, it hears when it starts. */
 export function listenToKeptChecks(next: Listener): () => void {
   listener = next
+  for (const event of untold.splice(0)) event(next)
   return () => { if (listener === next) listener = null }
+}
+
+/** True when the logs of the day of a kept check already hold the state that it asks for, so sending it would toggle that state back. */
+export function isSettledOnServer(check: Pick<KeptCheck, 'date' | 'intent'>, logsOfDay: readonly { date: string }[]): boolean {
+  const logged = logsOfDay.some((log) => log.date.slice(0, 10) === check.date)
+  return logged === (check.intent === 'log')
 }
 
 async function readLogsOfDay(check: KeptCheck) {
@@ -69,6 +79,22 @@ export async function sendKeptCheck(accountId: string, check: KeptCheck, intende
   } finally {
     markSending(check.key, false)
   }
+}
+
+/**
+ * Sends a check that the person just made and that is already kept. A check of a habit and day that already has a waiting change goes out after it, any other at once.
+ * A refusal throws, as does an account change, which the press still reports; the check then stays kept for the account that made it.
+ */
+export async function sendNewCheck(accountId: string, check: KeptCheck, intendedAccountId: string | null, firstBody?: LogHabitRequest): Promise<LogHabitResponse | KeptCheckResult> {
+  if (readKeptChecks(accountId).some((kept) => kept.key !== check.key && kept.habitId === check.habitId && kept.date === check.date)) {
+    void flushKeptChecks(accountId)
+    return { kept: 'waiting' }
+  }
+  const outcome = await sendKeptCheck(accountId, check, intendedAccountId, firstBody)
+  if (outcome.kind === 'refused') throw outcome.error
+  if (outcome.kind === 'kept' && outcome.accountChanged) throw outcome.accountChanged
+  if (outcome.kind === 'kept') return { kept: 'waiting' }
+  return outcome.response ?? { kept: 'settled' }
 }
 
 // WHY: a check sent again after its day ended still belongs to the day it was made, so it names that day; a first attempt sends what the press sent, https://github.com/orbit-habits/orbit-tickets/issues/3160
@@ -110,8 +136,8 @@ async function sendInOrder(accountId: string) {
     if (!next) return
     const outcome = await sendKeptCheck(accountId, { ...next, waited: true }, accountId)
     if (outcome.kind === 'kept') return
-    if (outcome.kind === 'saved') listener?.saved(next)
-    else listener?.refused(next, outcome.error)
+    if (outcome.kind === 'saved') tell((heard) => heard.saved(next))
+    else tell((heard) => heard.refused(next, outcome.error))
   }
 }
 
