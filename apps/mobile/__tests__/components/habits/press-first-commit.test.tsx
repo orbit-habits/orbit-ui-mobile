@@ -43,7 +43,7 @@ afterEach(async () => {
 function Screen() {
   const openHabit = useOpenHabit()
   return <>
-    <HabitList view="today" filters={{ dateFrom: today, dateTo: today, includeOverdue: true }} showCompleted onCreatePress={() => {}} onDetailHabit={(habit) => openHabit(habit.id, today, true)} />
+    <HabitList view="today" filters={{ dateFrom: today, dateTo: today, includeOverdue: true }} showCompleted onCreatePress={() => {}} onDetailHabit={(habit) => openHabit(habit.id, today)} />
     <Profiler id="tab-bar" onRender={() => { commits.tabBar += 1 }}><DestinationTabBar pathname="/" /></Profiler>
   </>
 }
@@ -103,7 +103,7 @@ describe('the first commit of a press, with 30 habits on Today', () => {
 
     press(tree!.root.findAll((node: ReactTestInstance) => node.props.testID === 'dial-habit-habit-0' && typeof node.props.onPress === 'function')[0]!)
 
-    expect(router.push).toHaveBeenCalledExactlyOnceWith({ pathname: '/habits/[id]', params: { id: 'habit-0', date: today, from: 'today' } })
+    expect(router.push).toHaveBeenCalledExactlyOnceWith({ pathname: '/habits/[id]', params: { id: 'habit-0', date: today } })
     expect(commits).toEqual({ screen: 0, tabBar: 0 })
   })
 })

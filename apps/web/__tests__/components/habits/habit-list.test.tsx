@@ -1121,7 +1121,7 @@ describe('HabitList', () => {
     fireEvent.click(screen.getByTestId(`select-${id}`))
     expect(select).toHaveBeenCalledWith(id)
     fireEvent.click(screen.getByTestId(`detail-${id}`))
-    expect(routerPush).toHaveBeenCalledWith(`/habits/${id}?date=${TODAY}&from=today`)
+    expect(routerPush).toHaveBeenCalledWith(`/habits/${id}?date=${TODAY}`)
     fireEvent.click(screen.getByTestId(`edit-${id}`))
     expect(await screen.findByTestId('edit-habit-modal-title')).toHaveTextContent(view === 'all' ? 'Overdue' : 'Any day')
     fireEvent.click(screen.getByTestId(`duplicate-${id}`))
@@ -1478,7 +1478,7 @@ describe('HabitList', () => {
     await user.keyboard('{Escape}')
     rows[1]!.querySelector<HTMLButtonElement>('[data-habit-row-body]')!.focus()
     await user.keyboard(key)
-    expect(routerPush).toHaveBeenCalledWith(`/habits/second?date=${TODAY}&from=today`)
+    expect(routerPush).toHaveBeenCalledWith(`/habits/second?date=${TODAY}`)
     const disclosure = within(rows[2]!).getByRole('button', { name: ptBR.common.collapse })
     disclosure.focus()
     await user.keyboard(key)
@@ -3768,7 +3768,7 @@ describe('HabitList', () => {
     expect(within(moon).queryByRole('button', { name: 'habits.actions.rescheduleAi' })).toBeNull()
 
     fireEvent.click(moon.querySelector('[data-dial-open]')!)
-    expect(routerPush).toHaveBeenCalledWith(`/habits/future-1?date=${TOMORROW}&from=today`)
+    expect(routerPush).toHaveBeenCalledWith(`/habits/future-1?date=${TOMORROW}`)
   })
 
   it('blocks a completion outside the account window before sending a write', () => {

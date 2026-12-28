@@ -130,11 +130,11 @@ function GoalMenu({ goal, actions, run, children }: Readonly<{ goal: Goal; actio
   )
 }
 
-function Reached({ actions, onLater, onBack }: Readonly<{ actions: ReturnType<typeof useGoalStatusActions>; onLater: () => void; onBack: () => void }>) {
+function Reached({ actions, onLater, onBack, backLabel }: Readonly<{ actions: ReturnType<typeof useGoalStatusActions>; onLater: () => void; onBack: () => void; backLabel: string }>) {
   const t = useTranslations()
   return (
     <Paper tone="moment" className="flex min-h-0 flex-1 flex-col">
-      <MomentScreen top={<TopBar onBack={onBack} backLabel={t('common.back')} />} paper="moment" max={44} scene={{ act: 'cup', options: { target: 'sky' } }} title={t('progressScreen.goals.targetReached')} line={t('goals.detail.completeWhy')} ways={<><PillButton loading={actions.isUpdatingStatus} onClick={() => void actions.markCompleted()}>{t('progressScreen.goals.finish')}</PillButton><PillButton variant="ghost" onClick={onLater}>{t('common.notNow')}</PillButton></>} />
+      <MomentScreen top={<TopBar onBack={onBack} backLabel={backLabel} />} paper="moment" max={44} scene={{ act: 'cup', options: { target: 'sky' } }} title={t('progressScreen.goals.targetReached')} line={t('goals.detail.completeWhy')} ways={<><PillButton loading={actions.isUpdatingStatus} onClick={() => void actions.markCompleted()}>{t('progressScreen.goals.finish')}</PillButton><PillButton variant="ghost" onClick={onLater}>{t('common.notNow')}</PillButton></>} />
     </Paper>
   )
 }
@@ -153,7 +153,7 @@ function GoalLoadError({ top, error, onBack, onRetry }: Readonly<{ top: ReactNod
 }
 
 /** One goal as a page: its steps, its figures, its linked habits and the actions of its menu. */
-export function GoalPage({ goalId, onBack }: Readonly<{ goalId: string; onBack: () => void }>) {
+export function GoalPage({ goalId, onBack, backLabel }: Readonly<{ goalId: string; onBack: () => void; backLabel: string }>) {
   const t = useTranslations()
   const locale = useLocale()
   const wide = useWide()
@@ -181,12 +181,12 @@ export function GoalPage({ goalId, onBack }: Readonly<{ goalId: string; onBack: 
       onBack()
     },
   })
-  const back = <TopBar onBack={onBack} backLabel={t('progressScreen.back')} />
+  const back = <TopBar onBack={onBack} backLabel={backLabel} />
   if (detail.isError && (!goal || isMissingResourceError(detail.error))) return <GoalLoadError top={back} error={detail.error} onBack={onBack} onRetry={() => void detail.refetch()} />
   if (!goal) return <GoalWait top={back} />
   if (mode === 'edit') return <GuidedGoalEditFlow goal={goal} onClose={() => setMode('page')} />
   if (mode === 'add') return <GoalProgressSentence goal={goal} refetch={detail.refetch} onClose={() => setMode('page')} />
-  if (goal.status === 'Active' && goal.progressPercentage >= 100 && !later) return <Reached actions={actions} onLater={() => setLater(true)} onBack={onBack} />
+  if (goal.status === 'Active' && goal.progressPercentage >= 100 && !later) return <Reached actions={actions} onLater={() => setLater(true)} onBack={onBack} backLabel={backLabel} />
   const openAi = () => {
     const request = { id: `goal-detail:${goal.id}`, label: t('nav.ai'), prompt: t('goals.detail.askAiSeedDefault', { title: goal.title }) }
     prepareChatRequest(useChatStore.getState(), request)
@@ -222,6 +222,6 @@ export function GoalPage({ goalId, onBack }: Readonly<{ goalId: string; onBack: 
       <ConfirmSheet open={deleting} destructive title={t('progressSun.deleteGoalTitle')} message={t('goals.detail.deleteNamed', { title: goal.title })} confirmLabel={t('goals.detail.delete')} onCancel={() => setDeleting(false)} onConfirm={() => void confirmDelete()} />
     </>
   )
-  const top = <TopBar onBack={onBack} backLabel={t('progressScreen.back')} tools={<GoalMenu goal={goal} actions={actions} run={{ edit: () => setMode('edit'), review: openAi, remove: () => setDeleting(true) }}><IconButton label={t('habits.actions.more')}><MoreVertical size={20} strokeWidth={2} aria-hidden="true" /></IconButton></GoalMenu>} />
+  const top = <TopBar onBack={onBack} backLabel={backLabel} tools={<GoalMenu goal={goal} actions={actions} run={{ edit: () => setMode('edit'), review: openAi, remove: () => setDeleting(true) }}><IconButton label={t('habits.actions.more')}><MoreVertical size={20} strokeWidth={2} aria-hidden="true" /></IconButton></GoalMenu>} />
   return <PageScreen top={top} talk scene={{ act: 'stairs', options: { target: 'step', now: Math.max(0, goalClimb(goal).on - 1) } }} {...pageParts(wide, main, rest)} />
 }

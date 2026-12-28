@@ -23,5 +23,5 @@ export function TodayReturning({ nav, habits, returning, profile, roots, top }: 
   const backlog = getReturnBacklog(habits.values(), { hasProAccess: Boolean(profile?.hasProAccess), resting: Boolean(getOrbitRest({ isOnline, profile })) })
   if (backlog) return <TodayReturnOffer top={top} backlog={backlog} onAnswer={answer} />
   const line = returning.kind === 'elapsed' ? t('todayAi.returningElapsed', { days: returning.days }) : t('todayAi.returningBounded')
-  return <TodayReturn top={top} line={line} habits={roots} onOpen={(id) => openHabit(id, nav.dateStr, true)} onProgress={() => router.push('/progress')} onDay={answer} />
+  return <TodayReturn top={top} line={line} habits={roots} onOpen={(id) => openHabit(id, nav.dateStr)} onProgress={() => router.push('/progress')} onDay={answer} />
 }

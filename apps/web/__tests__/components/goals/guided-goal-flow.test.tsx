@@ -148,7 +148,7 @@ describe('the screen of a made goal', () => {
 
 describe('the goal that reached its target', () => {
   it('asks to finish it or to wait, and the question goes away on Not now', async () => {
-    render(wrap(<GoalPage goalId="goal-1" onBack={vi.fn()} />))
+    render(wrap(<GoalPage goalId="goal-1" onBack={vi.fn()} backLabel="Back to Goals" />))
     await waitFor(() => expect(screen.getByRole('button', { name: en.progressScreen.goals.finish })).toBeTruthy())
     expect(document.body.textContent).toContain(en.progressScreen.goals.targetReached.replace('|', ''))
     press(en.common.notNow)
@@ -161,7 +161,7 @@ describe('the history of a goal', () => {
   it('keeps the last three changes with their notes, and opens and closes the rest', async () => {
     api.goal = createMockGoal({ id: 'goal-1', title: 'Read 12 books', currentValue: 4, targetValue: 12, unit: 'books', progressPercentage: 33 })
     api.history = [4, 3, 2, 1].map((value) => ({ value, previousValue: value - 1, note: value === 4 ? 'Finished it on the train' : null, createdAtUtc: `2026-12-0${value}T12:00:00Z` }))
-    render(wrap(<GoalPage goalId="goal-1" onBack={vi.fn()} />))
+    render(wrap(<GoalPage goalId="goal-1" onBack={vi.fn()} backLabel="Back to Goals" />))
     await waitFor(() => expect(screen.getAllByLabelText('+1 books')).toHaveLength(3))
     expect(screen.getByLabelText(/Finished it on the train/)).toBeTruthy()
     expect(screen.getByText(en.goals.metrics.onTrack)).toBeTruthy()

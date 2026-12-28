@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AccessibilityInfo, Linking, Pressable, StyleSheet, Text, View, findNodeHandle, useWindowDimensions } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useIsFocused, useRouter } from 'expo-router'
+import { useBackLabel } from '@/hooks/use-back-label'
 import { addMonths, startOfMonth } from 'date-fns'
 import { INTERACTION_FILL_CLEARANCE, SPACING, MONTH_GRID_TARGET_MIN, resolveResponsiveTypeRole, TOUCH_TARGET_MIN } from '@orbit/shared/theme'
 import { SIZES } from '@/components/kit/sizes'
@@ -118,7 +119,6 @@ type ConfirmAction = 'delete' | 'log' | 'duplicate' | null
 interface HabitDetailScreenProps {
   habitId: string
   date?: string | null
-  fromToday?: boolean
   parentId?: string | null
 }
 
@@ -430,10 +430,19 @@ function HabitDetailMenu({ title, items, onSelect, tokens }: Readonly<{ title: s
   )
 }
 
-function HabitDetailNavigation({ parentId, name, onBack, onEdit, editLabel, menu }: Readonly<{ parentId?: string | null; name?: React.ReactNode; onBack: () => void; onEdit?: () => void; editLabel?: string; menu?: React.ReactNode }>) {
+function useLeaveHabitDetail(parentId: string | null | undefined, date: string | null | undefined) {
+  const router = useRouter()
+  return useCallback(() => {
+    if (parentId || router.canGoBack()) router.back()
+    else router.replace(date ? { pathname: '/(tabs)', params: { date } } : '/(tabs)')
+  }, [date, parentId, router])
+}
+
+function HabitDetailNavigation({ parentId, date, name, onBack, onEdit, editLabel, menu }: Readonly<{ parentId?: string | null; date?: string | null; name?: React.ReactNode; onBack: () => void; onEdit?: () => void; editLabel?: string; menu?: React.ReactNode }>) {
   const { t } = useTranslation()
   const tokens = usePaperTokens()
-  return <TopBar onBack={onBack} backLabel={t(parentId ? 'common.backToParentHabit' : 'common.backToToday')} name={name}
+  const backLabel = useBackLabel(date ? `/?date=${date}` : '/')
+  return <TopBar onBack={onBack} backLabel={parentId ? t('common.backToParentHabit') : backLabel} name={name}
     tools={onEdit ? <><TopTool label={editLabel ?? ''} onPress={onEdit}><Pencil size={24} strokeWidth={2} color={tokens.fg1} /></TopTool>{menu}</> : undefined} />
 }
 
@@ -461,11 +470,6 @@ function HabitDetailFrame({ header, children, kids = false, object, onScrollTo }
 function habitDetailLine(t: ReturnType<typeof useTranslation>['t'], summary: string | null, dueTime: string | null, rawDueTime: string | null | undefined) {
   if (summary && dueTime && !summary.includes(rawDueTime ?? dueTime)) return agreeHourArticle(t('habits.detail.summaryAt', { summary, time: dueTime }))
   return summary || dueTime || ''
-}
-
-function leaveHabitDetail(router: ReturnType<typeof useRouter>, { parentId, fromToday, dateStr }: Readonly<{ parentId?: string | null; fromToday: boolean; dateStr: string }>) {
-  if (parentId || fromToday) router.back()
-  else router.replace({ pathname: '/(tabs)', params: { date: dateStr } })
 }
 
 type LogWriterInput = Readonly<{
@@ -598,19 +602,16 @@ function buildDetailChildren({ detail, habit, habitsQuery, dateStr, todayStr, t,
   })
 }
 
-export function HabitDetailScreen({ habitId, date, fromToday = false, parentId }: Readonly<HabitDetailScreenProps>) {
+export function HabitDetailScreen({ habitId, date, parentId }: Readonly<HabitDetailScreenProps>) {
   const { t } = useTranslation()
-  const router = useRouter()
+  const leave = useLeaveHabitDetail(parentId, date)
   const { profile, isError, refetch } = useProfile()
   if (!profile) {
-    const header = <HabitDetailNavigation parentId={parentId} onBack={() => {
-      if (parentId || fromToday) router.back()
-      else router.replace(date ? { pathname: '/(tabs)', params: { date } } : '/(tabs)')
-    }} />
+    const header = <HabitDetailNavigation parentId={parentId} date={date} onBack={leave} />
     if (isError) return <><DeclareComposerSlot slot="none" /><HabitDetailLoadError top={header} retryLabel={t('habits.detail.retry')} onRetry={() => void refetch()} /></>
     return <><DeclareComposerSlot slot="none" /><PageSkeleton shape="habit" label={t('profile.loading')} top={header} /></>
   }
-  return <HabitDetailContent habitId={habitId} date={date} fromToday={fromToday} parentId={parentId} profile={profile} />
+  return <HabitDetailContent habitId={habitId} date={date} parentId={parentId} profile={profile} />
 }
 
 function completionReasonOf(boundary: ReturnType<typeof getTodayBoundary>, t: ReturnType<typeof useTranslation>['t']): string | undefined {
@@ -618,7 +619,7 @@ function completionReasonOf(boundary: ReturnType<typeof getTodayBoundary>, t: Re
   return boundary === 'future' ? t('habits.todayBoundary.future') : undefined
 }
 
-function HabitDetailContent({ habitId, date, fromToday = false, parentId, profile }: Readonly<HabitDetailScreenProps & { profile: NonNullable<ReturnType<typeof useProfile>['profile']> }>) {
+function HabitDetailContent({ habitId, date, parentId, profile }: Readonly<HabitDetailScreenProps & { profile: NonNullable<ReturnType<typeof useProfile>['profile']> }>) {
   const { t, i18n } = useTranslation()
   const { displayTime } = useTimeFormat()
   const router = useRouter()
@@ -690,7 +691,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
   const boundary = getTodayBoundary(dateStr, todayStr)
   const completionDisabled = !doneKnown || isHabitDetailCompletionDisabled(habit, dateStr, todayStr)
   const completionReason = completionReasonOf(boundary, t)
-  const back = useCallback(() => leaveHabitDetail(router, { parentId, fromToday, dateStr }), [dateStr, fromToday, parentId, router])
+  const back = useLeaveHabitDetail(parentId, dateStr)
   const runWrite = useCallback(async (write: () => Promise<unknown>, errorMessage: string | ((error: unknown) => string)): Promise<boolean> => {
     try {
       await write()
@@ -725,7 +726,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
       if (!isQueuedResult(await duplicateHabit.mutateAsync(habitId))) showSuccess(t('habits.duplicated'))
     }, (error) => getFriendlyErrorMessage(error, (key, values) => t(key, values), 'common.error'))
   }
-  const openChild = (id: string) => router.push({ pathname: '/habits/[id]', params: { id, date: dateStr, parent: habitId, ...(fromToday ? { from: 'today' } : {}) } })
+  const openChild = (id: string) => router.push({ pathname: '/habits/[id]', params: { id, date: dateStr, parent: habitId } })
   const retryFailedQueries = () => {
     if (detailQuery.isError || !detailQuery.data) void detailQuery.refetch()
   }
@@ -734,7 +735,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
   )
   const childUnavailableReason = t(childUnavailableReasonKey)
 
-  const appBar = <HabitDetailNavigation parentId={parentId} onBack={back} />
+  const appBar = <HabitDetailNavigation parentId={parentId} date={dateStr} onBack={back} />
   if (detailQuery.isLoading) return <><DeclareComposerSlot slot="none" /><PageSkeleton shape="habit" label={t('habits.detail.loading')} top={appBar} /></>
   if (!habit || !detailQuery.data || isMissingResourceError(detailQuery.error)) return <HabitDetailUnavailableView header={appBar} gone={resultHost.gone} error={detailQuery.error} retryLabel={t('habits.detail.retry')} onRetry={retryFailedQueries} />
 
@@ -767,7 +768,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
   const progressLine = childProgress.total > 0 ? t('habits.drillProgress', { done: childProgress.done, total: childProgress.total }) : ''
 
   return (
-    <HabitDetailFrame kids={kids} object={object} onScrollTo={passedTitle.onScrollTo} header={<HabitDetailNavigation parentId={parentId} name={<PassedName passed={passedTitle.passed}>{habit.title}</PassedName>} onBack={back} onEdit={() => openEdit()} editLabel={t(getHabitTypeLabelKey(habit) === 'habits.form.typeTask' ? 'habits.editTask' : 'habits.editHabit')} menu={<HabitDetailMenu title={habit.title} items={menuItems} onSelect={selectMenu} tokens={paper} />} />}>
+    <HabitDetailFrame kids={kids} object={object} onScrollTo={passedTitle.onScrollTo} header={<HabitDetailNavigation parentId={parentId} date={dateStr} name={<PassedName passed={passedTitle.passed}>{habit.title}</PassedName>} onBack={back} onEdit={() => openEdit()} editLabel={t(getHabitTypeLabelKey(habit) === 'habits.form.typeTask' ? 'habits.editTask' : 'habits.editHabit')} menu={<HabitDetailMenu title={habit.title} items={menuItems} onSelect={selectMenu} tokens={paper} />} />}>
       <View testID="habit-detail-content" style={styles.content}>
       <View>
         <Header passedTitle={passedTitle} emoji={habit.emoji} hasObject={Boolean(object)} ring={kids ? null : ring} habit={habit} cleanDays={cleanDays} line={kids ? progressLine : line} logged={logged} canUseReminderTime={Boolean(habit.dueTime) && !kids} tokens={tokens} onLog={() => { void writeLog(habitId, logged ? 'unlog' : 'log') }} onUseReminderTime={() => setTakenOpen(true)} onOpenHistory={openHistory} completionDisabled={completionDisabled} />

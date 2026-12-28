@@ -92,7 +92,7 @@ describe('the first commit of a press, with 30 habits on Today', () => {
 
     act(() => { fireEvent.click(open()) })
 
-    expect(next.router.push).toHaveBeenCalledExactlyOnceWith(`/habits/habit-3?date=${today}&from=today`)
+    expect(next.router.push).toHaveBeenCalledExactlyOnceWith(`/habits/habit-3?date=${today}`)
     expect(commits).toEqual([])
     expect(renders.counts).toEqual({})
   })
@@ -106,7 +106,7 @@ describe('the first commit of a press, with 30 habits on All', () => {
     expect(document.querySelectorAll('[data-testid="habit-row"]')).toHaveLength(30)
     act(() => { fireEvent.click(document.querySelector('[data-habit-id="habit-3"] [data-habit-row-control="body"], [data-habit-id="habit-3"] button')!) })
 
-    expect(next.router.push).toHaveBeenCalledExactlyOnceWith(`/habits/habit-3?date=${today}&from=today`)
+    expect(next.router.push).toHaveBeenCalledExactlyOnceWith(`/habits/habit-3?date=${today}`)
     expect(commits).toEqual([])
     expect(renders.counts).toEqual({})
   })

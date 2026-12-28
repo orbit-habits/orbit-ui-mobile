@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { filterProgressGoals, type ProgressGoalFilter } from '@orbit/shared/utils'
+import { getBackLabel } from '@orbit/shared/utils/back-label'
 import { CreateGoalSheet } from '@/components/goals/create-goal-sheet'
 import { GoalPage } from '@/components/goals/goal-page'
 import { useWide } from '@/components/progress/split'
@@ -28,7 +29,7 @@ export function ProgressGoalsContent({ goalId }: Readonly<{ goalId?: string }>) 
   const goals = useGoals()
   const all = goals.data?.allGoals ?? []
   const create = creating ? <CreateGoalSheet open restoreFocusOnCreate={false} onCreated={() => setFilter('active')} onOpenGoal={openGoal} onClose={() => setCreating(false)} /> : null
-  if (goalId) return <GoalPage key={goalId} goalId={goalId} onBack={() => router.replace('/progress/goals')} />
+  if (goalId) return <GoalPage key={goalId} goalId={goalId} onBack={() => router.replace('/progress/goals')} backLabel={getBackLabel('/progress/goals', t)} />
   const back = <TopBar onBack={() => router.replace('/progress')} backLabel={t('progressScreen.back')} />
   if (goals.isLoading) return <PageSkeleton shape="goals" top={back} label={t('progressScreen.loading')} />
   if (goals.isError && !goals.data) {

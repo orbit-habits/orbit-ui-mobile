@@ -19,6 +19,7 @@ import { useAccountScopedState } from '@/hooks/use-session-reset'
 import { useBulkCreateHabits } from '@/hooks/use-bulk-create-habits'
 import { useDismissCalendarSuggestion, useRunCalendarSyncNow } from '@/hooks/use-calendar-auto-sync'
 import type { CalendarImportData } from './use-calendar-import-data'
+import { markCalendarImportLeftForGoogle } from '@/lib/calendar-import-return'
 
 export interface ImportResult {
   imported: number
@@ -62,6 +63,7 @@ export function useCalendarImportActions(data: CalendarImportData, reviewMode: b
         router.replace('/login?googleError=1')
         return
       }
+      markCalendarImportLeftForGoogle()
       if (Platform.OS === 'ios') onClose(() => router.replace('/auth-callback'))
     } catch {
       allowGoogleErrorLogin()

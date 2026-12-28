@@ -451,7 +451,7 @@ describe('mobile Today Orbit owned surfaces', () => {
 
     expect(mocks.routerPush).toHaveBeenCalledWith({
       pathname: '/habits/[id]',
-      params: { id: 'habit-1', date: '2026-08-29', from: 'today' },
+      params: { id: 'habit-1', date: '2026-08-29' },
     })
     expect(isSuppressed(tree)).toBe(false)
   })

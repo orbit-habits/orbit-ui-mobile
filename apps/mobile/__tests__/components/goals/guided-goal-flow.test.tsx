@@ -183,7 +183,7 @@ describe('the screen of a made goal', () => {
 
 describe('the goal that reached its target', () => {
   it('asks to finish it or to wait, and the question goes away on Not now', async () => {
-    await show(<GoalPage goalId="goal-1" onBack={vi.fn()} />)
+    await show(<GoalPage goalId="goal-1" onBack={vi.fn()} backLabel="Back to Goals" />)
     await vi.waitFor(async () => { await settle(); expect(named(en.progressScreen.goals.finish)).toBeDefined() })
     expect(texts()).toContain(en.progressScreen.goals.targetReached.replace('|', ' '))
     await press(en.common.notNow)

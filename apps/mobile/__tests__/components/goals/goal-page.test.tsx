@@ -55,7 +55,7 @@ afterEach(async () => {
 
 const settle = () => renderer.act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
 async function open() {
-  await renderer.act(() => { tree = renderer.create(<QueryClientProvider client={queryClient}><GoalPage goalId="goal-1" onBack={vi.fn()} /></QueryClientProvider>) })
+  await renderer.act(() => { tree = renderer.create(<QueryClientProvider client={queryClient}><GoalPage goalId="goal-1" onBack={vi.fn()} backLabel="Back to Goals" /></QueryClientProvider>) })
   await vi.waitFor(async () => { await settle(); expect(queryClient.isFetching()).toBe(0) })
   await settle()
 }
@@ -67,7 +67,7 @@ const pressRow = (title: string) => { (hosts().find((node) => typeof node.props.
 describe('the goal page on the phone', () => {
   it('holds the page as one named skeleton while the goal loads', async () => {
     api.hold = true
-    await renderer.act(() => { tree = renderer.create(<QueryClientProvider client={queryClient}><GoalPage goalId="goal-1" onBack={vi.fn()} /></QueryClientProvider>) })
+    await renderer.act(() => { tree = renderer.create(<QueryClientProvider client={queryClient}><GoalPage goalId="goal-1" onBack={vi.fn()} backLabel="Back to Goals" /></QueryClientProvider>) })
     expect(hosts().some((node) => node.props.accessibilityLabel === en.progressScreen.loading)).toBe(true)
     expect(texts().join(' ')).not.toContain('Read 12 books')
     expect(usePageComposerSlot.getState().slot, 'the message field comes with the goal, so a failure moves nothing').toBe('none')

@@ -18,6 +18,11 @@ const approvedLabels = [
   ['/calendar', 'Back to Calendar', 'Voltar para Calendário'],
   ['/calendar-sync', 'Back to Calendar', 'Voltar para Calendário'],
   ['/progress', 'Back to Progress', 'Voltar para Progresso'],
+  ['/progress/goals', 'Back to Goals', 'Voltar para Metas'],
+  ['/progress/goals/goal-id', 'Back to the goal', 'Voltar para a meta'],
+  ['/progress/goals/[id]', 'Back to the goal', 'Voltar para a meta'],
+  ['/progress/streak', 'Back to Streak', 'Voltar para Sequência'],
+  ['/progress/achievements', 'Back to Achievements', 'Voltar para Conquistas'],
   ['/profile/ai', 'Back to Orbit', 'Voltar para o Orbit'],
   ['/profile/account', 'Back to Account', 'Voltar para Conta'],
   ['/profile/preferences', 'Back to Preferences', 'Voltar para Preferências'],
@@ -72,6 +77,13 @@ describe.each([en, ptBR])('back label', (messages) => {
     ['/support', messages.common.backToDestination.replace('{destination}', messages.profile.support.title)],
   ])('names %s', (route, expected) => {
     expect(getBackLabel(route, (key, values) => translate(messages, key, values))).toBe(expected)
+  })
+
+  it.each([
+    '/', '/(tabs)', '/calendar?date=2026-12-22&view=month', '/progress', '/progress/goals', '/progress/goals/goal-id',
+    '/progress/streak', '/progress/achievements', '/search?q=Correr', '/notifications', '/chat', '/profile/ai', '/habits/parent-id',
+  ])('names %s, a page that opens a habit', (route) => {
+    expect(getBackLabel(route, (key, values) => translate(messages, key, values))).not.toBe(messages.common.back)
   })
 
   it.each([undefined, '/unrecognized'])('does not claim a destination for %s', (route) => {

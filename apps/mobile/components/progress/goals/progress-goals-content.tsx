@@ -4,6 +4,7 @@ import { useFocusEffect, useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { Plus } from '@/components/ui/icons'
 import { filterProgressGoals, type ProgressGoalFilter } from '@orbit/shared/utils'
+import { getBackLabel } from '@orbit/shared/utils/back-label'
 import { CreateGoalSheet } from '@/components/goals/create-goal-sheet'
 import { GoalPage } from '@/components/goals/goal-page'
 import { PageSkeleton } from '@/components/kit/page-skeleton'
@@ -57,7 +58,7 @@ export function ProgressGoalsContent({ goalId }: Readonly<{ goalId?: string }>) 
   const openCreate = () => { setCreatedGoalId(null); setCreating(true) }
   const openGoal = (id: string) => { focus.openingGoalIdRef.current = id; router.push(`/progress/goals/${id}` as never) }
   const create = creating ? <CreateGoalSheet open onCreated={(goalId) => { setFilter('active'); setCreatedGoalId(goalId) }} onOpenGoal={(goalId) => { setCreatedGoalId(null); openGoal(goalId) }} onClose={() => setCreating(false)} /> : null
-  if (goalId) return <GoalPage key={goalId} goalId={goalId} onBack={() => router.dismissTo('/progress/goals')} />
+  if (goalId) return <GoalPage key={goalId} goalId={goalId} onBack={() => router.dismissTo('/progress/goals')} backLabel={getBackLabel('/progress/goals', t)} />
   const back = <TopBar onBack={() => router.dismissTo('/progress')} backLabel={t('progressScreen.back')} />
   if (goals.isError && !goals.data) {
     return <MomentScreen announce="alert" top={back} scene={{ act: 'chain', options: { target: 'sky', state: 'cut' } }} title={t('progressSun.goalsErrorTitle')} line={t('progressScreen.goalsError')} ways={<RetryWay label={t('progressScreen.retry')} onRetry={() => void goals.refetch()} />} />

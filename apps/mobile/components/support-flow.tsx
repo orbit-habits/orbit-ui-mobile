@@ -57,14 +57,14 @@ export function SupportFlow(props: Readonly<SupportFlowProps>) {
   const top = <TopBar onBack={props.onClose} backLabel={t('common.back')} />
   if (props.error) {
     return (
-      <FlowScreen label={t('profile.support.title')} onDismiss={props.onClose}>
+      <FlowScreen presentation="route" label={t('profile.support.title')} onDismiss={props.onClose}>
         <MomentScreen announce="alert" top={top} scene={PROFILE_SCENES.helpFail} title={t('profile.help.failTitle')} line={props.validationMessage ?? t('profile.support.failureBody')} ways={<><RetryWay label={t('profile.support.retry')} loading={props.isSending} onRetry={props.onSend} /><PillButton variant="ghost" disabled={props.isSending} onPress={props.onEdit}>{t('profile.support.editMessage')}</PillButton></>} />
       </FlowScreen>
     )
   }
   const chosen = SUPPORT_SUBJECT_OPTIONS.find((option) => option.id === props.subject)
   return (
-    <FlowScreen label={t('profile.support.title')} onDismiss={props.onClose}>
+    <FlowScreen presentation="route" label={t('profile.support.title')} onDismiss={props.onClose}>
       <SentenceScreen
         top={top}
         scene={PROFILE_SCENES.help}
@@ -97,7 +97,7 @@ export function SupportGuided({ sent, onDone, onDismissResult, ...flow }: Readon
   const { t } = useTranslation()
   if (!sent) return <SupportFlow {...flow} />
   return (
-    <FlowScreen label={t('profile.support.title')} onDismiss={onDismissResult}>
+    <FlowScreen presentation="route" label={t('profile.support.title')} onDismiss={onDismissResult}>
       <MomentScreen announce="status" scene={PROFILE_SCENES.helpSent} title={t('profile.support.success')} line={t('profile.support.successHint', { email: flow.email })} ways={<PillButton onPress={onDone}>{t('common.done')}</PillButton>} />
     </FlowScreen>
   )

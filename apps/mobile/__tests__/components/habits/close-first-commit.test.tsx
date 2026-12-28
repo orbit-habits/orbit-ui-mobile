@@ -36,6 +36,7 @@ vi.mock('expo-router', () => ({
   useIsFocused: () => true,
   useFocusEffect: () => {},
   useLocalSearchParams: () => ({ from: '/' }),
+  useRootNavigationState: () => undefined,
 }))
 
 const today = '2026-09-12'
@@ -92,7 +93,7 @@ const press = (node: ReactTestInstance) => { void act(() => { (node.props.onPres
 
 describe('the first commit of the close control, with 30 habits on Today under the pushed screen', () => {
   it('renders the detail screen at most once and renders no list or tab bar', async () => {
-    await mountPushed(<HabitDetailScreen habitId={server.detail.id} date={today} fromToday />, 'HabitDetailContent')
+    await mountPushed(<HabitDetailScreen habitId={server.detail.id} date={today} />, 'HabitDetailContent')
 
     press(back())
 
@@ -103,7 +104,7 @@ describe('the first commit of the close control, with 30 habits on Today under t
   })
 
   it('builds no form of a new habit while the list and the habit page open', async () => {
-    await mountPushed(<HabitDetailScreen habitId={server.detail.id} date={today} fromToday />, 'HabitDetailContent')
+    await mountPushed(<HabitDetailScreen habitId={server.detail.id} date={today} />, 'HabitDetailContent')
 
     expect(tree!.root.findAllByType(CreateHabitModal)).toHaveLength(0)
   })
