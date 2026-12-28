@@ -35,6 +35,8 @@ import {
   getAndroidBackFallbackRoute,
 } from '@/lib/back-navigation'
 import { dismissTopOverlay } from '@/lib/overlay-stack'
+import { useOverlayOpen } from '@/hooks/use-overlay-back'
+import { EdgeSwipeBack } from '@/components/navigation/edge-swipe-back'
 import { buildUpgradeHref } from '@/lib/upgrade-route'
 import { useUIStore } from '@/stores/ui-store'
 import { usePageComposerSlot } from '@/stores/page-composer-slot'
@@ -517,14 +519,24 @@ const styles = StyleSheet.create({
   },
 })
 
+function closeTopOverlay() {
+  dismissTopOverlay('system-back')
+}
+
+function OverlayEdgeSwipe({ children }: Readonly<{ children: ReactNode }>) {
+  return <EdgeSwipeBack enabled={useOverlayOpen()} onBack={closeTopOverlay}>{children}</EdgeSwipeBack>
+}
+
 function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <Providers>
-        <PushNotificationsProvider>
-          <RootLayoutContent />
-        </PushNotificationsProvider>
-      </Providers>
+      <OverlayEdgeSwipe>
+        <Providers>
+          <PushNotificationsProvider>
+            <RootLayoutContent />
+          </PushNotificationsProvider>
+        </Providers>
+      </OverlayEdgeSwipe>
     </GestureHandlerRootView>
   )
 }

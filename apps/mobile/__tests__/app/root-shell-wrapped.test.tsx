@@ -158,7 +158,6 @@ vi.mock('@/lib/back-navigation', () => ({
   dismissOrFallback: vi.fn(),
   getAndroidBackFallbackRoute: () => null,
 }))
-vi.mock('@/lib/overlay-stack', () => ({ dismissTopOverlay: () => false }))
 vi.mock('@/lib/upgrade-route', () => ({ buildUpgradeHref: () => '/upgrade' }))
 function setConversationOpen(open: boolean) { createState.conversationOpen = open }
 

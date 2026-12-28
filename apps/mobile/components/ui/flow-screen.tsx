@@ -14,6 +14,7 @@ import { useAppTheme } from '@/lib/use-app-theme'
 import { useAppToastStore } from '@/stores/app-toast-store'
 import { useUIStore } from '@/stores/ui-store'
 import { TopInset } from '@/components/kit/top-inset'
+import { EdgeSwipeBack } from '@/components/navigation/edge-swipe-back'
 
 interface FlowScreenProps {
   label: string
@@ -84,6 +85,7 @@ export function FlowScreen({ label, onDismiss, presentation = 'overlay', open = 
   if (presentation === 'route') return <>{screen}{result}</>
   return (
     <Modal visible={open} onDismiss={onDismissed} animationType={reducedMotion ? 'none' : 'fade'} statusBarTranslucent onShow={openKeyboard} onRequestClose={() => closeOnBack(resultClose.current ?? onDismiss)}>
+      <EdgeSwipeBack onBack={() => (resultClose.current ?? onDismiss)()}>
       <SceneHost playing={open}>
         <OrbitOverlayLayer>
           <FlowWindowProvider value={resultClose}>
@@ -92,6 +94,7 @@ export function FlowScreen({ label, onDismiss, presentation = 'overlay', open = 
           </FlowWindowProvider>
         </OrbitOverlayLayer>
       </SceneHost>
+      </EdgeSwipeBack>
     </Modal>
   )
 }

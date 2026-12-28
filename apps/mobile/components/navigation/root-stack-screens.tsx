@@ -9,6 +9,7 @@ import { mobileMotion, usePrefersReducedMotion } from '@/lib/motion'
 import { captureBuildEnabled, shouldExposeOnboardingRoute } from '@/lib/capture-mode'
 import { reportScreenOpened } from '@/hooks/use-held-shell-chrome'
 import { orbitScreenLayout } from '@/components/navigation/orbit-screen-layout'
+import { useOverlayOpen } from '@/hooks/use-overlay-back'
 
 const SLIDE_FROM_RIGHT_SCREENS = [
   'support',
@@ -18,6 +19,7 @@ const SLIDE_FROM_RIGHT_SCREENS = [
 export function RootStackScreens() {
   const { savedTheme, surfaces } = useAppTheme()
   const reducedMotion = usePrefersReducedMotion()
+  const overlayOpen = useOverlayOpen()
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
   const allowErrorLogin = useGoogleErrorLogin()
   const onboardingLocallyDone = useOnboardingDraftStore(
@@ -37,7 +39,7 @@ export function RootStackScreens() {
           ? 0
           : mobileMotion.presets['route-push'].enterDuration,
         animationMatchesGesture: true,
-        gestureEnabled: !reducedMotion,
+        gestureEnabled: !reducedMotion && !(Platform.OS === 'ios' && overlayOpen),
         animationTypeForReplace: 'push',
         contentStyle: { backgroundColor: surfaces.screen.backgroundColor },
       }}
