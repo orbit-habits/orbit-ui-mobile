@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useRef, type ReactNode } from 'react'
 import { useTranslations } from 'next-intl'
 import { Band } from '@/components/kit/band'
+import { HabitMark } from '@/components/kit/habit-mark'
 import { ShieldAlert } from '@/components/ui/icons'
 import { bandOutcomes, formatPreviewMeta, type BandOutcome } from '@orbit/shared/chat'
 import { PreviewItemTitle } from './preview-item-title'
@@ -30,10 +31,17 @@ function Outcome({ item }: Readonly<{ item: FrameItem }>) {
   </div>
 }
 
+function Stays({ item }: Readonly<{ item: FrameItem }>) {
+  return <div data-depth={item.depth} data-stays="" className="cv-change cv-stay">
+    {item.meta ? <small>{item.meta}</small> : null}
+    <div><HabitMark emoji={item.icon} title={typeof item.label === 'string' ? item.label : ''} size="small" /><span>{item.label}</span></div>
+  </div>
+}
+
 function Change({ item, frame, outcome }: Readonly<{ item: FrameItem; frame: Frame; outcome: BandOutcome }>) {
   const tf = useTranslations('blockFrame')
   const irreversibleLabel = frame.irreversibleLabel
-  return <fieldset role={item.proposed ? undefined : 'presentation'} aria-label={item.proposed ? frame.proposedLabel : undefined} data-proposed={item.proposed ? '' : undefined} data-indented={item.indented} style={item.indented ? { paddingInlineStart: 24 } : undefined} className="m-0 grid min-w-0 gap-1 border-0 p-0">
+  return <fieldset role={item.proposed ? undefined : 'presentation'} aria-label={item.proposed ? frame.proposedLabel : undefined} data-proposed={item.proposed ? '' : undefined} data-depth={item.depth} className="cv-change m-0 grid min-w-0 gap-1 border-0 p-0">
     {item.groupHeading ? <h4 className="cv-group">{item.groupHeading}</h4> : null}
     {outcome === 'lead' ? <Outcome item={item} /> : null}
     {item.named ? null : <div className="flex items-center gap-2"><div className="min-w-0 flex-1 text-[15px]">{previewTitleOf(item, outcome === 'small')}</div>{item.control}</div>}
@@ -58,7 +66,7 @@ export function PendingBand({ frame, framed }: Readonly<{ frame: Frame; framed: 
   const outcomes = bandOutcomes(frame.items)
   return <div data-conversation-block="" data-state={frame.state} aria-busy={frame.state === 'acting' || undefined} className="contents"><Band note={<Title frame={frame} />} ways={frame.actions == null ? null : <fieldset data-action-row="" className="contents" disabled={frame.state === 'acting'}>{frame.actions}</fieldset>}>
     <div className="grid gap-3">
-      {frame.items.map((item, index) => <Change key={item.id} item={item} frame={frame} outcome={outcomes[index]!} />)}
+      {frame.items.map((item, index) => item.stays ? <Stays key={item.id} item={item} /> : <Change key={item.id} item={item} frame={frame} outcome={outcomes[index]!} />)}
       {irreversible && frame.confirmNote ? <small>{frame.confirmNote}</small> : null}
       {frame.body}
     </div>

@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native'
 import { bandOutcomes, formatPreviewMeta, type BandOutcome } from '@orbit/shared/chat'
 import { useTranslation } from 'react-i18next'
 import { Band } from '@/components/kit/band'
+import { HabitMark } from '@/components/kit/habit-mark'
 import { usePaperTokens } from '@/components/kit/paper'
 import { ShieldAlert } from '@/components/ui/icons'
 import { KeyboardRevealActionContext } from '@/components/ui/keyboard-reveal-group'
@@ -33,10 +34,18 @@ function Outcome({ item }: Readonly<{ item: FrameItem }>) {
   </View>
 }
 
+function Stays({ item, follows }: Readonly<{ item: FrameItem; follows: boolean }>) {
+  const tokens = usePaperTokens()
+  return <View testID={`block-frame-item-${item.id}-stays`} style={[styles.stays, follows && styles.follows, { paddingStart: 24 * (item.depth ?? 0) }]}>
+    {item.meta ? <Text style={[kitType.note, { color: tokens.fg1 }]}>{item.meta}</Text> : null}
+    <View style={styles.stay}><HabitMark emoji={item.icon} title={typeof item.label === 'string' ? item.label : ''} size="small" /><Text style={[kitType.note, styles.stayName, { color: tokens.fg1 }]}>{item.label}</Text></View>
+  </View>
+}
+
 function Change({ item, frame, outcome }: Readonly<{ item: FrameItem; frame: Frame; outcome: BandOutcome }>) {
   const tokens = usePaperTokens()
   const { t } = useTranslation()
-  return <View testID={`block-frame-item-${item.id}-pending${item.proposed ? '-proposed' : ''}`} accessibilityLabel={item.proposed ? frame.proposedLabel : undefined} style={[styles.item, item.indented && { paddingStart: 24 }]}>
+  return <View testID={`block-frame-item-${item.id}-pending${item.proposed ? '-proposed' : ''}`} accessibilityLabel={item.proposed ? frame.proposedLabel : undefined} style={[styles.item, item.depth ? { paddingStart: 24 * item.depth, marginTop: -8 } : null]}>
     {item.groupHeading ? <Text accessibilityRole="header" style={[kitType.note, { color: tokens.fg1 }]}>{item.groupHeading}</Text> : null}
     {outcome === 'lead' ? <Outcome item={item} /> : null}
     {item.named ? null : <View style={styles.name}><View style={styles.label}>{previewTitleOf(item, outcome === 'small')}</View>{item.control}</View>}
@@ -57,7 +66,7 @@ export function PendingBand({ frame, framed }: Readonly<{ frame: Frame; framed: 
   const outcomes = bandOutcomes(frame.items)
   return <KeyboardRevealActionContext.Provider value={waysRef}><Band testID="pending-band" note={frame.title} ways={frame.actions} waysRef={waysRef} waysTestID="block-frame-action-row">
     <View testID="block-frame-body" accessibilityState={frame.state === 'acting' ? { busy: true } : undefined} accessibilityLiveRegion={frame.state === 'acting' ? 'polite' : undefined} style={styles.items}>
-      {frame.items.map((item, index) => <Change key={item.id} item={item} frame={frame} outcome={outcomes[index]!} />)}
+      {frame.items.map((item, index) => item.stays ? <Stays key={item.id} item={item} follows={frame.items[index - 1]?.stays === true} /> : <Change key={item.id} item={item} frame={frame} outcome={outcomes[index]!} />)}
       {irreversible && frame.confirmNote ? <Text style={[kitType.note, { color: tokens.fg1 }]}>{frame.confirmNote}</Text> : null}
       {frame.body}
     </View>
@@ -67,6 +76,10 @@ export function PendingBand({ frame, framed }: Readonly<{ frame: Frame; framed: 
 const styles = StyleSheet.create({
   items: { gap: 12 },
   item: { gap: 4 },
+  stays: { gap: 4 },
+  follows: { marginTop: -4 },
+  stay: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 24 },
+  stayName: { flex: 1, minWidth: 0 },
   name: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   label: { flex: 1, minWidth: 0 },
   mark: { flexDirection: 'row', alignItems: 'center', gap: 4 },

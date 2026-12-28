@@ -1,5 +1,5 @@
 import { marksExistingHabit, type OutcomeLine } from './pending-operation-item-summary'
-import { pendingOperationSubHabits } from './pending-operation-sub-habits'
+import { pendingOperationSubItemIds, pendingOperationSubRows, type PendingOperationSubRow } from './pending-operation-sub-habits'
 import { groupPendingOperationItems } from './pending-operation-item-groups'
 import type { AgentOperationResult, HabitPlacement, PendingAgentOperation, PendingOperationChange, PendingOperationItem, PendingOperationFieldOptions, PendingOperationPlacement } from '../types/ai'
 import type {
@@ -99,7 +99,8 @@ interface PendingOperationFrameBase<Node> {
     proposed?: boolean
     wrapLabel?: boolean
     wrapMeta?: boolean
-    indented?: boolean
+    depth?: number
+    stays?: boolean
     editable?: boolean
     body?: Node
     control?: Node
@@ -190,7 +191,7 @@ export interface PendingOperationCardActions {
 }
 
 type CardRevision = NonNullable<PendingOperationCardActions['revision']>
-type PreviewItem = Pick<PendingOperationItem, 'itemId' | 'entityId' | 'entityName' | 'entityDetail' | 'entityEmoji' | 'habitType' | 'fields' | 'removesData' | 'fieldOptions' | 'placement'>
+type PreviewItem = Pick<PendingOperationItem, 'itemId' | 'entityId' | 'entityName' | 'entityDetail' | 'entityEmoji' | 'habitType' | 'fields' | 'removesData' | 'fieldOptions' | 'placement' | 'subItems'>
 
 const NAVIGABLE_OPERATION_ACTIONS: Readonly<Record<string, string | null>> = {
   create_habit: 'CreateHabit', update_habit: 'UpdateHabit', create_sub_habit: 'CreateSubHabit',
@@ -352,30 +353,41 @@ function previewItemBody<Node>(
   }))
 }
 
+function itemsInsideOthers(items: readonly PreviewItem[]): Map<string, number> {
+  const inside = new Set(items.flatMap((item) => pendingOperationSubItemIds(item.subItems).filter((id) => id !== item.entityId)))
+  const single = (id: string) => items.filter((item) => item.entityId === id).length === 1
+  return new Map(items.flatMap((item, index) => item.entityId && inside.has(item.entityId) && single(item.entityId) ? [[item.entityId, index] as const] : []))
+}
+
 function previewRows<Node>(
   pendingOperation: PendingAgentOperation,
   card: PendingOperationCardActions,
   labels: PendingOperationCardLabels,
   render: PendingOperationCardRenderers<Node>,
 ): PendingOperationFrame<Node>['items'] | null {
+  type Row = PendingOperationFrame<Node>['items'][number]
   const revision = card.revision
-  const items = pendingOperation.items?.length ? pendingOperation.items : groupedChanges(pendingOperation.changes ?? [])
+  const items: readonly PreviewItem[] = pendingOperation.items?.length ? pendingOperation.items : groupedChanges(pendingOperation.changes ?? [])
   if (!items.length) return null
   const firstParentChoiceId = items.find((item) => item.fieldOptions?.some((field) => field.field === 'parent_habit_id'))?.itemId
   const results = getPendingOperationItemResults(card.completedOperation)
   const resultsByIndex = new Map(results?.map((result) => [result.index, result]))
-  const groups = groupPendingOperationItems(items.map((item, index) => ({ item, index, habitType: item.habitType })))
-    .map(group => ({ ...group, heading: group.habitType ? labels.itemGroup(group.habitType) : undefined }))
-  const rows: PendingOperationFrame<Node>['items'][number][] = groups.flatMap(group => group.items.flatMap(({ item, index }, groupIndex) => {
+  const inside = itemsInsideOthers(items)
+  const opened = new Set([...inside].filter(([, index]) => items[index]!.subItems?.length).map(([id]) => id))
+  const placed = new Set(inside.values())
+  const shown = new Set<number>()
+  const itemRow = (index: number, depth: number): Row => {
+    shown.add(index)
+    const item = items[index]!
     const result = resultsByIndex.get(index)
     const status: PendingOperationCardStatus = result ? result.status === 'Success' ? 'done' : 'failed'
       : results || card.status === 'failed' ? undefined : card.status
     const edited = revision?.editedItemIds.includes(item.itemId) === true
     const parentChoice = item.fieldOptions?.find((field) => field.field === 'parent_habit_id')
-    const outcome = rowOutcome(itemOutcome(item, pendingOperation, labels, Boolean(parentChoice), card.status != null), edited, labels)
-    const parent: PendingOperationFrame<Node>['items'][number] = {
+    const outcome = rowOutcome(itemOutcome(item, pendingOperation, labels, Boolean(parentChoice), card.status != null, depth > 0), edited, labels)
+    return {
       id: item.itemId,
-      groupHeading: groupIndex === 0 ? group.heading : undefined,
+      depth: depth || undefined,
       label: item.fields.find((field) => ['title', 'name'].includes(field.field))?.newValue || item.entityName || labels.name,
       detail: item.entityDetail || undefined,
       icon: item.fields.find((field) => field.field === 'emoji')?.newValue || item.entityEmoji || undefined,
@@ -387,7 +399,7 @@ function previewRows<Node>(
             onDraftChange: (title: string | undefined) => revision.setTitleDraft?.(item.itemId, title) } : undefined,
       body: previewItemBody(item, parentChoice, firstParentChoiceId, card, labels, render, status, index),
       ...outcome,
-      status,
+      status: depth && status === 'done' ? undefined : status,
       irreversible: item.removesData === true && card.status == null,
       proposed: card.status == null && !edited,
       wrapLabel: true,
@@ -397,23 +409,42 @@ function previewRows<Node>(
         ? itemControl(item, items.length, revision, card, labels, render, status, result?.habitId)
         : completedTargetControl(result?.habitId ?? (items.length === 1 ? card.completedOperation?.targetId ?? item.entityId : item.entityId), item.entityName, card, labels, render, status),
     }
-    return [parent, ...(item.placement?.selected === 'checklist_item' ? [] : pendingOperationSubHabits(item.fields)).map((child, childIndex) => ({
-      id: `${item.itemId}-child-${childIndex}`, label: child.title,
-      icon: child.fields.find((field) => field.field === 'emoji')?.newValue || child.storedEmoji,
-      habit: true,
-      meta: labels.summarize(child.fields, 'createHabit'), indented: true,
-      status, irreversible: false, proposed: parent.proposed, wrapLabel: true, wrapMeta: true, editable: false,
-      control: revision?.canRevise && revision.rejectSubHabit && card.status == null && !revision.stale
-        && item.fields.some((field) => field.field === 'sub_habits' && field.isEditable === true)
-        ? render.removeItem(`${labels.remove} ${child.title}`, card.busy || revision.busy,
-          () => { void revision.rejectSubHabit!(item.itemId, childIndex) }) : undefined,
-    }))]
+  }
+  const childRow = (parent: PreviewItem, parentRow: Row, child: PendingOperationSubRow, depth: number): Row => ({
+    id: `${parent.itemId}-child-${child.path}`, label: child.title, icon: child.icon, habit: true, depth, stays: child.stays || undefined,
+    meta: child.stays ? child.opensStays ? labels.staysInside : '' : labels.summarize(child.fields, 'createHabit'),
+    status: child.stays || parentRow.status === 'done' ? undefined : parentRow.status, irreversible: false, proposed: parentRow.proposed, wrapLabel: true, wrapMeta: true, editable: false,
+    control: child.rejectIndex !== undefined && revision?.canRevise && revision.rejectSubHabit && card.status == null && !revision.stale
+      && parent.fields.some((field) => field.field === 'sub_habits' && field.isEditable === true)
+      ? render.removeItem(`${labels.remove} ${child.title}`, card.busy || revision.busy,
+        () => { void revision.rejectSubHabit!(parent.itemId, child.rejectIndex!) }) : undefined,
+  })
+  const itemRows = (index: number, depth: number, meta = '', control?: Node): Row[] => {
+    const item = items[index]!
+    const own = itemRow(index, depth)
+    const row = { ...own, meta: [meta, own.meta].filter(Boolean).join(' · '), control: control ?? own.control }
+    const children = item.placement?.selected === 'checklist_item' ? [] : pendingOperationSubRows(item, opened)
+    return [row, ...children.flatMap((child) => {
+      const change = child.entityId === undefined ? undefined : inside.get(child.entityId)
+      const line = childRow(item, row, child, depth + child.depth)
+      return change === undefined || shown.has(change) ? [line] : itemRows(change, depth + child.depth, line.meta, line.control)
+    })]
+  }
+  const top = items.map((item, index) => ({ index, habitType: item.habitType })).filter(({ index }) => !placed.has(index))
+  const rows: Row[] = groupPendingOperationItems(top).flatMap((group) => group.items.flatMap(({ index }, groupIndex) => {
+    const [first, ...rest] = itemRows(index, 0)
+    return [{ ...first!, groupHeading: groupIndex === 0 && group.habitType ? labels.itemGroup(group.habitType) : undefined }, ...rest]
   }))
+  rows.push(...[...placed].filter((index) => !shown.has(index)).flatMap((index) => itemRows(index, 0)))
   const remaining = Math.max(0, (pendingOperation.changeTargetCount ?? items.length) - items.length)
   if (remaining > 0) rows.push({
     id: 'remaining', label: labels.more(remaining), meta: '', status: undefined,
     irreversible: false, proposed: false, wrapLabel: true, wrapMeta: true, editable: false, control: undefined,
   })
+  if (card.status == null) rows.push(...(pendingOperation.staysAlone ?? []).map((task, index): Row => ({
+    id: `alone-${task.entityId ?? index}`, label: task.name, icon: task.emoji || undefined, habit: true, stays: true, meta: index === 0 ? labels.staysAlone : '',
+    status: undefined, irreversible: false, proposed: false, wrapLabel: true, wrapMeta: true, editable: false, control: undefined,
+  })))
   if (rows.length === 1) rows[0] = { ...rows[0]!, named: showsNameElsewhere(rows[0]!, labels.name) }
   return rows
 }
@@ -440,16 +471,25 @@ const HABIT_ONLY_PREVIEW_FIELDS = new Set([
   'days', 'due_date', 'due_time', 'due_end_time', 'end_date', 'reminder_enabled', 'reminder_times', 'scheduled_reminders', 'slip_alert_enabled',
 ])
 
-function itemOutcome(item: PreviewItem, operation: PendingAgentOperation, labels: PendingOperationCardLabels, parentChoice: boolean, settled: boolean): OutcomeLine[] {
+function itemOutcome(item: PreviewItem, operation: PendingAgentOperation, labels: PendingOperationCardLabels, parentChoice: boolean, settled: boolean, inside: boolean): OutcomeLine[] {
   const placement = item.placement
   const creating = operation.actionKey === 'applyAccountChanges' && operation.capabilityId === 'chat.changes'
     && item.fields.some((field) => HABIT_ONLY_PREVIEW_FIELDS.has(field.field))
     && !item.fields.some(marksExistingHabit)
-  const lines = labels.outcome(item.fields.filter((field) => !(parentChoice || placement) || field.field !== 'parent_habit_id'), creating ? 'createHabit' : undefined)
-  if (!placement) return lines.length || settled ? lines : [{ after: labels.pending }]
+  const filled = Boolean(item.subItems?.length) && item.fields.some(marksExistingHabit)
+  const lines = labels.outcome(item.fields.filter((field) => (!(parentChoice || placement || inside) || field.field !== 'parent_habit_id')
+    && (!filled || field.field !== 'sub_habits')), creating ? 'createHabit' : undefined)
+  const comesIn = filled ? item.subItems!.filter((child) => child.state !== 'stays').length : 0
+  if (!placement && comesIn) return [{ after: [labels.comesIn(comesIn), ...lines.map((line) => line.after)].filter(Boolean).join(' · ') }]
+  if (!placement) return lines.length || settled || inside ? lines : [{ after: isNewIcon(item) ? labels.newIcon : labels.pending }]
   const selected = labels.placementOption(placement.selected, placement.destinationName)
   if (placement.selected === 'checklist_item' || !lines.length) return [{ after: selected }]
   return lines.some((line) => line.before) ? [{ after: selected }, ...lines] : [{ after: [selected, ...lines.map((line) => line.after)].join(' · ') }]
+}
+
+function isNewIcon(item: PreviewItem): boolean {
+  const [change, ...others] = item.fields.filter((field) => field.oldValue !== field.newValue)
+  return change?.field === 'emoji' && Boolean(change.newValue) && others.length === 0
 }
 
 function suggestedFieldRemovals(item: PreviewItem, card: PendingOperationCardActions, labels: PendingOperationCardLabels): PendingOperationEditSheetProps['fieldRemovals'] {

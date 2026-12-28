@@ -1,7 +1,7 @@
 import { restoreConversationPage } from '@orbit/shared/chat/conversation-restore'
 import { COMPACT_FAILED_INDEXES, makeExecutedConversationPage, makeRevisedConversationPage, PROPOSED_HABIT_TITLE, REVISED_HABIT_ID, REVISED_HABIT_TITLE, storedOperationId, type StoredExecution } from '@orbit/shared/test-support/conversation-fixtures'
 import { makeOfferedPreview, makeOfferedTaskPreview, makeOfferedChildPreview } from '@orbit/shared/test-support/ai-offer-fixtures'
-import { makeDatedTaskPreview, makeRestartPlanPreview, makeTypedHabitsPreview, makeReminderHabitPreview, makeExistingHabitPreview, makeSuggestionBatchPreview, makePlacementPreview, makeCreateWithReusedChildPreview, reusedChildIconCases, childSchedulePreviewCases, makeChildSchedulePreview, makeEveningRoutinePreview, resolveParentChoicePreview, makeParentChoicePreview, makeBulkCreateExecutionResponse, makeCreateHabitsPreview, makeMixedHabitsPreview, makeDeleteHabitsPreview, makeSameTitlePreview, makeBulkUpdateHabitsPreview, makeBulkUpdateExecutionResponse, makeCreateApiKeyPreview, makeCreateApiKeyExecutionResponse, CREATED_API_KEY_SECRET, TICKET_TASK_DESCRIPTION, TICKET_TASK_TITLE } from '@orbit/shared/test-support/pending-operation-preview-fixtures'
+import { makeDatedTaskPreview, makeRestartPlanPreview, makeTypedHabitsPreview, makeReminderHabitPreview, makeExistingHabitPreview, makeSuggestionBatchPreview, makePlacementPreview, makeCreateWithReusedChildPreview, reusedChildIconCases, childSchedulePreviewCases, makeChildSchedulePreview, makeOrganizedTasksPreview, makeEveningRoutinePreview, resolveParentChoicePreview, makeParentChoicePreview, makeBulkCreateExecutionResponse, makeCreateHabitsPreview, makeMixedHabitsPreview, makeDeleteHabitsPreview, makeSameTitlePreview, makeBulkUpdateHabitsPreview, makeBulkUpdateExecutionResponse, makeCreateApiKeyPreview, makeCreateApiKeyExecutionResponse, CREATED_API_KEY_SECRET, TICKET_TASK_DESCRIPTION, TICKET_TASK_TITLE } from '@orbit/shared/test-support/pending-operation-preview-fixtures'
 import { formatLocaleDate } from '@orbit/shared/utils'
 import { IntlMessageFormat } from 'intl-messageformat'
 import { personalText } from '@/__tests__/support/personal-text'
@@ -410,7 +410,7 @@ describe('PendingOperationCard', () => {
     visibleLocale.language = locale
     const messages = locale === 'en' ? en : ptBR
     const { container } = render(<PendingOperationCard pendingOperation={makeCreateWithReusedChildPreview()} onConfirmExecute={confirm} onPrepareStepUp={prepareStepUp} onVerifyStepUp={verifyStepUp} />)
-    const rows = [...container.querySelectorAll('[data-indented="true"]')]
+    const rows = [...container.querySelectorAll('[data-depth]')]
     const row = (title: string) => rows.find((candidate) => candidate.textContent.includes(title))!
     expect(row('Drink a glass of water').querySelector('[data-preview-item-meta]')?.textContent).toBe(messages.chat.operation.source.createHabit)
     expect(row('Morning walk').querySelector('[data-preview-item-meta]')).toBeNull()
@@ -422,9 +422,18 @@ describe('PendingOperationCard', () => {
     visibleLocale.actual = true
     visibleLocale.language = locale
     const { container } = render(<PendingOperationCard pendingOperation={makeChildSchedulePreview(scenario.child)} onConfirmExecute={confirm} onPrepareStepUp={prepareStepUp} onVerifyStepUp={verifyStepUp} />)
-    const row = container.querySelector('[data-indented]')!
+    const row = container.querySelector('[data-depth]')!
     expect(row.textContent).toContain(scenario.child.title)
     expect(within(row as HTMLElement).getByText((locale === 'en' ? scenario.english.replace(/ · (\d{2}:\d{2})/g, ' · at $1') : scenario.portuguese.replace(/ · (\d{2}:\d{2})/g, ' · às $1')).replace('21:30', '9:30 PM').replace('23:00', '11:00 PM'))).toBeInTheDocument()
+  })
+
+  it.each(['en', 'pt-BR'])('shows every level of a group and only a quiet line for what stays in %s', (locale) => {
+    visibleLocale.actual = true
+    visibleLocale.language = locale
+    const { container } = render(<PendingOperationCard pendingOperation={makeOrganizedTasksPreview()} onRevise={revise} onConfirmExecute={confirm} onPrepareStepUp={prepareStepUp} onVerifyStepUp={verifyStepUp} />)
+    const depth = (title: string) => [...container.querySelectorAll('.cv-change')].find((row) => row.textContent.includes(title))!.getAttribute('data-depth')
+    expect(['New home', 'Copy the keys', 'Kitchen', 'Pick the sink', 'Sign the contract', 'Fix the shoes', 'Buy the ticket'].map(depth)).toEqual([null, '1', '1', '2', '2', null, '1'])
+    expect(container.textContent).toContain((locale === 'en' ? en : ptBR).chat.operation.staysInside)
   })
 
   it.each(['en', 'pt-BR'])('shows every evening routine child and revises child removal in %s', async (locale) => {
@@ -435,7 +444,7 @@ describe('PendingOperationCard', () => {
     const revised = { ...operation, previewFingerprint: 'removed-child', items: operation.items!.map((item) => ({ ...item, fields: item.fields.map((field) => field.field === 'sub_habits' ? { ...field, proposedValue: children.slice(1), newValue: JSON.stringify(children.slice(1)) } : field) })) }
     revise.mockResolvedValue({ ok: true, result: { cancelled: false, preview: revised } })
     const { container } = render(<PendingOperationCard pendingOperation={operation} onRevise={revise} onConfirmExecute={confirm} onPrepareStepUp={prepareStepUp} onVerifyStepUp={verifyStepUp} />)
-    expect(container.querySelectorAll('[data-indented]')).toHaveLength(3)
+    expect(container.querySelectorAll('[data-depth]')).toHaveLength(3)
     expect(screen.getAllByText(`${(locale === 'en' ? en : ptBR).habits.frequency.everyDay} · ${locale === 'en' ? 'at' : 'às'} 9:30 PM`)).toHaveLength(3)
     expect(screen.getByText(`${(locale === 'en' ? en : ptBR).habits.frequency.everyDay} · ${locale === 'en' ? 'at' : 'às'} 11:00 PM`)).toBeInTheDocument()
     for (const child of children) expect(screen.getByText(personalText(child.title))).toBeInTheDocument()
@@ -446,7 +455,7 @@ describe('PendingOperationCard', () => {
       previewFingerprint: operation.previewFingerprint,
       items: [{ itemId: '0', edits: { sub_habits: children.slice(1) } }],
     }))
-    await waitFor(() => expect(container.querySelectorAll('[data-indented]')).toHaveLength(2))
+    await waitFor(() => expect(container.querySelectorAll('[data-depth]')).toHaveLength(2))
     expect(screen.queryByText(personalText(children[0]!.title))).not.toBeInTheDocument()
     expect(confirm).not.toHaveBeenCalled()
   })
@@ -462,7 +471,7 @@ describe('PendingOperationCard', () => {
     expect(screen.getByRole('button', { name: 'Create 1 habit' })).toBeDisabled()
     complete({ ok: false, error: 'network_error' })
     await waitFor(() => expect(screen.getByRole('button', { name: 'Remove Lights out' })).toBeEnabled())
-    expect(container.querySelectorAll('[data-indented]')).toHaveLength(3)
+    expect(container.querySelectorAll('[data-depth]')).toHaveLength(3)
     expect(screen.getByText(personalText('Read for 20 minutes'))).toBeInTheDocument()
     expect(confirm).not.toHaveBeenCalled()
   })

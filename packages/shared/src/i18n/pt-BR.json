@@ -2401,6 +2401,10 @@
       "refresh": "Atualizar prévia",
       "empty": "Não há mudanças para aprovar.",
       "refreshFailed": "Não foi possível atualizar. Tente novamente.",
+      "comesIn": "{count, plural, =0 {Entram # sub-hábitos} one {Entra # sub-hábito} other {Entram # sub-hábitos}}",
+      "newIcon": "Novo ícone",
+      "staysInside": "Já está aqui",
+      "staysAlone": "Ficam como estão",
       "staleUnavailable": "Você não pode mais atualizar esta prévia. Peça ao Orbit para prepará-la novamente.",
       "list": {
         "add": "Adicionar item",

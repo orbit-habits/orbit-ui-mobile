@@ -28,6 +28,10 @@ export interface PendingOperationCardLabels {
   reject: string
   remove: string
   rejected: (count: number) => string
+  staysInside: string
+  staysAlone: string
+  comesIn: (count: number) => string
+  newIcon: string
   outcome: (fields: readonly PendingOperationChange[], actionKey?: string) => OutcomeLine[]
   outcomeText: (lines: readonly OutcomeLine[]) => string
   summarize: (fields: readonly PendingOperationChange[], actionKey?: string) => string
@@ -204,6 +208,10 @@ export function buildPendingOperationCardLabels(
     reject: translate('chat.operation.reject'),
     remove: translate('chat.operation.remove'),
     rejected: (count) => translate('chat.operation.rejected', { count }),
+    staysInside: translate('chat.operation.staysInside'),
+    staysAlone: translate('chat.operation.staysAlone'),
+    comesIn: (count) => translate('chat.operation.comesIn', { count }),
+    newIcon: translate('chat.operation.newIcon'),
     outcome,
     outcomeText: (lines) => outcomeText(lines, translate),
     summarize: (fields, summaryActionKey) => outcomeText(outcome(fields, summaryActionKey), translate),

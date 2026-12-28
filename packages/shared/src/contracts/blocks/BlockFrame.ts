@@ -10,7 +10,8 @@ export type BlockFrameItem = {
   readonly groupHeading?: string
   readonly label: React.ReactNode
   readonly wrapLabel?: boolean
-  readonly indented?: boolean
+  /** How deep the row stands inside its item: 0 or none for the item itself. */
+  readonly depth?: number
   readonly wrapMeta?: boolean
   readonly meta?: string
   readonly status?: BlockFrameItemStatus
