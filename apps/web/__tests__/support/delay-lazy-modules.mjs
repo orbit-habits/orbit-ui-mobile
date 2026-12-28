@@ -32,6 +32,9 @@ export const LAZY_COMPONENT_MODULES = [
   'habits/habit-list/habit-drill',
   'desktop-window-bar-frame',
   'profile/profile-rows',
+  'pro/prompt-moment-page',
+  'today/today-returning',
+  'ui/trial-paused',
 ]
 
 /**
