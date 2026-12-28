@@ -45,6 +45,7 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 vi.mock('expo-router', () => ({
   useRouter: () => ({ push: mocks.routerPush }),
   usePathname: () => '/',
+  useLocalSearchParams: () => ({}),
   useFocusEffect: (callback: () => void | (() => void)) => {
     React.useEffect(callback, [callback])
   },

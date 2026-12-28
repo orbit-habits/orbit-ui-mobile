@@ -5,7 +5,7 @@ import type { HabitViewSearchField } from '@orbit/shared/hooks'
 import { useId, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useLocale, useTranslations } from 'next-intl'
-import { formatLocaleDayMonth } from '@orbit/shared/utils'
+import { formatLocaleDayMonth, parseAPIDate } from '@orbit/shared/utils'
 import { buildTodayHeaderMenuItems, selectTodayHeaderMenuItem } from '@orbit/shared/utils/today-header-menu'
 import type { TodayDateControlProps } from '@orbit/shared/utils/today-header-menu'
 import type { TodayDateNavBundle } from '@/app/(app)/use-today-navigation'
@@ -63,14 +63,15 @@ export function SelectTop({ count, allSelected, onClose, onSelectAll, onDeselect
 }
 
 /** The day row while the day loads: the same line, held still, so that the page does not move when the habits come. */
-export function TodayDayRowLoading() {
+/** The day row while the habits of `day` load. With no day it names today. */
+export function TodayDayRowLoading({ day }: Readonly<{ day?: string | null }>) {
   'use no memo' // WHY: React Compiler would cache the date of the day, so it would not change at midnight. https://react.dev/reference/react-compiler/directives/use-no-memo
   const locale = useLocale()
   return (
     <div className="k-daytop lg:pointer-events-none lg:relative lg:z-[6] lg:-mt-12 lg:flex lg:h-12 lg:items-center lg:justify-end lg:pe-12 lg:ps-0" aria-hidden="true">
       <div className="k-when lg:m-0 lg:gap-3 lg:[&>b]:ml-6">
         <span className="k-ib"><ChevronLeft size={16} strokeWidth={2} aria-hidden="true" /></span>
-        <span className="min-h-[44px] px-1 leading-[44px]">{formatLocaleDayMonth(new Date(), locale)}</span>
+        <span className="min-h-[44px] px-1 leading-[44px]">{formatLocaleDayMonth(day ? parseAPIDate(day) : new Date(), locale)}</span>
         <span className="k-ib"><ChevronRight size={16} strokeWidth={2} aria-hidden="true" /></span>
         <b />
         <span className="k-ib"><MoreVertical size={20} strokeWidth={2} aria-hidden="true" /></span>

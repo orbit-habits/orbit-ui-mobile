@@ -3,7 +3,8 @@
 import type { ReactNode } from 'react'
 import { useState } from 'react'
 import { useTranslations } from 'next-intl'
-import { getAllDoneOnDate, getOpenReturn, getTodayBoundary, hasOpenHabitOnDate, isHabitDoneForRange, type ReturningInterval } from '@orbit/shared/utils'
+import { useSearchParams } from 'next/navigation'
+import { getAllDoneOnDate, getOpenReturn, getTodayBoundary, hasOpenHabitOnDate, isHabitDoneForRange, resolveHabitDetailRouteDate, type ReturningInterval } from '@orbit/shared/utils'
 import type { SceneSpec } from '@orbit/shared/contracts/kit'
 import type { TodayDateControlProps } from '@orbit/shared/utils/today-header-menu'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
@@ -41,7 +42,8 @@ interface TodayPageClientProps {
 export function TodayLoading() {
   const activeView = useUIStore((state) => state.activeView)
   const setActiveView = useUIStore((state) => state.setActiveView)
-  return <TodayWaiting view={activeView} dayRow={activeView === 'today'} select={false} top={<TodayTop value={activeView} onChange={setActiveView} />} />
+  const day = resolveHabitDetailRouteDate(useSearchParams().get('date'))
+  return <TodayWaiting view={activeView} day={day} dayRow={activeView === 'today'} select={false} top={<TodayTop value={activeView} onChange={setActiveView} />} />
 }
 
 function TodayLoadFailure({ onRetry }: Readonly<{ onRetry: () => void }>) {
@@ -57,11 +59,11 @@ function waitingShape(view: ActiveView, layout: TodayLayout, select: boolean) {
   return view === 'today' ? 'day' : 'list'
 }
 
-function TodayWaiting({ view, dayRow, select, top }: Readonly<{ view: ActiveView; dayRow: boolean; select: boolean; top: ReactNode }>) {
+function TodayWaiting({ view, day, dayRow, select, top }: Readonly<{ view: ActiveView; day: string | null; dayRow: boolean; select: boolean; top: ReactNode }>) {
   const t = useTranslations()
   const layout = useUIStore((state) => state.todayLayout)
   const shape = waitingShape(view, layout, select)
-  return <PageSkeleton name={t('nav.today')} shape={shape} label={t('common.loading')} scene={shape === 'list' ? { act: 'home' } : undefined} top={<>{top}{dayRow ? <TodayDayRowLoading /> : null}<ListFilterLoading layout={view === 'today' && !select ? layout : undefined} /></>} />
+  return <PageSkeleton name={t('nav.today')} shape={shape} label={t('common.loading')} scene={shape === 'list' ? { act: 'home' } : undefined} top={<>{top}{dayRow ? <TodayDayRowLoading day={day} /> : null}<ListFilterLoading layout={view === 'today' && !select ? layout : undefined} /></>} />
 }
 
 /** The props of the list menu, from the view of the page. */
@@ -121,7 +123,7 @@ function findReturning(view: TodayView, profile: Profile | undefined, state: Rea
 function TodayReturning({ view, returning, profile, roots, top }: Readonly<{ view: TodayView; returning: ReturningInterval; profile: Profile | undefined; roots: readonly NormalizedHabit[]; top: ReactNode }>) {
   const ready = useUIPreferencesReadiness((state) => state.ready)
   const { module } = useReturnModule(true)
-  if (!ready || !module) return <TodayWaiting view={view.activeView} dayRow={showsDayRow(view)} select={false} top={top} />
+  if (!ready || !module) return <TodayWaiting view={view.activeView} day={view.nav.dateStr} dayRow={showsDayRow(view)} select={false} top={top} />
   return <module.TodayReturning nav={view.nav} habits={view.data.habitsById} returning={returning} profile={profile} roots={roots} top={top} />
 }
 
@@ -229,7 +231,7 @@ function TodayPageContent({ initialToday, initialHabits, preloadedProfile }: Rea
   const menu = todayMenuProps(view, t)
   const top = todayTopOf(view, menu)
 
-  if (waitsForHabitsOrAccount(view, mayHaveNoHabitYet(accountCount.isPending, profile))) return <TodayWaiting view={view.activeView} dayRow={showsDayRow(view)} select={view.isSelectMode} top={top} />
+  if (waitsForHabitsOrAccount(view, mayHaveNoHabitYet(accountCount.isPending, profile))) return <TodayWaiting view={view.activeView} day={view.nav.dateStr} dayRow={showsDayRow(view)} select={view.isSelectMode} top={top} />
   const empty = emptyWords(accountCount, view)
   const body = (
     <>

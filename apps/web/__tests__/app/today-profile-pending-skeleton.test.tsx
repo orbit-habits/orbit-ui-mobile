@@ -5,7 +5,7 @@ import { TodayPageClient } from '@/app/(app)/today-page-client'
 
 const state = vi.hoisted(() => ({ isError: false }))
 
-vi.mock('next/navigation', () => ({ usePathname: () => '/', useRouter: () => ({ push: vi.fn(), back: vi.fn() }) }))
+vi.mock('next/navigation', () => ({ usePathname: () => '/', useRouter: () => ({ push: vi.fn(), back: vi.fn() }), useSearchParams: () => new URLSearchParams() }))
 vi.mock('next-intl', () => ({ useLocale: () => 'en', useTranslations: () => (key: string) => key }))
 vi.mock('@/hooks/use-profile', () => ({
   PreloadedProfileContext: { Provider: ({ children }: { children: React.ReactNode }) => <>{children}</> },
