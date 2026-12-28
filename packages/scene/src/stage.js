@@ -276,7 +276,20 @@ export class Stage {
 
   /** Draws the last frame. `width` and `height` are the pixels of the drawing buffer. `crop`: the part of the window that it holds. */
   render(renderer, width, height, crop) {
+    this.last = [renderer, width, height, crop];
     renderer.render(this.scene, this.lens, width, height, { window: this.wide / this.high, crop });
+  }
+
+  /** Draws the last picture again with the objects alone, with no Orbit and no shadow of Orbit, for the still picture that a page keeps under a sheet. Null when nothing is left to draw. */
+  renderObjects() {
+    const { star, where } = this;
+    const near = star && where && Math.max(where.size, 0.5);
+    const gone = this.scene.children.filter((thing) => near && thing.visible && (thing === star.group || (thing.shade && Math.abs(thing.position.x - where.at[0]) < near && Math.abs(thing.position.y - where.at[1]) < near * 3)));
+    for (const part of gone) part.visible = false;
+    const left = this.seen();
+    if (left) this.render(...this.last);
+    for (const part of gone) part.visible = true;
+    return left;
   }
 
   // ------------------------------------------------------------ the elements of the screen

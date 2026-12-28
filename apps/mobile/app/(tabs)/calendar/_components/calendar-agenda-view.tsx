@@ -100,7 +100,7 @@ const styles = StyleSheet.create({
   hour: { flexDirection: 'row', alignItems: 'center', minHeight: 58 },
   time: { width: 96, fontFamily: 'Geist_400Regular', fontSize: 14, fontVariant: ['tabular-nums'] },
   text: { flex: 1, gap: 0 },
-  now: { flexDirection: 'row', alignItems: 'center', height: 18, marginTop: 24, marginBottom: 8 },
+  now: { flexDirection: 'row', alignItems: 'center', height: 18, marginTop: 48, marginBottom: 8 },
   rule: { flex: 1, height: 2, borderRadius: 1 },
   details: { gap: 12, alignItems: 'flex-start' },
 })

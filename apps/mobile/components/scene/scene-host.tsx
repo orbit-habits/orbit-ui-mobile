@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { AppState, Keyboard, StyleSheet, useWindowDimensions, View } from 'react-native'
+import { AppState, Image, Keyboard, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { TrueSheetOverlay } from '@lodev09/react-native-true-sheet'
 import { GLView } from 'expo-gl'
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
@@ -10,13 +10,16 @@ import { useUIStore } from '@/stores/ui-store'
 import { OrbitDoor } from './orbit-door'
 import { SceneHostContext, SceneLayerContext } from './scene-context'
 import { FlatOrbit, type Flat } from './flat-orbit'
-import { createDirector, SHOWN_AFTER, type SceneRun } from './scene-director'
+import { createDirector, SHOWN_AFTER, type SceneRun, type StillPicture } from './scene-director'
 import { openSceneWindow } from './scene-windows'
 import { useIsScreenInFront } from './use-screen-in-front'
 
 const FADE = { duration: SHOWN_AFTER }
+const STILL_WAIT = 400
 
-function createLayer(view: { show: (on: boolean) => void; place: (rect: Rect | null) => void; flat: (seat: Seat | null, mode: Mode) => void }) {
+interface Still extends StillPicture { shown: () => void }
+
+function createLayer(view: { show: (on: boolean) => void; place: (rect: Rect | null) => void; flat: (seat: Seat | null, mode: Mode) => void; still: (picture: StillPicture | null) => Promise<void> }) {
   let box: Rect = { left: 0, top: 0, width: 1, height: 1 }
   const director = createDirector({ ...view, boxInWindow: () => box })
   return { director, place: (next: Rect) => { box = next; director.moved() } }
@@ -37,7 +40,17 @@ export function SceneHost({ warm = false, playing = true, children }: Readonly<{
   const door = useSharedValue<Rect | null>(null)
   const [wanted, setWanted] = useState(warm)
   const [flat, setFlat] = useState<Flat | null>(null)
-  const [{ director, place }] = useState(() => createLayer({ show: (on) => { shown.value = on ? withTiming(1, FADE) : 0 }, place: (rect) => { door.value = rect }, flat: (seat, mode) => { setFlat(seat && { ...seat, mode }) } }))
+  const [still, setStill] = useState<Still | null>(null)
+  const [{ director, place }] = useState(() => createLayer({
+    show: (on) => { shown.value = on ? withTiming(1, FADE) : 0 },
+    place: (rect) => { door.value = rect },
+    flat: (seat, mode) => { setFlat(seat && { ...seat, mode }) },
+    still: (picture) => new Promise<void>((done) => {
+      if (!picture) { setStill(null); done(); return }
+      const timer = setTimeout(done, STILL_WAIT)
+      setStill({ ...picture, shown: () => { clearTimeout(timer); requestAnimationFrame(() => { done() }) } })
+    }),
+  }))
   const host = useMemo(() => ({
     show: (owner: object, run: SceneRun) => { setWanted(true); director.show(owner, run) },
     hide: director.hide,
@@ -73,6 +86,8 @@ export function SceneHost({ warm = false, playing = true, children }: Readonly<{
     <SceneHostContext.Provider value={host}>
       <View style={styles.window}>
         <SceneLayerContext.Provider value="page">{children}</SceneLayerContext.Provider>
+        {/* WHY: the still picture of the objects is part of the page, so it stays below the shade of a sheet, as the words of the page do. https://developer.apple.com/design/human-interface-guidelines/modality */}
+        {still ? <View pointerEvents="none" style={StyleSheet.absoluteFill}><Image testID="scene-still" accessible={false} fadeDuration={0} source={{ uri: still.uri }} onLoad={still.shown} onError={still.shown} style={{ position: 'absolute', left: still.left, top: still.top, width: still.width, height: still.height }} /></View> : null}
         <OrbitDoor place={door} />
         <TrueSheetOverlay>
         <View ref={layer} collapsable={false} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill} onLayout={read}>

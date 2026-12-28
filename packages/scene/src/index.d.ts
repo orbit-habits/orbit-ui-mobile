@@ -34,6 +34,8 @@ export interface PlayerOptions {
   now?(): number
   /** The part of the window that a person sees, in points. The whole window when it is not given. */
   view?(): Extent
+  /** The second of the scene at the start: a scene that comes back from under a sheet goes on from its last picture. */
+  from?: number
 }
 export interface Extent { left: number; top: number; right: number; bottom: number }
 /** The part of the window that a drawing surface holds. It follows the picture and changes as seldom as it can. */
@@ -92,6 +94,8 @@ export class Stage {
   frame(t: number, options?: { exact?: boolean }): void
   /** Draws the last frame in a buffer of `width` by `height` pixels. */
   render(renderer: Renderer, width: number, height: number, crop?: Rect): void
+  /** Draws the last frame of the objects alone, with no Orbit and no shadow under it. Gives what they cover in points of the window, and null with nothing drawn. */
+  renderObjects(): Extent | null
   readonly still: number
   /** The eye of the last frame: the field of view, the place of the eye and the point that it looks at. */
   readonly lens: { readonly fov: number; readonly from: readonly number[]; readonly to: readonly number[] }

@@ -32,7 +32,7 @@ type AgendaRow =
   | { key: string; heading?: undefined; item: CalendarAgendaItem | null }
 
 const DAYS = 7
-const NOW_HEIGHT = 48
+const NOW_HEIGHT = 68
 
 const eventNote = (source: string, event: CalendarSyncEvent, showEventSource: boolean) => [source, showEventSource ? event.calendarName : null].filter(Boolean).join(', ')
 

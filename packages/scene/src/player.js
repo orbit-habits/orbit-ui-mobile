@@ -12,9 +12,10 @@ const AWAY = 0.5;
  * window that the buffer holds, in fractions. frame(fn) and cancel(id): the host loop. flush(): called after each picture (expo-gl needs
  * `endFrameEXP`). behind(): waits for the graphics thread and gives the time in ms, for a host that does not wait for it by itself.
  * view(): the part of the window that a person sees, in points: { left, top, right, bottom }. The whole window when it is not given.
+ * from: the second of the scene at the start, so that a scene that comes back from under a sheet goes on from its last picture.
  */
 export class Player {
-  constructor({ stage, renderer, pixels, frame, cancel, flush = () => {}, behind = null, pace = devicePace, now = () => performance.now(), view = null }) {
+  constructor({ stage, renderer, pixels, frame, cancel, flush = () => {}, behind = null, pace = devicePace, now = () => performance.now(), view = null, from = 0 }) {
     Object.assign(this, { stage, renderer, pixels, request: frame, abort: cancel, flush, behind, pace, now, view });
     this.calm = false;
     this.paused = false;
@@ -24,7 +25,7 @@ export class Player {
     this.id = 0;
     this.began = null;
     this.stoppedAt = null;
-    this.stood = 0;
+    this.stood = -from * 1000;
     this.pictures = 0;
     this.last = -Infinity;
     this.pace.again();

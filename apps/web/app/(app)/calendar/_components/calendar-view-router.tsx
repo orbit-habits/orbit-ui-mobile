@@ -120,7 +120,7 @@ function CalendarViewSwitch({ view, children }: Readonly<{ view: CalendarScreenS
 export function calendarScene(state: CalendarScreenState): SceneSpec {
   if (state.view === 'week') return { act: 'perch', options: { target: 'wire-now', x: 0.5, size: 0.5, dy: 0.02, jump: 0.5, looks: [['string-now', 0.5, 0.5, 0], ['event', 0.5, 0.5]] } }
   if (state.view === 'range') return { act: 'walk', options: { target: 'snake-day', size: 0.44, step: 1, to: Math.max(0, state.rangeModel.days.findIndex((day) => day.isToday)), high: 0.6, beat: 0.7 } }
-  if (state.view === 'agenda') return { act: 'perch', options: { target: 'nowline', x: 0.8, size: 0.6, looks: [['hour', 0.3, 0.5, 0], ['hour', 0.3, 0.5, 1]] } }
+  if (state.view === 'agenda') return { act: 'perch', options: { target: 'nowline', x: 0.8, size: 0.4, jump: 0.2, looks: [['hour', 0.3, 0.5, 0], ['hour', 0.3, 0.5, 1]] } }
   if (state.quietMonth && state.monthDisplayState === 'future') return { act: 'search', options: { target: 'sky', size: 1.4 } }
   if (state.quietMonth) return { act: 'beside', options: { target: 'sky', name: 'plant', thing: 1.8, tall: 1.12, size: 1.15 } }
   return { act: 'perch', options: { target: 'day-now', x: 0.5, size: 0.26, jump: state.isWideDesktop ? 0.6 : 0.5, looks: [['day', 0.5, 0.5, 6], ['day', 0.5, 0.5, 17], ['row', 0.4, 0.5]] } }
