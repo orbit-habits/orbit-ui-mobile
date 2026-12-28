@@ -10,29 +10,8 @@ import { useTranslations } from 'next-intl'
 import { useToastLifecycle } from '@/hooks/use-toast-lifecycle'
 import type { ToastProps } from '@orbit/shared/contracts/feedback'
 import { IconButton } from '@/components/ui/icon-button'
-import { Check, X, RefreshCw } from '@/components/ui/icons'
-
-export function WorkingMark() {
-  return (
-    <span className="flex items-center gap-1 text-[var(--fg-2)]" data-working-mark aria-hidden="true">
-      <span className="size-1 rounded-full bg-current" />
-      <span className="size-1 rounded-full bg-current" />
-      <span className="size-1 rounded-full bg-current" />
-    </span>
-  )
-}
-
-function DoneMark() {
-  return (
-    <span
-      className="grid size-6 shrink-0 place-items-center rounded-full bg-[var(--fg-1)] text-[var(--bg)]"
-      data-done-mark
-      aria-hidden="true"
-    >
-      <Check size={16} strokeWidth={2.5} />
-    </span>
-  )
-}
+import { X, RefreshCw } from '@/components/ui/icons'
+import { DoneMark, WorkingMark } from '@/components/ui/toast-marks'
 
 type ToastSurfaceProps = Readonly<ToastProps & { onDismiss?: () => void }>
 

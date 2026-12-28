@@ -4018,6 +4018,7 @@
     "loadProfile": "Could not load your profile. Try again.",
     "fetchSubHabits": "Failed to fetch sub-habits",
     "offline": "Reconnect to the internet and try again.",
+    "offlineChange": "No connection. Reconnect to the internet and try again.",
     "api": {
       "accountChanged": "Your account changed. Reload to continue.",
       "appUpdated": "Orbit was updated. Reload to continue.",

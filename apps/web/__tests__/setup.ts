@@ -12,6 +12,10 @@ beforeAll(async () => { await (await import('@/lib/on-demand')).loadEveryOnDeman
 
 afterEach(async () => {
   await vi.dynamicImportSettled()
+  // WHY: a check that a test leaves unsent stays in the browser storage by design , so each test starts with none, https://github.com/orbit-habits/orbit-tickets/issues/3160
+  if (typeof localStorage !== 'undefined') {
+    for (const key of Object.keys(localStorage)) if (key.startsWith('orbit_kept_checks:')) localStorage.removeItem(key)
+  }
 })
 
 Object.defineProperty(globalThis, 'AsyncLocalStorage', {

@@ -1,7 +1,7 @@
 'use client'
 
 import type { ZodType } from 'zod'
-import { createApiClientError, extractBackendError, validateApiResponse } from '@orbit/shared/utils'
+import { createApiClientError, extractBackendError, OfflineChangeError, validateApiResponse } from '@orbit/shared/utils'
 import { reportsAccountChanged } from '@/app/actions/action-result'
 import { reportAccountChanged } from '@/lib/client-action'
 import { sessionAwareFetch } from '@/lib/api-fetch'
@@ -16,7 +16,7 @@ export interface ApiMutateInit {
 
 export const HELD_ACCOUNT_HEADER = 'X-Orbit-Held-Account-Id'
 
-function heldAccountOf(intendedAccountId: string | null): string | null {
+export function heldAccountOf(intendedAccountId: string | null): string | null {
   if (!intendedAccountId?.startsWith('{')) return intendedAccountId
   try {
     const intent = JSON.parse(intendedAccountId) as { accountId?: unknown }
@@ -37,6 +37,8 @@ export async function apiMutate<T = void>(
   intendedAccountId: string | null,
   schema?: ZodType<T>,
 ): Promise<T> {
+  // WHY: a change that shows its result before the answer must never wait with no word; with no connection it is refused at once, https://github.com/orbit-habits/orbit-tickets/issues/3160
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new OfflineChangeError()
   const headers = new Headers()
   const heldAccountId = heldAccountOf(intendedAccountId)
   if (heldAccountId) headers.set(HELD_ACCOUNT_HEADER, heldAccountId)

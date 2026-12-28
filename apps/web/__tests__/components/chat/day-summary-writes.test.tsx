@@ -53,7 +53,7 @@ it('writes the retained displayed day after account midnight while it is still d
   const { client, key, view } = mountDay(createMockHabitScheduleItem({ id: 'habit-1', title: 'Habit 1', dueDate: date }), date)
   expect(screen.getByRole('img', { name: 'chat.habitList.pending' })).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: 'chat.habitList.log:{"name":"Habit 1"}' }))
-  await waitFor(() => expect(logHabit).toHaveBeenCalledWith('habit-1', { date }, 'account-a'))
+  await waitFor(() => expect(logHabit).toHaveBeenCalledWith('habit-1', { date }, 'account-a', expect.any(String)))
   await waitFor(() => expect(screen.getByRole('button', { name: 'chat.habitList.unlog:{"name":"Habit 1"}' })).toBeInTheDocument())
   expect(view.container.querySelector('.cv-wheel [data-done="true"]')).not.toBeNull()
   expect(client.getQueryData<HabitScheduleItem[]>(key)?.[0]?.isLoggedInRange).toBe(true)
@@ -80,7 +80,7 @@ it.each([false, true])('reconciles a nested log from logged=%s before the reques
   const optimisticAction = `chat.habitList.${logged ? 'log' : 'unlog'}:{"name":"Stretch"}`
   expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', logged ? '50' : '0')
   fireEvent.click(screen.getByRole('button', { name: initialAction }))
-  await waitFor(() => expect(logHabit).toHaveBeenCalledWith('child-1', { date: snapshot.date }, 'account-a'))
+  await waitFor(() => expect(logHabit).toHaveBeenCalledWith('child-1', { date: snapshot.date }, 'account-a', expect.any(String)))
   await waitFor(() => expect(screen.getByRole('button', { name: optimisticAction })).toBeInTheDocument())
   expect(client.getQueryData<HabitScheduleItem[]>(key)?.[0]?.children[0]?.isLoggedInRange).toBe(!logged)
   expect(screen.getByText(`chat.daySummary.doneOfDue:{"done":${Number(!logged)},"due":2}`)).toBeInTheDocument()

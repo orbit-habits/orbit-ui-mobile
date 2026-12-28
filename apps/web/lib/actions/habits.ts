@@ -56,8 +56,9 @@ export const deleteHabit = async (habitId: string, intendedAccountId: Intent) =>
 export const restoreHabit = async (habitId: string, intendedAccountId: Intent) =>
   apiMutate(API.habits.restore(habitId), { method: 'POST' }, intendedAccountId)
 
-export const logHabit = async (habitId: string, data: LogHabitRequest | undefined, intendedAccountId: Intent) =>
-  apiMutate(API.habits.log(habitId), { method: 'POST', ...(data ? { body: data } : {}) }, intendedAccountId, logHabitResponseSchema)
+/** The endpoint toggles, so a check sent again carries the `idempotencyKey` of its first attempt and the API answers it without a second toggle. */
+export const logHabit = async (habitId: string, data: LogHabitRequest | undefined, intendedAccountId: Intent, idempotencyKey?: string) =>
+  apiMutate(API.habits.log(habitId), { method: 'POST', ...(data ? { body: data } : {}), ...(idempotencyKey ? { idempotencyKey } : {}) }, intendedAccountId, logHabitResponseSchema)
 
 export const skipHabit = async (habitId: string, request: SkipHabitRequest, intendedAccountId: Intent) =>
   apiMutate(API.habits.skip(habitId), { method: 'POST', body: validateApiRequest(request, skipHabitRequestSchema) }, intendedAccountId)

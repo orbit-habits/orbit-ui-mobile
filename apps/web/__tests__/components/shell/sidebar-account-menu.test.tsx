@@ -152,7 +152,8 @@ it.each([false, true])('signs out through the existing account command with port
     fireEvent.pointerDown(screen.getByRole('button', { name: accountLabel }), { button: 0, ctrlKey: false })
     const menu = await screen.findByRole('menu')
     fireEvent.click(within(menu).getByRole('menuitem', { name: (portuguese ? ptBR : en).profile.settingsRows.signOut }))
-    expect(logout).toHaveBeenCalledOnce()
+    // WHY: the sign-out first sends the checks that wait in this browser, so it signs out after that look, https://github.com/orbit-habits/orbit-tickets/issues/3160
+    await waitFor(() => expect(logout).toHaveBeenCalledOnce())
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
   } finally { useAuthStore.setState({ logout: originalLogout }) }
 })

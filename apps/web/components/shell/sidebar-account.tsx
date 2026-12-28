@@ -3,11 +3,12 @@
 import { useTranslations } from 'next-intl'
 import * as Menu from '@/components/ui/dropdown-menu'
 import { PersonalText } from '@/components/ui/personal-text'
-import { useAuthStore } from '@/stores/auth-store'
+import { SignOutQuestion } from '@/components/profile/sign-out-question'
+import { useSignOut } from '@/hooks/use-sign-out'
 
 export function SidebarAccount({ account, accountEmail, collapsed }: Readonly<{ account?: string; accountEmail?: string; collapsed: boolean }>) {
   const t = useTranslations()
-  const logout = useAuthStore(state => state.logout)
+  const signOut = useSignOut()
   const label = [account, accountEmail].filter(Boolean).join(', ')
 
   if (!account) return (
@@ -19,7 +20,7 @@ export function SidebarAccount({ account, accountEmail, collapsed }: Readonly<{ 
     </div>
   )
 
-  return <Menu.Root>
+  return <><Menu.Root>
     <div className={`flex min-w-0 items-center ${collapsed ? 'w-[var(--touch-min)]' : ''}`}>
       <Menu.Trigger
         type="button"
@@ -44,7 +45,8 @@ export function SidebarAccount({ account, accountEmail, collapsed }: Readonly<{ 
         {accountEmail ? <PersonalText expanded size="xs" tone="fg3">{accountEmail}</PersonalText> : null}
       </div>}
       items={[{ id: 'signOut', label: t('profile.settingsRows.signOut') }]}
-      onSelect={() => void logout()}
+      onSelect={() => void signOut.request()}
     />
   </Menu.Root>
+  <SignOutQuestion signOut={signOut} /></>
 }

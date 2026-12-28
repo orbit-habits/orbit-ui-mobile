@@ -139,7 +139,6 @@ describe('useLogHabit', () => {
   })
 
   it.each([
-    ['an unreachable API', () => Promise.reject(new TypeError('fetch failed')), en.toast.errors.server],
     ['an unmapped refusal', async () => Response.json({ error: 'Refused' }, { status: 400 }), en.habits.detail.logError],
   ])('shows one generic mapped error for %s', async (_name, respond, message) => {
     fetchMock.mockImplementation(respond)
@@ -147,6 +146,16 @@ describe('useLogHabit', () => {
     await expect(logHabit({ intent: 'unlog' })).rejects.toBeInstanceOf(Error)
 
     expect(toasts()).toMatchObject([{ message, actionLabel: en.common.dismiss }])
+  })
+
+  // WHY: a check that cannot reach the API is no refusal: it waits in the browser and the notice of the kept checks names it, https://github.com/orbit-habits/orbit-tickets/issues/3160
+  it('keeps a check that cannot reach the API in the browser, with no error', async () => {
+    fetchMock.mockImplementation(() => Promise.reject(new TypeError('fetch failed')))
+
+    await expect(logHabit({ intent: 'unlog' })).resolves.toBeUndefined()
+
+    expect(toasts()).toEqual([])
+    expect(Object.keys(localStorage).filter((key) => key.startsWith('orbit_kept_checks:'))).toHaveLength(1)
   })
 
   it('uses account-changed handling without a log error toast', async () => {
