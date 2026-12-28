@@ -2,10 +2,8 @@
 
 import type { ReactNode } from 'react'
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
-import { getAllDoneOnDate, getOpenReturn, getReturnBacklog, getTodayBoundary, hasOpenHabitOnDate, isHabitDoneForRange, type ReturningInterval } from '@orbit/shared/utils'
-import { getOrbitRest } from '@orbit/shared/chat'
+import { getAllDoneOnDate, getOpenReturn, getTodayBoundary, hasOpenHabitOnDate, isHabitDoneForRange, type ReturningInterval } from '@orbit/shared/utils'
 import type { SceneSpec } from '@orbit/shared/contracts/kit'
 import type { TodayDateControlProps } from '@orbit/shared/utils/today-header-menu'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
@@ -21,17 +19,17 @@ import { createDayScene, DayScene } from '@/components/today/day-scene'
 import { TodayAi } from '@/components/today/today-ai'
 import { FirstSteps } from '@/components/today/first-steps'
 import { TodayDone } from '@/components/today/today-done'
-import { TodayReturn } from '@/components/today/today-return'
-import { TodayReturnOffer } from '@/components/today/today-return-offer'
-import { useOpenHabit } from '@/hooks/use-open-habit'
 import { ListFilter, ListFilterLoading, SelectTop, TodayDayRow, TodayDayRowLoading, TodayTop } from '@/components/today/today-top'
 import { PreloadedProfileContext, useProfile } from '@/hooks/use-profile'
 import { useHeldAccountSeed, useRevalidateRouterSeed } from '@/hooks/use-router-seed'
 import { RetryWay } from '@/components/kit/ways'
 import { useOffline } from '@/hooks/use-offline'
+import { onDemand } from '@/lib/on-demand'
 import type { TodayInitialHabits } from './today-initial-data'
 import { useTodayPage, type TodayView } from './use-today-page'
 import { boundaryKey, TodayHabitsPanel, TodayOrganizeTasks, TodayOverlays } from './today-page-view'
+
+const { useModule: useReturnModule } = onDemand(() => import('@/components/today/today-returning'))
 
 interface TodayPageClientProps {
   initialToday: string
@@ -121,17 +119,10 @@ function findReturning(view: TodayView, profile: Profile | undefined, state: Rea
 }
 
 function TodayReturning({ view, returning, profile, roots, top }: Readonly<{ view: TodayView; returning: ReturningInterval; profile: Profile | undefined; roots: readonly NormalizedHabit[]; top: ReactNode }>) {
-  const t = useTranslations()
-  const router = useRouter()
-  const openHabit = useOpenHabit()
-  const { isOnline } = useOffline()
   const ready = useUIPreferencesReadiness((state) => state.ready)
-  if (!ready) return <TodayWaiting view={view.activeView} dayRow={showsDayRow(view)} select={false} top={top} />
-  const answer = () => useUIStore.getState().setReturnAnsweredOn(view.nav.today)
-  const backlog = getReturnBacklog(view.data.habitsById.values(), { hasProAccess: Boolean(profile?.hasProAccess), resting: Boolean(getOrbitRest({ isOnline, profile })) })
-  if (backlog) return <TodayReturnOffer top={top} backlog={backlog} onAnswer={answer} />
-  const line = returning.kind === 'elapsed' ? t('todayAi.returningElapsed', { days: returning.days }) : t('todayAi.returningBounded')
-  return <TodayReturn top={top} line={line} habits={roots} onOpen={(id) => openHabit(id, view.nav.dateStr, true)} onProgress={() => router.push('/progress')} onDay={answer} />
+  const { module } = useReturnModule(true)
+  if (!ready || !module) return <TodayWaiting view={view.activeView} dayRow={showsDayRow(view)} select={false} top={top} />
+  return <module.TodayReturning nav={view.nav} habits={view.data.habitsById} returning={returning} profile={profile} roots={roots} top={top} />
 }
 
 /** The body of the page. The list keeps its place in the tree when a selection opens, so its rows are not built again. A selection and the list of Today have Orbit above the rows, in the same room. The room keeps one height, so the rows stay in place when the bar below changes to the tray of a selection. */

@@ -33,15 +33,16 @@ appId: org.useorbit.app
     visible: "Done|Concluído|Feito"
     timeout: 60000
 - tapOn: "Close conversation|Fechar conversa"
-- extendedWaitUntil:
-    visible: "Drink water|(Level|Nível) [0-9]+.*"
-    timeout: 60000
-- runFlow:
-    when:
-      visible: "(Level|Nível) [0-9]+.*"
+# The checks of the account can end in a new level, and its pages stand before the day.
+- repeat:
+    times: 6
+    while:
+      notVisible: ".*Drink water.*"
     commands:
-      - tapOn: "Close|Fechar"
-- extendedWaitUntil:
-    visible: "Drink water"
-    timeout: 60000
+      - waitForAnimationToEnd:
+          timeout: 4000
+      - tapOn:
+          text: "Close|Maybe later"
+          optional: true
+- assertVisible: ".*Drink water.*"
 - assertNotVisible: "Reorganize|Reorganizar"

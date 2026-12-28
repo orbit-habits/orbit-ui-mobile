@@ -7,6 +7,7 @@ import type { Shell412Props } from '@orbit/shared/contracts/shell'
 import { SPACING, TOUCH_TARGET_MIN, BUTTON_SIZES, zLayers, SHELL_CONTENT_MAX_WIDTH, resolvePaper } from '@orbit/shared/theme'
 import { createTokensV2 } from '@/lib/theme'
 import { useHasMomentPage } from '@/stores/moment-page'
+import { useUIStore } from '@/stores/ui-store'
 import { Paper, PaperScope, usePaperTokens } from '@/components/kit/paper'
 import { useAppTheme } from '@/lib/use-app-theme'
 import { ShellComposerSlotProvider, useShellComposerHost } from './shell-composer-slot'
@@ -151,6 +152,7 @@ export function Shell412(props: Readonly<Shell412Props & { safeAreaTop?: boolean
     || props.notice !== undefined
     || pinnedSlot !== undefined
   const conversationOpen = props.conversation !== undefined && props.conversationOpen !== false
+  const celebrating = useUIStore((state) => state.activeCelebration !== null)
   function revealListFocus(target: HostInstance, scrollBy: (offset: number) => void) {
     if (conversationOpen) return
     mainRef.current?.measureInWindow((_left, top, _width, height) => {
@@ -198,6 +200,7 @@ export function Shell412(props: Readonly<Shell412Props & { safeAreaTop?: boolean
         <View
           testID="shell-background"
           style={[styles.background, { paddingTop: safeTop }]}
+          accessibilityElementsHidden={conversationOpen}
           importantForAccessibility={conversationOpen ? 'no-hide-descendants' : 'auto'}
         >
           <View ref={mainRef} focusable testID="shell-scroller" style={[styles.scroller, viewport.relaxedScroller && styles.flowScroller]}>
@@ -218,8 +221,6 @@ export function Shell412(props: Readonly<Shell412Props & { safeAreaTop?: boolean
               safeAreaBottom={safeBottom}
             />
           </PaperScope>
-
-          {props.sheets}
         </View>
       </FlowViewport>
 
@@ -227,13 +228,16 @@ export function Shell412(props: Readonly<Shell412Props & { safeAreaTop?: boolean
         <View
           accessibilityRole="none"
           accessibilityLabel={props.conversationLabel}
-          accessibilityViewIsModal
+          accessibilityViewIsModal={!celebrating}
+          accessibilityElementsHidden={celebrating}
+          importantForAccessibility={celebrating ? 'no-hide-descendants' : 'auto'}
           testID="shell-conversation"
           style={[styles.conversation, { backgroundColor: tokens.bg, paddingTop: insets.top }]}
         >
           <OrbitOverlayLayer><TopInset taken>{props.conversation}</TopInset></OrbitOverlayLayer>
         </View>
       ) : null}
+      {props.sheets}
     </View>
   )
 
