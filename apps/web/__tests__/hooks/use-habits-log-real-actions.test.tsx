@@ -11,6 +11,7 @@ import en from '@orbit/shared/i18n/en.json'
 import type { CalendarMonthResponse, HabitScheduleItem } from '@orbit/shared/types/habit'
 import { buildCalendarDayMap, buildChildrenIndex, buildHabitRing, formatAPIDate, getAllDoneOnDate, habitListQueryFilters, normalizeHabits } from '@orbit/shared/utils'
 import { ACCOUNT_A_ACCESS_TOKEN, makeAccessToken } from '@/__tests__/helpers/auth-token'
+import { throughBffRoute } from '@/__tests__/support/bff-route-fetch'
 import { HabitListCard } from '@/components/chat/habit-list-card'
 import { useBulkLogHabits, useBulkSkipHabits, useCreateHabit, useDeleteHabit, useHabitLogs, useHabits, useLogHabit, useRestoreHabit, useSkipHabit } from '@/hooks/use-habits'
 import { applyPostHogGate } from '@/lib/posthog'
@@ -91,7 +92,7 @@ async function logHabit(variables: { habitId?: string; date?: string; intent?: '
 beforeAll(() => applyPostHogGate(true))
 
 beforeEach(() => {
-  vi.stubGlobal('fetch', fetchMock)
+  vi.stubGlobal('fetch', throughBffRoute(fetchMock))
   fetchMock.mockReset().mockImplementation(async () => logged())
   analytics.capture.mockClear()
   session.token = ACCOUNT_A_ACCESS_TOKEN

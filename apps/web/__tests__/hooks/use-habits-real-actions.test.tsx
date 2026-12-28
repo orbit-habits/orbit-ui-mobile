@@ -7,6 +7,7 @@ import { gamificationKeys, goalKeys, habitKeys, profileKeys } from '@orbit/share
 import { createMockGamificationProfile, createMockHabitScheduleChild, createMockHabitScheduleItem, createMockProfile } from '@orbit/shared/__tests__/factories'
 import en from '@orbit/shared/i18n/en.json'
 import { ACCOUNT_A_ACCESS_TOKEN, makeAccessToken } from '@/__tests__/helpers/auth-token'
+import { throughBffRoute } from '@/__tests__/support/bff-route-fetch'
 import {
   useBulkCreateHabits, useBulkMoveHabitParent, useBulkSkipHabits, useCreateHabit, useDeleteHabit, useLogHabit, useRestoreHabit, useSkipHabit, useUpdateChecklist, useUpdateHabit,
 } from '@/hooks/use-habits'
@@ -40,7 +41,7 @@ const urlOf = (input: Parameters<typeof fetch>[0]) => (input instanceof Request 
 const requests = () => fetchMock.mock.calls.map(([input, init]) => ({ url: urlOf(input), method: init?.method, body: typeof init?.body === 'string' ? init.body : '' }))
 
 beforeEach(() => {
-  vi.stubGlobal('fetch', fetchMock)
+  vi.stubGlobal('fetch', throughBffRoute(fetchMock))
   fetchMock.mockReset()
   session.token = ACCOUNT_A_ACCESS_TOKEN
   useAuthStore.getState().setAuth({ userId: 'account-a', name: 'Alex', email: 'alex@example.com' })

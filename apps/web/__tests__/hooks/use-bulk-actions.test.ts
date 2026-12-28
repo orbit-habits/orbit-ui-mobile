@@ -14,6 +14,7 @@ import { goalKeys, habitKeys, profileKeys } from '@orbit/shared/query'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Toast } from '@/components/ui/toast'
 import { makeAccessToken } from '@/__tests__/helpers/auth-token'
+import { throughBffRoute } from '@/__tests__/support/bff-route-fetch'
 import { useAppToastStore } from '@/stores/app-toast-store'
 
 const VIEWED_DATE = '2026-04-01'
@@ -125,7 +126,7 @@ function resetBulkTest() {
     const ids = body.items?.map((item) => item.habitId) ?? body.habitIds ?? []
     return Promise.resolve(Response.json(bulkSuccess(ids, new URL(String(url), 'http://localhost').pathname === API.habits.bulkLog)))
   })
-  vi.stubGlobal('fetch', mockFetch)
+  vi.stubGlobal('fetch', vi.fn(throughBffRoute(mockFetch)))
   holdAccount('user-1')
   useAppToastStore.getState().dismissAllToasts()
   useUIStore.setState(useUIStore.getInitialState())
@@ -325,7 +326,7 @@ describe('useBulkActions reversibility boundary', () => {
       if (action === 'log') await result.current.confirmBulkLog()
       else if (action === 'skip') await result.current.confirmBulkSkip()
       else if (action === 'delete') await result.current.confirmBulkDelete()
-      else await expect(result.current.confirmBulkMove([MOVE_A], null)).rejects.toThrow('The signed in account changed before this request ran')
+      else await expect(result.current.confirmBulkMove([MOVE_A], null)).rejects.toMatchObject({ status: 409, code: 'ACCOUNT_CHANGED' })
     })
     expect(mockFetch).not.toHaveBeenCalled()
     expect(renderedToast()).toBe('Your account changed. Reload to continue.')

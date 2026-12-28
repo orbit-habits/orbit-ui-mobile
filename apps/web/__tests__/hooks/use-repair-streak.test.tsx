@@ -137,7 +137,7 @@ describe('useRepairStreak', () => {
     await act(async () => { failRepair(createApiClientError(409, null, 'Conflict')) })
 
     expect(mockFetch).toHaveBeenCalledTimes(1)
-    expect(mockFetch).toHaveBeenCalledWith('/api/auth/session', { headers: expect.any(Headers) })
+    expect(mockFetch).toHaveBeenCalledWith('/api/auth/session', { headers: expect.any(Headers), signal: expect.any(AbortSignal) })
     expect(queryClient.getQueryData(gamificationKeys.streak('America/Sao_Paulo'))).toBeUndefined()
   })
 })

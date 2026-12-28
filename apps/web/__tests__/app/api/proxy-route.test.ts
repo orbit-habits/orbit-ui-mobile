@@ -565,3 +565,12 @@ describe('a change that the browser sends to the proxy route', () => {
     expect(await response.json()).toMatchObject({ errorCode: 'UPSTREAM_TIMEOUT' })
   })
 })
+
+it('answers a change with 502 when the API cannot be reached, as a server action answered 500', async () => {
+  vi.mocked(resolveServerSession).mockReset().mockResolvedValue({ token: tokenFor('account-a'), expiresAt: null, refreshed: false, refreshFailed: false })
+  mockFetch.mockReset().mockRejectedValue(new TypeError('fetch failed'))
+  const path = ['habits', '00000000-0000-4000-8000-000000000003', 'log']
+  const response = await POST(new NextRequest(`http://localhost:3000/api/${path.join('/')}`, { method: 'POST' }), { params: Promise.resolve({ path }) })
+  expect(response.status).toBe(502)
+  expect(await response.json()).toMatchObject({ errorCode: 'UPSTREAM_UNREACHABLE' })
+})

@@ -7,6 +7,7 @@ import { createMockConfigResponse, createMockProfile } from '@orbit/shared/__tes
 import { motionDurations } from '@orbit/shared/theme'
 import { makeAccessToken } from '@/__tests__/helpers/auth-token'
 import { waitForLazyContent } from '@/__tests__/support/lazy-content'
+import { throughBffRoute } from '@/__tests__/support/bff-route-fetch'
 import { TodayProvider } from '@/app/(app)/today-provider'
 import { HabitList, type HabitListHandle, type HabitListProps } from '@/components/habits/habit-list'
 import { AppToastHost } from '@/components/ui/app-toast-host'
@@ -76,7 +77,7 @@ const mounted: { view: RenderResult; client: QueryClient }[] = []
 export function startHabitListApi(now = '2026-09-12T09:00:00.000Z', accountId = 'account-a'): void {
   vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(now))
   server = initialServer(); requests.length = 0; unexpectedRequests.length = 0
-  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+  vi.stubGlobal('fetch', throughBffRoute((input: RequestInfo | URL, init?: RequestInit) => {
     vi.setSystemTime(Date.now() + 1)
     const url = new URL(typeof input === 'string' || input instanceof URL ? String(input) : input.url, 'http://localhost')
     const req: RecordedRequest = { method: (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase(), path: url.pathname, search: url.search, body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined }
@@ -85,7 +86,7 @@ export function startHabitListApi(now = '2026-09-12T09:00:00.000Z', accountId = 
     if (response) return Promise.resolve(response)
     unexpectedRequests.push(`${req.method} ${url.pathname}`)
     return Promise.reject(new Error(`Unexpected request: ${req.method} ${url.pathname}`))
-  })
+  }, { writesOnly: true }))
   setServerCookieAccount(accountId)
   useAuthStore.getState().setAuth({ userId: accountId, name: 'Ada', email: `${accountId}@example.com` })
   useAppToastStore.getState().dismissAllToasts()

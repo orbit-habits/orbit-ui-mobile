@@ -154,7 +154,7 @@ async function proxyRequest(
     if (isRequestTimedOut(error)) return Response.json({ error: 'Network request timed out', errorCode: 'UPSTREAM_TIMEOUT' }, { status: 504 })
     // WHY: the browser ended the request at its own limit, so nobody reads this answer, https://github.com/orbit-habits/orbit-tickets/issues/3167
     if (request.signal.aborted) return new Response(null, { status: 499 })
-    throw error
+    return Response.json({ error: 'The API could not be reached', errorCode: 'UPSTREAM_UNREACHABLE' }, { status: 502 })
   }
 }
 
