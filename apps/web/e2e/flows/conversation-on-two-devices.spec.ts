@@ -77,3 +77,28 @@ test('a person who talks to Orbit on two devices sees every turn on both, in one
   await expect(said(secondAgain), 'a deleted conversation becomes the empty conversation on the other device').toHaveCount(0, { timeout: 2_000 })
   await other.context().close()
 })
+
+test('a message sent on one device while the reply of the other device still streams waits for that reply, then gets its own', async ({ page, browser }, testInfo) => {
+  test.setTimeout(240_000)
+  expect((await page.request.put('/api/calendar/dismiss')).ok()).toBe(true)
+  secondDevice.email = `web${testInfo.parallelIndex}@orbit.test`
+  const other = await secondDevice(browser, String(testInfo.project.use.baseURL))
+  const first = await openConversation(page)
+  const second = await openConversation(other)
+
+  const firstStreams = page.waitForResponse((response) => response.url().endsWith('/api/chat/stream'))
+  await write(first, 'Take your time and plan my morning')
+  expect((await firstStreams).status()).toBe(200)
+  await expect(answers(first), 'the reply of the first device still streams').toHaveCount(0)
+
+  const secondStreams = other.waitForResponse((response) => response.url().endsWith('/api/chat/stream'))
+  await write(second, 'Beta two')
+  await secondStreams
+  await expect(answers(second), 'the second device gets its answer after the reply of the first device ends').toHaveCount(2, { timeout: 90_000 })
+  await expect(second.getByText(en.chat.sendError)).toHaveCount(0)
+  await expect(second.locator('[data-composer-input]'), 'the sent text does not come back to the composer').toHaveValue('')
+  await expect(said(second)).toHaveText(['Take your time and plan my morning', 'Beta two'])
+  await expect(answers(first)).toHaveCount(2, { timeout: 10_000 })
+  await expect(said(first)).toHaveText(['Take your time and plan my morning', 'Beta two'], { timeout: 2_000 })
+  await other.context().close()
+})
