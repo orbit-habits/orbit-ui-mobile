@@ -42,7 +42,7 @@ test.describe('a person on Pro who comes back to many late items', () => {
 
     await page.getByRole('button', { name: en.today.return.reorganize, exact: true }).click()
     const conversation = page.locator('[data-shell-conversation="overlay"]')
-    await expect(conversation.getByText('Your late tasks move to tomorrow.')).toBeVisible()
+    await expect(conversation.getByRole('article', { name: 'Orbit' }).getByRole('paragraph').filter({ hasText: 'Your late tasks move to tomorrow.' })).toBeVisible()
     for (const title of LATE) await expect(conversation.locator('.cv-change').filter({ hasText: title })).toBeVisible()
     await expect(conversation.locator('.cv-change').first()).toContainText(en.dates.tomorrow)
     const due = async () => {
