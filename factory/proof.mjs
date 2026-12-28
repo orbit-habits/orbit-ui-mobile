@@ -16,9 +16,19 @@ const ui = resolve(here, "..")
 const api = resolve(process.env.ORBIT_API ?? join(ui, "..", "api"))
 const APP_CODE = { ui: /^(apps\/(web|mobile)|packages\/shared\/src)\/(?!.*(__tests__|e2e|test-|\.test\.|\.spec\.|eslint|vitest|playwright))/, api: /^src\// }
 
-function changedPaths(cwd) {
-  const git = (...args) => spawnSync("git", args, { cwd, encoding: "utf8" }).stdout.split("\n").filter(Boolean)
-  return [...new Set([...git("diff", "--name-only", "--diff-filter=d", "origin/main...HEAD"), ...git("diff", "--name-only", "--diff-filter=d", "HEAD"), ...git("ls-files", "--others", "--exclude-standard")])]
+const changedPaths = (cwd) => spawnSync("git", ["diff", "--name-only", "--diff-filter=d", "origin/main...HEAD"], { cwd, encoding: "utf8" }).stdout.split("\n").filter(Boolean)
+
+/**
+ * The staged, unstaged and new files of each checkout. The old-code run switches each checkout away and back with `--discard-changes`,
+ * which deletes them, so the proof runs only on committed work.
+ */
+function uncommittedOf(checkouts) {
+  return checkouts.flatMap(({ name, cwd }) => {
+    const status = spawnSync("git", ["status", "--porcelain"], { cwd, encoding: "utf8" })
+    if (status.status !== 0) throw new Error(`git status in ${name}: ${status.stderr}`)
+    const files = status.stdout.split("\n").filter(Boolean)
+    return files.length > 0 ? [{ name, files }] : []
+  })
 }
 
 /** The flows of a change, by the way that each one runs. `read` gives the text of an API file, because only its tests tell a test file from a helper. */
@@ -202,6 +212,12 @@ async function onOldCode(flows, changed, work) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const folder = resolve(ui, "..")
   backToBranches()
+  const dirty = uncommittedOf([{ name: "ui", cwd: ui }, { name: "api", cwd: api }])
+  for (const { name, files } of dirty) console.log(`DIRTY: ${name} has changes that are not committed:\n${files.join("\n")}`)
+  if (dirty.length > 0) {
+    console.log("Commit them, then run the proof again. The proof puts the old code in each checkout and back, and that deletes uncommitted work.")
+    process.exit(1)
+  }
   const changed = { ui: changedPaths(ui), api: changedPaths(api) }
   const flows = flowsOf(changed, (path) => readFileSync(join(api, path), "utf8"))
   const count = flows.web.length + flows.phone.length + flows.api.length
