@@ -20,7 +20,7 @@ const uuidOf = (id: string) => `00000000-0000-4000-8000-00000000000${id}`
 
 const isListRead = (pathname: string, init?: RequestInit) => pathname === API.habits.list && (init?.method ?? 'GET') === 'GET'
 const writtenHabit = (pathId: string | undefined, body: string, delays: Record<string, number>) =>
-  pathId && pathId in delays ? pathId : Object.keys(delays).find((key) => body.includes(`${key}"`))
+  pathId && pathId in delays ? pathId : Object.keys(delays).find((key) => body.includes(`"${key}"`) || body.includes(`"${uuidOf(key)}"`))
 
 /** Binds the real mutation hooks of the other habit list writes to one caller for each write. */
 export function bindOtherWrites(m: Record<OtherWrite, Mutation>): Record<OtherWrite, (id: string) => Promise<unknown>> {

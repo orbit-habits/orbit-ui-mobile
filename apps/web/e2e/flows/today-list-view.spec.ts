@@ -56,7 +56,8 @@ for (const language of ['en', 'pt-BR'] as const) {
       await expect(page.locator('[data-today-pick-sky]')).toBeVisible()
       await expect.poll(() => listTitles(page)).toEqual([first, second, third, fourth])
 
-      const logged = page.waitForResponse((response) => response.request().method() === 'POST' && 'next-action' in response.request().headers() && (response.request().postData() ?? '').includes(ids[3]!))
+      // WHY: the web sends a check and a reorder to its API route with a time limit, so one write with no answer holds no other, https://github.com/orbit-habits/orbit-tickets/issues/3167
+      const logged = page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === `/api/habits/${ids[3]!}/log`)
       await today.log(fourth).click()
       expect((await logged).ok()).toBe(true)
       const close = page.getByRole('button', { name: words.celebration.close, exact: true })
@@ -65,8 +66,7 @@ for (const language of ['en', 'pt-BR'] as const) {
       await expect(page.locator(`[data-testid="habit-row"][data-habit-title="${fourth}"]`), 'a done habit waits behind Show completed, as in the orbit').toHaveCount(0)
 
       const row = (title: string) => page.locator(`[data-testid="habit-row"][data-habit-title="${title}"] [data-habit-row-body]`)
-      // WHY: the web write is a Server Action, which posts to the page itself https://nextjs.org/docs/app/getting-started/mutating-data
-      const saved = page.waitForResponse((response) => response.request().method() === 'POST' && 'next-action' in response.request().headers() && (response.request().postData() ?? '').includes('positions'))
+      const saved = page.waitForResponse((response) => response.request().method() === 'PUT' && new URL(response.url()).pathname === '/api/habits/reorder')
       await dragAbove(page, row(third), row(second))
       await expect.poll(() => listTitles(page)).toEqual([first, third, second])
       expect((await saved).ok()).toBe(true)
