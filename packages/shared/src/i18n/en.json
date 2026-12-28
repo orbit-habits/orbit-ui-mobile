@@ -2404,6 +2404,7 @@
       "comesIn": "{count, plural, =0 {# sub-habits come in} one {# sub-habit comes in} other {# sub-habits come in}}",
       "newIcon": "New icon",
       "staysInside": "Already here",
+      "staysAlone": "Stay as they are",
       "staleUnavailable": "You can't refresh this preview anymore. Ask Orbit to prepare it again.",
       "list": {
         "add": "Add item",

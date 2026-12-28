@@ -28,6 +28,14 @@ appId: org.useorbit.app
     element: "Check the card bill"
     direction: DOWN
     speed: 20
+- scrollUntilVisible:
+    element: "Stay as they are|Ficam como estão"
+    direction: DOWN
+    speed: 20
+- scrollUntilVisible:
+    element: "Call the dentist"
+    direction: DOWN
+    speed: 20
 # With the keyboard open, the fixed composer sits around y=45..60%, so swipe inside the upper thread viewport to reach the card actions.
 - waitForAnimationToEnd
 - repeat:

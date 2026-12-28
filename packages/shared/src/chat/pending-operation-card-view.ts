@@ -441,6 +441,10 @@ function previewRows<Node>(
     id: 'remaining', label: labels.more(remaining), meta: '', status: undefined,
     irreversible: false, proposed: false, wrapLabel: true, wrapMeta: true, editable: false, control: undefined,
   })
+  if (card.status == null) rows.push(...(pendingOperation.staysAlone ?? []).map((task, index): Row => ({
+    id: `alone-${task.entityId ?? index}`, label: task.name, icon: task.emoji || undefined, habit: true, stays: true, meta: index === 0 ? labels.staysAlone : '',
+    status: undefined, irreversible: false, proposed: false, wrapLabel: true, wrapMeta: true, editable: false, control: undefined,
+  })))
   if (rows.length === 1) rows[0] = { ...rows[0]!, named: showsNameElsewhere(rows[0]!, labels.name) }
   return rows
 }

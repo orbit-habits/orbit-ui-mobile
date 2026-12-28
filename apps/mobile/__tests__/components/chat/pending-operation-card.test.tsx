@@ -493,10 +493,20 @@ describe('PendingOperationCard (mobile)', () => {
     visibleLocale.actual = true
     visibleLocale.language = locale
     const { tree } = renderCard(makeOrganizedTasksPreview())
-    const rows = tree.root.findAll((node: ReactTestInstance) => typeof node.type === 'string' && /^block-frame-item-.*-(pending(-proposed)?|stays)$/.test(String(node.props.testID ?? '')))
+    const rows = tree.root.findAll((node: ReactTestInstance) => typeof node.type === 'string' && /^block-frame-item-.*-(pending(-proposed)?|stays)$/.test(String(node.props.testID)))
     const level = (title: string) => Number((StyleSheet.flatten(rows.find((row: ReactTestInstance) => renderedText(row).includes(title))!.props.style) as { paddingStart?: number }).paddingStart ?? 0) / 24
     expect(['New home', 'Copy the keys', 'Kitchen', 'Pick the sink', 'Sign the contract', 'Fix the shoes', 'Buy the ticket'].map(level)).toEqual([0, 1, 1, 2, 2, 0, 1])
     expect(renderedText(tree.toJSON())).toContain((locale === 'en' ? en : ptBR).chat.operation.staysInside)
+  })
+
+  it.each(['en', 'pt-BR'])('ends with the tasks that stay as they are, with no control, in %s', (locale) => {
+    visibleLocale.actual = true
+    visibleLocale.language = locale
+    const { tree } = renderCard({ ...makeOrganizedTasksPreview(), staysAlone: [{ entityId: 'dentist', name: 'Call the dentist', state: 'stays', emoji: '🦷' }] })
+    const row = tree.root.findByProps({ testID: 'block-frame-item-alone-dentist-stays' })
+    expect(renderedText(row)).toContain('Call the dentist')
+    expect(renderedText(row)).toContain((locale === 'en' ? en : ptBR).chat.operation.staysAlone)
+    expect(row.findAll((node: ReactTestInstance) => node.props.accessibilityRole === 'button')).toHaveLength(0)
   })
 
   it.each(['en', 'pt-BR'])('shows every evening routine child and revises child removal in %s', async (locale) => {

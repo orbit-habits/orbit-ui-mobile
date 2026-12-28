@@ -29,6 +29,7 @@ export interface PendingOperationCardLabels {
   remove: string
   rejected: (count: number) => string
   staysInside: string
+  staysAlone: string
   comesIn: (count: number) => string
   newIcon: string
   outcome: (fields: readonly PendingOperationChange[], actionKey?: string) => OutcomeLine[]
@@ -208,6 +209,7 @@ export function buildPendingOperationCardLabels(
     remove: translate('chat.operation.remove'),
     rejected: (count) => translate('chat.operation.rejected', { count }),
     staysInside: translate('chat.operation.staysInside'),
+    staysAlone: translate('chat.operation.staysAlone'),
     comesIn: (count) => translate('chat.operation.comesIn', { count }),
     newIcon: translate('chat.operation.newIcon'),
     outcome,

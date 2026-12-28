@@ -99,6 +99,7 @@ test.describe('pro plan in Portuguese', () => {
       return ((await answer.json()) as { id: string }).id
     }
     const cards = await inside(await inside(null, 'Dinheiro', '💰'), 'Cartão')
+    await inside(null, 'Ligar para o dentista', '🦷')
     await inside(cards, 'Conferir a fatura')
 
     const beforeProfile = (await (await page.request.get('/api/profile')).json()) as { aiMessagesUsed: number }
@@ -111,14 +112,16 @@ test.describe('pro plan in Portuguese', () => {
     const conversation = page.locator('[data-shell-conversation="overlay"]')
     await expect(conversation).toBeVisible()
     const rows = conversation.locator('.cv-change')
-    await expect(rows).toHaveCount(10)
+    await expect(rows).toHaveCount(11)
     expect(await rows.evaluateAll((all) => all.map((row) => {
       const name = row.querySelector('button[aria-label]')?.getAttribute('aria-label') ?? row.querySelector('div > span:last-child')?.textContent ?? ''
       return `${'  '.repeat(Number(row.getAttribute('data-depth') ?? 0))}${name}`
     }))).toEqual([
       'Dinheiro', '  Pagar conta de luz', '  Transferir aluguel', '  Conferir extrato do banco', '  Cartão', '    Conferir a fatura',
       'Casa', '  Comprar tinta da sala', '  Medir parede do quarto', '  Chamar encanador',
+      'Ligar para o dentista',
     ])
+    await expect(conversation.getByText(ptBR.chat.operation.staysAlone)).toHaveCount(1)
     await expect(conversation.getByText(ptBR.chat.operation.staysInside)).toHaveCount(1)
     await expect(conversation.getByText('Entram 3 sub-hábitos')).toBeVisible()
 
@@ -131,7 +134,7 @@ test.describe('pro plan in Portuguese', () => {
     await expect(page.getByText('Dinheiro').first()).toBeVisible()
     await expect(organize).toHaveCount(0)
     const today = (await (await page.request.get(`/api/habits?dateFrom=${dueDate}&dateTo=${dueDate}`)).json()) as { items: { title: string; children: { title: string }[] }[] }
-    expect(Object.fromEntries(today.items.map((item) => [item.title, item.children.length]))).toEqual({ Dinheiro: 4, Casa: 3 })
+    expect(Object.fromEntries(today.items.map((item) => [item.title, item.children.length]))).toEqual({ Dinheiro: 4, Casa: 3, 'Ligar para o dentista': 0 })
 
     const profile = (await (await page.request.get('/api/profile')).json()) as { aiMessagesUsed: number }
     expect(profile.aiMessagesUsed - beforeProfile.aiMessagesUsed).toBe(1)

@@ -143,6 +143,7 @@ export const pendingAgentOperationSchema = z.object({
   previewFingerprint: z.string().nullable().optional(),
   actionKey: serverValueSchema.nullable().optional(),
   nextAction: aiNextActionSchema.nullish().catch(null),
+  staysAlone: z.array(pendingOperationSubItemSchema).nullish().catch(null),
 })
 export type PendingAgentOperation = z.infer<typeof pendingAgentOperationSchema>
 

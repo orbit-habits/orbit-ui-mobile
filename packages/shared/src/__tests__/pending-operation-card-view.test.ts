@@ -1785,6 +1785,16 @@ describe.each([{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR
     expect(rows.map((row) => row.meta).join(' ')).not.toContain(messages.habits.moveParent.toRoot)
   })
 
+  it('names the tasks that stay as they are at the end, under one line, and drops them after the approval', () => {
+    const operation = { ...makeOrganizedTasksPreview(), staysAlone: [{ entityId: 'dentist', name: 'Call the dentist', state: 'stays', emoji: '🦷' }, { entityId: 'pay', name: 'Pay the fine', state: 'stays' }] }
+    const alone = show({}, operation).slice(-2)
+    expect(alone.map((row) => [row.icon, row.label, row.stays, row.depth, row.meta, row.control])).toEqual([
+      ['🦷', 'Call the dentist', true, undefined, messages.chat.operation.staysAlone, undefined],
+      [undefined, 'Pay the fine', true, undefined, '', undefined],
+    ])
+    expect(show({ status: 'done' }, operation).map((row) => row.label)).not.toContain('Call the dentist')
+  })
+
   it('says once for each group that it is done, after the approval', () => {
     const operation = { ...makeOrganizedTasksPreview(), changeTargetCount: 1, items: makeOrganizedTasksPreview().items!.slice(1, 2) }
     const rows = show({ status: 'done' }, operation)

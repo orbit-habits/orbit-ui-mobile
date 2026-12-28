@@ -1,4 +1,4 @@
-// Gives the signed-out test account 6 loose one-time tasks due today and the group "Money" with two levels inside. API, EMAIL and CODE come from `factory/app.mjs`.
+// Gives the signed-out test account 7 loose one-time tasks due today and the group "Money" with two levels inside. API, EMAIL and CODE come from `factory/app.mjs`.
 const headers = { 'Content-Type': 'application/json' }
 const call = (path, body, token) => http.post(`${API}/api/${path}`, {
   headers: token ? { ...headers, Authorization: `Bearer ${token}` } : headers,
@@ -38,6 +38,7 @@ const titles = [
   'Buy paint for house',
   'Measure bedroom wall',
   'Call plumber',
+  'Call the dentist',
 ]
 for (let i = 0; i < titles.length; i += 1) {
   send('habits', { title: titles[i], dueDate }, token)
