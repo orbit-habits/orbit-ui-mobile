@@ -47,7 +47,9 @@ export function useHabitListQueries({ view, requestedDate, filters }: Pick<Habit
   const openHabit = useOpenHabit()
   const { profile } = useProfile()
   const todayStr = useToday(profile?.timeZone)
-  const { config } = useConfig()
+  const selectedDateStr = selectedDate ? formatAPIDate(selectedDate) : todayStr
+  // WHY: a turn of the account day moves without the config, so Today opens with no config request, https://github.com/orbit-habits/orbit-tickets/issues/3206
+  const { config } = useConfig({ fetches: selectedDateStr !== todayStr })
   const locale = useLocale()
   const { displayTime } = useTimeFormat()
   const dndContextId = useId()
@@ -73,7 +75,6 @@ export function useHabitListQueries({ view, requestedDate, filters }: Pick<Habit
 
   const getChildren = habitsQuery.getChildren
 
-  const selectedDateStr = selectedDate ? formatAPIDate(selectedDate) : todayStr
   const movesTurn = canMoveTurnFrom(selectedDateStr, todayStr, config.moveKeepsOtherDays)
   return { selectedDateStr, movesTurn, habitsById, childrenByParent, habitsQuery, todayStr, topLevelHabits, getChildren, dndContextId, reorderHabitsMut, t, selectedDate, isOnline, accountGeneration, profile, skipHabit, logHabit, openHabit, duplicateHabitMut, deleteHabitMut, bulkLog, bulkSkip, showError, displayTime, locale, accountHabitCount, dragAccessibility, launchFromCache }
 }

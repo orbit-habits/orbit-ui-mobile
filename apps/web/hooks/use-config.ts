@@ -16,14 +16,15 @@ async function fetchConfig(signal: AbortSignal): Promise<unknown> {
   return response.json()
 }
 
-export function useConfig() {
+/** The config of the API for the held account. With `fetches: false` it only reads the config that the device holds, and asks the API for none. */
+export function useConfig({ fetches = true }: Readonly<{ fetches?: boolean }> = {}) {
   'use no memo' // WHY: React Compiler would drop the bare `query.data` read below, so a refetch would render every consumer. https://react.dev/reference/react-compiler/directives/use-no-memo
   const scope = useSyncExternalStore(configCache.subscribe, configCache.getSnapshot, configCache.getServerSnapshot)
   const query = useQuery({
     queryKey: configKeys.detail(scope.accountId, scope.generation),
     queryFn: ({ signal }) => configCache.fetch(scope, () => fetchConfig(signal), signal),
     networkMode: 'offlineFirst',
-    enabled: scope.accountId !== null,
+    enabled: fetches && scope.accountId !== null,
     staleTime: 30 * 60 * 1000,
     refetchInterval: 30 * 60 * 1000,
     gcTime: getQueryGcTime(24 * 60 * 60 * 1000),
