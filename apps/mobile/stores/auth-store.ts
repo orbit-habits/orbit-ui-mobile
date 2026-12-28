@@ -32,6 +32,7 @@ import { learnServerClock, loadServerClock, localExpiryOf } from '@/lib/server-c
 import { setRuntimeTheme } from '@/lib/theme'
 import { bindStepUpStateToAccount, clearStepUpState } from '@/lib/step-up-storage'
 import { clearPendingNotificationDeletes } from '@orbit/shared/utils/pending-notification-deletes'
+import { forgetCreationDraftsOnSignOut, forgetOtherAccountCreationDrafts } from '@/lib/creation-draft-storage'
 import { forgetStoredSupportDraft } from '@/lib/support-draft-storage'
 import { advanceAccountGeneration, advanceSessionEpoch, getSessionEpoch } from '@/lib/session-epoch'
 import { useChatStore } from './chat-store'
@@ -537,7 +538,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       offlineQueue.retainAccount(user.userId)
       await clearOfflineState()
       if (!isCurrentSessionEpoch(ownership.epoch)) return null
-      await forgetPreviousAccountContent()
+      await Promise.all([
+        forgetPreviousAccountContent(),
+        forgetOtherAccountCreationDrafts(user.userId),
+      ])
       if (!isCurrentSessionEpoch(ownership.epoch)) return null
       const preserveAnonymousDraft = previousAccountId === null
         && useOnboardingDraftStore.getState().habits.length > 0
@@ -586,6 +590,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   logout: async (observedCredential, options) => {
     const ownership = observedCredential ?? getSessionGeneration()
     if (observedCredential && !isCurrentCredentialObservation(observedCredential)) return false
+    const explicitSignOut = !observedCredential && get().sessionPhase !== 'signed-out'
+    const logoutAccountId = get().user?.userId ?? getAccountId()
     const returnUrlAttempt = getAuthReturnUrlAttempt()
     await import('@/hooks/use-push-notifications')
       .then((module) => module.unsubscribePushToken())
@@ -596,6 +602,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         ? { authority: 'observed-credential' as const, ...ownership }
         : { authority: 'session-owner' as const, epoch: ownership.epoch }),
     }, true)
+    if (teardown && explicitSignOut) await forgetCreationDraftsOnSignOut(logoutAccountId)
     const refreshToken = teardown?.refreshToken ?? null
     if (teardown && refreshToken && isCurrentSessionTeardown(teardown.epoch)) {
       await apiClient(API.auth.logout, {
@@ -664,6 +671,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       await setQueryCacheScope(accountId)
       if (!isCurrentSessionEpoch(ownership.epoch)) return false
       if (getAccountId() !== accountId) await startAccountScopedSession(accountId)
+      if (accountId) void forgetOtherAccountCreationDrafts(accountId)
       if (!isCurrentSessionEpoch(ownership.epoch)) return false
       if (!ownsSessionEstablishment && get().sessionPhase === 'establishing') return true
       if (accountId) offlineQueue.claimLegacyAccount(accountId)

@@ -1,6 +1,6 @@
 'use client'
 
-import { startTransition, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { startTransition, useEffect, useEffectEvent, useState } from 'react'
 import { resolveHabitCreateReturnPath } from '@orbit/shared/utils'
 
 let activeNavigationGuard: ((action: () => void) => void) | null = null
@@ -41,9 +41,9 @@ export function useHabitEditNavigationGuard(onNavigate: (action: () => void) => 
   }, [])
 }
 
-export function useHabitCreateNavigationGuard({ active, dirty, leaving, onNavigate, onReturn }: Readonly<{
+export function useHabitCreateNavigationGuard({ active, leaving, onNavigate, onReturn }: Readonly<{
   active: boolean
-  dirty: boolean
+  dirty?: boolean
   leaving: boolean
   onNavigate: (action: () => void) => void
   onReturn: () => void
@@ -51,9 +51,7 @@ export function useHabitCreateNavigationGuard({ active, dirty, leaving, onNaviga
   const requestNavigation = useEffectEvent(onNavigate)
   const returnToOrigin = useEffectEvent(onReturn)
   const isLeaving = useEffectEvent(() => leaving)
-  const beforeUnloadState = useRef({ dirty, leaving })
   const [rebuildAction, setRebuildAction] = useState<(() => void) | null>(null)
-  useEffect(() => { beforeUnloadState.current = { dirty, leaving } }, [dirty, leaving])
   useEffect(() => {
     if (!active) return
     const creationPath = location.pathname
@@ -110,10 +108,6 @@ export function useHabitCreateNavigationGuard({ active, dirty, leaving, onNaviga
       restoring = true
       history.forward()
     }
-    function handleBeforeUnload(event: BeforeUnloadEvent) {
-      if (beforeUnloadState.current.leaving || !beforeUnloadState.current.dirty) return
-      event.preventDefault()
-    }
     let approvedClick = false
     function handleClick(event: MouseEvent) {
       if (isLeaving() || approvedClick || !(event.target instanceof Element)) return
@@ -130,13 +124,11 @@ export function useHabitCreateNavigationGuard({ active, dirty, leaving, onNaviga
       })
     }
     window.addEventListener('popstate', handlePopState)
-    window.addEventListener('beforeunload', handleBeforeUnload)
     document.addEventListener('click', handleClick, true)
     return () => {
       activeNavigationGuard = null
       finishNavigation = null
       window.removeEventListener('popstate', handlePopState)
-      window.removeEventListener('beforeunload', handleBeforeUnload)
       document.removeEventListener('click', handleClick, true)
     }
   }, [active])

@@ -14,7 +14,7 @@ export function useStepHints(draft: Pick<GoalDraftPort, 'description' | 'targetV
   const [hint, setHint] = useState<GoalStepHint | null>(null)
   const show = (error: GoalFlowStepError) => setHint((current) => ({ field: error.field, message: t(error.key), request: (current?.request ?? 0) + 1 }))
   const submit = (step: GoalFlowStep) => {
-    const error = getGoalFlowStepError(step, draft, locale, mode, mode === 'edit')
+    const error = getGoalFlowStepError(step, draft, locale, mode)
     if (error) { show(error); return }
     setHint(null)
     flow.advance()

@@ -55,9 +55,10 @@ describe('goal flow', () => {
     const empty = { description: ' ', targetValue: '', unit: '' }
     expect(getGoalFlowStepError('what', empty, 'en')).toEqual({ field: 'description', key: 'goals.form.titleRequired' })
     expect(getGoalFlowStepError('what', { ...empty, description: 'x'.repeat(201) }, 'en')).toEqual({ field: 'description', key: 'goals.form.titleTooLong' })
+    expect(getGoalFlowStepError('amount', { description: 'Read', targetValue: '', unit: '' }, 'en')).toEqual({ field: 'targetValue', key: 'goals.form.targetValueRequired' })
     expect(getGoalFlowStepError('amount', { description: 'Read', targetValue: '0', unit: 'books' }, 'en')).toEqual({ field: 'targetValue', key: 'goals.form.targetValueRequired' })
-    expect(getGoalFlowStepError('amount', { description: 'Read', targetValue: '12', unit: '' }, 'en')).toBeNull()
-    expect(getGoalFlowStepError('amount', { description: 'Read', targetValue: '12', unit: '' }, 'en', 'create', true)).toEqual({ field: 'unit', key: 'goals.form.unitRequired' })
+    expect(getGoalFlowStepError('amount', { description: 'Read', targetValue: '12', unit: '' }, 'en')).toEqual({ field: 'unit', key: 'goals.form.unitRequired' })
+    expect(getGoalFlowStepError('amount', { description: 'Read', targetValue: '12', unit: '   ' }, 'en')).toEqual({ field: 'unit', key: 'goals.form.unitRequired' })
     expect(getGoalFlowStepError('amount', { description: 'Read', targetValue: '12', unit: 'books' }, 'en')).toBeNull()
     expect(getGoalFlowStepError('deadline', empty, 'en')).toBeNull()
   })

@@ -103,14 +103,19 @@ describe.each(['en', 'pt-BR'] as const)('the tag step on Android in %s', (locale
     expect(selected(root)).toBe('created')
   })
 
-  it('asks before it leaves a typed tag name behind, and continues after a discard', async () => {
+  it('creates and selects a typed tag on Continue, or stays with the field error when creation fails', async () => {
     const onContinue = vi.fn()
+    tagStepState.create.mockRejectedValueOnce({ errors: { Name: ['Duplicate tag'] } })
     const root = mount(<TagStepHarness onContinue={onContinue} />)
     type(field(root, text.habits.form.newTag), 'Saúde')
     await press(pressable(root, text.habits.flow.continue))
     expect(onContinue).not.toHaveBeenCalled()
-    await press(pressable(root, text.common.discardChangesAction))
+    expect(field(root, text.habits.form.newTag)?.props.accessibilityHint).toContain('Duplicate tag')
+
+    tagStepState.create.mockResolvedValueOnce({ id: 'created' })
+    await press(pressable(root, text.habits.flow.continue))
     expect(onContinue).toHaveBeenCalledTimes(1)
+    expect(selected(root)).toBe('created')
     expect(field(root, text.habits.form.newTag)?.props.value).toBe('')
   })
 

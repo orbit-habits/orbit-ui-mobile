@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocale } from 'next-intl'
 import { createUseGuidedHabitFlow, type GuidedHabitFlowForm } from '@orbit/shared/hooks/guided-habit-flow-core'
-import { isHabitAiLimitReached, type HabitFlowStepKey, type HabitFormControllerOptions, type HabitFormSuggestionPatch, type HabitPhraseFormOwnership, applySuggestionSchedule } from '@orbit/shared/utils'
+import { isHabitAiLimitReached, type GuidedHabitFlowInitialDraftState, type HabitFlowAnswers, type HabitFlowStepKey, type HabitFormControllerOptions, type HabitFormSuggestionPatch, type HabitPhraseFormOwnership, applySuggestionSchedule } from '@orbit/shared/utils'
 import type { HabitFormHelpers } from '@/hooks/use-habit-form'
 import { useAccountTimeZone } from '@/hooks/use-account-time-zone'
 import { useDateInterpretation } from '@/hooks/use-date-interpretation'
@@ -19,6 +19,8 @@ interface GuidedHabitFlowOptions {
   lockedGeneral: boolean | null
   mode: 'create' | 'edit'
   startStep?: HabitFlowStepKey
+  initialDraftState?: GuidedHabitFlowInitialDraftState
+  onFlowStateChange?: (state: { answers: HabitFlowAnswers; deliberateType: 'task' | 'habit' | null }) => void
   onReminderEnabledChange?: (enabled: boolean) => void
   onSlipAlertEnabledChange?: (enabled: boolean) => void
   onPhraseOwnershipChange?: (ownership: HabitPhraseFormOwnership) => void
@@ -26,7 +28,7 @@ interface GuidedHabitFlowOptions {
 }
 
 /** The web wiring of the shared guided habit flow: the form of the modal, the locale of next-intl, the profile and the free phrase reader and the Orbit date read. */
-export function useGuidedHabitFlow({ formHelpers, lockedGeneral, mode, startStep, onReminderEnabledChange, onSlipAlertEnabledChange, onPhraseOwnershipChange, suggestSetup }: Readonly<GuidedHabitFlowOptions>) {
+export function useGuidedHabitFlow({ formHelpers, lockedGeneral, mode, startStep, initialDraftState, onFlowStateChange, onReminderEnabledChange, onSlipAlertEnabledChange, onPhraseOwnershipChange, suggestSetup }: Readonly<GuidedHabitFlowOptions>) {
   const { form } = formHelpers
   const { profile } = useProfile()
   const timeZone = useAccountTimeZone()
@@ -40,7 +42,7 @@ export function useGuidedHabitFlow({ formHelpers, lockedGeneral, mode, startStep
   }), [form])
   const applySchedule = useCallback((patch: HabitFormSuggestionPatch, ownership: HabitPhraseFormOwnership) => applySuggestionSchedule(patch, formHelpers, ownership), [formHelpers])
   return useGuidedHabitFlowCore({
-    mode, startStep, lockedGeneral, onReminderEnabledChange, onSlipAlertEnabledChange, onPhraseOwnershipChange, suggestSetup,
+    mode, startStep, initialDraftState, onFlowStateChange, lockedGeneral, onReminderEnabledChange, onSlipAlertEnabledChange, onPhraseOwnershipChange, suggestSetup,
     locale: useLocale(),
     timeZone,
     isOnline,

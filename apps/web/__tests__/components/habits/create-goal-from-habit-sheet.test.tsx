@@ -34,7 +34,8 @@ vi.mock('@/hooks/use-app-toast', () => ({
   }),
 }))
 
-vi.mock('@orbit/shared/utils/dates', () => ({
+vi.mock('@orbit/shared/utils/dates', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@orbit/shared/utils/dates')>()),
   formatAPIDate: () => '2025-06-15',
 }))
 

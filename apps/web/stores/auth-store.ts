@@ -12,6 +12,7 @@ import {
 import { clearPendingNotificationDeletes } from '@orbit/shared/utils/pending-notification-deletes'
 import { getQueryClient } from '@/lib/query-client'
 import { advanceAccountGeneration, advanceSessionEpoch, getSessionEpoch } from '@/lib/session-epoch'
+import { forgetCreationDraftsOnSignOut, forgetOtherAccountCreationDrafts } from '@/lib/creation-draft-cleanup'
 import { forgetStoredSupportDraft } from '@/lib/support-draft-storage'
 import { useChatStore } from './chat-store'
 import { useOnboardingDraftStore } from './onboarding-draft-store'
@@ -81,6 +82,7 @@ function endSessionLocally(): void {
 
 function adoptSessionAccount(userId: string | null): void {
   if (userId === null || lastObservedAccountId === userId) return
+  forgetOtherAccountCreationDrafts(userId)
   bindStepUpStateToAccount(userId)
   startAccountScopedSession(userId)
 }
@@ -208,6 +210,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   setAuth: (loginResponse: LoginResponse) => {
 
     sessionRecoveryUser = null
+    forgetOtherAccountCreationDrafts(loginResponse.userId)
     bindStepUpStateToAccount(loginResponse.userId)
     startAccountScopedSession(loginResponse.userId, true)
     set({
@@ -327,6 +330,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   logout: async () => {
     const logoutEpoch = getSessionEpoch()
     const logoutAccountId = getHeldAccountId()
+    const explicitSignOut = !get().sessionRefreshFailed
     let teardownEpoch: number | null
     try {
       teardownEpoch = await withSessionCookieLock(async () => {
@@ -337,6 +341,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             Sentry.captureException(error)
           })
         if (logoutEpoch !== getSessionEpoch()) return null
+        if (explicitSignOut) forgetCreationDraftsOnSignOut(logoutAccountId)
         endSessionLocally()
         try {
           await fetchWithUpgradeGuidance('/api/auth/logout', { method: 'POST' })

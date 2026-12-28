@@ -6,7 +6,7 @@ import { GuidedHabitFlow, type GuidedHabitCompletion, type GuidedHabitFields } f
 import { HabitResultDialog } from '@/components/habits/guided/habit-result-dialog'
 import { HabitFlowWaiting } from '@/components/habits/guided/habit-flow-waiting'
 
-import { useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import { useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import { useRouter } from 'next/navigation'
 import { completeHabitCreateNavigation } from '@/hooks/use-habit-create-navigation-guard'
@@ -31,25 +31,42 @@ import { useHabitSuggestion } from '@/hooks/use-habit-suggestion'
 import { useOffline } from '@/hooks/use-offline'
 import { useSubmitHold } from '@/hooks/use-submit-hold'
 import { useAccountGeneration, useResetOnAccountChange } from '@/hooks/use-session-reset'
+import { useAccountId } from '@/lib/account-scope'
+import {
+  forgetStoredHabitCreationDraft,
+  readStoredHabitCreationDraft,
+  writeStoredHabitCreationDraft,
+} from '@/lib/creation-draft-storage'
 import { getAccountGeneration } from '@/lib/session-epoch'
+import { useHeldAccountId } from '@/stores/auth-store'
 import {
   applyCreateHabitOpenReset,
+  applyHabitFormMode,
   applyHabitEmojiSuggestion,
   buildHabitFormPatchFromSuggestion,
   EMPTY_HABIT_FORM_PROPOSAL,
   coalesceFormText,
   createHabitFormSuggestionRevision,
   extractBackendErrorCode,
+  filledSubHabitTitles,
+  getAccountDay,
   getHabitPhraseTitle,
   reportCreateHabitModalFailure,
+  buildHabitCreationDraft,
+  hasHabitCreationDraftContent,
   resolveAutoManagedReminderEnabled,
+  resolveHabitFormMode,
   resolveSupportedLocale,
   toggleSelectedId,
   createHabitSetupApplication,
   buildSubHabitRequest,
   buildCreateHabitRequest,
 } from '@orbit/shared/utils'
-import type { HabitPhraseFormOwnership } from '@orbit/shared/utils'
+import type {
+  GuidedHabitFlowInitialDraftState,
+  HabitCreationDraft,
+  HabitPhraseFormOwnership,
+} from '@orbit/shared/utils'
 import { useUIStore } from '@/stores/ui-store'
 import type { HabitSuggestionDraft } from '@orbit/shared/types'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
@@ -58,9 +75,10 @@ import {
   MAX_GOALS_PER_HABIT,
   habitFormSchema,
 } from '@orbit/shared/validation'
-import { createSuggestionRequestCoordinator, createUseMountedAfterFrame, type SubmitOutcome } from '@orbit/shared/hooks'
+import { createSuggestionRequestCoordinator, createUseHabitCreationDraftSave, createUseMountedAfterFrame, EMPTY_HABIT_CREATION_FLOW_STATE, type SubmitOutcome } from '@orbit/shared/hooks'
 
 const useMountedAfterFrame = createUseMountedAfterFrame({ useState, useEffect, requestFrame: (callback) => requestAnimationFrame(callback) })
+const useHabitCreationDraftSave = createUseHabitCreationDraftSave({ useRef, useEffect, useCallback, useMemo })
 
 function invalidTextError(formHelpers: Pick<ReturnType<typeof useHabitForm>, 'openInvalidText' | 'validateAll'>): string | null {
   return formHelpers.openInvalidText() ? null : formHelpers.validateAll()
@@ -138,9 +156,14 @@ export function CreateHabitModal({
   parentHabit,
 }: Readonly<CreateHabitModalProps>) {
   const accountGeneration = useAccountGeneration()
+  const scopedAccountId = useAccountId()
+  const heldAccountId = useHeldAccountId()
+  const accountId = scopedAccountId ?? heldAccountId
   const [openedAccountGeneration, setOpenedAccountGeneration] = useState(accountGeneration)
   const [previousOpen, setPreviousOpen] = useState(open)
   const [flowRun, setFlowRun] = useState(0)
+  const [draftSession, setDraftSession] = useState(0)
+  const [restoredFlowState, setRestoredFlowState] = useState<GuidedHabitFlowInitialDraftState | undefined>(undefined)
   if (previousOpen !== open) {
     setPreviousOpen(open)
     setFlowRun(0)
@@ -167,12 +190,17 @@ export function CreateHabitModal({
   const { requestPermission: requestReminderPermission } = useReminderPermission(false, () => {})
   const [pendingChecklistItem, setPendingChecklistItem] = useState('')
   const { profile } = useProfile()
+  const today = getAccountDay(new Date(), profile?.timeZone)
   const formHelpers = useHabitForm({
     initialData: {
       dueDate: initialDate ?? '',
     },
     weekStartDay: profile?.weekStartDay,
   })
+
+  const hasOwnContent = fromConversation || Boolean(parentHabit) || Boolean(initialDate) ||
+    (flowRun === 0 && (Boolean(initialSuggestion) || initialTitle.trim().length > 0))
+  const usesDraft = !hasOwnContent
 
   const tags = useTagSelection()
   const [selectedGoalIds, setSelectedGoalIds] = useState<string[]>([])
@@ -184,13 +212,16 @@ export function CreateHabitModal({
   }, [])
   const [reminderTimes, setReminderTimes] = useState<number[]>([0, 15])
   const phraseOwnershipRef = useRef<HabitPhraseFormOwnership>({ cadence: false, dueTime: false })
+
   useLayoutEffect(() => {
     if (open) phraseOwnershipRef.current = { cadence: false, dueTime: false }
   }, [open])
-  const handlePhraseOwnershipChange = useCallback((ownership: HabitPhraseFormOwnership) => {
-    phraseOwnershipRef.current = ownership
-  }, [])
   const [reminderWasManuallyToggled, setReminderWasManuallyToggled] = useState(false)
+  const draftSave = useHabitCreationDraftSave({
+    open, usesDraft, accountId, saved: savedHabitId !== null, baselineDueDate: initialDate ?? '', form: formHelpers.form, readSubHabits: () => subHabitsRef.current,
+    tags, selectedGoalIds, reminderTimes, pendingChecklistItem, reminderWasManuallyToggled, phraseOwnership: phraseOwnershipRef,
+    write: writeStoredHabitCreationDraft,
+  })
   const [expandAdvancedSignal, setExpandAdvancedSignal] = useState(0)
   const resolveSubHabitProposalRef = useRef<() => void>(() => {})
   const [initialSnapshot, setInitialSnapshot] = useState({
@@ -204,11 +235,14 @@ export function CreateHabitModal({
   const watchedDueTime = formHelpers.form.watch('dueTime') ?? ''
   const watchedReminderEnabled = formHelpers.form.watch('reminderEnabled') ?? false
   const watchedScheduledReminders = formHelpers.form.watch('scheduledReminders') ?? []
+  const currentDraftHasContent = usesDraft && restoredFlowState !== undefined && hasHabitCreationDraftContent(buildHabitCreationDraft({
+    values: formHelpers.form.getValues(), subHabits, tags, selectedGoalIds, reminderTimes, pendingChecklistItem, flow: restoredFlowState,
+  }), initialDate ?? '')
 
   const atGoalLimit = selectedGoalIds.length >= MAX_GOALS_PER_HABIT
   const isDirty = hasCreateHabitChanges(
     savedHabitId !== null,
-    formHelpers.form.formState.isDirty || pendingChecklistItem.length > 0 || tags.newTagName.length > 0,
+    formHelpers.form.formState.isDirty || currentDraftHasContent || pendingChecklistItem.length > 0 || Boolean(tags.newTagName),
     tags.selectedTagIds,
     selectedGoalIds,
     subHabits,
@@ -228,7 +262,11 @@ export function CreateHabitModal({
   const leaveSaved = () => { setSavedHabitId(null); onOpenChange(false); onCreated?.() }
   const dismissGuard = useDismissGuard({
     isDirty,
-    onDismiss: () => finishClose(savedHabitId ? leaveSaved : pendingNavigation.current ?? (() => onOpenChange(false))),
+    onDismiss: () => {
+      draftSave.stop()
+      if (usesDraft) forgetStoredHabitCreationDraft(accountId)
+      finishClose(savedHabitId ? leaveSaved : pendingNavigation.current ?? (() => onOpenChange(false)))
+    },
   })
   const requestClose = () => { if (!isSubmitting()) dismissGuard.requestDismiss() }
   const navigateToUpgrade = useCallback(() => {
@@ -257,39 +295,76 @@ export function CreateHabitModal({
   }, [])
 
   useResetOnAccountChange(() => {
+    draftSave.stop()
     onOpenChange(false)
   })
 
-  const resetOnOpenRef = useRef({ initialDate, initialTitle, initialSuggestion, parentHabit, activeView, formHelpers, tags })
+  const restoreStoredDraft = useCallback((stored: HabitCreationDraft, formHelpers: ReturnType<typeof useHabitForm>, tags: ReturnType<typeof useTagSelection>) => {
+    applyHabitFormMode(resolveHabitFormMode({ ...stored.formValues, frequencyUnit: stored.formValues.frequencyUnit ?? null }), formHelpers)
+    formHelpers.form.reset(stored.formValues, { keepDefaultValues: true })
+    setPendingChecklistItem(stored.pendingChecklistItem)
+    tags.resetTags(stored.selectedTagIds)
+    if (stored.newTagName) tags.setNewTagName(stored.newTagName)
+    setSelectedGoalIds(stored.selectedGoalIds)
+    replaceSubHabits(stored.subHabits.map((value) => createSubHabitEntry(value)))
+    setReminderTimes(stored.reminderTimes)
+    setReminderWasManuallyToggled(stored.reminderWasManuallyToggled === true)
+    phraseOwnershipRef.current = stored.phraseOwnership ?? { cadence: false, dueTime: false }
+    draftSave.setFlowState({ answers: stored.answers, deliberateType: stored.deliberateType ?? null })
+    setRestoredFlowState({
+      answers: stored.answers,
+      deliberateType: stored.deliberateType ?? null,
+      phraseOwnership: stored.phraseOwnership,
+    })
+    setDraftSession((value) => value + 1)
+    setInitialSnapshot({
+      tagIds: '[]',
+      goalIds: '[]',
+      subHabits: '[]',
+      reminderTimes: '[0,15]',
+    })
+  }, [draftSave, replaceSubHabits])
+
+  const resetOnOpenRef = useRef({ initialDate, initialTitle, initialSuggestion, parentHabit, activeView, formHelpers, tags, usesDraft, accountId, today })
   useEffect(() => {
-    resetOnOpenRef.current = { initialDate, initialTitle, initialSuggestion, parentHabit, activeView, formHelpers, tags }
+    resetOnOpenRef.current = { initialDate, initialTitle, initialSuggestion, parentHabit, activeView, formHelpers, tags, usesDraft, accountId, today }
   })
 
   useEffect(() => {
+    draftSave.stop()
     if (!open) return
+    let cancelled = false
 
     void Promise.resolve().then(() => {
-      setInitialSnapshot(
-        applyCreateHabitOpenReset({
-          flowRun,
-          ...resetOnOpenRef.current,
-          resetModalState: () => {
-            setPendingChecklistItem('')
-            setEmojiFailure(null)
-            setCreateBoundary(null)
-            setSaveError(null)
-            setReminderWasManuallyToggled(false)
-            setExpandAdvancedSignal(0)
-          },
-          setSelectedGoalIds,
-          replaceSubHabits: () => replaceSubHabits([]),
-          setReminderTimes,
-          setReminderWasManuallyToggled,
-        }),
-      )
+      if (cancelled) return
+      draftSave.stop()
+      const { usesDraft, accountId, today, ...opening } = resetOnOpenRef.current
+      setInitialSnapshot(applyCreateHabitOpenReset({
+        flowRun,
+        ...opening,
+        resetModalState: () => {
+          setPendingChecklistItem('')
+          setEmojiFailure(null)
+          setCreateBoundary(null)
+          setSaveError(null)
+          setReminderWasManuallyToggled(false)
+          setExpandAdvancedSignal(0)
+        },
+        setSelectedGoalIds,
+        replaceSubHabits: () => replaceSubHabits([]),
+        setReminderTimes,
+        setReminderWasManuallyToggled,
+      }))
+      draftSave.setFlowState(EMPTY_HABIT_CREATION_FLOW_STATE)
+      setRestoredFlowState(undefined)
+
+      const stored = usesDraft ? readStoredHabitCreationDraft(accountId, today) : null
+      if (stored) restoreStoredDraft(stored, opening.formHelpers, opening.tags)
+      draftSave.saveFor(usesDraft ? accountId : null)
     })
-    // react-doctor-disable-next-line exhaustive-deps -- reset-on-open must run once per open transition only, never re-fire on formHelpers/tags/parentHabit reference churn while already open; latest values are read from resetOnOpenRef, updated every render https://github.com/orbit-habits/orbit-ui-mobile/issues/243
-  }, [open, replaceSubHabits, flowRun])
+    return () => { cancelled = true }
+    // react-doctor-disable-next-line exhaustive-deps -- reset-on-open must run once per open transition or account resolution, never re-fire on formHelpers/tags/parentHabit reference churn while already open; latest values are read from resetOnOpenRef, updated every render https://github.com/orbit-habits/orbit-ui-mobile/issues/243
+  }, [open, draftSave, replaceSubHabits, restoreStoredDraft, flowRun, accountId])
 
   useEffect(() => {
     if (!open) return
@@ -320,12 +395,17 @@ export function CreateHabitModal({
     })
   }, [formHelpers, isSubHabitMode, translate])
 
+  const clearSavedDraft = useCallback(() => {
+    draftSave.stop()
+    if (usesDraft) forgetStoredHabitCreationDraft(accountId)
+  }, [accountId, draftSave, usesDraft])
+
   const submitCreate = useCallback(
     async (startRequest: () => void, completion?: GuidedHabitCompletion): Promise<SubmitOutcome> => {
       if (savedHabitId) return 'stay'
       const submittingAccount = getAccountGeneration()
 
-      const subHabitValues = subHabits.map((entry) => entry.value)
+      const subHabitValues = filledSubHabitTitles(subHabits.map((entry) => entry.value))
       if (!await formHelpers.form.trigger(undefined, { shouldFocus: true })) {
         setSaveError(invalidTextError(formHelpers))
         return 'stay'
@@ -359,6 +439,7 @@ export function CreateHabitModal({
           const request = buildCreateHabitRequest({ ...data, title }, reminderTimes, tags.selectedTagIds, selectedGoalIds, subHabitValues)
           const created = await createHabit.mutateAsync(request)
           if (getAccountGeneration() === submittingAccount) {
+            clearSavedDraft()
             captureGuidedFlowCompleted('habit_create', completion?.stepCount ?? 0, completion?.usedAiRead ?? false)
             setSavedHabitId(created.id)
             onHabitMade?.(created.id)
@@ -375,7 +456,7 @@ export function CreateHabitModal({
         return 'stay'
       }
     },
-    [savedHabitId, reportCreateFailure, requestReminderPermission, finishClose, createHabit, createSubHabit, formHelpers, isOnline, isSubHabitMode, locale, onCreated, onHabitMade, onOpenChange, parentHabit, reminderTimes, selectedGoalIds, subHabits, tags],
+    [clearSavedDraft, savedHabitId, reportCreateFailure, requestReminderPermission, finishClose, createHabit, createSubHabit, formHelpers, isOnline, isSubHabitMode, locale, onCreated, onHabitMade, onOpenChange, parentHabit, reminderTimes, selectedGoalIds, subHabits, tags],
   )
 
   const handleSuggestEmoji = useCallback(async () => {
@@ -479,7 +560,7 @@ export function CreateHabitModal({
     onResolveSubHabitProposalReady: handleResolveSubHabitProposalReady,
     onReminderEnabledChange: handleReminderEnabledChange,
     onSuggestionContextChange: suggestionRevision.advance,
-    onPhraseOwnershipChange: handlePhraseOwnershipChange,
+    onPhraseOwnershipChange: draftSave.onPhraseOwnershipChange,
     onUpgrade: navigateToUpgrade,
     expandAdvancedSignal,
     onSuggestSetup: isSubHabitMode ? undefined : handleSuggest,
@@ -511,7 +592,9 @@ export function CreateHabitModal({
     const createLabel = isSubHabitMode ? t('common.create') : t(task ? 'habits.createTask' : 'habits.createHabit')
     return (
       <GuidedHabitFlow
-        key={flowRun}
+        key={`${flowRun}-${draftSession}`}
+        initialDraftState={restoredFlowState}
+        onFlowStateChange={draftSave.onFlowStateChange}
         formHelpers={formHelpers}
         fields={{ ...fieldProps, subHabitTitles: subHabits.map((entry) => entry.value), linkedGoals: parentHabit?.linkedGoals }}
         lockedGeneral={parentHabit?.isGeneral ?? null}
@@ -566,7 +649,13 @@ export function CreateHabitModal({
               else { onOpenChange(false); router.push(path) }
             })
           }}
-          onCreateAnother={() => { setSavedHabitId(null); setSaveError(null); setFlowRun((run) => run + 1) }}
+          onCreateAnother={() => {
+            phraseOwnershipRef.current = { cadence: false, dueTime: false }
+            setSavedHabitId(null)
+            setSaveError(null)
+            setRestoredFlowState(undefined)
+            setFlowRun((run) => run + 1)
+          }}
         />
       ) : null}
       <DiscardChangesSheet

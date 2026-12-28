@@ -112,6 +112,27 @@ describe('the checklist step', () => {
     expect(onContinue).toHaveBeenCalledTimes(1)
   })
 
+  it('adds a typed step without the plus button on Continue and Back, appends it after a loaded template, and drops it on Não', async () => {
+    const onContinue = vi.fn()
+    state.templates = [template('t1', 'Treino', 'Alongar')]
+    render(<Harness onContinue={onContinue} />)
+    await act(async () => { fireEvent.change(screen.getByRole('textbox', { name: 'Adicionar item' }), { target: { value: 'Separar a roupa' } }) })
+    await pick('Não')
+    expect(onContinue).toHaveBeenCalledTimes(1)
+    expect(state.items).toEqual([])
+
+    await act(async () => { fireEvent.change(screen.getByRole('textbox', { name: 'Adicionar item' }), { target: { value: 'Beber água' } }) })
+    await pick('Usar modelo')
+    await pick(/^Treino/)
+    expect(state.items).toEqual(items('Alongar', 'Beber água'))
+
+    await act(async () => { fireEvent.change(screen.getByRole('textbox', { name: 'Adicionar item' }), { target: { value: 'Correr' } }) })
+    await press('Continuar')
+    expect(onContinue).toHaveBeenCalledTimes(2)
+    expect(state.items).toEqual(items('Alongar', 'Beber água', 'Correr'))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
   it('adds, edits, duplicates and removes steps in the free path, then continues with them', async () => {
     const onContinue = vi.fn()
     render(<Harness onContinue={onContinue} />)

@@ -184,11 +184,11 @@ describe('habit creation history exits', () => {
 
 describe.each(['render', 'browser task'])('habit creation unload during %s', (dispatchContext) => {
   it.each([
-    { state: 'dirty', dirty: true, leaving: false, prevented: true },
-    { state: 'clean', dirty: false, leaving: false, prevented: false },
-    { state: 'leaving dirty', dirty: true, leaving: true, prevented: false },
-    { state: 'leaving clean', dirty: false, leaving: true, prevented: false },
-  ])('uses the current $state state without throwing', ({ dirty, leaving, prevented }) => {
+    { state: 'dirty', dirty: true, leaving: false },
+    { state: 'clean', dirty: false, leaving: false },
+    { state: 'leaving dirty', dirty: true, leaving: true },
+    { state: 'leaving clean', dirty: false, leaving: true },
+  ])('never asks the browser beforeunload prompt in $state state because the draft persists', ({ dirty, leaving }) => {
     const guard = renderHook((state) => useHabitCreateNavigationGuard({
       active: true,
       ...state,
@@ -209,7 +209,7 @@ describe.each(['render', 'browser task'])('habit creation unload during %s', (di
         else window.dispatchEvent(event)
       }).not.toThrow()
       expect(errors).toEqual([])
-      expect(event.defaultPrevented).toBe(prevented)
+      expect(event.defaultPrevented).toBe(false)
     } finally {
       window.removeEventListener('error', onError)
       guard.unmount()

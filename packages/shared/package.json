@@ -25,6 +25,7 @@
     "./utils": "./src/utils/index.ts",
     "./utils/plural": "./src/utils/plural.ts",
     "./utils/pending-notification-deletes": "./src/utils/pending-notification-deletes.ts",
+    "./utils/creation-draft-keys": "./src/utils/creation-draft-keys.ts",
     "./utils/load-module": "./src/utils/load-module.ts",
     "./utils/body-reader": "./src/utils/body-reader.ts",
     "./utils/store-name": "./src/utils/store-name.ts",

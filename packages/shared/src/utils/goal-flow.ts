@@ -71,9 +71,8 @@ export interface GoalFlowStepError {
 
 /**
  * The hint a step shows on an empty or invalid continue: create requires a title, and edit builds one from the target and the unit when it is empty.
- * `complete` is the check before the goal saves: only then an empty unit is a fault.
  */
-export function getGoalFlowStepError(step: GoalFlowStep, draft: GoalFlowStepDraft, locale: string, mode: GoalFlowOptions['mode'] = 'create', complete = false): GoalFlowStepError | null {
+export function getGoalFlowStepError(step: GoalFlowStep, draft: GoalFlowStepDraft, locale: string, mode: GoalFlowOptions['mode'] = 'create'): GoalFlowStepError | null {
   if (step === 'what') {
     const description = draft.description.trim()
     if (description.length === 0) return mode === 'create' ? { field: 'description', key: 'goals.form.titleRequired' } : null
@@ -82,7 +81,7 @@ export function getGoalFlowStepError(step: GoalFlowStep, draft: GoalFlowStepDraf
   if (step !== 'amount') return null
   const keys = getGoalDraftFieldErrorKeys(draft.description, draft.targetValue, draft.unit, locale)
   if (keys.targetValue) return { field: 'targetValue', key: keys.targetValue }
-  return keys.unit && (complete || draft.unit.trim().length > 0) ? { field: 'unit', key: keys.unit } : null
+  return keys.unit ? { field: 'unit', key: keys.unit } : null
 }
 
 /** The step a field belongs to: a hint on the summary opens that step. */
