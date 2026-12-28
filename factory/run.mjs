@@ -58,6 +58,13 @@ const repoLabel = (name) => (SOURCES[name] ? [`repo:${name}`] : [])
 /** A find waits its turn. Only one that stops a person goes before the launch, so the finds of the launch tickets do not make the launch list grow. */
 export const findLabels = ({ repo, blocks }) => [...repoLabel(repo), ...(blocks === true ? ["priority:first"] : [])]
 
+/** The finds of a result. A worker sometimes writes a find as one sentence, and that sentence is then the title and the body. A find with no words goes away. */
+export const findsOf = ({ found } = {}) =>
+  (Array.isArray(found) ? found : [])
+    .map((find) => (typeof find === "string" ? { body: find } : { ...find }))
+    .map((find) => ({ ...find, title: String(find.title || find.body || "").trim().split("\n")[0].slice(0, 200), body: String(find.body || find.title || "") }))
+    .filter(({ title }) => title !== "")
+
 /**
  * The tickets that a run may take now, the most urgent first. A ticket that an urgent ticket waits for is as urgent.
  * Work that already began goes to its end before anything new, also when a blocker came later.
@@ -731,8 +738,8 @@ async function untilMoved(name, number, head) {
 
 async function close(ticket, slot, result) {
   await gh(["issue", "close", String(ticket.number), "-R", TICKETS, "--comment", pullTextOf(ticket, result)])
-  for (const found of (result.found ?? []).slice(0, 3)) {
-    say(`#${ticket.number} filed ${await fileBug(found.title.slice(0, 200), `${found.body}\n\nFound in the work on #${ticket.number}.`, findLabels(found))}`)
+  for (const found of findsOf(result).slice(0, 3)) {
+    say(`#${ticket.number} filed ${await fileBug(found.title, `${found.body}\n\nFound in the work on #${ticket.number}.`, findLabels(found))}`)
   }
   await discard(ticket, slot)
   return "done"
@@ -791,9 +798,9 @@ async function makeVersion(slot, pool) {
     }
     const open = await ghJson(["issue", "list", "-R", TICKETS, "--state", "open", "--limit", "1000", "--json", "number,title,body"])
     writeFileSync(join(folder, "open-tickets.json"), JSON.stringify(open.map(({ number, title, body }) => ({ number, title, body: body.slice(0, 600) })), null, 1))
-    const { found = [] } = await useWholeApp({ folder, slot, pool, begun })
+    const found = findsOf(await useWholeApp({ folder, slot, pool, begun }))
     const fresh = found.filter(({ ticket: known }) => !open.some(({ number }) => number === known))
-    for (const problem of fresh) say(`version filed ${await fileBug(problem.title.slice(0, 200), problem.body, findLabels(problem))}`)
+    for (const problem of fresh) say(`version filed ${await fileBug(problem.title, problem.body, findLabels(problem))}`)
     const blocking = found.filter((problem) => problem.blocks).length
     if (blocking > 0) return `waits for ${blocking} blocking problems`
     await shutDown(slot)

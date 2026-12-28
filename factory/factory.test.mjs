@@ -9,7 +9,7 @@ import { agentEnvironment, agyQuota, codexWeek, commandOf, inputOf, isLate, isLo
 import { apiEnvironment, flowRuns, slotOf, startOnce, stop, webEnvironment } from "./app.mjs"
 import { apiResults, backToBranches, flowsOf, needsFlow, oldCodeOf, scriptTestsOf, testFilter } from "./proof.mjs"
 import { evaluated, inWindow, newestGreen, nextMobile, nightOf, pace, phonePlan, productionTarget, REVIEW_STEP, servedCommit, stagedApp } from "./release.mjs"
-import { accountFor, blockersOf, dayLine, decided, findLabels, handOver, isAlreadyDone, isRisky, modelsOf, placeFor, poolOf, loadedBy, queueOf, reasonOf, productionDue, restartsNow, verdictOf, weekOf, failedNow, waitsForRelease } from "./run.mjs"
+import { accountFor, blockersOf, dayLine, decided, findLabels, findsOf, handOver, isAlreadyDone, isRisky, modelsOf, placeFor, poolOf, loadedBy, queueOf, reasonOf, productionDue, restartsNow, verdictOf, weekOf, failedNow, waitsForRelease } from "./run.mjs"
 import { config, sleep } from "./shared.mjs"
 
 const ticket = (number, labels = [], body = "") => ({ number, title: `t${number}`, body, labels: labels.map((name) => ({ name })) })
@@ -23,6 +23,16 @@ test("a find goes to the front only when it stops a person", () => {
   assert.deepEqual(findLabels({ repo: "ui", blocks: true }), ["repo:ui", "priority:first"])
   assert.deepEqual(findLabels({ repo: "api", blocks: false }), ["repo:api"])
   assert.deepEqual(findLabels({ repo: "other" }), [])
+})
+
+test("a find that is one sentence, or that has no title, is filed all the same", () => {
+  assert.deepEqual(findsOf({ found: ["The tray stays disabled", { title: "A", body: "steps", repo: "ui" }, { body: "First line\nmore" }, { title: "B" }, {}, null, ""] }), [
+    { title: "The tray stays disabled", body: "The tray stays disabled" },
+    { title: "A", body: "steps", repo: "ui" },
+    { title: "First line", body: "First line\nmore" },
+    { title: "B", body: "B" },
+  ])
+  assert.deepEqual([findsOf({}), findsOf(undefined), findsOf({ found: "none" })], [[], [], []])
 })
 
 test("a ticket that a launch ticket waits for goes first", () => {

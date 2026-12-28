@@ -402,6 +402,22 @@ describe('DestinationShell', () => {
     expect(screen.getByTestId('selection-composer')).toBeInTheDocument()
   })
 
+  it('shows the new selection in the bar before the next key press', async () => {
+    function Selection() {
+      const [count, setCount] = useState(0)
+      useShellComposerSlot(true, () => <button type="button" disabled={count === 0}>Skip {count}</button>, String(count))
+      return <button type="button" onClick={() => setCount(3)}>Select all</button>
+    }
+    render(<DestinationShell onCreate={() => {}}><Selection /></DestinationShell>)
+
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false)
+    try {
+      screen.getByRole('button', { name: 'Select all' }).click()
+      await Promise.resolve()
+      expect(screen.getByRole('button', { name: 'Skip 3' })).toBeEnabled()
+    } finally { vi.unstubAllGlobals() }
+  })
+
   it.each([
     ['compact', false],
     ['wide', true],
