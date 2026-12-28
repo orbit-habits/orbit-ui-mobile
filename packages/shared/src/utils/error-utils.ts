@@ -14,6 +14,8 @@ interface BackendErrorData {
   data?: BackendErrorData
   errorDetails?: ValidationErrorDetails
   errors?: Record<string, string[]>
+  retryAfterSeconds?: number
+  attemptsLeft?: number
 }
 
 interface ErrorWithData {
@@ -190,6 +192,17 @@ export function extractBackendErrorCode(err: unknown): string | undefined {
   }
 
   return Object.values(extractBackendErrorDetails(err) ?? {}).flat()[0]?.code
+}
+
+/**
+ * A whole number that the API error carries beside its message: `retryAfterSeconds` after too many wrong codes,
+ * `attemptsLeft` after a wrong code. Absent when an older API sent the error.
+ */
+export function extractBackendErrorNumber(err: unknown, name: 'retryAfterSeconds' | 'attemptsLeft'): number | undefined {
+  const data = extractNestedData(err)
+  const body = isErrorWithData(err) ? asBackendErrorData((err as { body?: unknown }).body) : undefined
+  const value = data?.data?.[name] ?? data?.[name] ?? body?.[name] ?? (isErrorWithData(err) ? (err as Record<string, unknown>)[name] : undefined)
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : undefined
 }
 
 export function extractBackendStatus(err: unknown): number | undefined {

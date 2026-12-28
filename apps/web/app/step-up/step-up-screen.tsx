@@ -5,12 +5,16 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import {
   STEP_UP_CODE_LENGTH,
+  classifyStepUpRefusal,
+  extractBackendErrorCode,
+  extractBackendErrorNumber,
   getStepUpCooldownSeconds,
   getStepUpLockSeconds,
   getStepUpPhaseFromTiming,
   isStepUpOperation,
   markStepUpFlowContinued,
   type StepUpPhase,
+  type StepUpRefusal,
   type StepUpTimingRecord,
   getFriendlyErrorMessage,
 } from '@orbit/shared/utils'
@@ -33,6 +37,7 @@ import {
   clearStepUpTiming,
   markStepUpAttemptFailed,
   markStepUpExhausted,
+  markStepUpLocked,
   markStepUpVerified,
   readStepUpTiming,
 } from '@/lib/step-up-storage'
@@ -136,6 +141,7 @@ function StepUpScreenContent({
   const checking = displayPhase === 'checking'
   const exhausted = displayPhase === 'exhausted'
   const expired = displayPhase === 'expired'
+  const spent = displayPhase === 'spent'
   const success = displayPhase === 'deactivated'
   const formattedDeletionDate = scheduledDeletionAt
     ? displayDate(scheduledDeletionAt)
@@ -171,7 +177,12 @@ function StepUpScreenContent({
       setNow(Date.now())
     } catch (error) {
       if (!isCurrentRequest(accountGeneration, accountId)) return
-      setRequestError(getFriendlyErrorMessage(error, translate, 'stepUp.requestError'))
+      const lockSeconds = readRequestLockSeconds(error)
+      if (lockSeconds === null || !record) setRequestError(getFriendlyErrorMessage(error, translate, 'stepUp.requestError'))
+      else {
+        setRecord(markStepUpLocked(record, accountId, lockSeconds))
+        setPhase('exhausted')
+      }
 
     } finally {
       if (isCurrentRequest(accountGeneration, accountId)) setRequesting(false)
@@ -201,7 +212,7 @@ function StepUpScreenContent({
         }
 
         if (!result.success) {
-          handleConfirmationFailure(result.errorCode, result.remaining)
+          handleConfirmationFailure(result)
           return
         }
         clearStepUpTiming(operation, accountId)
@@ -218,7 +229,7 @@ function StepUpScreenContent({
       }
 
       if (!result.success) {
-        handleConfirmationFailure(result.errorCode, result.remaining)
+        handleConfirmationFailure(result)
         return
       }
       clearStepUpTiming(operation, accountId)
@@ -232,21 +243,29 @@ function StepUpScreenContent({
     }
   }
 
-  function handleConfirmationFailure(errorCode: string | null, remaining: number | null) {
+  function handleConfirmationFailure(refusal: StepUpRefusal) {
     if (!record) return
-    if (errorCode === 'TOO_MANY_ATTEMPTS') {
+    const outcome = classifyStepUpRefusal(refusal)
+    if (outcome.kind === 'locked') {
+      setLocked(record, outcome.retryAfterSeconds)
+      return
+    }
+    if (outcome.kind === 'legacy-locked') {
       setExhausted(record)
       return
     }
-    if (errorCode === 'CODE_EXPIRED') {
-      setPhase('expired')
+    if (outcome.kind === 'expired' || outcome.kind === 'spent') {
+      setFieldError(null)
+      setPhase(outcome.kind)
       return
     }
-    if (errorCode === 'INVALID_VERIFICATION_CODE') {
-      const next = operation === 'delete' && remaining === null
+    if (outcome.kind === 'wrong' || outcome.kind === 'legacy-wrong') {
+      const { remaining } = outcome
+      const legacy = outcome.kind === 'legacy-wrong'
+      const next = legacy && operation === 'delete' && remaining === null
         ? markStepUpAttemptFailed(record, accountId)
         : record
-      if (remaining === 0 || (operation === 'delete' && (next.failedAttempts ?? 0) >= 3)) {
+      if (legacy && (remaining === 0 || (operation === 'delete' && (next.failedAttempts ?? 0) >= 3))) {
         setExhausted(next)
         return
       }
@@ -258,6 +277,11 @@ function StepUpScreenContent({
     }
     setFieldError(t('genericError'))
     setPhase('challenge')
+  }
+
+  function setLocked(currentRecord: StepUpTimingRecord, retryAfterSeconds: number) {
+    setRecord(markStepUpLocked(currentRecord, accountId, retryAfterSeconds))
+    setPhase('exhausted')
   }
 
   function setExhausted(currentRecord: StepUpTimingRecord) {
@@ -293,11 +317,11 @@ function StepUpScreenContent({
     )
   }
   if (exhausted) {
-    return <GuidedStepUp operation={operation} state={{ kind: 'exhausted', lockSeconds, backLabel: getBackLabel(returnDestination, translate), onBack: () => router.replace(returnDestination) }} />
+    return <GuidedStepUp operation={operation} state={{ kind: 'exhausted', lockSeconds, serverLock: record?.lockedUntil !== undefined && record.lockedUntil > now, backLabel: getBackLabel(returnDestination, translate), onBack: () => router.replace(returnDestination) }} />
   }
   return (
     <GuidedStepUp operation={operation} state={{
-      kind: 'challenge', checking, code, cooldownSeconds, email, expired, otpError, requestError, requesting,
+      kind: 'challenge', checking, code, cooldownSeconds, email, expired, spent, otpError, requestError, requesting,
       codeFocusRequest: shortSubmits > 0 ? shortSubmits : undefined,
       onCancel: () => router.replace(returnDestination),
       onCodeChange: handleCodeChange,
@@ -305,6 +329,11 @@ function StepUpScreenContent({
       onResend: () => void handleResend(),
     }} />
   )
+}
+
+function readRequestLockSeconds(error: unknown): number | null {
+  const retryAfterSeconds = extractBackendErrorNumber(error, 'retryAfterSeconds')
+  return extractBackendErrorCode(error) === 'TOO_MANY_ATTEMPTS' && retryAfterSeconds !== undefined ? retryAfterSeconds : null
 }
 
 type StepUpTranslator = ReturnType<typeof useTranslations>

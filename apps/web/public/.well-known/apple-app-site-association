@@ -4,11 +4,11 @@
     "details": [
       {
         "appID": "BD7JH468F7.org.useorbit.app",
-        "paths": ["/auth-callback", "/r/*"]
+        "paths": ["/login", "/auth-callback", "/r/*"]
       },
       {
         "appID": "BD7JH468F7.org.useorbit.app.staging",
-        "paths": ["/auth-callback", "/r/*"]
+        "paths": ["/login", "/auth-callback", "/r/*"]
       }
     ]
   },

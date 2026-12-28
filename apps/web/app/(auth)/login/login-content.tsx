@@ -110,32 +110,42 @@ export function EmailScreen({ flow, callback, onDismissCallback, turnstileWidget
 /** The code screen of the sign-in. It is exported for the layout fixture. */
 export function CodeScreen({ flow, canSubmitTurnstile, turnstileWidget, onClose }: Readonly<SignInProps>) {
   const { t } = flow
-  const locked = flow.codeFailure === 'locked'
+  const locked = flow.codeFailure === 'locked' || flow.codeFailure === 'blocked'
   const waiting = locked && flow.lockCountdown > 0
   const expired = flow.codeFailure === 'expired'
-  const fieldError = flow.isOnline && !locked && !expired ? flow.codeFieldError ?? flow.errorMessage ?? undefined : undefined
+  const spent = flow.codeFailure === 'spent'
+  const closed = expired || spent
+  const fieldError = flow.isOnline && !locked && !closed ? flow.codeFieldError ?? flow.errorMessage ?? undefined : undefined
   const code = flow.codeDigits.join('')
   const hint = loginRefusalHint(t, flow.isOnline, canSubmitTurnstile)
-  const codeLine = loginCodeLine(t, { waiting, codeFailure: flow.codeFailure, lockCountdown: flow.lockCountdown, email: flow.email })
-  const codeHint = flow.canResend ? t('auth.codeHint') : `${t('auth.codeHint')} ${t('auth.resendIn', { time: formatLoginCountdown(flow.resendCountdown) })}`
-  const ways = waiting || expired ? null : <PillButton formId="login-code-form" loading={(flow.isSubmitting && !flow.isResending) || flow.awaitsCheck} hint={hint}>{t('auth.verify')}</PillButton>
+  const codeLine = loginCodeLine(t, { waiting, codeFailure: flow.codeFailure, lockCountdown: flow.lockCountdown, email: flow.email,
+    otherWays: { google: true, apple: Boolean(process.env.NEXT_PUBLIC_APPLE_CLIENT_ID) } })
+  const resendIn = t('auth.resendIn', { time: formatLoginCountdown(flow.resendCountdown) })
+  const codeHint = flow.canResend ? t('auth.codeHint') : `${t('auth.codeHint')} ${resendIn}`
+  const ways = waiting || closed ? null : <PillButton formId="login-code-form" loading={(flow.isSubmitting && !flow.isResending) || flow.awaitsCheck} hint={hint}>{t('auth.verify')}</PillButton>
+  const resend = <CodeResend flow={flow} spent={spent} expired={expired} resendIn={resendIn} canSubmitTurnstile={canSubmitTurnstile} />
   return (
     <MomentScreen top={<FlowTop position={1} total={1} progressLabel={t('habits.flow.progress', { position: 2, total: 2 })} backLabel={t('auth.changeEmail')} closeLabel={t('common.close')}
       onBack={flow.isSubmitting ? undefined : flow.backToEmail} onClose={onClose} />} max={34} title={t('auth.verificationCode')}
-      line={expired ? <span role="alert">{codeLine}</span> : codeLine}
+      line={closed || flow.codeFailure === 'blocked' ? <span role="alert">{codeLine}</span> : codeLine}
       scene={fieldError ? { act: 'search', options: { target: 'sky', size: 1.4 } } : { act: 'mail', options: { target: 'sky', way: 'in', size: 1.35 } }}
-      ways={<>{ways}{waiting ? null : <LoginResend ready={flow.canResend || expired} disabled={!flow.isOnline || flow.isSubmitting || !canSubmitTurnstile} loading={flow.isResending} onResend={() => void flow.resendCode()} t={t} />}</>}>
+      ways={<>{ways}{waiting ? null : resend}</>}>
       <form id="login-code-form" className="flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); void flow.verifyCode() }}>
         <LoginCodeField label={t('auth.verificationCode')} value={code} onChange={flow.onCodeChange} onBlur={flow.onCodeBlur}
-          focusRequest={flow.codeFocusRequest} error={fieldError} hint={!fieldError && !locked && !expired ? codeHint : undefined}
-          disabled={flow.isSubmitting || expired || waiting} expired={expired} />
+          focusRequest={flow.codeFocusRequest} error={fieldError} hint={!fieldError && !locked && !closed ? codeHint : undefined}
+          disabled={flow.isSubmitting || closed || waiting} expired={closed} />
         <LoginWrongCodeCountdown error={fieldError} canResend={flow.canResend} countdown={flow.resendCountdown} t={t} />
         {turnstileWidget}
         {flow.isOnline ? null : <LoginOfflineNotice t={t} />}
       </form>
-      {locked ? <div role="status"><CapacityNotice message={t('auth.errors.tooManyAttempts')} /></div> : null}
+      {flow.codeFailure === 'locked' ? <div role="status"><CapacityNotice message={t('auth.errors.tooManyAttempts')} /></div> : null}
     </MomentScreen>
   )
+}
+
+function CodeResend({ flow, spent, expired, resendIn, canSubmitTurnstile }: Readonly<{ flow: LoginFlow; spent: boolean; expired: boolean; resendIn: string; canSubmitTurnstile: boolean }>) {
+  if (spent && !flow.canResend) return <p className="k-cap tabular-nums">{resendIn}</p>
+  return <LoginResend ready={flow.canResend || expired} disabled={!flow.isOnline || flow.isSubmitting || !canSubmitTurnstile} loading={flow.isResending} onResend={() => void flow.resendCode()} t={flow.t} />
 }
 
 function CallbackFailure({ flow, provider, errorKey, onRetry }: Readonly<{ flow: LoginFlow; provider: LoginCallback['provider']; errorKey: LoginCallback['errorKey']; onRetry: () => void }>) {

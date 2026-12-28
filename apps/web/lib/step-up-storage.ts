@@ -57,6 +57,16 @@ export function beginStepUpChallenge(
   return persistStepUpTiming(record, accountId)
 }
 
+/** Keeps the end of the wait that the API named, so a reload shows the same time left. */
+export function markStepUpLocked(
+  record: StepUpTimingRecord,
+  accountId: string | null,
+  retryAfterSeconds: number,
+  now = Date.now(),
+): StepUpTimingRecord {
+  return persistStepUpTiming({ ...record, lockedUntil: now + retryAfterSeconds * 1000 }, accountId)
+}
+
 export function markStepUpExhausted(
   record: StepUpTimingRecord,
   accountId: string | null,

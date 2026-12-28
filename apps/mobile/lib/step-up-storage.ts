@@ -57,6 +57,16 @@ export async function beginStepUpChallenge(
   return persistStepUpTiming(record, accountId)
 }
 
+/** Keeps the end of the wait that the API named, so a new start of the app shows the same time left. */
+export async function markStepUpLocked(
+  record: StepUpTimingRecord,
+  accountId: string | null,
+  retryAfterSeconds: number,
+  now = Date.now(),
+): Promise<StepUpTimingRecord> {
+  return persistStepUpTiming({ ...record, lockedUntil: now + retryAfterSeconds * 1000 }, accountId)
+}
+
 export async function markStepUpExhausted(
   record: StepUpTimingRecord,
   accountId: string | null,

@@ -1,4 +1,4 @@
-import { extractBackendFieldErrors, extractBackendErrorDetails } from '@orbit/shared/utils'
+import { extractBackendFieldErrors, extractBackendErrorDetails, extractBackendErrorNumber } from '@orbit/shared/utils'
 import type { ValidationErrorDetails } from '@orbit/shared/types'
 
 export type ServerActionResult<T> =
@@ -10,6 +10,8 @@ export type ServerActionResult<T> =
       code?: string
       fieldErrors?: Record<string, string[]>
       errorDetails?: ValidationErrorDetails
+      /** The seconds until the email code works again, after too many wrong codes. */
+      retryAfterSeconds?: number
       sessionRefreshFailed: boolean
     }
 
@@ -40,6 +42,11 @@ export function reportsSessionRefreshFailure(error: unknown): boolean {
     && (error as { sessionRefreshFailed?: unknown }).sessionRefreshFailed === true
 }
 
+function retryAfterOf(error: unknown): { retryAfterSeconds?: number } {
+  const retryAfterSeconds = extractBackendErrorNumber(error, 'retryAfterSeconds')
+  return retryAfterSeconds === undefined ? {} : { retryAfterSeconds }
+}
+
 export async function wrapServerAction<T>(fn: () => Promise<T>): Promise<ServerActionResult<T>> {
   try {
     const data = await fn()
@@ -68,6 +75,7 @@ export async function wrapServerAction<T>(fn: () => Promise<T>): Promise<ServerA
       ...(code ? { code } : {}),
       ...(fieldErrors ? { fieldErrors } : {}),
       ...(errorDetails ? { errorDetails } : {}),
+      ...retryAfterOf(error),
       sessionRefreshFailed: reportsSessionRefreshFailure(error),
     }
   }

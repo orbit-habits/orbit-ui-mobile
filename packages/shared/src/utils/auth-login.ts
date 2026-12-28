@@ -1,4 +1,4 @@
-import { extractBackendErrorCode } from './error-utils'
+import { extractBackendErrorCode, extractBackendErrorNumber } from './error-utils'
 import { isValidEmail } from './email'
 import type { AuthCallbackState } from './auth-callback-failure'
 
@@ -127,17 +127,42 @@ export function resolveAuthLoginErrorKey(input: AuthLoginErrorInput): string {
   return 'auth.errors.unknownError'
 }
 
-export type LoginCodeFailure = 'wrong' | 'expired' | 'locked' | null
+/**
+ * The state of the code step after a refusal. `spent`: the code took its 3 wrong tries, so the person asks for another.
+ * `blocked`: the address had too many wrong codes in one hour, and the API names the time left.
+ * `locked`: the wait of an API before `retryAfterSeconds`, which this app counts itself.
+ */
+export type LoginCodeFailure = 'wrong' | 'expired' | 'spent' | 'locked' | 'blocked' | null
 
 export interface LoginAttempts {
   count: number
   expiresAt: number
+  /** The API named the end of the lock, so the line names the ways in that stay open. */
+  blocked?: boolean
+}
+
+interface LoginFailureFields {
+  attemptsLeft?: number
+  retryAfterSeconds?: number
+}
+
+export function readLoginFailureFields(err: unknown): LoginFailureFields {
+  const attemptsLeft = extractBackendErrorNumber(err, 'attemptsLeft')
+  const retryAfterSeconds = extractBackendErrorNumber(err, 'retryAfterSeconds')
+  return { ...(attemptsLeft === undefined ? {} : { attemptsLeft }), ...(retryAfterSeconds === undefined ? {} : { retryAfterSeconds }) }
+}
+
+/** The lock that a refused code request names: too many wrong codes in the hour, with the time that the API gives. */
+export function readLoginCodeBlock(err: unknown, now: number): LoginAttempts | null {
+  if (extractBackendErrorCode(err) !== 'TOO_MANY_ATTEMPTS') return null
+  const seconds = extractBackendErrorNumber(err, 'retryAfterSeconds')
+  return seconds === undefined ? null : { count: 3, expiresAt: now + seconds * 1000, blocked: true }
 }
 
 export type LoginEmailSubmission =
   | { status: 'invalid' }
   | { status: 'ready' }
-  | { status: 'locked'; remainingSeconds: number }
+  | { status: 'locked'; remainingSeconds: number; failure: 'locked' | 'blocked' }
 
 export function deriveLoginEmailSubmission(
   email: string,
@@ -147,16 +172,31 @@ export function deriveLoginEmailSubmission(
   if (!isValidEmail(email)) return { status: 'invalid' }
   const locked = attempts.get(email.trim().toLowerCase())
   if (locked && locked.count >= 3 && locked.expiresAt > now) {
-    return { status: 'locked', remainingSeconds: Math.ceil((locked.expiresAt - now) / 1000) }
+    return { status: 'locked', remainingSeconds: Math.ceil((locked.expiresAt - now) / 1000), failure: locked.blocked ? 'blocked' : 'locked' }
   }
   return { status: 'ready' }
 }
 
+/**
+ * The state after a refused code. The API decides when a code is dead (`attemptsLeft` 0) and when the address waits
+ * (`retryAfterSeconds`). Only an API without these fields leaves the count of 3 wrong codes in 15 minutes to this app.
+ */
 export function recordLoginFailure(
   key: string,
   previous: LoginAttempts | undefined,
   now: number,
+  fields: LoginFailureFields = {},
 ): { failure: LoginCodeFailure; attempts: LoginAttempts } {
+  const kept = previous ?? { count: 0, expiresAt: 0 }
+  if (key === 'auth.errors.tooManyAttempts' && fields.retryAfterSeconds !== undefined) {
+    return { failure: 'blocked', attempts: { count: 3, expiresAt: now + fields.retryAfterSeconds * 1000, blocked: true } }
+  }
+  if (fields.attemptsLeft === 0 && (key === 'auth.errors.invalidCode' || key === 'auth.errors.codeExpired')) {
+    return { failure: 'spent', attempts: { count: 0, expiresAt: 0 } }
+  }
+  if (key === 'auth.errors.invalidCode' && fields.attemptsLeft !== undefined) {
+    return { failure: 'wrong', attempts: { count: 0, expiresAt: 0 } }
+  }
   const count = previous && previous.expiresAt > now ? previous.count : 0
   if (key === 'auth.errors.tooManyAttempts') {
     return { failure: 'locked', attempts: { count: 3, expiresAt: previous?.expiresAt ?? 0 } }
@@ -169,7 +209,7 @@ export function recordLoginFailure(
   }
   return {
     failure: key === 'auth.errors.codeExpired' ? 'expired' : null,
-    attempts: previous ?? { count: 0, expiresAt: 0 },
+    attempts: kept,
   }
 }
 
@@ -185,9 +225,25 @@ export function loginRefusalHint(translate: LoginTranslate, isOnline: boolean, c
   return canSubmitTurnstile ? undefined : translate('auth.turnstileLabel')
 }
 
-/** The line of the code step: the wait of a locked code, an expired code, or the address the code went to. */
-export function loginCodeLine(translate: LoginTranslate, { waiting, codeFailure, lockCountdown, email }: { waiting: boolean; codeFailure: LoginCodeFailure; lockCountdown: number; email: string }): string {
+interface LoginOtherWays { google: boolean; apple: boolean }
+
+function blockedLineKey({ google, apple }: LoginOtherWays): string {
+  if (google && apple) return 'auth.line.codeBlockedGoogleApple'
+  if (google) return 'auth.line.codeBlockedGoogle'
+  if (apple) return 'auth.line.codeBlockedApple'
+  return 'auth.line.codeBlocked'
+}
+
+/**
+ * The line of the code step: the wait of the address with the other ways in of this device, the wait of an older API,
+ * a dead code, an expired code, or the address the code went to.
+ */
+export function loginCodeLine(translate: LoginTranslate, { waiting, codeFailure, lockCountdown, email, otherWays = { google: false, apple: false } }: {
+  waiting: boolean; codeFailure: LoginCodeFailure; lockCountdown: number; email: string; otherWays?: LoginOtherWays
+}): string {
+  if (waiting && codeFailure === 'blocked') return translate(blockedLineKey(otherWays), { time: formatLoginCountdown(lockCountdown) })
   if (waiting) return translate('auth.line.codeLocked', { time: formatLoginCountdown(lockCountdown) })
+  if (codeFailure === 'spent') return translate('auth.line.codeSpent')
   if (codeFailure === 'expired') return translate('auth.line.codeExpired')
   return translate('auth.line.codeSent', { email })
 }

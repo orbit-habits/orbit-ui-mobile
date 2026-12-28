@@ -4,8 +4,10 @@ import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import {
   STEP_UP_CODE_LENGTH,
+  classifyStepUpRefusal,
   extractBackendError,
   extractBackendErrorCode,
+  extractBackendErrorNumber,
   extractStepUpAttemptsRemaining,
   getFriendlyErrorMessage,
   getStepUpCooldownSeconds,
@@ -28,6 +30,7 @@ import {
   clearStepUpTiming,
   markStepUpAttemptFailed,
   markStepUpExhausted,
+  markStepUpLocked,
   markStepUpVerified,
   readStepUpTiming,
 } from '@/lib/step-up-storage'
@@ -120,6 +123,7 @@ function StepUpScreenContent() {
   const checking = displayPhase === 'checking'
   const exhausted = displayPhase === 'exhausted'
   const expired = displayPhase === 'expired'
+  const spent = displayPhase === 'spent'
   const success = displayPhase === 'deactivated'
   const formattedDeletionDate = scheduledDeletionAt
     ? displayDate(scheduledDeletionAt)
@@ -166,7 +170,10 @@ function StepUpScreenContent() {
       setPhase(getStepUpPhaseFromTiming(next, Date.now()))
       setNow(Date.now())
     } catch (caught: unknown) {
-      if (isCurrentRequest(generation, initiatingAccountId)) setRequestError(getFriendlyErrorMessage(caught, t, 'stepUp.requestError'))
+      if (!isCurrentRequest(generation, initiatingAccountId)) return
+      const retryAfterSeconds = extractBackendErrorNumber(caught, 'retryAfterSeconds')
+      if (record && extractBackendErrorCode(caught) === 'TOO_MANY_ATTEMPTS' && retryAfterSeconds !== undefined) await setLocked(record, retryAfterSeconds)
+      else setRequestError(getFriendlyErrorMessage(caught, t, 'stepUp.requestError'))
     } finally {
       if (isCurrentRequest(generation, initiatingAccountId)) setRequesting(false)
     }
@@ -216,25 +223,36 @@ function StepUpScreenContent() {
 
   async function handleConfirmationFailure(caught: unknown) {
     if (!operation || !record) return
-    const errorCode = extractBackendErrorCode(caught)
-    const remaining = extractStepUpAttemptsRemaining(extractBackendError(caught))
-    if (errorCode === 'TOO_MANY_ATTEMPTS') {
+    const outcome = classifyStepUpRefusal({
+      errorCode: extractBackendErrorCode(caught) ?? null,
+      remaining: extractStepUpAttemptsRemaining(extractBackendError(caught)),
+      attemptsLeft: extractBackendErrorNumber(caught, 'attemptsLeft') ?? null,
+      retryAfterSeconds: extractBackendErrorNumber(caught, 'retryAfterSeconds') ?? null,
+    })
+    if (outcome.kind === 'locked') {
+      await setLocked(record, outcome.retryAfterSeconds)
+      return
+    }
+    if (outcome.kind === 'legacy-locked') {
       await setExhausted(record)
       return
     }
-    if (errorCode === 'CODE_EXPIRED') {
-      setPhase('expired')
+    if (outcome.kind === 'expired' || outcome.kind === 'spent') {
+      setFieldError(null)
+      setPhase(outcome.kind)
       return
     }
-    if (errorCode !== 'INVALID_VERIFICATION_CODE') {
+    if (outcome.kind === 'unknown') {
       setFieldError(getFriendlyErrorMessage(caught, t, 'stepUp.genericError'))
       setPhase('challenge')
       return
     }
-    const next = operation === 'delete' && remaining === null
+    const { remaining } = outcome
+    const legacy = outcome.kind === 'legacy-wrong'
+    const next = legacy && operation === 'delete' && remaining === null
       ? await markStepUpAttemptFailed(record, accountId)
       : record
-    if (remaining === 0 || (operation === 'delete' && (next.failedAttempts ?? 0) >= 3)) {
+    if (legacy && (remaining === 0 || (operation === 'delete' && (next.failedAttempts ?? 0) >= 3))) {
       await setExhausted(next)
       return
     }
@@ -242,6 +260,11 @@ function StepUpScreenContent() {
     setAttemptsRemaining(remaining)
     setFieldError(t('stepUp.wrong'))
     setPhase('wrong')
+  }
+
+  async function setLocked(currentRecord: StepUpTimingRecord, retryAfterSeconds: number) {
+    setRecord(await markStepUpLocked(currentRecord, accountId, retryAfterSeconds))
+    setPhase('exhausted')
   }
 
   async function setExhausted(currentRecord: StepUpTimingRecord) {
@@ -276,11 +299,11 @@ function StepUpScreenContent() {
     )
   }
   if (exhausted) {
-    return <GuidedStepUp operation={operation} state={{ kind: 'exhausted', lockSeconds, backLabel: getBackLabel(returnDestination, t), onBack: leave }} />
+    return <GuidedStepUp operation={operation} state={{ kind: 'exhausted', lockSeconds, serverLock: record.lockedUntil !== undefined && record.lockedUntil > now, backLabel: getBackLabel(returnDestination, t), onBack: leave }} />
   }
   return (
     <GuidedStepUp operation={operation} state={{
-      kind: 'challenge', checking, code, cooldownSeconds, email, expired, otpError, requestError, requesting,
+      kind: 'challenge', checking, code, cooldownSeconds, email, expired, spent, otpError, requestError, requesting,
       codeFocusRequest: shortSubmits > 0 ? shortSubmits : undefined,
       onCancel: leave,
       onCodeChange: handleCodeChange,

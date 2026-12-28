@@ -24,13 +24,13 @@ describe('deriveLoginEmailSubmission', () => {
   it.each([3, 4])('locks after %s attempts and rounds remaining seconds up', (count) => {
     const attempts = new Map([['person@example.com', { count, expiresAt: 5_001 }]])
     expect(login.deriveLoginEmailSubmission('person@example.com', attempts, 1_000))
-      .toEqual({ status: 'locked', remainingSeconds: 5 })
+      .toEqual({ status: 'locked', remainingSeconds: 5, failure: 'locked' })
   })
 
   it('normalizes the address when looking up its lock without changing attempts', () => {
     const attempts = new Map([['person@example.com', { count: 3, expiresAt: 5_000 }]])
     expect(login.deriveLoginEmailSubmission(' Person@Example.com ', attempts, 1_000))
-      .toEqual({ status: 'locked', remainingSeconds: 4 })
+      .toEqual({ status: 'locked', remainingSeconds: 4, failure: 'locked' })
     expect([...attempts]).toEqual([['person@example.com', { count: 3, expiresAt: 5_000 }]])
   })
 

@@ -7,7 +7,7 @@ import type { NavigationProp, ParamListBase } from 'expo-router/react-navigation
 import { useTranslation } from 'react-i18next'
 import { API } from '@orbit/shared/api'
 import { ApiClientError, extractAuthBackendMessage, getAuthCallbackErrorKey, isValidEmail, resolveAuthLoginErrorKey,
-  deriveLoginEmailSubmission, recordLoginFailure, type LoginAttempts, type LoginCodeFailure, type PreAccountSignInMethod } from '@orbit/shared/utils'
+  deriveLoginEmailSubmission, recordLoginFailure, readLoginFailureFields, readLoginCodeBlock, type LoginAttempts, type LoginCodeFailure, type PreAccountSignInMethod } from '@orbit/shared/utils'
 import { LoginAttemptScope, readLoginEmailLink, type LoginAttempt, type LoginEmailLink } from '@orbit/shared/utils/login-attempt'
 import { useAuthStore, getSessionGeneration } from '@/stores/auth-store'
 import { capturePreAccountFinished } from '@/lib/posthog'
@@ -198,8 +198,10 @@ export function useLoginFlow(isAuthCallback = false) {
     return () => { active = false }
   }, [isAuthCallback, params.ref, params.returnUrl])
 
+  const waitsForLock = codeFailure === 'locked' || codeFailure === 'blocked'
+  const codeClosed = codeFailure === 'expired' || codeFailure === 'spent'
   useEffect(() => {
-    if (codeFailure !== 'locked') return
+    if (codeFailure !== 'locked' && codeFailure !== 'blocked') return
     if ((attempts.current.get(email.trim().toLowerCase())?.expiresAt ?? 0) <= Date.now()) return
     const timer = setInterval(() => {
       const until = attempts.current.get(email.trim().toLowerCase())?.expiresAt ?? 0
@@ -232,7 +234,7 @@ export function useLoginFlow(isAuthCallback = false) {
     }
     if (submission.status === 'locked') {
       setStep('code')
-      setCodeFailure('locked')
+      setCodeFailure(submission.failure)
       setLockCountdown(submission.remainingSeconds)
       setErrorKey(null)
       return
@@ -252,8 +254,21 @@ export function useLoginFlow(isAuthCallback = false) {
       setStep('code')
       setSuccessMessage(t('auth.codeSent'))
       entry.startResendCountdown()
-    } catch (error: unknown) { if (isCurrent() && !reportValidationFailure(error)) setErrorKey(resolveErrorKey(error, 'send')) }
+    } catch (error: unknown) { if (isCurrent() && !reportCodeBlock(error) && !reportValidationFailure(error)) setErrorKey(resolveErrorKey(error, 'send')) }
     finally { busy.current = false; setIsSubmitting(false) }
+  }
+
+  function reportCodeBlock(error: unknown): boolean {
+    const now = Date.now()
+    const block = readLoginCodeBlock(error, now)
+    if (!block) return false
+    attempts.current.set(email.trim().toLowerCase(), block)
+    entry.resetCodeDigits()
+    setStep('code')
+    setCodeFailure('blocked')
+    setLockCountdown(Math.max(0, Math.ceil((block.expiresAt - now) / 1000)))
+    setErrorKey(null)
+    return true
   }
 
   async function completeLogin(response: BackendLoginResponse, attemptId: string, attempt: LoginAttempt, method: PreAccountSignInMethod) {
@@ -308,20 +323,22 @@ export function useLoginFlow(isAuthCallback = false) {
 
     const key = resolveErrorKey(error)
     const address = email.trim().toLowerCase()
-    const next = recordLoginFailure(key, attempts.current.get(address), Date.now())
+    const next = recordLoginFailure(key, attempts.current.get(address), Date.now(), readLoginFailureFields(error))
     attempts.current.set(address, next.attempts)
     setCodeFailure(next.failure)
-    if (next.failure !== 'locked' && next.failure !== 'expired') setCodeFocusRequest((request) => request + 1)
-    setLockCountdown(next.failure === 'locked' ? Math.max(0, Math.ceil((next.attempts.expiresAt - Date.now()) / 1000)) : 0)
-    setErrorKey(next.failure === 'locked' ? null : key)
+    const lock = next.failure === 'locked' || next.failure === 'blocked'
+    const closed = next.failure === 'expired' || next.failure === 'spent'
+    if (!lock && !closed) setCodeFocusRequest((request) => request + 1)
+    setLockCountdown(lock ? Math.max(0, Math.ceil((next.attempts.expiresAt - Date.now()) / 1000)) : 0)
+    setErrorKey(lock || next.failure === 'spent' ? null : key)
   }
 
   async function verifyCode(codeOverride?: string) {
     const code = codeOverride ?? entry.codeDigits.join('')
-    if (busy.current || !isOnline || (codeFailure === 'locked' && lockCountdown > 0) || codeFailure === 'expired') return
+    if (busy.current || !isOnline || (waitsForLock && lockCountdown > 0) || codeClosed) return
     const submission = deriveLoginEmailSubmission(email, attempts.current, Date.now())
     if (submission.status === 'locked') {
-      setCodeFailure('locked')
+      setCodeFailure(submission.failure)
       setLockCountdown(submission.remainingSeconds)
       return
     }
@@ -361,7 +378,7 @@ export function useLoginFlow(isAuthCallback = false) {
 
   function handleTurnstileToken(token: string | null) {
     if (!onTurnstileToken(token)) return
-    if (token && step === 'code' && codeFailure !== 'locked' && codeFailure !== 'expired'
+    if (token && step === 'code' && !waitsForLock && !codeClosed
       && !isValidVerificationCode(entry.codeDigits.join(''))) setCodeFocusRequest((request) => request + 1)
     if (!token || !isOnline || !pendingAutoCode.current) return
     const pending = pendingAutoCode.current
@@ -380,7 +397,7 @@ export function useLoginFlow(isAuthCallback = false) {
   }
 
   async function resendCode() {
-    if (busy.current || !isOnline || (codeFailure === 'locked' && lockCountdown > 0) || (!entry.canResend && codeFailure !== 'expired')) return
+    if (busy.current || !isOnline || (waitsForLock && lockCountdown > 0) || (!entry.canResend && codeFailure !== 'expired')) return
     const protection = takeTurnstileToken()
     if (!protection) return
     attemptScope.invalidate()
@@ -400,7 +417,7 @@ export function useLoginFlow(isAuthCallback = false) {
       setCodeFailure(null)
       setSuccessMessage(t('auth.codeResent'))
       entry.startResendCountdown()
-    } catch (error: unknown) { if (isCurrent() && !reportValidationFailure(error)) setErrorKey(resolveErrorKey(error, 'send')) }
+    } catch (error: unknown) { if (isCurrent() && !reportCodeBlock(error) && !reportValidationFailure(error)) setErrorKey(resolveErrorKey(error, 'send')) }
     finally { busy.current = false; setIsSubmitting(false); setIsResending(false) }
   }
 

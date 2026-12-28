@@ -6,6 +6,7 @@ import { stepUpMessageResponseSchema } from '@orbit/shared/types/step-up'
 import {
   extractBackendError,
   extractBackendErrorCode,
+  extractBackendErrorNumber,
   extractBackendStatus,
   extractStepUpAttemptsRemaining,
   isApiKeyCreationChallengeRequired,
@@ -21,7 +22,7 @@ import {
 
 type ConfirmApiKeyChallengeResult =
   | { success: true }
-  | { success: false; errorCode: string | null; remaining: number | null }
+  | { success: false; errorCode: string | null; remaining: number | null; attemptsLeft: number | null; retryAfterSeconds: number | null }
 
 export type CreateApiKeyResult =
   | { success: true; response: ApiKeyCreateResponse }
@@ -96,6 +97,8 @@ export async function confirmApiKeyCreationChallenge(
         success: false,
         errorCode: extractBackendErrorCode(caught) ?? null,
         remaining: extractStepUpAttemptsRemaining(extractBackendError(caught)),
+        attemptsLeft: extractBackendErrorNumber(caught, 'attemptsLeft') ?? null,
+        retryAfterSeconds: extractBackendErrorNumber(caught, 'retryAfterSeconds') ?? null,
       }
     }
   })
