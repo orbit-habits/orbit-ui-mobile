@@ -239,10 +239,19 @@ appId: org.useorbit.app
     timeout: 60000
 - waitForAnimationToEnd:
     timeout: 10000
-- tapOn: "Back to Support"
-- extendedWaitUntil:
-    visible: "The list froze"
-    timeout: 30000
+- retry:
+    maxRetries: 2
+    commands:
+      - runFlow:
+          when:
+            visible: "Back to Support"
+          commands:
+            - waitForAnimationToEnd:
+                timeout: 10000
+            - tapOn: "Back to Support"
+      - extendedWaitUntil:
+          visible: "The list froze"
+          timeout: 30000
 - openLink: orbit://notifications
 - extendedWaitUntil:
     visible: "Alert options"
