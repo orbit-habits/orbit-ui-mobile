@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from 'react'
 import { Modal, StyleSheet, View } from 'react-native'
 import { TopInset } from '@/components/kit/top-inset'
+import { EdgeSwipeBack } from '@/components/navigation/edge-swipe-back'
 import { SceneHost } from '@/components/scene'
 import { useFlowWindow } from '@/components/ui/flow-window'
 import { OrbitOverlayLayer } from '@/components/ui/orbit-overlay-layer'
@@ -35,7 +36,7 @@ export function MomentOverlay({ visible = true, onDismissed, label, hint, testID
   if (flowWindow) return <OrbitOverlayLayer>{body}</OrbitOverlayLayer>
   return (
     <Modal visible={visible} onDismiss={onDismissed} animationType={reducedMotion ? 'none' : 'fade'} statusBarTranslucent onRequestClose={() => closeOnBack(onClose)}>
-      <SceneHost playing={visible}><OrbitOverlayLayer>{body}</OrbitOverlayLayer></SceneHost>
+      <EdgeSwipeBack onBack={onClose}><SceneHost playing={visible}><OrbitOverlayLayer>{body}</OrbitOverlayLayer></SceneHost></EdgeSwipeBack>
     </Modal>
   )
 }

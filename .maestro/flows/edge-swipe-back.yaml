@@ -1,0 +1,162 @@
+# Ticket 3198: on iPhone a swipe from the left edge does what the back arrow of the page in view does, one step each time.
+# A day of the Calendar, the time zones of Settings, the keys of the Orbit settings, step 2 of Create, Edit habit and the conversation over Today
+# live inside a route or in a window of their own, so the native swipe of the stack missed them. Android takes the same steps with its back gesture.
+# Each text selector holds the English and the Portuguese text.
+appId: org.useorbit.app
+tags:
+  - regression-ios
+---
+- runScript:
+    file: parts/seed-edit-habit.js
+    env:
+      TITLE: Read pages
+      GOAL: Run 100 km
+- runScript: parts/day-and-zone.js
+- runFlow: parts/sign-in.yaml
+# A day of the Calendar returns to its month.
+- tapOn: "Calendar|Calendário"
+- extendedWaitUntil:
+    visible: "Month|Mês"
+    timeout: 30000
+- tapOn: "Month|Mês"
+- waitForAnimationToEnd
+- tapOn: "${output.weekday}, ${output.month} ${output.day},.*"
+- extendedWaitUntil:
+    visible: "Go back|Voltar"
+    timeout: 20000
+- runFlow: parts/step-back.yaml
+- extendedWaitUntil:
+    visible: "Next month|Próximo mês"
+    timeout: 10000
+- assertVisible: "${output.weekday}, ${output.month} ${output.day},.*"
+- assertNotVisible: "Go back|Voltar"
+# A press in the band of the swipe still reaches the arrow under it.
+- tapOn: "${output.weekday}, ${output.month} ${output.day},.*"
+- extendedWaitUntil:
+    visible: "Go back|Voltar"
+    timeout: 20000
+- tapOn:
+    point: "4%,8%"
+- extendedWaitUntil:
+    visible: "Next month|Próximo mês"
+    timeout: 10000
+# The open time zones of Settings close, and Settings stays with its sentence.
+- tapOn: "Profile|Perfil"
+- tapOn: "Preferences|Preferências"
+- extendedWaitUntil:
+    visible: "Back to Profile|Voltar para Perfil"
+    timeout: 20000
+- tapOn: "(Change|Mudar): ${output.zone}"
+- extendedWaitUntil:
+    visible:
+      id: "desk"
+    timeout: 10000
+- runFlow: parts/step-back.yaml
+- extendedWaitUntil:
+    notVisible:
+      id: "desk"
+    timeout: 10000
+- assertVisible: "Back to Profile|Voltar para Perfil"
+- assertVisible: "(Change|Mudar): ${output.zone}"
+# With nothing open on it, Settings itself goes back to Profile.
+- runFlow: parts/step-back.yaml
+- extendedWaitUntil:
+    notVisible: "Back to Profile|Voltar para Perfil"
+    timeout: 10000
+- assertVisible: "Preferences|Preferências"
+# The keys page inside the Orbit settings goes back one level, to the Orbit settings.
+- tapOn: "Orbit"
+- extendedWaitUntil:
+    visible: "Back to Profile|Voltar para Perfil"
+    timeout: 20000
+- scrollUntilVisible:
+    element: "(Change|Mudar): .*API.*"
+    timeout: 20000
+- tapOn: "(Change|Mudar): .*API.*"
+- extendedWaitUntil:
+    notVisible: "Back to Profile|Voltar para Perfil"
+    timeout: 10000
+- runFlow: parts/step-back.yaml
+- extendedWaitUntil:
+    visible: "(Change|Mudar): .*API.*"
+    timeout: 10000
+- assertVisible: "Back to Profile|Voltar para Perfil"
+- runFlow: parts/step-back.yaml
+- extendedWaitUntil:
+    notVisible: "Back to Profile|Voltar para Perfil"
+    timeout: 10000
+# Rename opens in a window of its own and closes with one swipe. On Android its keyboard takes the first back.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: "Account|Conta"
+      - tapOn: ".*Edit name.*|.*Editar nome.*"
+      - extendedWaitUntil:
+          visible: "Save|Salvar"
+          timeout: 20000
+      - runFlow: parts/step-back.yaml
+      - extendedWaitUntil:
+          notVisible: "Save|Salvar"
+          timeout: 10000
+      - assertVisible: ".*Edit name.*|.*Editar nome.*"
+      - runFlow: parts/step-back.yaml
+# Step 2 of Create shows step 1, with no question about the draft.
+- tapOn: "Today|Hoje"
+- runFlow: parts/open-create.yaml
+- tapOn:
+    id: "input-control"
+- inputText: Stretch
+- tapOn: "Continue|Continuar"
+- extendedWaitUntil:
+    visible: "Step 2 of .*|Passo 2 de .*"
+    timeout: 20000
+- runFlow: parts/step-back.yaml
+- extendedWaitUntil:
+    visible: "Step 1 of .*|Passo 1 de .*"
+    timeout: 10000
+- assertNotVisible: "Discard changes.*|Descartar alterações.*"
+- tapOn: "Close|Fechar"
+- tapOn: "Discard changes|Descartar alterações"
+- extendedWaitUntil:
+    notVisible: "Step 1 of .*|Passo 1 de .*"
+    timeout: 10000
+# Edit habit closes to the page of the habit, not two levels.
+- openLink: orbit://habits/${output.habitId}
+- extendedWaitUntil:
+    visible: "Edit habit|Editar hábito"
+    timeout: 60000
+- tapOn: "Edit habit|Editar hábito"
+- extendedWaitUntil:
+    visible: "Save|Salvar"
+    timeout: 30000
+- runFlow: parts/step-back.yaml
+- extendedWaitUntil:
+    notVisible: "Save|Salvar"
+    timeout: 10000
+- assertVisible: "Edit habit|Editar hábito"
+# The page of the habit is a route, and its own swipe still returns to Today.
+- runFlow: parts/step-back.yaml
+- extendedWaitUntil:
+    visible:
+      id: "today-date-row"
+    timeout: 10000
+# The conversation over Today closes and gives Today back. On Android its keyboard takes the first back.
+- tapOn:
+    id: "conversation-entry-button"
+- extendedWaitUntil:
+    visible: "Close conversation|Fechar conversa"
+    timeout: 20000
+- runFlow: parts/step-back.yaml
+- runFlow:
+    when:
+      platform: Android
+      visible: "Close conversation|Fechar conversa"
+    commands:
+      - back
+- extendedWaitUntil:
+    notVisible: "Close conversation|Fechar conversa"
+    timeout: 10000
+- assertVisible:
+    id: "today-date-row"
+- takeScreenshot: edge-swipe-back

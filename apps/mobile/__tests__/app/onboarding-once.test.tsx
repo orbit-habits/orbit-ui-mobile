@@ -128,7 +128,6 @@ vi.mock('@/lib/back-navigation', () => ({
   dismissOrFallback: vi.fn(),
   getAndroidBackFallbackRoute: () => null,
 }))
-vi.mock('@/lib/overlay-stack', () => ({ dismissTopOverlay: () => false }))
 vi.mock('@/lib/upgrade-route', () => ({ buildUpgradeHref: () => '/upgrade' }))
 vi.mock('@/stores/referral-prompt-store', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/stores/referral-prompt-store')>()),

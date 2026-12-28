@@ -10,6 +10,21 @@ interface OverlayEntry {
 }
 
 const overlayStack: OverlayEntry[] = []
+const listeners = new Set<() => void>()
+
+function notify(): void {
+  for (const listener of listeners) listener()
+}
+
+/** Calls `listener` each time a layer opens or closes. Gives the function that stops it. */
+export function subscribeOverlayStack(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
+}
+
+export function hasOpenOverlay(): boolean {
+  return overlayStack.length > 0
+}
 
 function getOverlayIndex(id: string): number {
   return overlayStack.findIndex((entry) => entry.id === id)
@@ -23,12 +38,14 @@ export function registerOverlay(entry: OverlayEntry): void {
   }
 
   overlayStack.push(entry)
+  notify()
 }
 
 export function unregisterOverlay(id: string): void {
   const index = getOverlayIndex(id)
   if (index >= 0) {
     overlayStack.splice(index, 1)
+    notify()
   }
 }
 

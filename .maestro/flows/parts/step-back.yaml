@@ -1,0 +1,16 @@
+# One step back as a person takes it with one hand: the swipe from the left edge on iPhone, the back gesture on Android.
+appId: org.useorbit.app
+---
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - swipe:
+          start: "1%,30%"
+          end: "85%,30%"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - back
+- waitForAnimationToEnd
