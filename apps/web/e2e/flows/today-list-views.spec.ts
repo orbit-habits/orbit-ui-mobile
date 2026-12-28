@@ -39,6 +39,13 @@ for (const language of ['en', 'pt-BR'] as const) {
         await expect(rows.getByText(shown, { exact: true })).toBeVisible()
         await expect(rows.getByText(hidden, { exact: true })).toHaveCount(0)
         expect(errors).toEqual([])
+
+        // WHY: a person goes back to Today and opens the view again, so the list renders with its engine already loaded and must log no use() error either. https://react.dev/warnings/conditional-use-of-use
+        await page.getByRole('radio', { name: words.habits.viewToday, exact: true }).click()
+        await expect(page.getByRole('radio', { name: words.habits.viewToday, exact: true })).toHaveAttribute('aria-checked', 'true')
+        await page.getByRole('radio', { name: label, exact: true }).click()
+        await expect(rows.getByText(shown, { exact: true })).toBeVisible()
+        expect(errors).toEqual([])
       })
     }
   })
