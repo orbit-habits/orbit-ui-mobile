@@ -921,20 +921,23 @@ p.k-note, .k-note > .k-note-words { padding-block: 12px; }
 /* WHY: the ring of the day and the ring of a habit are drawn for a window of 1280. A narrower window moves the ring of the day to the margin, so the words keep their size. */
 @media (min-width: 1024px) and (max-width: 1279px) {
   .k-dial, .k-load-day[data-for="wide"] { zoom: .86; }
-  .k-dial .k-moons { left: -86px; }
-  .k-dial .k-way { left: -86px; }
-  .k-dial .k-hub { left: 286px; }
+  .k-dial .k-moons { left: -100px; }
+  .k-dial .k-way { left: -100px; }
+  .k-dial .k-hub { left: 272px; }
   .k-dial .k-moon { right: 8px; }
-  .k-load-day[data-for="wide"] { margin-inline-start: -122px; }
-  .k-load-hub { left: 215px; }
+  .k-load-day[data-for="wide"] { margin-inline-start: -136px; }
+  .k-load-hub { left: 203px; }
   .k-load-sky { --z: .86; }
 }
-/* WHY: from 1024 to 1439 the name of the habit in front has at least 240 and letters of 28, so a name of 30 letters shows whole in 2 lines. The check moves into the free paper at its right and stays near the name. */
+/* WHY: from 1024 to 1439 the name of the habit in front has at least 260 and letters of 28, so a name of 30 letters shows whole in 2 lines, with room for a font that draws a few pixels wider. The check moves into the free paper at its right and stays near the name. */
 @media (min-width: 1024px) and (max-width: 1439px) {
+  .k-dial .k-moon .k-in { width: calc(100% - var(--front) - 60px); }
+  .k-dial .k-moon.k-child .k-in { width: calc(100% - var(--front) - 100px); }
+  .k-dial .k-moon.k-on .k-check { width: 60px; }
   .k-dial .k-moon.k-on .k-txt b { font-size: 28px; }
-  .k-dial .k-moon.k-on .k-open { gap: 6px; }
+  .k-dial .k-moon.k-on .k-open { gap: 6px; padding-inline-end: 8px; }
 }
-@media (min-width: 1280px) and (max-width: 1439px) { .k-dial .k-moon { right: 54px; } }
+@media (min-width: 1280px) and (max-width: 1439px) { .k-dial .k-moon { right: 30px; } }
 /* WHY: the words of a moment take at most 52% of a narrow window, so they get taller. When the height is not enough, the title gets smaller first, and then the words scroll. */
 @media (min-width: 1024px) and (max-width: 1365px) and (max-height: 899px) {
   .k-screen[data-screen="moment"] .k-big { font-size: clamp(var(--title-min, 20px), min(calc(100cqi / var(--title-ratio)), calc(100dvh / 15)), max(var(--title-max), 72px)); }

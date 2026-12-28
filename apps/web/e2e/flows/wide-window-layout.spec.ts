@@ -79,7 +79,7 @@ for (const language of ['en', 'pt-BR'] as const) {
           const where = `"${title}" at ${width}x${height}`
           expect(name.cut, `${where}: the name is whole`).toBe(false)
           expect(name.lines, `${where}: the name takes at most 2 lines`).toBeLessThanOrEqual(2)
-          expect(name.width, `${where}: the name has at least 240`).toBeGreaterThanOrEqual(239.5)
+          expect(name.width, `${where}: the name has at least 260`).toBeGreaterThanOrEqual(259.5)
           expect(name.size, `${where}: letters of 28`).toBe(28)
           expect(touches(name.box, name.check), `${where}: the name touches its check`).toBe(false)
           if (name.acts) expect(touches(name.box, name.acts), `${where}: the name touches its buttons`).toBe(false)
