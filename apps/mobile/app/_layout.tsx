@@ -77,6 +77,7 @@ import { SceneHost } from '@/components/scene'
 import { CreateButton } from '@/components/navigation/create-button'
 import { useTranslation } from 'react-i18next'
 import { OverlayLayer } from '@/components/global-overlays'
+import { SkipQuestionHost } from '@/components/habits/skip-question-sheet'
 import * as Sentry from '@sentry/react-native'
 import { useOfflineNoticeContent } from '@/components/offline-notice'
 import { CelebrationPanel } from '@/components/gamification/celebration-panel'
@@ -443,6 +444,7 @@ function GlobalOverlays({
   ])
 
   return (
+    <>
     <OverlayLayer
       onboardingCovered={pathname === '/terms' || pathname === '/privacy'}
       signedIn={signedIn}
@@ -452,6 +454,8 @@ function GlobalOverlays({
       pendingProLoaded={pendingPro !== undefined}
       onboardingActions={liveOnboardingActions}
     />
+    {signedIn ? <SkipQuestionHost /> : null}
+    </>
   )
 }
 

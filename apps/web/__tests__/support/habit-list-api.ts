@@ -10,6 +10,7 @@ import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { throughBffRoute } from '@/__tests__/support/bff-route-fetch'
 import { TodayProvider } from '@/app/(app)/today-provider'
 import { HabitList, type HabitListHandle, type HabitListProps } from '@/components/habits/habit-list'
+import { SkipQuestionHost } from '@/components/habits/skip-question-host'
 import { AppToastHost } from '@/components/ui/app-toast-host'
 import { createQueryClient } from '@/lib/query-client'
 import { useAppToastStore } from '@/stores/app-toast-store'
@@ -147,7 +148,7 @@ export async function renderHabitList(props: Partial<HabitListProps> = {}, optio
   const ref = createRef<HabitListHandle>()
   const today = formatAPIDate(new Date())
   const filters = props.filters ?? { dateFrom: today, dateTo: today, includeOverdue: true }
-  const tree = (nextProps: Partial<HabitListProps>, extra = options.extra) => React.createElement(QueryClientProvider, { client }, React.createElement(TodayProvider, null, React.createElement(HabitList, { ref, filters, view: 'all', ...nextProps }), React.createElement(AppToastHost), extra))
+  const tree = (nextProps: Partial<HabitListProps>, extra = options.extra) => React.createElement(QueryClientProvider, { client }, React.createElement(TodayProvider, null, React.createElement(HabitList, { ref, filters, view: 'all', ...nextProps }), React.createElement(SkipQuestionHost), React.createElement(AppToastHost), extra))
   const view = render(tree(props))
   mounted.push({ view, client })
   await waitFor(() => expect(view.container.querySelector('[data-habit-list], [data-scene="dial"]')).not.toBeNull())

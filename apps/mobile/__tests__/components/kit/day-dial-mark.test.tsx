@@ -16,8 +16,8 @@ const moonOf = (root: ReactTestInstance, id: string) => root.findAll((node) => n
 
 const day: DialHabit[] = [
   { id: 'home', emoji: '🏠', title: 'House', done: false, expanded: true, parts: { done: 0, total: 2, label: '0 of 2' } },
-  { id: 'dishes', emoji: '🍽️', title: 'Dishes', done: false, child: true },
-  { id: 'lunch', emoji: '', title: 'Lunch', done: false, child: true },
+  { id: 'dishes', emoji: '🍽️', title: 'Dishes', done: false, depth: 1 },
+  { id: 'lunch', emoji: '', title: 'Lunch', done: false, depth: 1 },
   { id: 'charger', emoji: '', title: 'charger', done: false },
   { id: 'step', emoji: '', title: 'First step', done: false, step: true },
 ]

@@ -9,7 +9,8 @@ export interface SceneState {
 
 const NOTHING: SceneState = { live: false, onCreate: false }
 let state = NOTHING
-let cheer: (() => void) | null = null
+interface OrbitMoods { cheer: () => void; sigh: () => void }
+let moods: OrbitMoods | null = null
 const listeners = new Set<() => void>()
 
 /** The scene on the screen tells its state here, so that the bar and the parts of the screen can follow it. */
@@ -20,13 +21,18 @@ export function publishScene(next: Partial<SceneState>) {
   for (const listener of listeners) listener()
 }
 
-export function publishCheer(next: (() => void) | null) {
-  cheer = next
+export function publishMoods(next: OrbitMoods | null) {
+  moods = next
 }
 
 /** Orbit jumps when a person does something good. It does nothing when no scene runs. */
 export function cheerOrbit() {
-  cheer?.()
+  moods?.cheer()
+}
+
+/** Orbit is sad with a person who logs a slip. It does nothing when no scene runs. */
+export function sighOrbit() {
+  moods?.sigh()
 }
 
 function subscribe(listener: () => void) {

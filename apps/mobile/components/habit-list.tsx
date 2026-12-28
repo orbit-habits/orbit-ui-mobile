@@ -11,6 +11,7 @@ import { asNextOccurrence,canSkipHabitOnDate,createAllViewNextDateReader,compute
 import { SceneSlot } from '@/components/kit/scene-slot'
 import { Caption } from '@/components/kit/words'
 import { TodayDial } from '@/components/today/today-dial'
+import type { SkipChoice } from '@orbit/shared/hooks'
 import type { NormalizedHabit,HabitsFilter,BulkMoveHabitParentResult } from '@orbit/shared/types/habit'
 import type { TodayLayout } from '@orbit/shared/stores'
 import { useUIStore } from '@/stores/ui-store'
@@ -68,7 +69,7 @@ export interface HabitListProps {
 
 export interface RowActionHandlers {
   toggle: (habit: NormalizedHabit, intent: 'log' | 'unlog') => Promise<void>
-  skip: (habit: NormalizedHabit) => Promise<void>
+  skip: (habit: NormalizedHabit, onStart?: (choice: SkipChoice) => void) => Promise<void>
   reschedule: (habit: NormalizedHabit) => void
   expand: (habitId: string) => void
   delete: (habitId: string) => void
@@ -115,7 +116,7 @@ function ActionRow({
     return {
       onLog: () => handlersRef.current.toggle(latestRef.current.habit, 'log'),
       onUnlog: () => handlersRef.current.toggle(latestRef.current.habit, 'unlog'),
-      onSkip: canSkip && !habit.isGeneral ? () => handlersRef.current.skip(latestRef.current.habit) : undefined,
+      onSkip: canSkip && !habit.isGeneral ? (onStart?: (choice: SkipChoice) => void) => handlersRef.current.skip(latestRef.current.habit, onStart) : undefined,
       onReschedule: canReschedule
         ? () => handlersRef.current.reschedule(latestRef.current.habit)
         : undefined,
@@ -140,7 +141,7 @@ function ActionRow({
   const { t } = useTranslation()
   const shown = useMemo(() => waitsForNextDate ? asNextOccurrence(habit) : habit, [waitsForNextDate, habit])
   const nextDate = waitsForNextDate ? { completionReadOnly: true, completionReason: t('habits.todayBoundary.doneToday') } : null
-  return <HabitRow {...rowProps} {...nextDate} habit={shown} actions={actions} fillsCheckAtPress leavesAtSkip />
+  return <HabitRow {...rowProps} {...nextDate} habit={shown} actions={actions} fillsCheckAtPress leavesAtSkip={!rowProps.hasChildren} />
 }
 
 type CollapseState = ReturnType<typeof useHabitListCollapseState>

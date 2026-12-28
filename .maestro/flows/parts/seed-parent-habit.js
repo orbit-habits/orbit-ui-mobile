@@ -1,4 +1,4 @@
-// Gives the signed-out test account the habit PARENT with the sub-habit CHILD, and the habit PLAIN with none, all due today. API, EMAIL and CODE come from `factory/app.mjs`.
+// Gives the signed-out test account the habit PARENT with the sub-habit CHILD, and the habit PLAIN with none, all due today. With INNER set, CHILD holds the sub-habit INNER, and PARENT also holds OTHER. API, EMAIL and CODE come from `factory/app.mjs`.
 const headers = { 'Content-Type': 'application/json' }
 const call = (path, body, token) => http.post(`${API}/api/${path}`, {
   headers: token ? { ...headers, Authorization: `Bearer ${token}` } : headers,
@@ -36,5 +36,9 @@ const now = new Date()
 const dueDate = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, '0')).join('-')
 const daily = { frequencyUnit: 'Day', frequencyQuantity: 1, dueDate }
 const parent = json(send('habits', { title: PARENT, ...daily }, token).body)
-send(`habits/${parent.id}/sub-habits`, { title: CHILD, dueDate }, token)
+const child = json(send(`habits/${parent.id}/sub-habits`, { title: CHILD, dueDate }, token).body)
+if (typeof INNER !== 'undefined') {
+  send(`habits/${child.id}/sub-habits`, { title: INNER, dueDate }, token)
+  send(`habits/${parent.id}/sub-habits`, { title: OTHER, dueDate }, token)
+}
 if (typeof PLAIN !== 'undefined') send('habits', { title: PLAIN, ...daily }, token)

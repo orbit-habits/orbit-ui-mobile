@@ -557,6 +557,19 @@ const done = (sky, { fy = 0.9, size = 1.5, inks = INKS.green } = {}) => (s) => {
     shadow.lay(home[0], c[1], p.at[1] - c[1]);
   };
 };
+/** Orbit is sorry with a person after a slip: it sits low, its ring hangs, it looks down and breathes out slowly. */
+const sorry = (sky, { fy = 0.88, size = 1.5 } = {}) => (s) => {
+  const o = s.orbit();
+  const shadow = s.ground(size * 1.6);
+  return (t) => {
+    const c = s.at(sky, 0.5, fy);
+    s.fit(sky, c, size * 3.6, size * 2.4);
+    const m = loopOf(t, 7);
+    const up = ease.inOut(span(m, 4.4, 4.9)) * (1 - ease.inOut(span(m, 6, 6.6)));
+    s.act(o, { at: c, size, seat: true, sad: 1 - 0.2 * up, squash: 0.99 + 0.025 * Math.sin(t * 1.4), tilt: 0.03 * Math.sin(t * 0.9), lean: 0.03 * Math.sin(t * 0.7), glance: [0.6 * Math.sin(t * 0.5), 1.4 * up], curious: 0.3, blink: idle(t, 3.6) });
+    shadow.lay(c[0], c[1], 0);
+  };
+};
 /** The things of the tiles: each tile of a question holds one habit, and Orbit jumps from tile to tile. */
 const tiles = (query, names, { size = 0.62, thing = 1.35, fy = 0.44, half = 0.5 } = {}) => (s) => {
   const list = names.map((n) => s.prop(n));
@@ -621,6 +634,6 @@ const define = (name, make) => (...args) => {
   act.needs = [...new Set(needs(NEEDS[name]?.(...args) ?? []))];
   return act;
 };
-const ACTS = { perch, guide, prize, onTitle, walk, dial, center, home, things, system, hello, line, lift, beside, alarm, mail, present, cup, frost, chain, nap, busy, tumble, search, split, flag, stairs, done, tiles, device, goalFlag, thing, both, frozen };
+const ACTS = { perch, guide, prize, onTitle, walk, dial, center, home, things, system, hello, line, lift, beside, alarm, mail, present, cup, frost, chain, nap, busy, tumble, search, split, flag, stairs, done, sorry, tiles, device, goalFlag, thing, both, frozen };
 /** Every act by name: `acts.perch("title", { looks: [...] })`. */
 export const acts = Object.fromEntries(Object.entries(ACTS).map(([name, make]) => [name, define(name, make)]));

@@ -276,8 +276,8 @@ export interface DialFact {
 /** One place of the day: what the turn needs to know about each habit, however many the day has. */
 export interface DialMoon {
   id: string
-  /** A sub-habit stands on the inner orbit. */
-  child?: boolean
+  /** How many habits this one stands inside. Each level has its own orbit, and 0 is the ring of the day. */
+  depth?: number
   /** A step to take and not a habit: a point in place of the emoji. */
   step?: boolean
 }
@@ -360,6 +360,8 @@ export interface TopBarProps {
   views?: React.ReactNode
   /** One short line in place of the views, such as the count of a selection. */
   title?: string
+  /** The name of the page, which shows here once the big title went under the bar. See `PassedName`. */
+  name?: React.ReactNode
   tools?: React.ReactNode
 }
 

@@ -1,3 +1,5 @@
+import { titleLineRatio } from './title-fit'
+
 /** The geometry of the day: the habits stand on a ring round Orbit, and the habit in front is at the height of Orbit. */
 
 export type DialLayout = 'phone' | 'small' | 'wide'
@@ -14,11 +16,37 @@ const RINGS: Readonly<Record<DialLayout, DialRing>> = {
   small: { radius: PHONE_RADIUS, x: 116 - PHONE_RADIUS, steps: [92, 54, 46] },
   wide: { radius: 262, x: 372, steps: [104, 66, 54] },
 }
-/** The sub-habits stand on an inner orbit, this far inside the one of the day. */
-export const DIAL_INNER = 40
+const LEVELS: Readonly<Record<DialLayout, readonly number[]>> = {
+  phone: [0, 34, 58, 76, 88],
+  small: [0, 28, 48, 63, 75],
+  wide: [0, 40, 80, 116, 148],
+}
 const TOP_ROOM = 170
 
 export interface DialPlace { x: number; y: number; hidden: boolean }
+
+/** How many habits the one at `index` stands inside. */
+export type DialDepths = (index: number) => number
+
+/** The distance between the orbit of this level and the ring of the day. */
+export function dialInset(depth: number, layout: DialLayout): number {
+  const levels = LEVELS[layout]
+  return levels[Math.min(depth, levels.length - 1)]!
+}
+
+const TITLE_LEAST = 16
+const LOOSER = 0.01
+
+/** The width of the longest word of a name for each pixel of its size. That word stays whole, so it sets how large the name of the habit in front can be. */
+export function dialWordRatio(title: string): number {
+  const widths = title.split(/\s+/).map((word) => titleLineRatio(word) + [...word].length * LOOSER)
+  return Math.round(Math.max(0.1, ...widths) * 1000) / 1000
+}
+
+/** The size of the name of the habit in front: `size`, or less when its longest word does not fit in `room`. */
+export function dialTitleSize(title: string, size: number, room: number): number {
+  return Math.max(TITLE_LEAST, Math.min(size, Math.floor(room / dialWordRatio(title))))
+}
 
 /** The habits that stand on the ring: the one in front and this many on each side. The others are not drawn. */
 export const DIAL_REACH = 9
@@ -78,31 +106,33 @@ export function dialSeen(y: number, [above, below]: readonly [number, number], l
 
 const across = (y: number, { radius, x }: DialRing) => x + Math.sqrt(radius * radius - Math.min(y * y, radius * radius))
 
-/** The distance from the left edge where the habit at the height `y` stands. */
+/** The distance from the left edge where a habit of the day at the height `y` stands. */
 export function dialAcross(y: number, layout: DialLayout, ring = RINGS[layout]): number {
   return across(y, ring)
 }
 
 /** Whether a small screen has open sub-habits among the habits that are drawn. */
-export function dialTight(isPart: (index: number) => boolean, layout: DialLayout, { from, to }: DialSpan): boolean {
-  for (let index = from; layout === 'small' && index <= to; index += 1) if (isPart(index)) return true
+export function dialTight(depthOf: DialDepths, layout: DialLayout, { from, to }: DialSpan): boolean {
+  for (let index = from; layout === 'small' && index <= to; index += 1) if (depthOf(index) > 0) return true
   return false
 }
 
 /**
  * The place of each drawn habit when the one at `front` is in front, from `span.from` to `span.to`.
- * `isPart` says which ones are open sub-habits. The cost follows the span and never the length of the day.
+ * The open sub-habits of one habit stand close together, and the habit after them has more room, so that the end of a group shows.
+ * The cost follows the span and never the length of the day.
  */
-export function dialPlaces(isPart: (index: number) => boolean, front: number, layout: DialLayout, span: DialSpan, ring = RINGS[layout]): DialPlace[] {
+export function dialPlaces(depthOf: DialDepths, front: number, layout: DialLayout, span: DialSpan, ring = RINGS[layout]): DialPlace[] {
   const [near, far, close] = ring.steps
-  const edges = dialEdges(layout, dialTight(isPart, layout, span), ring)
+  const edges = dialEdges(layout, dialTight(depthOf, layout, span), ring)
+  const inGroup = (above: number) => depthOf(above) > 0 && depthOf(above + 1) >= depthOf(above)
   const at = (y: number): DialPlace => ({ x: Math.round(across(y, ring) * 10) / 10, y, hidden: dialSeen(y, edges, layout) === 0 })
   const places: DialPlace[] = []
   if (front >= span.from && front <= span.to) places[front - span.from] = at(0)
   for (const step of [1, -1]) {
     let y = 0
     for (let index = front + step; index >= span.from && index <= span.to; index += step) {
-      y += index === front + step ? near : isPart(index) && isPart(index - step) ? close : far
+      y += index === front + step ? near : inGroup(Math.min(index, index - step)) ? close : far
       places[index - span.from] = at(step * y)
     }
   }
@@ -128,13 +158,13 @@ export function dialLift(places: readonly DialPlace[], layout: DialLayout, isSte
 export interface DialSeat { y: number; across: number; seen: number }
 
 /** The seats of the first paint, before the screen is measured. The dial moves nothing when its script takes over. */
-export function dialSeats(isPart: (index: number) => boolean, isStep: (index: number) => boolean, front: number, layout: DialLayout, span: DialSpan): DialSeat[] {
-  const places = dialPlaces(isPart, front, layout, span)
+export function dialSeats(depthOf: DialDepths, isStep: (index: number) => boolean, front: number, layout: DialLayout, span: DialSpan): DialSeat[] {
+  const places = dialPlaces(depthOf, front, layout, span)
   const lift = dialLift(places, layout, isStep, front, span.from)
-  const edges = dialEdges(layout, dialTight(isPart, layout, span))
+  const edges = dialEdges(layout, dialTight(depthOf, layout, span))
   return places.map(({ y }, at) => ({
     y: y - lift,
-    across: Math.round((dialAcross(y, layout) + (isPart(span.from + at) ? DIAL_INNER : 0)) * 100) / 100,
+    across: Math.round((dialAcross(y, layout) + dialInset(depthOf(span.from + at), layout)) * 100) / 100,
     seen: Math.round(dialSeen(y, edges, layout) * 1000) / 1000,
   }))
 }
@@ -147,35 +177,62 @@ export function dialRingPath(layout: DialLayout, ring = RINGS[layout]): string {
   return `M${x} ${-end}A${ring.radius} ${ring.radius} 0 0 1 ${x} ${end}`
 }
 
-/** The inner orbits: each one leaves its habit and goes through its open sub-habits. `places` start at the habit `from`. */
-export function dialInnerPath(isPart: (index: number) => boolean, places: readonly DialPlace[], front: number, layout: DialLayout, from = 0, { radius } = RINGS[layout]): string {
-  const to = from + places.length - 1
-  const paths: string[] = []
-  for (let index = Math.max(from, 1); index <= to; index += 1) {
-    if (!isPart(index) || (index > from && isPart(index - 1))) continue
-    let last = index
-    while (last < to && isPart(last + 1)) last += 1
-    const seen = places.slice(index - from, last - from + 1).filter((place) => !place.hidden)
-    if (seen.length === 0) continue
-    const [first, end, home] = [seen[0]!, seen.at(-1)!, places[index - 1 - from]]
-    const start = home === undefined || home.hidden ? `M${first.x + DIAL_INNER} ${first.y}` : innerStart(home, first, index - 1 === front)
-    paths.push(`${start}A${radius} ${radius} 0 0 1 ${end.x + DIAL_INNER} ${end.y}`)
+/** The open sub-habits of the habit at `home`. `first` and `last` are the ends of its own level, and a deeper group can stand between them. */
+export interface DialGroup { home: number; first: number; last: number; depth: number }
+
+/** The groups that touch the drawn habits. It reads past the span only to the ends of the habit of the day that is open there. */
+export function dialGroups(depthOf: DialDepths, count: number, { from, to }: DialSpan): DialGroup[] {
+  let [start, end] = [from, to]
+  while (start > 0 && depthOf(start) > 0) start -= 1
+  while (end < count - 1 && depthOf(end + 1) > 0) end += 1
+  const groups: DialGroup[] = []
+  const open = new Map<number, DialGroup>()
+  for (let index = start; index <= end; index += 1) {
+    const depth = depthOf(index)
+    for (const level of [...open.keys()]) if (level > depth) open.delete(level)
+    if (depth === 0) continue
+    let group = open.get(depth)
+    if (!group) {
+      group = { home: index - 1, first: index, last: index, depth }
+      open.set(depth, group)
+      groups.push(group)
+    }
+    group.last = index
   }
-  return paths.join('')
+  return groups.filter((group) => group.home <= to && group.last >= from)
 }
 
-function innerStart(home: DialPlace, first: DialPlace, inFront: boolean): string {
-  const from = home.y + (inFront ? 34 : 18)
-  const inner = first.x + DIAL_INNER
-  return `M${home.x + 6} ${from}C${home.x + 12} ${from + (first.y - from) * 0.5} ${inner} ${from + (first.y - from) * 0.3} ${inner} ${first.y}`
+/** How far below the middle of a habit the line to its sub-habits starts: past the small point of a sub-habit, or past the object. */
+export const dialLeave = (depth: number) => (depth > 0 ? 11 : 18)
+export const DIAL_LEAVE_FRONT = 34
+
+/** The orbit of each open group: it leaves its habit and goes through the sub-habits of that habit, also past a deeper group. `places` start at the habit `span.from`. */
+export function dialInnerPath(depthOf: DialDepths, count: number, places: readonly DialPlace[], front: number, layout: DialLayout, span: DialSpan, ring = RINGS[layout]): string {
+  const [above, below] = dialEdges(layout, dialTight(depthOf, layout, span), ring)
+  const heightOf = (index: number) => (index < span.from ? -Infinity : places[index - span.from]?.y ?? Infinity)
+  return dialGroups(depthOf, count, span).map(({ home, first, last, depth }) => {
+    const [start, end] = [Math.max(heightOf(first), -above), Math.min(heightOf(last), below)]
+    if (start > end) return ''
+    const inset = dialInset(depth, layout)
+    const place = (y: number) => `${Math.round((across(y, ring) + inset) * 10) / 10} ${y}`
+    const y = heightOf(home)
+    const from = y + (home === front ? DIAL_LEAVE_FRONT : dialLeave(depth - 1))
+    const out = across(y, ring) + dialInset(depth - 1, layout)
+    const inner = across(start, ring) + inset
+    const leaves = y >= -above && from < start
+    const line = leaves ? `M${out + 6} ${from}C${out + 12} ${from + (start - from) * 0.5} ${inner} ${from + (start - from) * 0.3} ${place(start)}` : `M${place(start)}`
+    return `${line}A${ring.radius} ${ring.radius} 0 0 1 ${place(end)}`
+  }).join('')
 }
 
-export interface DialItem { id: string; done: boolean; child?: boolean }
+export interface DialItem { id: string; done: boolean; depth?: number }
+
+const isPart = (item: DialItem | undefined) => (item?.depth ?? 0) > 0
 
 function nextPart(items: readonly DialItem[], checked: number): string | null {
   let [first, end] = [checked, checked]
-  while (items[first - 1]?.child) first -= 1
-  while (items[end + 1]?.child) end += 1
+  while (isPart(items[first - 1])) first -= 1
+  while (isPart(items[end + 1])) end += 1
   const parts = items.slice(first, end + 1)
   const place = checked - first
   const open = [...parts.slice(place + 1), ...parts.slice(0, place + 1)].find((item) => !item.done)
@@ -187,11 +244,11 @@ function nextPart(items: readonly DialItem[], checked: number): string | null {
  * habit comes back, and a sub-habit of a done habit never comes to the front. `null` when the day is complete.
  */
 export function nextInDial(items: readonly DialItem[], checked: number): string | null {
-  if (items[checked]?.child) return nextPart(items, checked)
+  if (isPart(items[checked])) return nextPart(items, checked)
   let homeDone = false
   const waiting = items.map((item, index) => {
-    if (!item.child) homeDone = item.done
-    return { id: item.id, index, open: !item.done && !(item.child && homeDone) }
+    if (!isPart(item)) homeDone = item.done
+    return { id: item.id, index, open: !item.done && !(isPart(item) && homeDone) }
   }).filter((item) => item.open)
   return (waiting.find((item) => item.index > checked) ?? waiting[0])?.id ?? null
 }

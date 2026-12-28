@@ -69,7 +69,7 @@ describe('habit list overlay caller guards', () => {
     else expect(caller).not.toMatch(/<ScrollView\b|<FlatList\b/)
     expect(sheet.indexOf('const header =')).toBeLessThan(sheet.indexOf('<KeyboardAwareSheetScrollView'))
     expect(habitList).not.toContain('onConfirmSkip=')
-    expect(habitList).toContain('onUndo: () => releaseOptimisticResolution(habitId, record, habit.parentId)')
+    expect(habitList).toContain('onUndo: release')
     expect(habitList).toContain('await mutation')
     expect(habitList).toMatch(/const mutation = skipHabit\(\{\s*habitId,\s*date: record\.date,\s*onUndo:/)
     expect(parentPrompt).toMatch(/skipHabit:\s*inputs\.skipMutation\.mutateAsync\b/)

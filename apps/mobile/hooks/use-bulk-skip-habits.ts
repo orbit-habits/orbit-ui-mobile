@@ -51,6 +51,7 @@ type BulkSkipMutationOutcome = OfflineBulkMutationOutcome<BulkSkipResult> & {
 }
 
 interface BulkUndoSkipInput {
+  onUndo?: () => void
   items: BulkUndoSkipItemRequest[]
   confirmed: BulkSkipItemRequest[]
   previousLists: HabitListSnapshots
@@ -118,6 +119,7 @@ function useBulkUndoSkipHabits() {
       const restored = input.confirmed.filter((item) => restoredIds.has(item.habitId))
       restoreConfirmedSkips(queryClient, input.previousLists, restored, input.occurrenceDate)
       if (restored.length === 0 && input.items.length > 0) showError(t('undo.restoreFailed'))
+      else input.onUndo?.()
     },
     onError: (error, input) => {
       if (!input.account.stillCurrent()) return
@@ -280,6 +282,7 @@ export function useBulkSkipHabits(options: { manualRetry?: boolean } = {}) {
             previousLists: context.previousLists,
             occurrenceDate: context.occurrenceDate,
             account: context.account,
+            onUndo: normalizeBulkCompletionInput(input).onUndo,
           })
         })
       }

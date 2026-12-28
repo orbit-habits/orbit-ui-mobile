@@ -110,6 +110,22 @@ describe('skip undo cache', () => {
     })
   })
 
+  it('gives back a habit that the server already sent as skipped, as open', () => {
+    const client = new QueryClient()
+    const key = habitKeys.list({})
+    const date = '2026-09-12'
+    const row = createMockHabitScheduleItem({ dueDate: date, scheduledDates: [date], isSkippedOnDate: false,
+      instances: [{ date, status: 'Pending', logId: null }] })
+    client.setQueryData(key, [row])
+    const snapshot = client.getQueriesData<HabitScheduleItem[]>({ queryKey: habitKeys.lists() })
+    applyCachedHabitSkip(client, row.id, date)
+    client.setQueryData(key, [{ ...row, isSkippedOnDate: true }])
+
+    restoreCachedHabitSkip(client, snapshot, row.id, { date, postponed: false })
+
+    expect(client.getQueryData<HabitScheduleItem[]>(key)?.[0]).toMatchObject({ dueDate: date, isSkippedOnDate: false })
+  })
+
   it.each([false, true])('reverses a postpone preserving a later log %s', (logged) => {
     const client = new QueryClient()
     const key = habitKeys.list({})

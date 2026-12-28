@@ -20,4 +20,6 @@ export interface SceneRun {
 export interface SceneControls {
   /** A person did something good: Orbit jumps and is glad. */
   cheer: () => void
+  /** A person logged a slip: Orbit is sad for a moment. */
+  sigh: () => void
 }

@@ -16,6 +16,8 @@ const RING = {
 };
 const MOON = { radius: 0.17, rest: 2.6 };
 const EYE = { x: 0.35, top: 0.47, bottom: 0.13, radius: 0.11, middle: 0.3 };
+/** A sad eye is lower and shorter, and its upper end leans to the other eye. */
+const SAD = { lean: 0.115, short: 0.34, low: 0.05 };
 const HAPPY = { half: 0.22, foot: 0.22, peak: 0.6, radius: 0.085, x: 0.36 };
 /** How far the shade of the ring goes out from it, so that it passes the lowest point of a tall planet. */
 const SHADE_REACH = 11;
@@ -101,7 +103,7 @@ export class Orbit {
 
   /**
    * look: [x, y] from -1 to 1, where the face points. glance: the same for the eyes alone, which lead the head.
-   * blink: 0 open, 1 closed. happy: 0 to 1. wide: the eye height, 1 at rest. squash: 1 at rest, below 1 flat.
+   * blink: 0 open, 1 closed. happy: 0 to 1. sad: 0 to 1. wide: the eye height, 1 at rest. squash: 1 at rest, below 1 flat.
    * lean: the body alone, in radians. roll: the body with its ring, so half a turn stands it on its head.
    * tilt: an extra ring tilt in radians. turn: ring turns. moon: the moon angle from its rest place.
    */
@@ -112,6 +114,7 @@ export class Orbit {
     glance = [0, 0],
     blink = 0,
     happy = 0,
+    sad = 0,
     wide = 1,
     squash = 1,
     lean = 0,
@@ -155,9 +158,9 @@ export class Orbit {
         press[0] = press[1] = 1;
       } else {
         line[0] = press[2] = side * EYE.x + gx;
-        line[1] = press[3] = EYE.middle + gy;
-        line[2] = 0;
-        line[3] = ((EYE.top - EYE.bottom) / 2) * wide;
+        line[1] = press[3] = EYE.middle - SAD.low * sad + gy;
+        line[2] = side * SAD.lean * sad;
+        line[3] = ((EYE.top - EYE.bottom) / 2) * wide * (1 - SAD.short * sad);
         brush[0] = 0;
         brush[1] = EYE.radius;
         press[0] = 1 + shut * 0.16;

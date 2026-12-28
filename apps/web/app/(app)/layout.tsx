@@ -11,6 +11,7 @@ import { PrefetchKind } from 'next/dist/client/components/router-reducer/router-
 import { useTranslations } from 'next-intl'
 import { Providers } from '@/lib/providers'
 import { DestinationShell } from '@/components/shell/destination-shell'
+import { SkipQuestionHost } from '@/components/habits/skip-question-host'
 import { PushHabitCreate } from '@/components/shell/push-habit-create'
 import { NotificationDeleteNotice } from '@/components/navigation/notification-delete-notice'
 import { AppToastHost } from '@/components/ui/app-toast-host'
@@ -430,6 +431,7 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
       </DestinationShell>
 
       <ChatFileInputs />
+      <SkipQuestionHost />
 
       <GlobalOverlays
         profile={profile}

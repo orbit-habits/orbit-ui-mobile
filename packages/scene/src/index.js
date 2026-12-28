@@ -12,7 +12,7 @@ export { DARK, LIGHT, ORANGE, WORLDS, worldOf } from "./paint.js";
 export { SLOTS, SIZE } from "./orbit-path.js";
 import { acts } from "./acts.js";
 
-export const { perch, guide, prize, onTitle, walk, dial, center, home, things, system, hello, line, lift, beside, alarm, mail, present, cup, frost, chain, nap, busy, tumble, search, split, flag, stairs, done, tiles, device, goalFlag, thing, both, frozen } = acts;
+export const { perch, guide, prize, onTitle, walk, dial, center, home, things, system, hello, line, lift, beside, alarm, mail, present, cup, frost, chain, nap, busy, tumble, search, split, flag, stairs, done, sorry, tiles, device, goalFlag, thing, both, frozen } = acts;
 
 /** The names of the drawings that `loadHabits` reads: `things/<name>.bin`. */
 export const HABIT_FILES = ["shoe", "clock", "bottle", "book", "glass", "plant"];

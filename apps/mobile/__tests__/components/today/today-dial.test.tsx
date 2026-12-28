@@ -15,7 +15,7 @@ import { HabitList } from '@/components/habit-list'
 import { HabitCheck } from '@/components/kit/habit-check'
 import { flushQueuedMutations } from '@/lib/offline-mutations'
 import { getAll as getQueuedMutations } from '@/lib/offline-queue'
-import { publishCheer } from '@/components/scene/scene-controls'
+import { publishMoods } from '@/components/scene/scene-controls'
 import { startTodayLaunch } from '@/lib/today-launch'
 import { __setWindowDimensions } from '../../../test-mocks/react-native'
 
@@ -119,17 +119,19 @@ describe('a press on a habit of the Today dial', () => {
 })
 
 describe('what a check and a skip do on the Today dial', () => {
-  it('cheers for a check, and not for the slip of a habit to avoid', async () => {
-    const cheer = vi.fn()
-    publishCheer(cheer)
+  it('cheers for a check, and sighs for the slip of a habit to avoid', async () => {
+    const cheer = vi.fn(), sigh = vi.fn()
+    publishMoods({ cheer, sigh })
     for (const id of ['a', 'b']) harness.setRoute(`POST ${API.habits.log(id)}`, () => Response.json(makeLogResponse(`log-${id}`)))
     await mountToday({ items: () => [due('a', { isBadHabit: true }), due('b'), due('c')] })
     await settle(() => { layoutDial(); expect(dialIds()).toEqual(['a', 'b', 'c']) })
     pressCheck('a')
     expect(cheer).not.toHaveBeenCalled()
+    expect(sigh).toHaveBeenCalledOnce()
     pressCheck('b')
     expect(cheer).toHaveBeenCalledOnce()
-    publishCheer(null)
+    expect(sigh).toHaveBeenCalledOnce()
+    publishMoods(null)
   })
 
   it('puts the next open habit in front after a skip, not a done one', async () => {

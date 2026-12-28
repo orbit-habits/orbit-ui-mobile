@@ -9,7 +9,7 @@ export interface DialRow<Habit> {
 
 /**
  * The habits of the day in the order of the dial. A habit with sub-habits shows them right after it only when its id
- * is in `open`. Each depth below the top stands on the inner orbit.
+ * is in `open`. Each depth stands on its own orbit.
  */
 export function flattenDialRows<Habit extends { id: string }>(
   roots: readonly Habit[],
@@ -31,7 +31,7 @@ export function flattenDialRows<Habit extends { id: string }>(
 
 /** The habit in front when the day opens: the first one that waits, or the first one of a day that is done. */
 export function firstOpenInDial(items: readonly DialItem[]): string | null {
-  return (items.find((item) => !item.done && !item.child) ?? items.find((item) => !item.done) ?? items[0])?.id ?? null
+  return (items.find((item) => !item.done && !item.depth) ?? items.find((item) => !item.done) ?? items[0])?.id ?? null
 }
 
 /** The habit in front after the list changed: the same one when it is still there, else the first that waits. */
@@ -49,6 +49,13 @@ export function dialFrontAfterCheck(items: readonly DialItem[], checkedId: strin
   if (index < 0) return checkedId
   const marked = items.map((item, place) => (place === index ? { ...item, done: true } : item))
   return nextInDial(marked, index) ?? checkedId
+}
+
+/** The habit in front after a skip: the same one when only its sub-habits left, or else the next open one that the skip did not take. */
+export function dialFrontAfterSkip(items: readonly DialItem[], askedId: string, skippedIds: readonly string[]): string {
+  if (!skippedIds.includes(askedId)) return askedId
+  const marked = items.map((item) => (skippedIds.includes(item.id) ? { ...item, done: true } : item))
+  return nextInDial(marked, items.findIndex((item) => item.id === askedId)) ?? askedId
 }
 
 /** Builds the value of an id on the first ask and gives the same one after that, so that a habit that did not change does not render again. */

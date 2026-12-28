@@ -41,7 +41,7 @@ const DIAL_SHARE = 0.62
 export function Day() {
   const { small, height } = useScreen()
   const layout = small ? 'small' : 'phone'
-  const places = dialPlaces(() => false, DAY_FRONT, layout, dialSpan(DAY.length, DAY_FRONT))
+  const places = dialPlaces(() => 0, DAY_FRONT, layout, dialSpan(DAY.length, DAY_FRONT))
   const lift = dialLift(places, layout, undefined, DAY_FRONT, 0, height * DIAL_SHARE)
   const hub = useSceneAnchor('hub')
   return (

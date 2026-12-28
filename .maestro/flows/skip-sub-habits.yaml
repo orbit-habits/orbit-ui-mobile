@@ -1,0 +1,43 @@
+# A person skips a habit that holds sub-habits: the app asks what to skip, one press on a group takes what is inside it, and the rest stays open.
+appId: org.useorbit.app
+tags:
+  - regression-android
+  - regression-ios
+---
+- runScript:
+    file: parts/seed-parent-habit.js
+    env:
+      EMAIL: ${PRO_EMAIL}
+      LANGUAGE: en
+      PARENT: Cleaning
+      CHILD: Kitchen
+      INNER: Dishes
+      OTHER: Bathroom
+- runFlow:
+    file: parts/sign-in.yaml
+    env:
+      EMAIL: ${PRO_EMAIL}
+- extendedWaitUntil:
+    visible: "Cleaning, 0 of 3.*"
+    timeout: 60000
+- tapOn: "Skip"
+- extendedWaitUntil:
+    visible: "What do you want to skip?"
+    timeout: 20000
+- assertVisible: "Skip all.*"
+- assertVisible: "Only Cleaning.*"
+- waitForAnimationToEnd
+- takeScreenshot: skip-sub-habits-question
+- tapOn: "Choose sub-habits"
+- extendedWaitUntil:
+    visible: "Choose what to skip"
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn: "Kitchen"
+- takeScreenshot: skip-sub-habits-choice
+- tapOn: "Skip 2 habits"
+# Kitchen and Dishes left the day, so Cleaning holds only Bathroom.
+- extendedWaitUntil:
+    visible: "Cleaning, 0 of 1.*"
+    timeout: 30000
+- takeScreenshot: skip-sub-habits

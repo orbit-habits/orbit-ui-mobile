@@ -68,7 +68,7 @@ if (typeof document !== 'undefined' && !('fonts' in document)) {
 }
 
 if (typeof window !== 'undefined') {
-  Object.defineProperty(globalThis, 'ResizeObserver', { configurable: true, writable: true, value: class {
+  for (const name of ['ResizeObserver', 'IntersectionObserver']) Object.defineProperty(globalThis, name, { configurable: true, writable: true, value: class {
     observe() {}
     unobserve() {}
     disconnect() {}

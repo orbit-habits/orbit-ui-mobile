@@ -20,6 +20,7 @@ import {
   stripInlineMarkdown,
   visibleHabitRowMetaTokens,
 } from '@orbit/shared/utils'
+import type { SkipChoice } from '@orbit/shared/hooks'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import type { MenuItem } from '@orbit/shared/contracts/overlay'
 import type { HabitRowBase } from '@orbit/shared/contracts/lists'
@@ -50,7 +51,8 @@ import { MotionPressable } from '@/components/ui/motion-pressable'
 export interface HabitRowActions {
   onLog?: () => unknown
   onUnlog?: () => unknown
-  onSkip?: () => unknown
+  /** `onStart` runs when the skip begins: at once, or after the person answered what to skip. */
+  onSkip?: (onStart?: (choice: SkipChoice) => void) => unknown
   onReschedule?: () => void
   onDelete?: () => void
   onDuplicate?: () => void
@@ -353,7 +355,7 @@ function useHabitRowMenu({ habit, actions, completionReadOnly, isSelectMode, lea
   const handleMenuSelect = (id: string) => {
     const { onSkip } = actions
     if (id === MOVE_MENU.earlier || id === MOVE_MENU.later) actions.onReorder?.(id === MOVE_MENU.earlier ? -1 : 1)
-    else if (id === 'skip' && leavesAtSkip && onSkip) skipPress.write(onSkip)
+    else if (id === 'skip' && leavesAtSkip && onSkip) skipPress.write(() => onSkip())
     else runHabitRowMenuAction(actions, id)
   }
 

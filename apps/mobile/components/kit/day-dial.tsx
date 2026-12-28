@@ -5,7 +5,7 @@ import Animated, { cancelAnimation, useAnimatedProps, useAnimatedReaction, useAn
 import { scheduleOnRN } from 'react-native-worklets'
 import Svg, { Path } from 'react-native-svg'
 import type { DayDialProps, DialFact, DialHabit, DialMoon as DialEntry } from '@orbit/shared/contracts/kit'
-import { DIAL_CENTER, DIAL_INNER, DIAL_MARGIN, dialEdges, dialLift, dialPlaces, dialRing, dialRingPath, dialSpan, dialTight, type DialLayout, type DialPlace } from '@orbit/shared/utils'
+import { DIAL_CENTER, DIAL_LEAVE_FRONT, DIAL_MARGIN, dialEdges, dialGroups, dialInset, dialLeave, dialTitleSize, dialLift, dialPlaces, dialRing, dialRingPath, dialSpan, dialTight, type DialGroup, type DialLayout, type DialPlace } from '@orbit/shared/utils'
 import { useScreenReader } from '@/hooks/use-screen-reader'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { KIT_FONT_SCALE, kitType, type AppTokensV2 } from '@/lib/theme'
@@ -29,9 +29,12 @@ const JUMP = 4
 const COAST = 0.22
 const SETTLE = { stiffness: 169, damping: 21, mass: 1 }
 const NO_FACTS: readonly DialFact[] = []
-const RING_WIDTH = 220
+const RING_WIDTH = 240
 const LIGHT_BAND = 16
 const SEAT_REACH = 8
+const FRONT_SEAT = 64
+const FRONT_WORDS_END = 23
+const FRONT_ACTIONS_END = 69
 // WHY: a screen reader skips a view with no opacity, and each habit of the day stays in its list. https://developer.android.com/reference/android/view/View#setAlpha(float)
 const READER_ONLY = 0.01
 
@@ -41,7 +44,8 @@ interface Seats {
   rows: readonly (readonly number[])[]
 }
 
-interface Orbit { key: number; home: number; first: number; last: number }
+const BEFORE = [-1e4] as const
+const AFTER = [1e4] as const
 
 type Moon = Readonly<{
   habit: DialHabit
@@ -77,7 +81,7 @@ function Seat({ habit, front, tokens, index }: Readonly<Pick<Moon, 'habit' | 'fr
   const anchor = useSceneAnchor('moon', index)
   const { live } = useSceneState()
   const drawn = front && live && Boolean(habit.object)
-  const point = habit.step || (habit.child && !front)
+  const point = habit.step || (habit.depth && !front)
   if (point) return <View style={[styles.partSeat, { borderColor: tokens.bg, backgroundColor: tokens.bg }]}><View style={[styles.partDot, { backgroundColor: tokens.fg4 }]} /></View>
   return (
     <View ref={anchor} collapsable={false} style={[front ? styles.frontSeat : styles.seat, front ? null : { backgroundColor: tokens.bg }, habit.done ? styles.doneSeat : null, drawn ? styles.drawn : null]}>
@@ -87,8 +91,8 @@ function Seat({ habit, front, tokens, index }: Readonly<Pick<Moon, 'habit' | 'fr
 }
 
 function titleType(habit: DialHabit, front: boolean) {
-  if (!front) return habit.child ? styles.partTitle : kitType.row
-  return habit.child ? kitType.frontPart : kitType.front
+  if (!front) return habit.depth ? styles.partTitle : kitType.row
+  return habit.depth ? kitType.frontPart : kitType.front
 }
 
 function Fact({ fact, first, type, color, tokens }: Readonly<{ fact: DialFact; first: boolean; type: StyleProp<TextStyle>; color: string; tokens: AppTokensV2 }>) {
@@ -118,13 +122,18 @@ function MoonFacts({ habit, front, tokens }: Readonly<Pick<Moon, 'habit' | 'fron
   )
 }
 
-function MoonWords({ habit, front, reserve, tokens }: Readonly<Pick<Moon, 'habit' | 'front' | 'tokens'> & { reserve: boolean }>) {
-  return (
-    <View style={[styles.words, reserve ? styles.reserve : null]}>
-      <Text maxFontSizeMultiplier={KIT_FONT_SCALE} numberOfLines={front ? 2 : 1} adjustsFontSizeToFit={Boolean(habit.step)} minimumFontScale={0.8} style={[titleType(habit, front), { color: habit.done ? tokens.fg3 : tokens.fg1 }]}>{habit.title}</Text>
+function MoonWords({ habit, front, reserve, below, room, tokens }: Readonly<Pick<Moon, 'habit' | 'front' | 'room' | 'tokens'> & { reserve: boolean; below: boolean }>) {
+  const { fontScale } = useWindowDimensions()
+  const type = titleType(habit, front)
+  const size = front ? dialTitleSize(habit.title, type.fontSize, room / Math.min(fontScale, KIT_FONT_SCALE)) : type.fontSize
+  const fitted = size < type.fontSize ? { fontSize: size, lineHeight: Math.round(size * 1.13) } : null
+  const words = (
+    <View style={[below ? styles.wordsUp : styles.words, reserve && !below ? styles.reserve : null]}>
+      <Text maxFontSizeMultiplier={KIT_FONT_SCALE} numberOfLines={front ? 2 : 1} adjustsFontSizeToFit={Boolean(habit.step)} minimumFontScale={0.8} style={[type, fitted, { color: habit.done ? tokens.fg3 : tokens.fg1 }]}>{habit.title}</Text>
       <MoonFacts habit={habit} front={front} tokens={tokens} />
     </View>
   )
+  return below ? <View style={styles.wordsAbove}>{words}</View> : words
 }
 
 function MoonActions({ actions, tokens }: Readonly<Pick<Moon, 'actions' | 'tokens'>>) {
@@ -142,13 +151,13 @@ function MoonActions({ actions, tokens }: Readonly<Pick<Moon, 'actions' | 'token
 function MoonCheck({ habit, front, label, onCheck }: Readonly<{ habit: DialHabit; front: boolean; label: string; onCheck: (id: string) => void }>) {
   const mark = habit.loggable === false
   if (mark && !(habit.step && habit.done)) return null
-  return <HabitCheck checked={habit.done} label={label} front={front} small={habit.child} slip={habit.slip} onPress={mark ? undefined : () => onCheck(habit.id)} />
+  return <HabitCheck checked={habit.done} label={label} front={front} small={Boolean(habit.depth)} slip={habit.slip} onPress={mark ? undefined : () => onCheck(habit.id)} />
 }
 
 const DialMoon = memo(function DialMoon({ habit, index, front, pos, base, lifts, row, homeRow, fresh, place, layout, edges, room, height, tokens, actions, checkLabel, onPress, onCheck }: Moon) {
   const still = usePrefersReducedMotion()
   const reader = useScreenReader()
-  const inner = habit.child ? DIAL_INNER : 0
+  const inner = dialInset(habit.depth ?? 0, layout)
   const { radius, x: ringX } = dialRing(layout)
   const [above, below] = edges
   const middle = DIAL_CENTER[layout] * height
@@ -171,15 +180,17 @@ const DialMoon = memo(function DialMoon({ habit, index, front, pos, base, lifts,
   const { width } = useWindowDimensions()
   const end = width < SMALL_SCREEN.width ? SIZES.dial.endSmall : SIZES.dial.end
   const reserve = front && actions.length > 0
+  const underCheck = reserve && Boolean(habit.depth)
+  const groupWidth = Math.max(0, room - SIZES.dial.right - ringX - radius - SIZES.dial.check - inner)
   const away = place.hidden && !reader
   return (
     <Animated.View pointerEvents={away ? 'none' : 'box-none'} accessibilityElementsHidden={away} importantForAccessibility={away ? 'no-hide-descendants' : 'auto'}
       style={[styles.moon, { width: room - SIZES.dial.right, zIndex: front ? 1 : 0 }, lit]}>
-      <Animated.View style={[styles.group, { width: Math.max(0, room - SIZES.dial.right - ringX - radius - SIZES.dial.check - inner) }, across]}>
+      <Animated.View style={[styles.group, underCheck ? styles.groupBelow : null, { width: groupWidth }, across]}>
         <Press pressScale={0.98} testID={`dial-habit-${habit.id}`} accessibilityRole="button" accessibilityLabel={habit.spoken} accessibilityState={habit.expanded === undefined ? { selected: front } : { selected: front, expanded: habit.expanded }}
           onPress={() => onPress(habit.id)} style={[styles.open, { columnGap: front ? SIZES.dial.gapFront : SIZES.dial.gap, paddingEnd: front ? end : 0 }]}>
           <Seat habit={habit} front={front} tokens={tokens} index={index} />
-          <MoonWords habit={habit} front={front} reserve={reserve} tokens={tokens} />
+          <MoonWords habit={habit} front={front} reserve={reserve} below={underCheck} room={groupWidth - FRONT_SEAT / 2 - SIZES.dial.gapFront - end} tokens={tokens} />
         </Press>
         {reserve ? <MoonActions actions={actions} tokens={tokens} /> : null}
       </Animated.View>
@@ -188,13 +199,17 @@ const DialMoon = memo(function DialMoon({ habit, index, front, pos, base, lifts,
   )
 })
 
-function InnerOrbit({ orbit, seats, pos, layout, height, edges, color }: Readonly<{ orbit: Orbit; seats: Seats; pos: SharedValue<number>; layout: DialLayout; height: number; edges: readonly [number, number]; color: string }>) {
+function InnerOrbit({ group, from: start, seats, pos, layout, height, edges, color }: Readonly<{ group: DialGroup; from: number; seats: Seats; pos: SharedValue<number>; layout: DialLayout; height: number; edges: readonly [number, number]; color: string }>) {
   const { radius, x: ringX } = dialRing(layout)
   const { base, lifts, rows } = seats
   const [above, below] = edges
   const middle = DIAL_CENTER[layout] * height
-  const [home, first, last] = [rows[orbit.home]!, rows[orbit.first]!, rows[orbit.last]!]
-  const homeSeat = orbit.key
+  const rowOf = (index: number) => (index < start ? BEFORE : rows[index - start] ?? AFTER)
+  const [home, first, last] = [rowOf(group.home), rowOf(group.first), rowOf(group.last)]
+  const homeSeat = group.home
+  const inset = dialInset(group.depth, layout)
+  const homeInset = dialInset(group.depth - 1, layout)
+  const leave = dialLeave(group.depth - 1)
   const drawn = useAnimatedProps(() => {
     const at = pos.value - base
     const lift = sample(lifts, at)
@@ -206,10 +221,10 @@ function InnerOrbit({ orbit, seats, pos, layout, height, edges, color }: Readonl
     if (yLast < low || yFirst > high) return { d: '' }
     const a = Math.max(yFirst, low)
     const b = Math.min(yLast, high)
-    const xHome = ringX + Math.sqrt(Math.max(0, radius * radius - yHome * yHome))
-    const xa = ringX + Math.sqrt(Math.max(0, radius * radius - a * a)) + DIAL_INNER
-    const xb = ringX + Math.sqrt(Math.max(0, radius * radius - b * b)) + DIAL_INNER
-    const from = yHome + 18 + 16 * Math.max(0, 1 - Math.abs(homeSeat - pos.value))
+    const xHome = ringX + Math.sqrt(Math.max(0, radius * radius - yHome * yHome)) + homeInset
+    const xa = ringX + Math.sqrt(Math.max(0, radius * radius - a * a)) + inset
+    const xb = ringX + Math.sqrt(Math.max(0, radius * radius - b * b)) + inset
+    const from = yHome + leave + (DIAL_LEAVE_FRONT - leave) * Math.max(0, 1 - Math.abs(homeSeat - pos.value))
     const leaves = yHome >= low && from < a
     const start = leaves
       ? 'M' + (xHome + 6).toFixed(1) + ' ' + from.toFixed(1) + 'C' + (xHome + 12).toFixed(1) + ' ' + (from + (a - from) * 0.5).toFixed(1) + ' ' + xa.toFixed(1) + ' ' + (from + (a - from) * 0.3).toFixed(1) + ' ' + xa.toFixed(1) + ' ' + a.toFixed(1)
@@ -219,7 +234,7 @@ function InnerOrbit({ orbit, seats, pos, layout, height, edges, color }: Readonl
   return <AnimatedPath animatedProps={drawn} fill="none" stroke={color} strokeWidth={1.5} opacity={0.9} />
 }
 
-function DialRings({ path, orbits, seats, pos, layout, height, edges, color }: Readonly<{ path: string; orbits: readonly Orbit[]; seats: Seats; pos: SharedValue<number>; layout: DialLayout; height: number; edges: readonly [number, number]; color: string }>) {
+function DialRings({ path, groups, from, seats, pos, layout, height, edges, color }: Readonly<{ path: string; groups: readonly DialGroup[]; from: number; seats: Seats; pos: SharedValue<number>; layout: DialLayout; height: number; edges: readonly [number, number]; color: string }>) {
   const { radius } = dialRing(layout)
   const middle = DIAL_CENTER[layout] * height
   const { base, lifts } = seats
@@ -229,7 +244,7 @@ function DialRings({ path, orbits, seats, pos, layout, height, edges, color }: R
     <Animated.View pointerEvents="none" style={[styles.rings, { height: radius * 2 }, placed]}>
       <Svg width={RING_WIDTH} height={radius * 2} viewBox={`0 ${-radius} ${RING_WIDTH} ${radius * 2}`}>
         <Path d={path} fill="none" stroke={color} strokeWidth={1.5} opacity={0.55} />
-        {orbits.map((orbit) => <InnerOrbit key={orbit.key} orbit={orbit} seats={seats} pos={pos} layout={layout} height={height} edges={edges} color={color} />)}
+        {groups.map((group) => <InnerOrbit key={group.home} group={group} from={from} seats={seats} pos={pos} layout={layout} height={height} edges={edges} color={color} />)}
       </Svg>
       <View ref={hub} collapsable={false} style={[styles.hub, { top: radius }]} />
     </Animated.View>
@@ -239,30 +254,19 @@ function DialRings({ path, orbits, seats, pos, layout, height, edges, color }: R
 const NO_ACTIONS: ReturnType<NonNullable<DayDialProps['actions']>> = []
 
 function seatsOf(habits: readonly DialEntry[], frontIndex: number, layout: DialLayout, span: { from: number; to: number }, height: number) {
-  const isPart = (index: number) => Boolean(habits[index]?.child)
+  const depthOf = (index: number) => habits[index]?.depth ?? 0
   const isStep = (index: number) => Boolean(habits[index]?.step)
   const base = Math.max(0, frontIndex - SEAT_REACH)
   const rows: number[][] = Array.from({ length: span.to - span.from + 1 }, () => [])
   const lifts: number[] = []
   let places: DialPlace[] = []
   for (let seat = base; seat <= Math.min(habits.length - 1, frontIndex + SEAT_REACH); seat += 1) {
-    const here = dialPlaces(isPart, seat, layout, span)
+    const here = dialPlaces(depthOf, seat, layout, span)
     here.forEach((place, k) => rows[k]!.push(place.y))
     lifts.push(dialLift(here, layout, isStep, seat, span.from, height))
     if (seat === frontIndex) places = here
   }
   return { seats: { base, lifts, rows } satisfies Seats, places }
-}
-
-function orbitsOf(habits: readonly DialEntry[], span: { from: number; to: number }): Orbit[] {
-  const orbits: Orbit[] = []
-  for (let index = Math.max(span.from, 1); index <= span.to; index += 1) {
-    if (!habits[index]?.child || (index > span.from && habits[index - 1]?.child)) continue
-    let last = index
-    while (last < span.to && habits[last + 1]?.child) last += 1
-    orbits.push({ key: index - 1, home: index - 1 - span.from, first: index - span.from, last: last - span.from })
-  }
-  return orbits
 }
 
 /** The day turns round Orbit. A drag, a flick or a tap on a habit brings it to the front. One number, `pos`, moves on the UI thread, and only the habits near the front are drawn. */
@@ -274,11 +278,11 @@ export function DayDial({ habits, habitOf, front, onFront, onOpen, onToggleParts
   const layout: DialLayout = small ? 'small' : 'phone'
   const frontIndex = Math.max(0, habits.findIndex((habit) => habit.id === front))
   const span = dialSpan(habits.length, frontIndex)
-  const isPart = (index: number) => Boolean(habits[index]?.child)
-  const tight = dialTight(isPart, layout, span)
+  const depthOf = (index: number) => habits[index]?.depth ?? 0
+  const tight = dialTight(depthOf, layout, span)
   const edges = useMemo(() => dialEdges(layout, tight), [layout, tight])
   const { seats, places } = useMemo(() => seatsOf(habits, frontIndex, layout, span, room.height), [habits, frontIndex, layout, span.from, span.to, room.height]) // eslint-disable-line react-hooks/exhaustive-deps -- `span` follows `habits` and `frontIndex`
-  const orbits = useMemo(() => orbitsOf(habits, span), [habits, span.from, span.to]) // eslint-disable-line react-hooks/exhaustive-deps -- `span` follows `habits` and `frontIndex`
+  const groups = useMemo(() => dialGroups((index) => habits[index]?.depth ?? 0, habits.length, span), [habits, span.from, span.to]) // eslint-disable-line react-hooks/exhaustive-deps -- `span` follows `habits` and `frontIndex`
   const armed = useSharedValue(false)
   useEffect(() => { armed.value = room.height > 0 }, [armed, room.height])
 
@@ -339,7 +343,7 @@ export function DayDial({ habits, habitOf, front, onFront, onOpen, onToggleParts
   const check = useCallback((id: string) => { latest.current.onCheck(id) }, [])
   const home = (index: number) => {
     let at = index
-    while (isPart(at) && at > span.from) at -= 1
+    while (at > span.from && depthOf(at) >= depthOf(index)) at -= 1
     return at - span.from
   }
   return (
@@ -347,13 +351,13 @@ export function DayDial({ habits, habitOf, front, onFront, onOpen, onToggleParts
       <View testID="day-dial" accessibilityRole="list" accessibilityLabel={label} style={styles.dial}
         onLayout={(event) => { const { width, height } = event.nativeEvent.layout; setRoom((now) => now.width === width && now.height === height ? now : { width, height }) }}>
         {room.height > 0 ? <>
-          <DialRings path={dialRingPath(layout)} orbits={orbits} seats={seats} pos={pos} layout={layout} height={room.height} edges={edges} color={tokens.fg4} />
+          <DialRings path={dialRingPath(layout)} groups={groups} from={span.from} seats={seats} pos={pos} layout={layout} height={room.height} edges={edges} color={tokens.fg4} />
           {habits.slice(span.from, span.to + 1).map(({ id }, k) => {
             const index = span.from + k
             const habit = habitOf(id)
             return habit ? (
               <DialMoon key={habit.id} habit={habit} index={index} front={index === frontIndex} pos={pos} base={seats.base} lifts={seats.lifts} row={seats.rows[k]!}
-                homeRow={habit.child ? seats.rows[home(index)] : undefined} fresh={Boolean(habit.child && armed.value)}
+                homeRow={habit.depth ? seats.rows[home(index)] : undefined} fresh={Boolean(habit.depth && armed.value)}
                 place={places[k]!} layout={layout} edges={edges} room={room.width} height={room.height} tokens={tokens}
                 actions={index === frontIndex ? actions?.(habit.id) ?? NO_ACTIONS : NO_ACTIONS} checkLabel={checkLabel(habit.id)} onPress={press} onCheck={check} />
             ) : null
@@ -370,14 +374,17 @@ const styles = StyleSheet.create({
   hub: { position: 'absolute', left: SIZES.dial.hub, width: 1, height: 1 },
   moon: { position: 'absolute', left: 0, top: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   group: { justifyContent: 'center' },
+  groupBelow: { height: FRONT_ACTIONS_END * 2 },
   open: { width: '100%', minWidth: 0, flexDirection: 'row', alignItems: 'center' },
   seat: { width: 34, height: 34, marginLeft: -16, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
-  frontSeat: { width: 64, height: 64, marginLeft: -32, alignItems: 'center', justifyContent: 'center' },
+  frontSeat: { width: FRONT_SEAT, height: FRONT_SEAT, marginLeft: -FRONT_SEAT / 2, alignItems: 'center', justifyContent: 'center' },
   doneSeat: { opacity: 0.45 },
   partSeat: { width: 21, height: 21, marginLeft: -SIZES.dial.part, borderRadius: SIZES.dial.part, alignItems: 'center', justifyContent: 'center' },
   partDot: { width: SIZES.dial.dot, height: SIZES.dial.dot, borderRadius: SIZES.dial.dot / 2 },
   drawn: { opacity: 0 },
   words: { flex: 1, minWidth: 0 },
+  wordsAbove: { flex: 1, minWidth: 0, height: FRONT_WORDS_END * 2, justifyContent: 'flex-end' },
+  wordsUp: { minHeight: FRONT_WORDS_END * 2, justifyContent: 'center' },
   reserve: { paddingBottom: SIZES.dial.actionsRoom },
   partTitle: { ...kitType.row, fontSize: 15, lineHeight: 20 },
   facts: { flexDirection: 'row', flexWrap: 'wrap', overflow: 'hidden' },

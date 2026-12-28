@@ -40,6 +40,7 @@ import {
   getTodayBoundary,
   needsHabitDetailListFallback,
   hasAuthoritativeHabitRelationshipState,
+  childrenReader,
   hasHabitScheduleOnDate,
   isHabitHistoryMonthLoaded,
   isHabitSlipping,
@@ -59,12 +60,14 @@ import { PageScreen } from '@/components/kit/screens'
 import { HabitMark } from '@/components/kit/habit-mark'
 import { PageSkeleton } from '@/components/kit/page-skeleton'
 import { TopBar, TopTool } from '@/components/kit/top-bar'
+import { PassedName, usePassedTitle, type PassedTitle } from '@/components/kit/passed-name'
 import { usePaperTokens } from '@/components/kit/paper'
 import * as Menu from '@/components/ui/dropdown-menu'
 import { Sheet } from '@/components/ui/sheet'
 import { RescheduleSheet } from './reschedule-sheet'
 import { MoveParentHost } from './move-parent-host'
-import { useSkipHabit, useLogHabit } from '@/hooks/use-habit-logging'
+import { useLogHabit } from '@/hooks/use-habit-logging'
+import { useSkipWithQuestion } from '@/hooks/use-skip-with-question'
 import { useDuplicateHabit } from '@/hooks/use-duplicate-habit'
 import { sceneObjectOf } from '@orbit/shared/utils/scene-object'
 import { Badge } from '@/components/ui/badge'
@@ -182,12 +185,14 @@ function HabitDescription({ description, tokens }: Readonly<{ description: strin
       setFailedLink(href)
     }
   }
-  return <View testID="habit-detail-description" style={[styles.headerMetadata, { gap: 8 }]}>
-    <Text style={[styles.sectionTitle, { color: tokens.fg2 }]}>{t('habits.form.description')}</Text>
+  return <View testID="habit-detail-description" style={styles.headerMetadata}>
+    <View style={styles.descriptionHead}>
+      <Text style={[styles.sectionTitle, { color: tokens.fg2 }]}>{t('habits.form.description')}</Text>
+      <DescriptionCopyButton key={description} description={description} />
+    </View>
     <Text testID="habit-description" selectable style={[styles.muted, { fontSize: 16, lineHeight: 24.8, color: tokens.fg2 }]}>{parts.some(({ href }) => href) ? parts.map(({ text, href, offset }) => href ? <Text key={offset} selectable accessibilityRole="link" accessibilityLabel={text} onPress={() => { void openLink(href) }} style={{ color: tokens.fg1, textDecorationLine: 'underline' }}>{text}</Text> : text) : description}</Text>
     <Text accessibilityLiveRegion="polite" style={failedLink ? [styles.muted, { color: tokens.statusBadText }] : { position: 'absolute', width: 1, height: 1, overflow: 'hidden' }}>{failedLink ? t('habits.detail.linkError') : ''}</Text>
     {failedLink ? <View style={{ alignItems: 'flex-start' }}><IconButton edge="start" label={t('common.retry')} onClick={() => { void openLink(failedLink) }}><RefreshCw size={20} strokeWidth={1.5} accessible={false} /></IconButton></View> : null}
-    <DescriptionCopyButton key={description} description={description} />
   </View>
 }
 
@@ -205,18 +210,18 @@ function RingCentre({ cleanDays, emoji, title, hasObject, color }: Readonly<{ cl
   return hasObject ? null : <View style={styles.centre}><HabitMark emoji={emoji} title={title} size="ring" /></View>
 }
 
-function Header({ ring, emoji, hasObject, habit, cleanDays, line, logged, canUseReminderTime, tokens, onLog, onUseReminderTime, onOpenHistory, completionDisabled }: Readonly<{ ring: HabitRingModel | null; emoji?: string | null; hasObject: boolean; habit: NormalizedHabit; cleanDays: number | null; line: string; logged: boolean; canUseReminderTime: boolean; tokens: ReturnType<typeof createTokensV2>; onLog: () => void; onUseReminderTime: () => void; onOpenHistory: () => void; completionDisabled: boolean }>) {
+function Header({ passedTitle, ring, emoji, hasObject, habit, cleanDays, line, logged, canUseReminderTime, tokens, onLog, onUseReminderTime, onOpenHistory, completionDisabled }: Readonly<{ passedTitle: PassedTitle; ring: HabitRingModel | null; emoji?: string | null; hasObject: boolean; habit: NormalizedHabit; cleanDays: number | null; line: string; logged: boolean; canUseReminderTime: boolean; tokens: ReturnType<typeof createTokensV2>; onLog: () => void; onUseReminderTime: () => void; onOpenHistory: () => void; completionDisabled: boolean }>) {
   const { t } = useTranslation()
   const { width } = useWindowDimensions()
   const titleType = responsiveTypeStyle('habitTitle', width)
-  const titleLineHeight = resolveResponsiveTypeRole('habitTitle', width).size * 1.4
+  const titleLineHeight = Math.round(resolveResponsiveTypeRole('habitTitle', width).size * 1.12)
   const size = ringSize(width)
   const ringLabel = ring ? t(`habits.detail.ring.${ring.unit}`, { count: ring.count, every: ring.every }) : ''
   return (
     <View testID="habit-detail-header-row" style={styles.header}>
       {ring ? <Pressable accessibilityRole="button" accessibilityLabel={`${t('habits.detail.history')}, ${ringLabel}`} onPress={onOpenHistory}><DayCircle days={ring.points} size={size} label={ringLabel}><RingCentre cleanDays={cleanDays} emoji={emoji} title={habit.title} hasObject={hasObject} color={tokens.fg1} /></DayCircle></Pressable> : <KidsSky size={size} />}
-      <View style={styles.headerCopy}>
-        <Text accessibilityRole="header" accessibilityLabel={cleanDays === null ? habit.title : undefined} selectable style={[titleType, { color: tokens.fg1, lineHeight: titleLineHeight }]}>{cleanDays === null ? habit.title : t('habits.cleanDays', { count: cleanDays })}</Text>
+      <View onLayout={passedTitle.onBlockLayout} style={styles.headerCopy}>
+        <Text onLayout={passedTitle.onTitleLayout} accessibilityRole="header" accessibilityLabel={cleanDays === null ? habit.title : undefined} selectable style={[titleType, { color: tokens.fg1, lineHeight: titleLineHeight }]}>{cleanDays === null ? habit.title : t('habits.cleanDays', { count: cleanDays })}</Text>
         {cleanDays === null ? null : <Lead>{habit.title}</Lead>}
         {line ? <Lead>{line}</Lead> : null}
       </View>
@@ -421,10 +426,10 @@ function HabitDetailMenu({ items, onSelect, tokens }: Readonly<{ items: ReturnTy
   )
 }
 
-function HabitDetailNavigation({ parentId, onBack, onEdit, editLabel, menu }: Readonly<{ parentId?: string | null; onBack: () => void; onEdit?: () => void; editLabel?: string; menu?: React.ReactNode }>) {
+function HabitDetailNavigation({ parentId, name, onBack, onEdit, editLabel, menu }: Readonly<{ parentId?: string | null; name?: React.ReactNode; onBack: () => void; onEdit?: () => void; editLabel?: string; menu?: React.ReactNode }>) {
   const { t } = useTranslation()
   const tokens = usePaperTokens()
-  return <TopBar onBack={onBack} backLabel={t(parentId ? 'common.backToParentHabit' : 'common.backToToday')}
+  return <TopBar onBack={onBack} backLabel={t(parentId ? 'common.backToParentHabit' : 'common.backToToday')} name={name}
     tools={onEdit ? <><TopTool label={editLabel ?? ''} onPress={onEdit}><Pencil size={24} strokeWidth={2} color={tokens.fg1} /></TopTool>{menu}</> : undefined} />
 }
 
@@ -440,13 +445,13 @@ function HabitDetailUnavailableView({ header, gone, error, retryLabel, onRetry }
   return <><DeclareComposerSlot slot="none" /><HabitDetailLoadError top={header} error={error} retryLabel={retryLabel} onRetry={onRetry} /></>
 }
 
-function HabitDetailFrame({ header, children, kids = false, object }: Readonly<{ header: React.ReactNode; children: React.ReactNode; kids?: boolean; object?: string }>) {
+function HabitDetailFrame({ header, children, kids = false, object, onScrollTo }: Readonly<{ onScrollTo?: (y: number) => void; header: React.ReactNode; children: React.ReactNode; kids?: boolean; object?: string }>) {
   const scene = kids
     ? { act: 'split', options: { target: 'sky', size: 0.62, scale: 1.05 } }
     : object
       ? { act: 'thing', options: { target: 'hub', name: object, size: 2.3, with: [{ act: 'perch', options: PERCH }] } }
       : { act: 'perch', options: PERCH }
-  return <PageScreen top={header} scene={scene} talk>{children}</PageScreen>
+  return <PageScreen top={header} scene={scene} talk onScrollTo={onScrollTo}>{children}</PageScreen>
 }
 
 function habitDetailLine(t: ReturnType<typeof useTranslation>['t'], summary: string | null, dueTime: string | null, rawDueTime: string | null | undefined) {
@@ -645,7 +650,8 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
   const [rescheduleOpen, setRescheduleOpen] = useState(false)
   const [takenOpen, setTakenOpen] = useState(false)
   const [moving, setMoving] = useState(false)
-  const skipHabit = useSkipHabit()
+  const { skip } = useSkipWithQuestion()
+  const passedTitle = usePassedTitle()
   const duplicateHabit = useDuplicateHabit()
   const paper = usePaperTokens()
   const [createOpen, setCreateOpen] = useState(false)
@@ -735,7 +741,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
   const menuItems = buildHabitDetailMenuItems(t, { canSkip: !completionDisabled && !habit.isGeneral && !logged, canReschedule: overdue && !completionDisabled, canAddSubHabit: true })
   const menuActions: Record<string, () => void> = {
     edit: () => openEdit(),
-    skip: () => { skipHabit.mutate({ habitId, date: dateStr }) },
+    skip: () => { void skip({ habit, getChildren: childrenReader(habitsQuery.data), date: dateStr, today: todayStr }) },
     reschedule: () => setRescheduleOpen(true),
     add: () => setCreateOpen(true),
     move: () => setMoving(true),
@@ -757,17 +763,19 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
   const progressLine = childProgress.total > 0 ? t('habits.drillProgress', { done: childProgress.done, total: childProgress.total }) : ''
 
   return (
-    <HabitDetailFrame kids={kids} object={object} header={<HabitDetailNavigation parentId={parentId} onBack={back} onEdit={() => openEdit()} editLabel={t(getHabitTypeLabelKey(habit) === 'habits.form.typeTask' ? 'habits.editTask' : 'habits.editHabit')} menu={<HabitDetailMenu items={menuItems} onSelect={selectMenu} tokens={paper} />} />}>
+    <HabitDetailFrame kids={kids} object={object} onScrollTo={passedTitle.onScrollTo} header={<HabitDetailNavigation parentId={parentId} name={<PassedName passed={passedTitle.passed}>{habit.title}</PassedName>} onBack={back} onEdit={() => openEdit()} editLabel={t(getHabitTypeLabelKey(habit) === 'habits.form.typeTask' ? 'habits.editTask' : 'habits.editHabit')} menu={<HabitDetailMenu items={menuItems} onSelect={selectMenu} tokens={paper} />} />}>
       <View testID="habit-detail-content" style={styles.content}>
       <View>
-        <Header emoji={habit.emoji} hasObject={Boolean(object)} ring={kids ? null : ring} habit={habit} cleanDays={cleanDays} line={kids ? progressLine : line} logged={logged} canUseReminderTime={Boolean(habit.dueTime) && !kids} tokens={tokens} onLog={() => { void writeLog(habitId, logged ? 'unlog' : 'log') }} onUseReminderTime={() => setTakenOpen(true)} onOpenHistory={openHistory} completionDisabled={completionDisabled} />
+        <Header passedTitle={passedTitle} emoji={habit.emoji} hasObject={Boolean(object)} ring={kids ? null : ring} habit={habit} cleanDays={cleanDays} line={kids ? progressLine : line} logged={logged} canUseReminderTime={Boolean(habit.dueTime) && !kids} tokens={tokens} onLog={() => { void writeLog(habitId, logged ? 'unlog' : 'log') }} onUseReminderTime={() => setTakenOpen(true)} onOpenHistory={openHistory} completionDisabled={completionDisabled} />
         <LogDateError visible={invalidLogDate?.date === dateStr && invalidLogDate.habitId === habitId} tokens={tokens} />
         <CompletionBoundaryReason disabled={completionDisabled} reason={completionReason} tokens={tokens} />
         <LogsFailure failed={logsQuery.isError} known={logsKnown} onRetry={retryLogs} />
         <HabitDueDate habit={habit} language={language} />
       </View>
-      <Metrics onOpen={openHistory} onRetry={() => { void metricsQuery.refetch() }} visible={!kids && shouldShowHabitMetrics(habit)} loading={metricsQuery.isLoading} error={metricsQuery.isError} metrics={metricsQuery.data} isBadHabit={habit.isBadHabit} cleanDays={cleanDays} />
-      <HabitDetailOrbitLine habit={habit} recent={recent} keepsRoom={shouldShowHabitMetrics(habit)} />
+      <View style={styles.facts}>
+        <Metrics onOpen={openHistory} onRetry={() => { void metricsQuery.refetch() }} visible={!kids && shouldShowHabitMetrics(habit)} loading={metricsQuery.isLoading} error={metricsQuery.isError} metrics={metricsQuery.data} isBadHabit={habit.isBadHabit} cleanDays={cleanDays} />
+        <HabitDetailOrbitLine habit={habit} recent={recent} keepsRoom={shouldShowHabitMetrics(habit)} />
+      </View>
       {hasRepeatReminder(habit) ? <RepeatReminderDetail habit={habit} logs={logs.filter((log) => log.date === dateStr)} /> : null}
       <HabitChecklist items={habit.checklistItems} interactive onToggle={(index) => void toggleItem(index)} onReset={() => { void setItems(habit.checklistItems.map((item) => ({ ...item, isChecked: false }))) }} />
       {kids ? <View>
@@ -796,6 +804,8 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
 
 const styles = StyleSheet.create({
   stripSection: { gap: 8 },
+  facts: { gap: 8 },
+  descriptionHead: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   content: { alignSelf: 'center', width: '100%', maxWidth: 620, gap: 24 },
   summary: { fontFamily: 'Geist_400Regular', fontSize: 12, lineHeight: 16, fontVariant: ['tabular-nums'] },
   surface: { gap: 8 },
@@ -811,7 +821,7 @@ const styles = StyleSheet.create({
   childReason: { alignSelf: 'flex-end', paddingTop: SPACING.s4 + INTERACTION_FILL_CLEARANCE, paddingRight: SPACING.s12, paddingBottom: SPACING.s8 },
   historyActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   historyArrows: { width: TOUCH_TARGET_MIN * 2 + SIZES.ways.column },
-  headerMetadata: { paddingTop: SPACING.s12 },
+  headerMetadata: { paddingTop: SPACING.s4 },
   rescueCard: { gap: 12 },
   rescueContent: { gap: 12 },
   rescueWait: { gap: 12 },

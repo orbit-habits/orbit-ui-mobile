@@ -34,6 +34,7 @@ export const CASES: [string, SceneSpec][] = [
   ['frost', { act: 'frost', options: { thaw: true } }],
   ['chain', { act: 'chain', options: { state: 'cut' } }],
   ['nap', { act: 'nap', options: {} }],
+  ['sorry', { act: 'sorry', options: {} }],
   ['busy', { act: 'busy', options: {} }],
   ['tumble', { act: 'tumble', options: {} }],
   ['search', { act: 'search', options: {} }],

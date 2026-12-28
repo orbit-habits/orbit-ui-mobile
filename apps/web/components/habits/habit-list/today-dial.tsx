@@ -6,9 +6,9 @@ import type { DialAction, DialHabit, DialMoon, SceneSpec } from '@orbit/shared/c
 import type { HabitStatus } from '@orbit/shared/contracts/lists'
 import type { MenuItem } from '@orbit/shared/contracts/overlay'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
-import { buildHabitRowMenuItems, dialFrontAfterCheck, flattenDialRows, getHabitCheckLabelKeys, keepById, keepDialFront, nextInDial, runHabitRowMenuAction, sceneObjectOf, type buildDialFacts, type DialItem } from '@orbit/shared/utils'
+import { buildHabitRowMenuItems, dialFrontAfterCheck, dialFrontAfterSkip, flattenDialRows, getHabitCheckLabelKeys, keepById, keepDialFront, runHabitRowMenuAction, sceneObjectOf, type buildDialFacts, type DialItem } from '@orbit/shared/utils'
 import { DayDial } from '@/components/kit/day-dial'
-import { cheerOrbit } from '@/components/scene'
+import { cheerOrbit, sighOrbit } from '@/components/scene'
 import { OfflineRefusal } from '@/components/ui/offline-refusal'
 import * as Menu from '@/components/ui/dropdown-menu'
 import { useDialSize } from '@/hooks/use-dial-size'
@@ -82,7 +82,7 @@ export function TodayDial({ roots, getVisibleChildren, open, onToggleOpen, doneO
   const [pressed, setPressed] = useState<{ id: string; done: boolean } | null>(null)
   const doneAt = useCallback((habit: NormalizedHabit) => (pressed?.id === habit.id ? pressed.done : doneOf(habit)), [pressed, doneOf])
   const written = useMemo<(DialItem & DialMoon)[]>(
-    () => [...rows.map((row) => ({ id: row.habit.id, done: doneOf(row.habit), child: row.depth > 0 })), ...(setup?.items ?? []).map((item) => ({ id: `step:${item.key}`, done: item.done, step: true }))],
+    () => [...rows.map((row) => ({ id: row.habit.id, done: doneOf(row.habit), depth: row.depth })), ...(setup?.items ?? []).map((item) => ({ id: `step:${item.key}`, done: item.done, step: true }))],
     [rows, doneOf, setup?.items],
   )
   const items = useMemo(() => (pressed ? written.map((item) => (item.id === pressed.id ? { ...item, done: pressed.done } : item)) : written), [written, pressed])
@@ -132,7 +132,7 @@ export function TodayDial({ roots, getVisibleChildren, open, onToggleOpen, doneO
     const nowDone = !doneAt(row.habit)
     setPressed({ id, done: nowDone })
     setFront(dialFrontAfterCheck(items, id, nowDone))
-    if (nowDone && !row.habit.isBadHabit) cheerOrbit()
+    if (nowDone) (row.habit.isBadHabit ? sighOrbit : cheerOrbit)()
     writeCheck(row, nowDone)
   }
 
@@ -151,25 +151,28 @@ export function TodayDial({ roots, getVisibleChildren, open, onToggleOpen, doneO
       object: sceneObjectOf(row.habit.emoji ?? '') ?? undefined,
       done,
       parts,
-      child: row.depth > 0,
+      depth: row.depth,
       slip: row.habit.isBadHabit,
       expanded: row.hasChildren ? open.has(id) : undefined,
       loggable: row.loggable || done,
     }
   }), [infoOf, doneAt, factsOf, open, setup?.items, t])
 
+  const skip = (row: DialRowInfo) => {
+    let leaving: readonly string[] = []
+    void Promise.resolve(row.actions.onSkip?.((choice) => {
+      leaving = choice.leaving
+      setFront(dialFrontAfterSkip(items, row.habit.id, choice.ids))
+      setSkipping((now) => new Set([...now, ...leaving]))
+    })).finally(() => setSkipping((now) => new Set([...now].filter((id) => !leaving.includes(id)))))
+  }
   const actionsFor = (id: string) => {
     if (stepIds.has(id)) return setup ? [{ id: 'dismiss', icon: X, label: setup.failed ? t('today.setupChecklist.dismissError') : t('today.setupChecklist.dismiss'), onPress: setup.dismiss }] : []
     const row = infoOf(id)
     if (!row) return []
     const list: DialAction[] = []
     if (row.actions.onSkip && !row.readOnly && !row.habit.isGeneral && !doneAt(row.habit)) {
-      list.push({ id: 'skip', icon: SkipForward, label: t('habits.actions.skip'), onPress: () => {
-        const place = items.findIndex((item) => item.id === id)
-        setFront(nextInDial(items.map((item) => (item.id === id ? { ...item, done: true } : item)), place) ?? id)
-        setSkipping((now) => new Set(now).add(id))
-        void Promise.resolve(row.actions.onSkip?.()).finally(() => setSkipping((now) => { const next = new Set(now); next.delete(id); return next }))
-      } })
+      list.push({ id: 'skip', icon: SkipForward, label: t('habits.actions.skip'), onPress: () => skip(row) })
     }
     if (row.actions.onReschedule && !doneAt(row.habit)) list.push({ id: 'reschedule', icon: CalendarEvent, label: t('habits.actions.rescheduleAi'), onPress: () => row.actions.onReschedule?.() })
     list.push({ id: 'more', icon: MoreHorizontal, label: t('habits.actions.more'), opensMenu: true })
@@ -186,6 +189,7 @@ export function TodayDial({ roots, getVisibleChildren, open, onToggleOpen, doneO
   const onMenuSelect = (id: string) => {
     if (!menuRow) return
     if (id === EXTRA_MENU.open) menuRow.actions.onDetail?.()
+    else if (id === 'skip') skip(menuRow)
     else if (id === EXTRA_MENU.earlier) menuRow.actions.onReorder?.(-1)
     else if (id === EXTRA_MENU.later) menuRow.actions.onReorder?.(1)
     else runHabitRowMenuAction(menuRow.actions, id)

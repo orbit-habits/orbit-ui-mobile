@@ -153,6 +153,11 @@ function isChildVisibleInAllView(
   return !habit.isCompleted || habit.frequencyUnit !== null
 }
 
+/** Reads the sub-habits of one answer of the server. Before the answer it gives none. */
+export function childrenReader(data: { habitsById: Map<string, NormalizedHabit>; childrenByParent: Map<string, string[]> } | undefined): (parentId: string) => NormalizedHabit[] {
+  return (parentId) => data ? getChildrenFromIndex(parentId, data.habitsById, data.childrenByParent) : []
+}
+
 export function getChildrenFromIndex(
   parentId: string,
   habitsById: Map<string, NormalizedHabit>,

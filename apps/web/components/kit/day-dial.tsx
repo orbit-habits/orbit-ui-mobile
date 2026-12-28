@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement, type RefObject } from 'react'
 import type { DayDialProps, DialHabit } from '@orbit/shared/contracts/kit'
-import { dialInnerPath, dialMiddle, dialPlaces, dialRing, dialRingPath, dialSeats, dialSpan, type DialLayout } from '@orbit/shared/utils'
+import { dialInnerPath, dialInset, dialWordRatio, dialMiddle, dialPlaces, dialRing, dialRingPath, dialSeats, dialSpan, type DialLayout } from '@orbit/shared/utils'
 import { useViewportMatch } from '@/hooks/use-viewport-match'
 import { observeResize } from '@/lib/shared-resize-observer'
 import { useDialMotion } from './dial-motion'
@@ -31,7 +31,7 @@ const LAYOUTS = ['phone', 'small', 'wide'] as const satisfies readonly DialLayou
 
 function firstSeats(habits: DayDialProps['habits'], index: number): ReadonlyMap<string, CSSProperties> {
   const span = dialSpan(habits.length, index)
-  const seats = LAYOUTS.map((layout) => dialSeats((at) => habits[at]?.child === true, (at) => Boolean(habits[at]?.step), index, layout, span))
+  const seats = LAYOUTS.map((layout) => dialSeats((at) => habits[at]?.depth ?? 0, (at) => Boolean(habits[at]?.step), index, layout, span))
   return new Map(habits.slice(span.from, span.to + 1).map((habit, k) => [
     habit.id,
     Object.fromEntries(LAYOUTS.flatMap((layout, at) => {
@@ -39,6 +39,17 @@ function firstSeats(habits: DayDialProps['habits'], index: number): ReadonlyMap<
       return [[`--dial-y-${layout}`, `${y}px`], [`--dial-x-${layout}`, `${across}px`], [`--dial-seen-${layout}`, seen]]
     })) as CSSProperties,
   ]))
+}
+
+const INSETS = new Map<number, CSSProperties>()
+
+function insetsOf(depth: number): CSSProperties {
+  let insets = INSETS.get(depth)
+  if (!insets) {
+    insets = Object.fromEntries(LAYOUTS.map((layout) => [`--dial-inset-${layout}`, `${dialInset(depth, layout)}px`]))
+    INSETS.set(depth, insets)
+  }
+  return insets
 }
 
 /**
@@ -49,13 +60,13 @@ export function DayDial({ habits, habitOf, front, onFront, onOpen, onToggleParts
   const layout = useDialLayout()
   const index = Math.max(0, habits.findIndex((habit) => habit.id === front))
   const span = dialSpan(habits.length, index)
-  const isPart = (at: number) => habits[at]?.child === true
+  const depthOf = (at: number) => habits[at]?.depth ?? 0
   const [room, setRoom] = useState(0)
   const ring = dialRing(layout, room)
-  const places = dialPlaces(isPart, index, layout, span, ring)
+  const places = dialPlaces(depthOf, index, layout, span, ring)
   const [seats] = useState(() => firstSeats(habits, index))
   const { root, dragged, aim, handlers } = useDialMotion({
-    count: habits.length, index, layout, ring, span, isPart, isStep: (at) => Boolean(habits[at]?.step),
+    count: habits.length, index, layout, ring, span, depthOf, isStep: (at) => Boolean(habits[at]?.step),
     onTurn: (next) => onFront(habits[next]!.id),
   })
   useRingRoom(root, layout, setRoom)
@@ -77,7 +88,7 @@ export function DayDial({ habits, habitOf, front, onFront, onOpen, onToggleParts
         {LAYOUTS.map((each) => (
           <g key={each} data-for={each}>
             <path d={dialRingPath(each, each === layout ? ring : undefined)} />
-            {each === layout ? <path className="k-inner" d={dialInnerPath(isPart, places, index, layout, span.from, ring)} /> : null}
+            {each === layout ? <path className="k-inner" d={dialInnerPath(depthOf, habits.length, places, index, layout, span, ring)} /> : null}
           </g>
         ))}
       </svg>
@@ -110,10 +121,10 @@ export function DayDial({ habits, habitOf, front, onFront, onOpen, onToggleParts
   )
 }
 
-const isPoint = (habit: DialHabit, front: boolean) => Boolean(habit.step || (habit.child && !front))
+const isPoint = (habit: DialHabit, front: boolean) => Boolean(habit.step || (habit.depth && !front))
 
 function moonClass(habit: DialHabit, front: boolean) {
-  return ['k-moon', front && 'k-on', habit.done && 'k-done', habit.child && 'k-child', habit.step && 'k-step', isPoint(habit, front) && 'k-point'].filter(Boolean).join(' ')
+  return ['k-moon', front && 'k-on', habit.done && 'k-done', habit.depth && 'k-child', habit.depth && habit.depth > 1 && 'k-deep', habit.step && 'k-step', isPoint(habit, front) && 'k-point'].filter(Boolean).join(' ')
 }
 
 function MoonFacts({ habit }: Readonly<{ habit: DialHabit }>) {
@@ -135,7 +146,7 @@ function MoonFacts({ habit }: Readonly<{ habit: DialHabit }>) {
 function MoonCheck({ habit, front, label, onCheck }: Readonly<{ habit: DialHabit; front: boolean; label: string; onCheck: () => void }>) {
   const mark = habit.loggable === false
   if (mark && !(habit.step && habit.done)) return null
-  return <HabitCheck checked={habit.done} label={label} front={front} small={habit.child} slip={habit.slip} onPress={mark ? undefined : onCheck} />
+  return <HabitCheck checked={habit.done} label={label} front={front} small={Boolean(habit.depth)} slip={habit.slip} onPress={mark ? undefined : onCheck} />
 }
 
 function MenuOpener({ children }: Readonly<{ children: ReactElement }>) {
@@ -166,11 +177,11 @@ function Moon({ habit, seat, front, hidden, actions, checkLabel, onOpen, onCheck
   onCheck: () => void
 }>) {
   return (
-    <div role="listitem" data-habit-id={habit.id} data-front={front || undefined} data-away={hidden || undefined} data-acts={actions?.length ? '' : undefined} inert={hidden || undefined} className={moonClass(habit, front)} style={seat}>
+    <div role="listitem" data-habit-id={habit.id} data-front={front || undefined} data-away={hidden || undefined} data-acts={actions?.length ? '' : undefined} inert={hidden || undefined} className={moonClass(habit, front)} style={habit.depth ? { ...insetsOf(habit.depth), ...seat } : seat}>
       <div className="k-in">
         <button type="button" data-dial-open="" className="k-open" aria-current={front || undefined} aria-expanded={habit.expanded} onClick={onOpen}>
           <span className="k-emo" data-scene="moon" data-prop={habit.object}>{isPoint(habit, front) ? null : <HabitMark emoji={habit.emoji} title={habit.title} size="place" />}</span>
-          <span className="k-txt"><b>{habit.title}</b><MoonFacts habit={habit} /></span>
+          <span className="k-txt"><b style={front ? { '--word': dialWordRatio(habit.title) } as CSSProperties : undefined}>{habit.title}</b><MoonFacts habit={habit} /></span>
         </button>
         {actions?.length ? (
           <div className="k-acts">

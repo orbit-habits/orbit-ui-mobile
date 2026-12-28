@@ -57,6 +57,7 @@ import {
   mergeHabitDetailWithScopedHabit,
   resolveDetailCleanDays,
   normalizeDrillDetailChild,
+  childrenReader,
   parseAPIDate,
   shouldShowHabitMetrics,
   titleLineRatio,
@@ -66,6 +67,7 @@ import { PageScreen } from '@/components/kit/screens'
 import { HabitMark } from '@/components/kit/habit-mark'
 import { PageSkeleton } from '@/components/kit/page-skeleton'
 import { TopBar } from '@/components/kit/top-bar'
+import { PassedName } from '@/components/kit/passed-name'
 import { DayCircle } from '@/components/kit/day-circle'
 import { Fact, Facts } from '@/components/kit/facts'
 import { Lead } from '@/components/kit/words'
@@ -90,7 +92,7 @@ import { Check, Clock, ChevronLeft, ChevronRight, MoreVertical, Pencil, RefreshC
 import { Sheet } from '@/components/ui/sheet'
 import type { MoveParentIntent } from '@/components/habits/habit-list/move-parent-controller'
 import { RescheduleSheet } from './reschedule-sheet'
-import { useSkipHabit } from '@/hooks/use-habit-logging'
+import { useSkipWithQuestion } from '@/hooks/use-skip-with-question'
 import { useDuplicateHabit } from '@/hooks/use-duplicate-habit'
 import { CreateHabitModal } from './create-habit-modal'
 import { HabitDetailFields } from './habit-detail-fields'
@@ -188,10 +190,12 @@ function HabitDueDate({ habit, language }: Readonly<{ habit: NormalizedHabit; la
 
 function HabitDescription({ description }: Readonly<{ description: string }>) {
   const t = useTranslations('habits.form')
-  return <section data-habit-detail-description="" className="flex flex-col gap-2 pt-3">
-    <h2 className="text-sm font-medium text-[var(--fg-2)]">{t('description')}</h2>
+  return <section data-habit-detail-description="" className="flex flex-col pt-1">
+    <div className="flex min-h-11 items-center justify-between gap-3">
+      <h2 className="shrink-0 text-sm font-medium text-[var(--fg-2)]">{t('description')}</h2>
+      <DescriptionCopyButton key={description} description={description} />
+    </div>
     <p id="habit-description" className="max-w-prose select-text whitespace-pre-wrap [overflow-wrap:anywhere] text-base leading-[1.55] text-[var(--fg-2)]">{splitDescriptionLinks(description).map(({ text, href, offset }) => href ? <a key={offset} href={href} target="_blank" rel="noopener noreferrer" className="text-[var(--fg-1)] underline decoration-from-font underline-offset-2 transition-colors [transition-duration:var(--dur-hover)] hover:text-[var(--fg-2)]">{text}</a> : text)}</p>
-    <DescriptionCopyButton key={description} description={description} />
   </section>
 }
 
@@ -213,7 +217,8 @@ function HabitLine({ line, big }: Readonly<{ line: string; big: boolean }>) {
   return big ? <div className="@container"><p style={{ fontSize: `clamp(32px, calc(100cqi / ${titleLineRatio(line)}), var(--size-name))` }} className="font-display font-semibold leading-[1.08] tracking-[-0.045em] text-[var(--primary-soft)]">{line}</p></div> : <Lead>{line}</Lead>
 }
 
-function HabitWords({ habit, wide, cleanDays, line, logged, canUseReminderTime, onLog, onUseReminderTime, completionDisabled }: Readonly<{
+function HabitWords({ headingRef, habit, wide, cleanDays, line, logged, canUseReminderTime, onLog, onUseReminderTime, completionDisabled }: Readonly<{
+  headingRef: RefObject<HTMLHeadingElement | null>
   habit: NormalizedHabit
   wide: boolean
   cleanDays: number | null
@@ -225,18 +230,17 @@ function HabitWords({ habit, wide, cleanDays, line, logged, canUseReminderTime, 
   completionDisabled: boolean
 }>) {
   const t = useTranslations()
-  const headingRef = useRef<HTMLHeadingElement>(null)
   const pendingHeadingFocusRef = useContext(HabitHeadingFocusContext)
   useLayoutEffect(() => {
     if (pendingHeadingFocusRef?.current) {
       pendingHeadingFocusRef.current = false
       headingRef.current?.focus({ preventScroll: true })
     }
-  }, [habit.id, pendingHeadingFocusRef])
+  }, [habit.id, headingRef, pendingHeadingFocusRef])
   return (
     <header className="flex flex-col gap-4">
       <div className="flex min-w-0 flex-col gap-1">
-        <h1 aria-label={cleanDays === null ? habit.title : undefined} ref={headingRef} tabIndex={-1} className={`orbit-focus-inset min-w-0 max-w-full [overflow-wrap:anywhere] font-display font-semibold tracking-[-0.045em] text-[var(--title)] ${wide ? 'text-[length:var(--size-name)]' : 'text-[32px]'} leading-[1.08]`}>{cleanDays === null ? <PersonalText unclamped wrapLongWords>{habit.title}</PersonalText> : t('habits.cleanDays', { count: cleanDays })}</h1>
+        <h1 aria-label={cleanDays === null ? habit.title : undefined} ref={headingRef} tabIndex={-1} className={`orbit-focus-inset min-w-0 max-w-full [overflow-wrap:anywhere] font-display font-semibold tracking-[-0.045em] text-[var(--title)] ${wide ? 'text-[length:var(--size-name)]' : 'text-[32px]'} leading-[1.08]`}>{cleanDays === null ? <PersonalText unclamped wrapLongWords leading="title">{habit.title}</PersonalText> : t('habits.cleanDays', { count: cleanDays })}</h1>
         {cleanDays === null ? null : <Lead><PersonalText>{habit.title}</PersonalText></Lead>}
         <HabitLine line={line} big={wide && cleanDays === null} />
       </div>
@@ -452,9 +456,9 @@ function HabitDetailMenu({ items, onSelect }: Readonly<{ items: ReturnType<typeo
   )
 }
 
-function HabitDetailNavigation({ parentId, onBack, onEdit, editLabel, menu }: Readonly<{ parentId?: string | null; onBack: () => void; onEdit?: () => void; editLabel?: string; menu?: React.ReactNode }>) {
+function HabitDetailNavigation({ parentId, name, onBack, onEdit, editLabel, menu }: Readonly<{ parentId?: string | null; name?: React.ReactNode; onBack: () => void; onEdit?: () => void; editLabel?: string; menu?: React.ReactNode }>) {
   const t = useTranslations()
-  return <TopBar onBack={onBack} backLabel={t(parentId ? 'common.backToParentHabit' : 'common.backToToday')}
+  return <TopBar onBack={onBack} backLabel={t(parentId ? 'common.backToParentHabit' : 'common.backToToday')} name={name}
     tools={onEdit ? <><button type="button" className="k-ib" aria-label={editLabel} onClick={onEdit}><Pencil size={20} strokeWidth={2} aria-hidden="true" /></button>{menu}</> : undefined} />
 }
 
@@ -499,7 +503,7 @@ function HabitDetailFrame({ header, children, kids = false, object }: Readonly<{
     : object
       ? { act: 'thing', options: { target: 'hub', name: object, size: wide ? 4 : 2.3, with: [{ act: 'perch', options: PERCH }] } }
       : { act: 'perch', options: PERCH }
-  return <PageScreen top={header} scene={scene} talk><div data-habit-detail-content="" className="-mx-4 flex min-h-full flex-col gap-6 px-4">{children}</div></PageScreen>
+  return <PageScreen top={header} scene={scene} talk><div data-habit-detail-content="" className="-mx-4 flex min-h-full flex-col gap-6 px-4 min-[1024px]:mx-auto min-[1024px]:max-w-[1152px]">{children}</div></PageScreen>
 }
 
 export function HabitDetailScreen(props: Readonly<HabitDetailScreenProps>) {
@@ -709,7 +713,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
   const [rescheduleOpen, setRescheduleOpen] = useAccountScopedState(false)
   const [takenOpen, setTakenOpen] = useAccountScopedState(false)
   const [moveIntent, setMoveIntent] = useAccountScopedState<MoveParentIntent | null>(null)
-  const skipHabit = useSkipHabit()
+  const { skip } = useSkipWithQuestion()
   const duplicateHabit = useDuplicateHabit()
   const [createOpen, setCreateOpen] = useAccountScopedState(false)
   const { showCreateRefusal, refuseSubHabitCreation } = useSubHabitRefusal(isOnline)
@@ -719,6 +723,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
   const [invalidLogDate, setInvalidLogDate] = useAccountScopedState<{ date: string; habitId: string } | null>(null)
   const pendingToggleKeysRef = useRef(new Set<string>())
   const stripRef = useRef<HTMLElement>(null)
+  const headingRef = useRef<HTMLHeadingElement>(null)
   useResetOnAccountChange(() => pendingToggleKeysRef.current.clear())
 
   const habit = useMemo(() => {
@@ -802,7 +807,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
   const menuItems = buildHabitDetailMenuItems(t, { canSkip: !completionDisabled && !habit.isGeneral && !logged, canReschedule: overdue && !completionDisabled, canAddSubHabit: true })
   const menuActions: Record<string, () => void> = {
     edit: () => openEdit(),
-    skip: () => { skipHabit.mutate({ habitId, date: dateStr }) },
+    skip: () => { void skip({ habit, getChildren: childrenReader(habitsQuery.data), date: dateStr, today: todayStr }) },
     reschedule: () => setRescheduleOpen(true),
     add: openSubHabitCreation,
     move: () => setMoveIntent({ key: Date.now(), accountGeneration: getAccountGeneration(), habitId, bulkIds: null, sourceHabits: new Map([[habit.id, habit]]) }),
@@ -824,21 +829,23 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
   const subHabitCreation = <div className={showCreateRefusal ? 'flex flex-col gap-3' : undefined}><ListRow title={t('habits.detail.addSubHabit')} chevron={false} onClick={openSubHabitCreation} /><div aria-live="polite" aria-atomic="true">{showCreateRefusal ? <OfflineRefusal icon="create" embedded title={t('offline.create.title')} reason={t('offline.create.reason')} /> : null}</div></div>
 
   return (
-    <HabitDetailFrame kids={kids} object={object} header={<HabitDetailNavigation parentId={parentId} onBack={goBack} onEdit={() => openEdit()} editLabel={t(getHabitTypeLabelKey(habit) === 'habits.form.typeTask' ? 'habits.editTask' : 'habits.editHabit')} menu={<HabitDetailMenu items={menuItems} onSelect={selectMenu} />} />}>
-      <div className="flex flex-col gap-6 min-[1024px]:grid min-[1024px]:grid-cols-[minmax(0,1fr)_minmax(0,380px)] min-[1024px]:items-center min-[1024px]:gap-16">
+    <HabitDetailFrame kids={kids} object={object} header={<HabitDetailNavigation parentId={parentId} name={<PassedName title={headingRef}>{habit.title}</PassedName>} onBack={goBack} onEdit={() => openEdit()} editLabel={t(getHabitTypeLabelKey(habit) === 'habits.form.typeTask' ? 'habits.editTask' : 'habits.editHabit')} menu={<HabitDetailMenu items={menuItems} onSelect={selectMenu} />} />}>
+      <div className="flex flex-col gap-6 min-[1024px]:grid min-[1024px]:grid-cols-[minmax(0,1fr)_minmax(380px,1fr)] min-[1024px]:items-center min-[1024px]:gap-16">
         <div className="min-[1024px]:sticky min-[1024px]:top-12 min-[1024px]:grid min-[1024px]:h-[calc(100dvh-96px)] min-[1024px]:content-center min-[1024px]:self-start">
           <HabitRing kids={kids} ring={ring} cleanDays={cleanDays} emoji={habit.emoji} title={habit.title} hasObject={Boolean(object)} wide={wideDesktop} onOpen={openHistory} />
         </div>
         <div className="flex min-w-0 flex-col gap-6">
           <div>
-            <HabitWords habit={habit} wide={wideDesktop} cleanDays={cleanDays} line={kids ? progressLine : line} logged={logged} canUseReminderTime={Boolean(habit.dueTime) && !kids} onLog={() => { void writeLog(habitId, logged ? 'unlog' : 'log') }} onUseReminderTime={() => setTakenOpen(true)} completionDisabled={completionDisabled} />
+            <HabitWords headingRef={headingRef} habit={habit} wide={wideDesktop} cleanDays={cleanDays} line={kids ? progressLine : line} logged={logged} canUseReminderTime={Boolean(habit.dueTime) && !kids} onLog={() => { void writeLog(habitId, logged ? 'unlog' : 'log') }} onUseReminderTime={() => setTakenOpen(true)} completionDisabled={completionDisabled} />
             <LogDateError visible={invalidLogDate?.date === dateStr && invalidLogDate.habitId === habitId} />
             <CompletionBoundaryReason disabled={completionDisabled} reason={completionReason} />
             <LogsFailure failed={logsQuery.isError} known={logsKnown} onRetry={retryLogs} />
             <HabitDueDate habit={habit} language={language} />
           </div>
-          <MetricsSection onOpen={openHistory} onRetry={() => { void metricsQuery.refetch() }} visible={!kids && shouldShowHabitMetrics(habit)} loading={metricsQuery.isLoading} error={metricsQuery.isError} metrics={metricsQuery.data} isBadHabit={habit.isBadHabit} cleanDays={cleanDays} />
-          <HabitDetailOrbitLine habit={habit} recent={recent} keepsRoom={shouldShowHabitMetrics(habit)} />
+          <div className="flex flex-col gap-2">
+            <MetricsSection onOpen={openHistory} onRetry={() => { void metricsQuery.refetch() }} visible={!kids && shouldShowHabitMetrics(habit)} loading={metricsQuery.isLoading} error={metricsQuery.isError} metrics={metricsQuery.data} isBadHabit={habit.isBadHabit} cleanDays={cleanDays} />
+            <HabitDetailOrbitLine habit={habit} recent={recent} keepsRoom={shouldShowHabitMetrics(habit)} />
+          </div>
           {hasRepeatReminder(habit) ? <RepeatReminderDetail habit={habit} logs={logs.filter((log) => log.date === dateStr)} /> : null}
           <HabitChecklist items={habit.checklistItems} interactive onToggle={(index) => void toggleChecklist(index)} onReset={() => { void updateItems(habit.checklistItems.map((item) => ({ ...item, isChecked: false }))) }} />
           {kids ? <section>

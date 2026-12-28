@@ -31,6 +31,7 @@ import {
 import { CSS } from '@dnd-kit/utilities'
 import type { ChecklistItem } from '@orbit/shared/types/habit'
 import { addChecklistItem, duplicateChecklistItem, removeChecklistItem, singleLineText, updateChecklistItemText } from '@orbit/shared/utils'
+import { HABIT_CHECK_SIZE } from '@orbit/shared/utils/habit-row-status'
 import { MAX_CHECKLIST_ITEMS } from '@orbit/shared/validation'
 import { useChecklistItemKeys } from '@/hooks/use-checklist-item-keys'
 import { ProgressBar } from '@/components/ui/progress-bar'
@@ -142,12 +143,8 @@ export function HabitChecklist({
   return (
     <div className="flex flex-col gap-3">
       {items.length > 0 && !editable && (
-        <div className="flex items-center gap-2">
-          <ProgressBar
-            value={items.length > 0 ? checkedCount / items.length : 0} max={1}
-            label={`${checkedCount}/${items.length}`}
-
-          />
+        <div className="flex items-center gap-3">
+          <div className="min-w-0 flex-1"><ProgressBar value={checkedCount / items.length} max={1} label={`${checkedCount}/${items.length}`} /></div>
           <span
             className="text-[var(--fg-3)]"
             style={{
@@ -213,15 +210,7 @@ export function HabitChecklist({
         </DndContext>
       ) : (
         items.length > 0 && (
-          <div
-            data-focus-inset="panel"
-            style={{
-              borderRadius: 18,
-              background: 'var(--bg-card)',
-              boxShadow: 'inset 0 0 0 1px var(--hairline)',
-              overflow: 'hidden',
-            }}
-          >
+          <div data-habit-checklist-items="">
             {items.map((item, index) => (
               <InteractiveChecklistItem
                 // react-doctor-disable-next-line no-array-index-as-key -- fixed-order display of the habit's checklist items in this non-editable interactive path (no reorder/filter); ChecklistItem has no id and text may repeat, so the index disambiguates the composite key https://github.com/orbit-habits/orbit-ui-mobile/issues/243
@@ -411,16 +400,16 @@ function InteractiveChecklistItem({
     borderBottom: index < itemsLength - 1 ? '1px solid var(--hairline)' : 'none',
   }
   return (
-    <div className="flex min-w-0 items-start gap-2 p-1" style={rowStyle}>
+    <div className="flex min-w-0 items-start gap-2 py-1" style={rowStyle}>
       {interactive ? <PersonalTextAction
-        className="group/checklist-item flex-1"
+        className="group/checklist-item -ml-2 flex-1"
         label={item.text}
         contentClassName="flex min-h-12 min-w-0 items-center rounded-[12px] px-2 py-1"
         control={<button type="button" aria-label={item.text} onClick={() => onToggle(index)} className="orbit-hover-text min-h-12 w-full rounded-[12px] text-start touch-manipulation enabled:hover:bg-[var(--bg-hover)] enabled:active:bg-[var(--bg-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 transition-colors duration-[var(--dur-hover-control)] ease-[var(--ease-standard)]">
           <span className={`block min-w-0 flex-1 whitespace-pre-wrap break-words text-base leading-[1.4] ${item.isChecked ? 'text-[var(--fg-3)] group-hover/checklist-item:text-[var(--fg-2)] group-focus-within/checklist-item:text-[var(--fg-2)] group-active/checklist-item:text-[var(--fg-2)]' : 'text-[var(--fg-1)]'}`}>{item.text}</span>
         </button>}
-      /> : <div className="min-w-0 flex-1 px-2 py-1"><span className="block min-w-0 whitespace-pre-wrap break-words text-base leading-[1.4]" style={{ color: item.isChecked ? 'var(--fg-3)' : 'var(--fg-1)' }}>{item.text}</span></div>}
-      {interactive ? <Checkbox label={item.text} checked={item.isChecked} onChange={() => onToggle(index)} /> : null}
+      /> : <div className="min-w-0 flex-1 py-1"><span className="block min-w-0 whitespace-pre-wrap break-words text-base leading-[1.4]" style={{ color: item.isChecked ? 'var(--fg-3)' : 'var(--fg-1)' }}>{item.text}</span></div>}
+      {interactive ? <span className="shrink-0" style={{ marginInlineEnd: -(TOUCH_TARGET_MIN - HABIT_CHECK_SIZE) / 2 }}><Checkbox label={item.text} checked={item.isChecked} onChange={() => onToggle(index)} /></span> : null}
     </div>
   )
 }

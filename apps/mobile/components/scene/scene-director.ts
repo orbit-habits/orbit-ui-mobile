@@ -3,7 +3,7 @@ import { actOf, Player, Renderer, StandIn, Stage, type Mode, type Paper, type Re
 import type { SceneSpec } from '@orbit/shared/contracts/kit'
 import { readHabitFile } from './scene-assets'
 import type { SceneLayer } from './scene-context'
-import { publishCheer, publishScene } from './scene-controls'
+import { publishMoods, publishScene } from './scene-controls'
 
 const STILL_SECOND = 2.4
 const MOVE_SECONDS = 0.6
@@ -102,7 +102,7 @@ export function createDirector(view: SceneView): SceneDirector {
     }
     playing.standIn.stop()
     playing = null
-    publishCheer(null)
+    publishMoods(null)
     publishScene({ live: false, onCreate: false })
     view.show(false)
     view.place(null)
@@ -157,7 +157,7 @@ export function createDirector(view: SceneView): SceneDirector {
       player.setPaused(paused)
       player.start()
       player.invalidate(MOVE_SECONDS)
-      publishCheer(() => { stage.cheer() })
+      publishMoods({ cheer: () => { stage.cheer() }, sigh: () => { stage.sigh() } })
     }
   }
 

@@ -33,7 +33,7 @@ function bundleProfile(kind: 'settings' | 'preferences') {
 }
 
 export function bundleGeometry(contents: string, bundleBoundaries: Record<string, string>) {
-  const boundaries = { '@/components/scene': 'export const Scene = () => null; export const warmScene = () => {}; export const cheerOrbit = () => {};', ...bundleBoundaries }
+  const boundaries = { '@/components/scene': 'export const Scene = () => null; export const warmScene = () => {}; export const cheerOrbit = () => {}; export const sighOrbit = () => {};', ...bundleBoundaries }
   const options = { stdin: { contents, resolveDir: process.cwd(), loader: 'tsx' }, bundle: true, write: false, format: 'iife', platform: 'browser', jsx: 'automatic', loader: { '.css': 'empty' }, alias: { '@sentry/nextjs': '@sentry/browser' }, define: { 'process.env.NODE_ENV': '"production"', 'process.env': '{}', 'import.meta.url': '"http://localhost/geometry.js"' } }
   return execFileSync(process.execPath, ['--input-type=module', '-e', `
     import { build } from 'esbuild';

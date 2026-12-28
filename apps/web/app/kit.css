@@ -86,6 +86,8 @@ button.k-views { width:fit-content; min-height:44px; align-items:center; }
 .k-words.k-line button { flex:none; max-width:100%; }
 .k-tool { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-width:44px; max-width:100%; min-height:44px; padding:4px 16px; border-radius:24px; background:var(--bg-elev-2); color:var(--fg-1); font-size:16px; font-weight:500; white-space:nowrap; transition:background .2s,opacity .16s; }
 .k-tool[data-proposed] { color:var(--fg-3); }
+.k-skip-row { display:flex; align-items:center; gap:12px; width:100%; min-height:52px; padding:0; border:0; background:none; color:var(--fg-1); }
+.k-skip-row:focus-visible { outline:2px solid var(--fg-1); outline-offset:2px; border-radius:8px; }
 .k-tool[aria-expanded="true"] { background:var(--fg-1); color:var(--bg); }
 .k-tool:disabled { opacity:.4; cursor:not-allowed; }
 .k-tool:focus-visible { outline:2px solid var(--fg-1); outline-offset:2px; }
@@ -140,9 +142,8 @@ button.k-views { width:fit-content; min-height:44px; align-items:center; }
 .k-dial .k-way { position:absolute; left:0; top:46%; overflow:visible; fill:none; stroke:var(--track-empty); stroke-width:1.500; opacity:.55; will-change:transform; }
 .k-dial .k-hub { position:absolute; left:38px; top:46%; width:1px; height:1px; will-change:transform; }
 .k-moons { position:absolute; inset:0; }
-.k-moon { --mark:34px; --letter:16px; --seat-y:var(--dial-y-phone); --seat-x:var(--dial-x-phone); --seat-seen:var(--dial-seen-phone); position:absolute; left:0; right:14px; top:46%; height:0; transform:translateY(var(--seat-y,0)); opacity:var(--seat-seen,1); will-change:transform,opacity; }
-.k-moon .k-in { position:absolute; left:0; top:0; translate:0 -50%; width:calc(100% - var(--front) - 48px); display:flex; align-items:center; transform:translateX(var(--seat-x,0)); will-change:transform; }
-.k-moon.k-child .k-in { width:calc(100% - var(--front) - 88px); }
+.k-moon { --mark:34px; --letter:16px; --seat-y:var(--dial-y-phone); --seat-x:var(--dial-x-phone); --seat-seen:var(--dial-seen-phone); --inset:var(--dial-inset-phone,0px); position:absolute; left:0; right:14px; top:46%; height:0; transform:translateY(var(--seat-y,0)); opacity:var(--seat-seen,1); will-change:transform,opacity; }
+.k-moon .k-in { position:absolute; left:0; top:0; translate:0 -50%; width:calc(100% - var(--front) - 48px - var(--inset)); display:flex; align-items:center; transform:translateX(var(--seat-x,0)); will-change:transform; }
 .k-moon > .k-check { position:absolute; right:0; top:0; translate:0 -50%; }
 .k-moon .k-emo { display:grid; place-items:center; flex:none; width:34px; height:34px; margin-left:-17px; border-radius:50%; background:var(--bg); font-size:19px; line-height:1; }
 .k-open { flex:1; min-width:0; display:flex; align-items:center; gap:12px; align-self:stretch; }
@@ -162,12 +163,14 @@ button.k-views { width:fit-content; min-height:44px; align-items:center; }
 .k-moon.k-on { --mark:64px; --letter:32px; }
 .k-moon.k-on .k-emo { width:64px; height:64px; margin-left:-32px; font-size:36px; background:none; }
 [data-scene-live] .k-moon.k-on .k-emo[data-prop] span { opacity:0; }
-.k-moon.k-on .k-txt b { font:600 24px/1.1 var(--font-display); letter-spacing:-.035em; -webkit-line-clamp:2; }
+/* The longest word of the name stays whole: --word is its width for each pixel of its size. */
+.k-moon.k-on .k-txt { container-type:inline-size; }
+.k-moon.k-on .k-txt b { --title:24px; font:600 24px/1.1 var(--font-display); font-size:clamp(16px, calc(100cqi / var(--word, 1)), var(--title)); letter-spacing:-.035em; -webkit-line-clamp:2; }
 .k-moon.k-on .k-txt small { font-size:15px; color:var(--fg-2); margin-top:3px; }
 .k-moon.k-on .k-open { gap:6px; padding-inline-end:12px; }
 /* WHY: the buttons of the habit in front are part of its group. The text keeps their room, so the group stands at the middle of the place and no habit touches it. */
 .k-moon[data-acts] .k-txt { padding-bottom:56px; }
-@media (max-width: 374px) { .k-moon.k-on .k-txt .k-moon-line { font-size:13px; } .k-moon.k-on .k-open { padding-inline-end:4px; } .k-moon.k-step .k-txt b { font-size:14px; } .k-moon.k-step.k-on .k-txt b { font-size:20px; } }
+@media (max-width: 374px) { .k-moon.k-on .k-txt .k-moon-line { font-size:13px; } .k-moon.k-on .k-open { padding-inline-end:4px; } .k-moon.k-step:not(.k-on) .k-txt b { font-size:14px; } .k-moon.k-step.k-on .k-txt b { --title:20px; } }
 .k-moon.k-done .k-txt b { color:var(--fg-3); }
 .k-moon.k-done .k-emo { filter:grayscale(1); opacity:.75; }
 .k-acts { position:absolute; left:34px; bottom:0; display:flex; gap:0; white-space:nowrap; opacity:0; visibility:hidden; transition:opacity .2s; }
@@ -241,10 +244,12 @@ to { stroke-dashoffset:0; }
 .k-round30 svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
 .k-round30 .k-hub { position:absolute; left:50%; top:50%; width:1px; height:1px; }
 .k-round30 circle { fill:var(--bg-elev-2); }
+.k-round30 .k-line { fill:none; stroke:var(--bg-elev-2); stroke-width:2; }
 .k-round30 .k-on { fill:var(--fg-1); }
 .k-round30 .k-ice { fill:#7FB4E8; }
 .k-round30 .k-last { fill:var(--primary-soft); }
 [data-paper="moment"] .k-round30 circle { fill:#A9450A; }
+[data-paper="moment"] .k-round30 .k-line { fill:none; stroke:#A9450A; }
 [data-paper="moment"] .k-round30 .k-on { fill:#fff; }
 [data-paper="moment"] .k-round30 .k-last { fill:#33150A; }
 .k-facts { display:flex; gap:12px 22px; flex-wrap:wrap; }
@@ -297,8 +302,13 @@ to { stroke-dashoffset:0; }
 .k-parts i.k-on { background:var(--fg-2); box-shadow:none; }
 .k-moon.k-child:not(.k-on) .k-check i { width:20px; height:20px; }
 .k-dial .k-moon.k-point .k-emo, .k-dial .k-moon.k-point.k-on .k-emo { width:9px; height:9px; margin-left:-4.500px; background:var(--track-empty); outline:6px solid var(--bg); }
-.k-moon.k-child .k-txt b { font-size:15px; }
-.k-moon.k-child.k-on .k-txt b { font-size:21px; }
+.k-moon.k-child:not(.k-on) .k-txt b { font-size:15px; }
+.k-moon.k-child.k-on .k-txt b { --title:21px; }
+/* On a phone a sub-habit starts further right, so its actions stand below the round button, and its words end above them. */
+@media (max-width: 1023px) {
+  .k-moon.k-child.k-on[data-acts] .k-txt { padding-bottom:0; translate:0 min(0px, calc(23px - 50%)); }
+  .k-moon.k-child.k-on .k-acts { top:calc(50% + 25px); bottom:auto; }
+}
 .k-row.k-lead1 .k-txt b { font:600 22px/1.15 var(--font-display); letter-spacing:-.03em; }
 [data-paper="moment"] .k-row .k-txt small { color:#fff; }
 .k-plus { position:relative; }
@@ -574,6 +584,9 @@ button.k-band { width: calc(100% + var(--screen-margin) * 2); text-align: start;
 .k-top[data-back] .k-top-title { padding-inline-start: 0; }
 .k-top-title.k-pick-title { font-family: inherit; font-size: 15px; font-weight: 600; line-height: 21px; letter-spacing: 0; padding-inline-start: 0; }
 .k-top-views { flex: 1; min-width: 0; padding-inline: 12px 4px; }
+.k-top-name { flex: 1; min-width: 0; }
+.k-top-name b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 18px/1.3 var(--font-display); letter-spacing: -.02em; color: var(--fg-1); animation: k-name-in var(--dur-hover) var(--ease-standard) both; }
+@keyframes k-name-in { from { opacity: 0; } }
 .k-views-frame { position: relative; min-width: 0; width: 100%; }
 @media (max-width: 767px) { .k-views-frame:not([data-fitted]) { opacity: 0; } }
 .k-views-frame > [data-view-measure] { position: absolute; inset: 0 auto auto 0; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
@@ -785,25 +798,24 @@ p.k-note, .k-note > .k-note-words { padding-block: 12px; }
   .k-way g[data-for="phone"], .k-load-day[data-for="phone"] { display: none; }
   .k-way g[data-for="small"] { display: inline; }
   .k-load-day[data-for="small"] { display: block; }
-  .k-moon { --seat-y:var(--dial-y-small); --seat-x:var(--dial-x-small); --seat-seen:var(--dial-seen-small); }
+  .k-moon { --seat-y:var(--dial-y-small); --seat-x:var(--dial-x-small); --seat-seen:var(--dial-seen-small); --inset:var(--dial-inset-small,0px); }
 }
 @media (min-width: 1024px) {
   .k-way g:not([data-for="wide"]), .k-load-day:not([data-for="wide"]) { display: none; }
   .k-way g[data-for="wide"] { display: inline; }
   .k-load-day[data-for="wide"] { display: block; margin: 0 -44px 0 -36px; }
   .k-dial { --front:634px; margin:0 -44px 0 -36px; }
-  .k-moon { --seat-y:var(--dial-y-wide); --seat-x:var(--dial-x-wide); --seat-seen:var(--dial-seen-wide); }
+  .k-moon { --seat-y:var(--dial-y-wide); --seat-x:var(--dial-x-wide); --seat-seen:var(--dial-seen-wide); --inset:var(--dial-inset-wide,0px); }
   .k-dial .k-way, .k-dial .k-hub, .k-dial .k-moon { top:var(--middle, 45%); }
   .k-dial .k-hub { left:372px; }
   .k-dial .k-moon { --mark:44px; --letter:20px; right:120px; }
-  .k-dial .k-moon .k-in { width:calc(100% - var(--front) - 64px); }
-  .k-dial .k-moon.k-child .k-in { width:calc(100% - var(--front) - 104px); }
-  .k-dial .k-moon .k-txt b { font-size:18px; }
+  .k-dial .k-moon .k-in { width:calc(100% - var(--front) - 64px - var(--inset)); }
+  .k-dial .k-moon:not(.k-on) .k-txt b { font-size:18px; }
   .k-dial .k-moon .k-txt small { font-size:14px; }
   .k-dial .k-emo { width:44px; height:44px; margin-left:-22px; font-size:24px; }
   .k-dial .k-moon.k-on { --mark:72px; --letter:32px; }
   .k-dial .k-moon.k-on .k-emo { width:104px; height:104px; margin-left:-52px; font-size:52px; }
-  .k-dial .k-moon.k-on .k-txt b { font-size:36px; }
+  .k-dial .k-moon.k-on .k-txt b { --title:36px; }
   .k-dial .k-moon.k-on .k-txt small { font-size:17px; }
   .k-dial .k-moon.k-on .k-open { gap:12px; }
   .k-dial .k-acts { left:60px; }
@@ -958,10 +970,9 @@ p.k-note, .k-note > .k-note-words { padding-block: 12px; }
 }
 /* WHY: from 1024 to 1439 the name of the habit in front has at least 260 and letters of 28, so a name of 30 letters shows whole in 2 lines, with room for a font that draws a few pixels wider. The check moves into the free paper at its right and stays near the name. */
 @media (min-width: 1024px) and (max-width: 1439px) {
-  .k-dial .k-moon .k-in { width: calc(100% - var(--front) - 60px); }
-  .k-dial .k-moon.k-child .k-in { width: calc(100% - var(--front) - 100px); }
+  .k-dial .k-moon .k-in { width: calc(100% - var(--front) - 60px - var(--inset)); }
   .k-dial .k-moon.k-on .k-check { width: 60px; }
-  .k-dial .k-moon.k-on .k-txt b { font-size: 28px; }
+  .k-dial .k-moon.k-on .k-txt b { --title:28px; }
   .k-dial .k-moon.k-on .k-open { gap: 6px; padding-inline-end: 8px; }
 }
 @media (min-width: 1280px) and (max-width: 1439px) { .k-dial .k-moon { right: 30px; } }
@@ -970,7 +981,7 @@ p.k-note, .k-note > .k-note-words { padding-block: 12px; }
   .k-screen[data-screen="moment"] .k-big { font-size: clamp(var(--title-min, 20px), min(calc(100cqi / var(--title-ratio)), calc(100dvh / 15)), max(var(--title-max), 72px)); }
 }
 @media (min-width: 1600px) and (min-height: 860px) { .k-dial, .k-load-day[data-for="wide"] { zoom: 1.25; } .k-load-hub { left: 420px; } .k-load-sky { --z: 1.25; } }
-@media (min-width: 1024px) { .k-round30 { width: min(var(--d), 100%); height: auto; aspect-ratio: 1; } }
+@media (min-width: 1024px) { .k-round30 { width: min(var(--d), 100%); height: auto; aspect-ratio: 1; } .k-round30 { --size-object: 120px; } }
 
 /* A list of any length: only the rows near the screen are mounted, each at its own place. */
 .k-rows { position: relative; }
