@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import type { MenuItem } from '@orbit/shared/contracts/overlay'
 import { afterToastNavigation } from '@orbit/shared/hooks'
@@ -97,19 +97,35 @@ function goalMenuItems(goal: Goal, t: (key: string) => string): MenuItem[] {
 function GoalMenu({ goal, actions, run, children }: Readonly<{ goal: Goal; actions: ReturnType<typeof useGoalStatusActions>; run: Readonly<{ edit: () => void; review: () => void; remove: () => void }>; children: ReactNode }>) {
   const t = useTranslations()
   const [open, setOpen] = useState(false)
+  const [items, setItems] = useState(() => goalMenuItems(goal, t))
+  const pressed = useRef<string | null>(null)
+  const status = { complete: actions.markCompleted, abandon: actions.markAbandoned, reactivate: actions.reactivate } as Record<string, (() => Promise<void>) | undefined>
+  // WHY: a sheet item runs onSelect only after the sheet closes, and the new status shows at the press. https://github.com/orbit-habits/orbit-tickets/issues/3191
+  const press = (id: string) => {
+    const save = status[id]
+    if (!save) return
+    pressed.current = id
+    void save()
+  }
   const choose = (id: string) => {
     setOpen(false)
-    if (id === 'edit') run.edit()
+    if (pressed.current === id) pressed.current = null
+    else if (id === 'edit') run.edit()
     else if (id === 'review') run.review()
     else if (id === 'delete') run.remove()
-    else if (id === 'complete') void actions.markCompleted()
-    else if (id === 'abandon') void actions.markAbandoned()
-    else if (id === 'reactivate') void actions.reactivate()
+    else void status[id]?.()
+  }
+  const openChange = (next: boolean) => {
+    if (next) {
+      pressed.current = null
+      setItems(goalMenuItems(goal, t))
+    }
+    setOpen(next)
   }
   return (
-    <Menu.Root open={open} onOpenChange={setOpen}>
+    <Menu.Root open={open} onOpenChange={openChange}>
       <Menu.Trigger asChild>{children}</Menu.Trigger>
-      <Menu.Content title={goal.title} titleMode="typed" items={goalMenuItems(goal, t)} onSelect={choose} />
+      <Menu.Content title={goal.title} titleMode="typed" items={items} onItemPress={press} onSelect={choose} />
     </Menu.Root>
   )
 }
