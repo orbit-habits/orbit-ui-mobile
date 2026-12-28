@@ -1,8 +1,9 @@
 # A person asks Orbit for a new title, and VoiceOver and Voice Control name the Approve button of the card with the word on the screen.
-# Maestro reads the accessibility label on iOS and the text on Android, so the same selector checks both.
+# Maestro reads the accessibility label of the button on both phones, which VoiceOver and TalkBack speak.
 # https://github.com/orbit-habits/orbit-tickets/issues/3210
 appId: org.useorbit.app
 tags:
+  - regression-android
   - regression-ios
 ---
 - runScript:
