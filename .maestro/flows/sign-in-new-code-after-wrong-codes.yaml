@@ -1,0 +1,86 @@
+# Ticket 3177: three wrong codes end that code, and the code step asks for another instead of a wait of 15 minutes.
+# The field closes, the countdown of the minute between two codes stands in place of Resend code, and the new code signs in.
+appId: org.useorbit.app
+---
+- runFlow: parts/sign-in.yaml
+- openLink: orbit://profile
+- extendedWaitUntil:
+    visible:
+      id: "profile-settings-groups"
+    timeout: 30000
+# iOS reports the Sign out row as visible while it is still below the screen, so the page always scrolls to its end first. A busy phone can read a swipe that starts on a row as a tap, so these start in the empty right margin.
+- repeat:
+    times: 4
+    commands:
+      - swipe:
+          start: 97%,70%
+          end: 97%,25%
+- repeat:
+    while:
+      notVisible: "Sign out|Sair da conta"
+    times: 8
+    commands:
+      - swipe:
+          start: 50%,60%
+          end: 50%,20%
+- tapOn: "Sign out|Sair da conta"
+- extendedWaitUntil:
+    visible: "What is your email.|Qual é o seu e-mail."
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: "input-control"
+- inputText: ${EMAIL}
+# A starved Android emulator can type a key twice, and a loaded iPhone can miss the tap on the field, so the email is typed again until the field holds it exactly.
+- runFlow:
+    when:
+      notVisible: ${EMAIL}
+    commands:
+      - retry:
+          maxRetries: 3
+          commands:
+            - tapOn:
+                id: "input-control"
+            - eraseText: 40
+            - inputText: ${EMAIL}
+            - assertVisible: ${EMAIL}
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      id: "login-code-field"
+    timeout: 30000
+- inputText: "111111"
+- extendedWaitUntil:
+    visible: "That code does not match.*|Código incorreto.*"
+    timeout: 60000
+- tapOn:
+    id: "login-code-field"
+- eraseText: 6
+- inputText: "222222"
+- extendedWaitUntil:
+    visible: "That code does not match.*|Código incorreto.*"
+    timeout: 60000
+- tapOn:
+    id: "login-code-field"
+- eraseText: 6
+- inputText: "333333"
+- extendedWaitUntil:
+    visible: "That code had 3 wrong tries, so ask me for another.|Esse código teve 3 tentativas erradas, então me peça outro."
+    timeout: 60000
+- assertNotVisible: "In .*, I can send another code to this email.|Daqui a .* eu posso mandar outro código para este e-mail."
+- assertNotVisible: "After 3 attempts.*|Depois de 3 tentativas.*"
+- assertNotVisible: "Sign in|Entrar"
+- takeScreenshot: code-spent
+- extendedWaitUntil:
+    visible: "Resend code|Reenviar código"
+    timeout: 75000
+- tapOn: "Resend code|Reenviar código"
+- extendedWaitUntil:
+    notVisible: "That code had 3 wrong tries, so ask me for another.|Esse código teve 3 tentativas erradas, então me peça outro."
+    timeout: 30000
+- tapOn:
+    id: "login-code-field"
+- inputText: ${CODE}
+- extendedWaitUntil:
+    visible: "Today|Hoje|Maybe later|Talvez depois|Don.t Allow|Não Permitir"
+    timeout: 180000

@@ -35,17 +35,26 @@ function GuidedStepUpResend({ cooldownSeconds, requesting, onResend, t }: Readon
   return <PillButton variant="ghost" size="sm" loading={requesting} onClick={onResend}>{t('resend')}</PillButton>
 }
 
+function closedCopy(state: GuidedStepUpChallengeState, t: Translate): { question: string; line: string } | null {
+  if (state.spent) return { question: t('spentTitle'), line: t('spentBody') }
+  return state.expired ? { question: t('expiredTitle'), line: t('expiredBody') } : null
+}
+
 function challengeView(state: GuidedStepUpChallengeState, t: Translate, backLabel: string): GuidedStepUpView {
-  const { checking, expired, requesting } = state
+  const { checking, requesting } = state
+  const closed = closedCopy(state, t)
+  const waits = state.spent && state.cooldownSeconds > 0
   return {
-    step: expired ? 'expired' : 'code',
-    question: expired ? t('expiredTitle') : t('codeLabel'),
-    line: expired ? t('expiredBody') : t('body', { email: state.email }),
+    step: closed ? 'expired' : 'code',
+    question: closed?.question ?? t('codeLabel'),
+    line: closed?.line ?? t('body', { email: state.email }),
     back: checking ? undefined : { label: backLabel, onPress: state.onCancel },
-    primary: expired ? { label: t('resend'), onPress: state.onResend, loading: requesting } : { label: t('confirm'), onPress: state.onConfirm, loading: checking },
+    primary: closed
+      ? waits ? undefined : { label: t('resend'), onPress: state.onResend, loading: requesting }
+      : { label: t('confirm'), onPress: state.onConfirm, loading: checking },
     body: <>
-      <OtpInput id="step-up-code" value={state.code} onChange={state.onCodeChange} error={state.otpError} focusRequest={state.codeFocusRequest} hint={expired ? undefined : t('codeHint')} disabled={checking || expired} autoFocus={!expired} label={t('codeLabel')} />
-      {expired ? null : <GuidedStepUpResend cooldownSeconds={state.cooldownSeconds} requesting={requesting} onResend={state.onResend} t={t} />}
+      <OtpInput id="step-up-code" value={state.code} onChange={state.onCodeChange} error={state.otpError} focusRequest={state.codeFocusRequest} hint={closed ? undefined : t('codeHint')} disabled={checking || Boolean(closed)} autoFocus={!closed} label={t('codeLabel')} />
+      {closed && !waits ? null : <GuidedStepUpResend cooldownSeconds={state.cooldownSeconds} requesting={requesting} onResend={state.onResend} t={t} />}
       {state.requestError ? <p role="alert" className="text-sm text-[var(--status-bad-text)]">{state.requestError}</p> : null}
       <Caption>{t('neverShare')}</Caption>
     </>,
@@ -54,7 +63,9 @@ function challengeView(state: GuidedStepUpChallengeState, t: Translate, backLabe
 
 function exhaustedView(state: Extract<GuidedStepUpState, { kind: 'exhausted' }>, t: Translate): GuidedStepUpView {
   return {
-    step: 'exhausted', question: t('exhaustedTitle'), line: t('exhaustedNotice'), back: { label: state.backLabel, onPress: state.onBack },
+    step: 'exhausted', question: t('exhaustedTitle'),
+    line: state.serverLock ? t('lockedNotice', { time: formatStepUpCountdown(state.lockSeconds ?? 0) }) : t('exhaustedNotice'),
+    back: { label: state.backLabel, onPress: state.onBack },
     figure: state.lockSeconds === null ? undefined : formatStepUpCountdown(state.lockSeconds),
     body: <Caption>{t('neverShare')}</Caption>,
   }

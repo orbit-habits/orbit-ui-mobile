@@ -90,7 +90,10 @@ export async function runServerAction<T>(
 
   throw createApiClientError(
     result.status,
-    { error: result.error, ...(result.code ? { errorCode: result.code } : {}), errors: result.fieldErrors, errorDetails: result.errorDetails },
+    {
+      error: result.error, ...(result.code ? { errorCode: result.code } : {}), errors: result.fieldErrors, errorDetails: result.errorDetails,
+      ...(result.retryAfterSeconds === undefined ? {} : { retryAfterSeconds: result.retryAfterSeconds }),
+    },
     result.error,
   )
 }

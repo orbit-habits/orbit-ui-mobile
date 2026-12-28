@@ -33,17 +33,26 @@ function GuidedStepUpResend({ cooldownSeconds, requesting, onResend, t, tokens }
   return <PillButton variant="ghost" size="sm" loading={requesting} onPress={onResend}>{t('stepUp.resend')}</PillButton>
 }
 
+function closedCopy(state: GuidedStepUpChallengeState, t: TFunction): { question: string; line: string } | null {
+  if (state.spent) return { question: t('stepUp.spentTitle'), line: t('stepUp.spentBody') }
+  return state.expired ? { question: t('stepUp.expiredTitle'), line: t('stepUp.expiredBody') } : null
+}
+
 function challengeView(state: GuidedStepUpChallengeState, t: TFunction, tokens: StepUpTokens): GuidedStepUpView {
-  const { checking, expired, requesting } = state
+  const { checking, requesting } = state
+  const closed = closedCopy(state, t)
+  const waits = state.spent && state.cooldownSeconds > 0
   return {
-    step: expired ? 'expired' : 'code',
-    question: expired ? t('stepUp.expiredTitle') : t('stepUp.codeLabel'),
-    line: expired ? t('stepUp.expiredBody') : t('stepUp.body', { email: state.email }),
+    step: closed ? 'expired' : 'code',
+    question: closed?.question ?? t('stepUp.codeLabel'),
+    line: closed?.line ?? t('stepUp.body', { email: state.email }),
     back: checking ? undefined : { label: t('common.back'), onPress: state.onCancel },
-    primary: expired ? { label: t('stepUp.resend'), onPress: state.onResend, loading: requesting } : { label: t('stepUp.confirm'), onPress: state.onConfirm, loading: checking },
+    primary: closed
+      ? waits ? undefined : { label: t('stepUp.resend'), onPress: state.onResend, loading: requesting }
+      : { label: t('stepUp.confirm'), onPress: state.onConfirm, loading: checking },
     body: <>
-      <View style={styles.stretch}><OtpInput value={state.code} onChange={state.onCodeChange} error={state.otpError} focusRequest={state.codeFocusRequest} hint={expired ? undefined : t('stepUp.codeHint')} disabled={checking || expired} autoFocus={!expired} label={t('stepUp.codeLabel')} /></View>
-      {expired ? null : <GuidedStepUpResend cooldownSeconds={state.cooldownSeconds} requesting={requesting} onResend={state.onResend} t={t} tokens={tokens} />}
+      <View style={styles.stretch}><OtpInput value={state.code} onChange={state.onCodeChange} error={state.otpError} focusRequest={state.codeFocusRequest} hint={closed ? undefined : t('stepUp.codeHint')} disabled={checking || Boolean(closed)} autoFocus={!closed} label={t('stepUp.codeLabel')} /></View>
+      {closed && !waits ? null : <GuidedStepUpResend cooldownSeconds={state.cooldownSeconds} requesting={requesting} onResend={state.onResend} t={t} tokens={tokens} />}
       {state.requestError ? <ErrorText>{state.requestError}</ErrorText> : null}
       <Caption>{t('stepUp.neverShare')}</Caption>
     </>,
@@ -52,7 +61,9 @@ function challengeView(state: GuidedStepUpChallengeState, t: TFunction, tokens: 
 
 function exhaustedView(state: Extract<GuidedStepUpState, { kind: 'exhausted' }>, t: TFunction): GuidedStepUpView {
   return {
-    step: 'exhausted', question: t('stepUp.exhaustedTitle'), line: t('stepUp.exhaustedNotice'), back: { label: state.backLabel, onPress: state.onBack },
+    step: 'exhausted', question: t('stepUp.exhaustedTitle'),
+    line: state.serverLock ? t('stepUp.lockedNotice', { time: formatStepUpCountdown(state.lockSeconds ?? 0) }) : t('stepUp.exhaustedNotice'),
+    back: { label: state.backLabel, onPress: state.onBack },
     figure: state.lockSeconds === null ? undefined : formatStepUpCountdown(state.lockSeconds),
     body: <Caption>{t('stepUp.neverShare')}</Caption>,
   }

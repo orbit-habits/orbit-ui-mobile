@@ -17,6 +17,8 @@ export interface GuidedStepUpChallengeState {
   cooldownSeconds: number
   email: string
   expired: boolean
+  /** The code took its 3 wrong tries, so the person asks for another. */
+  spent?: boolean
   onCancel: () => void
   onCodeChange: (value: string) => void
   onConfirm: () => void
@@ -28,7 +30,14 @@ export interface GuidedStepUpChallengeState {
 
 export type GuidedStepUpState =
   | GuidedStepUpChallengeState
-  | { kind: 'exhausted'; backLabel: string; lockSeconds: number | null; onBack: () => void }
+  | {
+      kind: 'exhausted'
+      backLabel: string
+      lockSeconds: number | null
+      /** The API named the end of the wait. Absent, an older API locks the address for 15 minutes. */
+      serverLock?: boolean
+      onBack: () => void
+    }
   | {
       kind: 'success'
       /** The instant the server set. The title shows it as a numeric date: the long date takes a third line at 320. */
@@ -69,6 +78,8 @@ export interface StepUpTimingRecord {
   sentAt: number
   failedAttempts?: number
   exhaustedAt?: number
+  /** The end of the wait that the API named after too many wrong codes in one hour. */
+  lockedUntil?: number
 }
 
 export function createStepUpTimingRecord(
@@ -77,12 +88,14 @@ export function createStepUpTimingRecord(
   previous: StepUpTimingRecord | null,
 ): StepUpTimingRecord {
   const exhaustedAt = previous?.exhaustedAt
+  const lockedUntil = previous?.lockedUntil
   return {
     operation,
     sentAt,
     ...(exhaustedAt !== undefined && sentAt < exhaustedAt + STEP_UP_ATTEMPT_WINDOW_MS
       ? { exhaustedAt }
       : {}),
+    ...(lockedUntil !== undefined && sentAt < lockedUntil ? { lockedUntil } : {}),
   }
 }
 
@@ -91,6 +104,7 @@ export type StepUpPhase =
   | 'checking'
   | 'wrong'
   | 'expired'
+  | 'spent'
   | 'exhausted'
   | 'deactivated'
 
@@ -125,9 +139,17 @@ export function parseStepUpTimingRecord(value: string | null): StepUpTimingRecor
       return null
     }
 
+    if (
+      parsed.lockedUntil !== undefined &&
+      (typeof parsed.lockedUntil !== 'number' || !Number.isFinite(parsed.lockedUntil))
+    ) {
+      return null
+    }
+
     return {
       operation,
       sentAt: parsed.sentAt,
+      ...(typeof parsed.lockedUntil === 'number' ? { lockedUntil: parsed.lockedUntil } : {}),
       ...(typeof parsed.failedAttempts === 'number'
         ? { failedAttempts: parsed.failedAttempts }
         : {}),
@@ -144,6 +166,7 @@ export function getStepUpPhaseFromTiming(
   record: StepUpTimingRecord,
   now: number,
 ): StepUpPhase {
+  if (record.lockedUntil !== undefined && now < record.lockedUntil) return 'exhausted'
   if (
     record.exhaustedAt !== undefined &&
     now < record.exhaustedAt + STEP_UP_ATTEMPT_WINDOW_MS
@@ -164,6 +187,7 @@ export function getStepUpCooldownSeconds(record: StepUpTimingRecord, now: number
 }
 
 export function getStepUpLockSeconds(record: StepUpTimingRecord, now: number): number | null {
+  if (record.lockedUntil !== undefined && now < record.lockedUntil) return Math.ceil((record.lockedUntil - now) / 1000)
   if (record.exhaustedAt === undefined) return null
   return Math.max(
     0,
@@ -184,4 +208,37 @@ export function extractStepUpAttemptsRemaining(message: string | undefined): num
   if (!match) return null
   const value = Number(match[1])
   return Number.isInteger(value) && value >= 0 ? value : null
+}
+
+/** The refusal of a code for a sensitive action, as the API names it. `attemptsLeft` and `retryAfterSeconds` are absent from an older API. */
+export interface StepUpRefusal {
+  errorCode: string | null
+  remaining: number | null
+  attemptsLeft: number | null
+  retryAfterSeconds: number | null
+}
+
+type StepUpRefusalOutcome =
+  | { kind: 'locked'; retryAfterSeconds: number }
+  | { kind: 'legacy-locked' }
+  | { kind: 'spent' }
+  | { kind: 'expired' }
+  | { kind: 'wrong'; remaining: number | null }
+  | { kind: 'legacy-wrong'; remaining: number | null }
+  | { kind: 'unknown' }
+
+/**
+ * What the screen does with a refused code. The API decides when a code is dead (`attemptsLeft` 0) and when the
+ * address waits (`retryAfterSeconds`). With an older API the screen keeps its own count and its wait of 15 minutes.
+ */
+export function classifyStepUpRefusal(refusal: StepUpRefusal): StepUpRefusalOutcome {
+  if (refusal.errorCode === 'TOO_MANY_ATTEMPTS') {
+    return refusal.retryAfterSeconds === null ? { kind: 'legacy-locked' } : { kind: 'locked', retryAfterSeconds: refusal.retryAfterSeconds }
+  }
+  if (refusal.errorCode === 'CODE_EXPIRED') return refusal.attemptsLeft === 0 ? { kind: 'spent' } : { kind: 'expired' }
+  if (refusal.errorCode === 'INVALID_VERIFICATION_CODE') {
+    if (refusal.attemptsLeft === null) return { kind: 'legacy-wrong', remaining: refusal.remaining }
+    return refusal.attemptsLeft === 0 ? { kind: 'spent' } : { kind: 'wrong', remaining: refusal.attemptsLeft }
+  }
+  return { kind: 'unknown' }
 }

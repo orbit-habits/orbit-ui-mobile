@@ -3,6 +3,7 @@ import {
   STEP_UP_ATTEMPT_WINDOW_MS,
   STEP_UP_CHALLENGE_DURATION_MS,
   STEP_UP_RESEND_COOLDOWN_MS,
+  classifyStepUpRefusal,
   createStepUpTimingRecord,
   extractStepUpAttemptsRemaining,
   formatStepUpCountdown,
@@ -91,5 +92,29 @@ describe('step-up core', () => {
     expect(formatStepUpCountdown(47)).toBe('0:47')
     expect(formatStepUpCountdown(878)).toBe('14:38')
     expect(formatStepUpCountdown(-1)).toBe('0:00')
+  })
+})
+
+describe('the refusal of a code for a sensitive action', () => {
+  const refusal = (errorCode: string, fields: { remaining?: number; attemptsLeft?: number; retryAfterSeconds?: number } = {}) => ({
+    errorCode, remaining: fields.remaining ?? null, attemptsLeft: fields.attemptsLeft ?? null, retryAfterSeconds: fields.retryAfterSeconds ?? null,
+  })
+  it('asks for another code after the third wrong try, and waits only for the time that the API names', () => {
+    expect(classifyStepUpRefusal(refusal('INVALID_VERIFICATION_CODE', { remaining: 2, attemptsLeft: 2 }))).toEqual({ kind: 'wrong', remaining: 2 })
+    expect(classifyStepUpRefusal(refusal('INVALID_VERIFICATION_CODE', { remaining: 0, attemptsLeft: 0 }))).toEqual({ kind: 'spent' })
+    expect(classifyStepUpRefusal(refusal('CODE_EXPIRED', { attemptsLeft: 0 }))).toEqual({ kind: 'spent' })
+    expect(classifyStepUpRefusal(refusal('CODE_EXPIRED'))).toEqual({ kind: 'expired' })
+    expect(classifyStepUpRefusal(refusal('TOO_MANY_ATTEMPTS', { retryAfterSeconds: 1_200 }))).toEqual({ kind: 'locked', retryAfterSeconds: 1_200 })
+  })
+  it('keeps the wait of 15 minutes of an API that names no time', () => {
+    expect(classifyStepUpRefusal(refusal('TOO_MANY_ATTEMPTS'))).toEqual({ kind: 'legacy-locked' })
+    expect(classifyStepUpRefusal(refusal('INVALID_VERIFICATION_CODE', { remaining: 0 }))).toEqual({ kind: 'legacy-wrong', remaining: 0 })
+  })
+  it('keeps the end of the lock that the API named across a new code request', () => {
+    const locked = { operation: 'delete' as const, sentAt: 1_000, lockedUntil: 1_201_000 }
+    expect(getStepUpPhaseFromTiming(locked, 600_000)).toBe('exhausted')
+    expect(getStepUpLockSeconds(locked, 600_000)).toBe(601)
+    expect(createStepUpTimingRecord('delete', 600_000, locked).lockedUntil).toBe(1_201_000)
+    expect(getStepUpPhaseFromTiming(locked, 1_201_000)).not.toBe('exhausted')
   })
 })

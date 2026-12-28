@@ -119,6 +119,8 @@ describe('auth server actions', () => {
         success: false,
         errorCode: 'INVALID_RESPONSE_SCHEMA',
         remaining: null,
+        attemptsLeft: null,
+        retryAfterSeconds: null,
       })
     })
 
@@ -132,6 +134,20 @@ describe('auth server actions', () => {
         success: false,
         errorCode: 'INVALID_VERIFICATION_CODE',
         remaining: null,
+        attemptsLeft: null,
+        retryAfterSeconds: null,
+      })
+    })
+
+    it('returns the tries left of the code and the wait of the address that the API names', async () => {
+      mockApiResponse({ error: 'That code is not correct. Remaining attempts: 0', errorCode: 'INVALID_VERIFICATION_CODE', attemptsLeft: 0 }, 400)
+      await expect(confirmDeletion('000000', 'account-a')).resolves.toEqual({
+        success: false, errorCode: 'INVALID_VERIFICATION_CODE', remaining: 0, attemptsLeft: 0, retryAfterSeconds: null,
+      })
+
+      mockApiResponse({ error: 'Too many wrong codes. Wait 40 min.', errorCode: 'TOO_MANY_ATTEMPTS', retryAfterSeconds: 2_400 }, 400)
+      await expect(confirmDeletion('000000', 'account-a')).resolves.toEqual({
+        success: false, errorCode: 'TOO_MANY_ATTEMPTS', remaining: null, attemptsLeft: null, retryAfterSeconds: 2_400,
       })
     })
 
@@ -142,6 +158,8 @@ describe('auth server actions', () => {
         success: false,
         errorCode: null,
         remaining: null,
+        attemptsLeft: null,
+        retryAfterSeconds: null,
       })
     })
 
@@ -177,6 +195,8 @@ describe('auth server actions', () => {
         success: false,
         errorCode: null,
         remaining: null,
+        attemptsLeft: null,
+        retryAfterSeconds: null,
       })
     })
 
