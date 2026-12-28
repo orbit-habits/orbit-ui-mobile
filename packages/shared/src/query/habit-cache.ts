@@ -187,11 +187,11 @@ export function applyCachedHabitSkips(queryClient: QueryClient, skips: readonly 
     if (habits.size === 0) continue
     const retained = retainedSkippedRows(queryClient, key)
     const patches = new Map<string, Partial<HabitScheduleItem>>()
-    for (const { habitId, date, toDate } of listed) {
+    for (const { habitId, date, toDate, today } of listed) {
       const habit = habits.get(habitId)
       if (!habit) continue
       retained.set(habitId, habit)
-      const patch = buildOptimisticSkipPatch(habit, date, toDate)
+      const patch = buildOptimisticSkipPatch(habit, date, toDate, today)
       habits.set(habitId, { ...habit, ...patch })
       patches.set(habitId, { ...patches.get(habitId), ...patch })
     }

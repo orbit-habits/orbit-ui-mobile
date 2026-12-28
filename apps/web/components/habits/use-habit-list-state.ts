@@ -9,7 +9,8 @@ import { habitViewQueryOptions } from '@orbit/shared/utils/habit-list-pagination
 import { useMemo,useCallback,useEffect,useId,useState,useRef,useImperativeHandle } from 'react'
 import { useTranslations,useLocale } from 'next-intl'
 import { useOpenHabit } from '@/hooks/use-open-habit'
-import { createAllViewNextDateReader,filterHabitViewRoots,collectVisibleHabitTreeIds,sameHabitIds,formatAPIDate,isTodayLaunchCache,EMPTY_CHILDREN_BY_PARENT,EMPTY_HABITS_BY_ID,EMPTY_NORMALIZED_HABITS,getFriendlyErrorMessage,rescheduleMoveIds,rescheduleNextDay,type HabitFlowStepKey } from '@orbit/shared/utils'
+import { useConfig } from '@/hooks/use-config'
+import { createAllViewNextDateReader,filterHabitViewRoots,collectVisibleHabitTreeIds,sameHabitIds,formatAPIDate,isTodayLaunchCache,EMPTY_CHILDREN_BY_PARENT,EMPTY_HABITS_BY_ID,EMPTY_NORMALIZED_HABITS,getFriendlyErrorMessage,rescheduleMoveIds,rescheduleNextDay,canMoveTurnFrom,type HabitFlowStepKey } from '@orbit/shared/utils'
 import type { HabitView } from './habit-list/tree-helpers'
 import type { TodayLayout } from '@orbit/shared/stores'
 import { useHabits, useHabitCountLoaded } from '@/hooks/use-habit-queries'
@@ -46,6 +47,7 @@ export function useHabitListQueries({ view, requestedDate, filters }: Pick<Habit
   const openHabit = useOpenHabit()
   const { profile } = useProfile()
   const todayStr = useToday(profile?.timeZone)
+  const { config } = useConfig()
   const locale = useLocale()
   const { displayTime } = useTimeFormat()
   const dndContextId = useId()
@@ -72,7 +74,8 @@ export function useHabitListQueries({ view, requestedDate, filters }: Pick<Habit
   const getChildren = habitsQuery.getChildren
 
   const selectedDateStr = selectedDate ? formatAPIDate(selectedDate) : todayStr
-  return { selectedDateStr, habitsById, childrenByParent, habitsQuery, todayStr, topLevelHabits, getChildren, dndContextId, reorderHabitsMut, t, selectedDate, isOnline, accountGeneration, profile, skipHabit, logHabit, openHabit, duplicateHabitMut, deleteHabitMut, bulkLog, bulkSkip, showError, displayTime, locale, accountHabitCount, dragAccessibility, launchFromCache }
+  const movesTurn = canMoveTurnFrom(selectedDateStr, todayStr, config.moveKeepsOtherDays)
+  return { selectedDateStr, movesTurn, habitsById, childrenByParent, habitsQuery, todayStr, topLevelHabits, getChildren, dndContextId, reorderHabitsMut, t, selectedDate, isOnline, accountGeneration, profile, skipHabit, logHabit, openHabit, duplicateHabitMut, deleteHabitMut, bulkLog, bulkSkip, showError, displayTime, locale, accountHabitCount, dragAccessibility, launchFromCache }
 }
 
 type HabitRecentCompletionStateInputs = Pick<ReturnType<typeof useHabitListQueries>, 'selectedDateStr'>

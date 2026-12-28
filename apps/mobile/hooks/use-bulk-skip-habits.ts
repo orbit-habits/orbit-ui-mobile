@@ -220,7 +220,7 @@ export function useBulkSkipHabits(options: { manualRetry?: boolean } = {}) {
           items.map((item) => ({
             habitId: item.habitId,
             date: item.date ?? occurrenceDate,
-            ...(item.toDate ? { toDate: item.toDate } : {}),
+            ...(item.toDate ? { toDate: item.toDate, today: occurrenceDate } : {}),
           })),
         )
 

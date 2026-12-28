@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { View } from 'react-native'
 import { useTranslation } from 'react-i18next'
+import type { SkipToDaySheetProps } from '@orbit/shared/contracts/overlay'
 import { getAccountDay, getTomorrowDateString } from '@orbit/shared/utils'
 import { SkipForward } from '@/components/ui/icons'
 import { ToolPill } from '@/components/kit/tool-pill'
@@ -8,17 +9,6 @@ import { DateField } from '@/components/ui/date-field'
 import { Sheet, useSheetHost } from '@/components/ui/sheet'
 import { useProfile } from '@/hooks/use-profile'
 
-export interface SkipToDaySheetProps {
-  open: boolean
-  today?: string
-  /** The title of the sheet. The selection keeps "Skip to when?". */
-  title?: string
-  /** The label of the first way. The selection keeps "Next occurrence". */
-  firstWayLabel?: string
-  onClose: () => void
-  onSkipNextOccurrence: () => void
-  onSkipToDate: (toDate: string) => void
-}
 
 export function SkipToDaySheet({ open, ...rest }: Readonly<SkipToDaySheetProps>) {
   return open ? <SkipToDaySheetOpen {...rest} /> : null
@@ -26,6 +16,7 @@ export function SkipToDaySheet({ open, ...rest }: Readonly<SkipToDaySheetProps>)
 
 function SkipToDaySheetOpen({
   today,
+  picksDay = true,
   title,
   firstWayLabel,
   onClose,
@@ -61,12 +52,14 @@ function SkipToDaySheetOpen({
         <ToolPill icon={SkipForward} onPress={chooseNextOccurrence}>
           {firstWayLabel ?? t('habits.bulkSkip.nextOccurrence')}
         </ToolPill>
-        <DateField
-          value=""
-          placeholder={t('habits.bulkSkip.pickDay')}
-          minDate={minDate}
-          onChange={chooseDate}
-        />
+        {picksDay ? (
+          <DateField
+            value=""
+            placeholder={t('habits.bulkSkip.pickDay')}
+            minDate={minDate}
+            onChange={chooseDate}
+          />
+        ) : null}
       </View>
     </Sheet>
   )

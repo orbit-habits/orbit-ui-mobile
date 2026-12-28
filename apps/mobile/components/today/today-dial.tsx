@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { DialAction, DialHabit, DialMoon, SceneSpec } from '@orbit/shared/contracts/kit'
 import type { MenuItem } from '@orbit/shared/contracts/overlay'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
-import { buildDialFacts, buildHabitRowDateModel, canSkipHabitOnDate, dialFrontAfterCheck, flattenDialRows, getHabitCheckLabelKeys, isHabitDoneForRange, keepById, keepDialFront, rescheduleWay, sceneObjectOf } from '@orbit/shared/utils'
+import { buildDialFacts, buildHabitRowDateModel, canSkipHabitOnDate, dialFrontAfterCheck, flattenDialRows, getHabitCheckLabelKeys, isHabitDoneForRange, isRescheduleReadOnly, keepById, keepDialFront, rescheduleWay, sceneObjectOf } from '@orbit/shared/utils'
 import * as Menu from '@/components/ui/dropdown-menu'
 import { DayDial } from '@/components/kit/day-dial'
 import { SceneSlot } from '@/components/kit/scene-slot'
@@ -29,6 +29,8 @@ export interface TodayDialProps {
   canReorder: (habit: NormalizedHabit, direction: -1 | 1) => boolean
   selectedDateStr: string
   todayStr: string
+  /** False when Reschedule would take today away: see `canMoveTurnFrom`. */
+  movesTurn?: boolean
 }
 
 const STEP = 'step:'
@@ -59,7 +61,7 @@ function menuItems(entry: Entry, canMove: (direction: -1 | 1) => boolean, t: (ke
 }
 
 /** The day as a dial: the habits are moons on the orbit, and the habit in front has its check. */
-export function TodayDial({ roots, getVisibleChildren, getChildrenProgress, openIds, onToggleOpen, recentlyCompletedIds, handlers, onReorder, canReorder, selectedDateStr, todayStr }: Readonly<TodayDialProps>) {
+export function TodayDial({ roots, getVisibleChildren, getChildrenProgress, openIds, onToggleOpen, recentlyCompletedIds, handlers, onReorder, canReorder, selectedDateStr, todayStr, movesTurn = true }: Readonly<TodayDialProps>) {
   const { t, i18n } = useTranslation()
   const { displayTime } = useTimeFormat()
   const [chosen, setChosen] = useState<string | null>(null)
@@ -98,9 +100,9 @@ export function TodayDial({ roots, getVisibleChildren, getChildrenProgress, open
         loggable: model.canLog || done,
       },
       canSkip: !model.completionReadOnly && !habit.isGeneral && canSkipHabitOnDate(habit, selectedDateStr, todayStr),
-      canReschedule: rescheduleWay(habit, { readOnly: model.completionReadOnly, done }) !== null,
+      canReschedule: rescheduleWay(habit, { readOnly: isRescheduleReadOnly(habit, selectedDateStr, todayStr, model.completionReadOnly), done, movesTurn }) !== null,
     }
-  }, [rowOf, getChildrenProgress, openIds, recentlyCompletedIds, selectedDateStr, todayStr, displayTime, t, i18n.language])
+  }, [rowOf, getChildrenProgress, openIds, recentlyCompletedIds, selectedDateStr, todayStr, movesTurn, displayTime, t, i18n.language])
   const entryOf = useMemo(() => keepById(build), [build])
   const habitOf = useMemo(() => keepById((id: string): DialHabit | undefined => {
     const step = steps?.find((item) => STEP + item.key === id)

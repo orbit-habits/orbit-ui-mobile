@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect } from 'react'
-import { buildUpgradeHref, getTodayBoundary, showsCompletedHabits } from '@orbit/shared/utils'
+import { buildUpgradeHref, canMoveTurnFrom, getTodayBoundary, showsCompletedHabits } from '@orbit/shared/utils'
 import { useTranslations } from 'next-intl'
 import { usePathname, useRouter } from 'next/navigation'
 import dynamic from 'next/dynamic'
@@ -13,6 +13,7 @@ import { HabitList } from '@/components/habits/habit-list'
 import { useShellComposerSlot } from '@/components/shell/destination-shell'
 import { ListTree } from '@/components/ui/icons'
 import { ProBadge } from '@/components/ui/pro-badge'
+import { useConfig } from '@/hooks/use-config'
 import { useOffline } from '@/hooks/use-offline'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
 import { useResetOnTodayReset } from '@/hooks/use-reset-on-today-reset'
@@ -182,14 +183,23 @@ export function TodayOverlays({ view }: Readonly<{ view: TodayView }>) {
         />
       ) : null}
       {view.selection.showBulkSkipSheet ? (
-        <SkipToDaySheet
-          open
-          today={view.nav.today}
-          onClose={() => view.selection.setShowBulkSkipSheet(false)}
-          onSkipNextOccurrence={() => void view.selection.confirmBulkSkip()}
-          onSkipToDate={(toDate) => void view.selection.confirmBulkSkip(toDate)}
-        />
+        <BulkSkipSheet view={view} />
       ) : null}
     </>
+  )
+}
+
+function BulkSkipSheet({ view }: Readonly<{ view: TodayView }>) {
+  const { config } = useConfig()
+  const openDay = view.activeView === 'today' ? view.nav.dateStr : view.nav.today
+  return (
+    <SkipToDaySheet
+      open
+      today={view.nav.today}
+      picksDay={canMoveTurnFrom(openDay, view.nav.today, config.moveKeepsOtherDays)}
+      onClose={() => view.selection.setShowBulkSkipSheet(false)}
+      onSkipNextOccurrence={() => void view.selection.confirmBulkSkip()}
+      onSkipToDate={(toDate) => void view.selection.confirmBulkSkip(toDate)}
+    />
   )
 }

@@ -239,7 +239,7 @@ export type {
   HabitCardStatus,
   HabitCardTranslationAdapter,
 } from './habit-card-helpers'
-export { buildRescheduleProposalLabels, rescheduleMoveIds, rescheduleNextDay, rescheduleWay, resolveRescheduleSheetActions, type RescheduleProposalLabels, type RescheduleWay } from './reschedule-proposal'
+export { buildRescheduleProposalLabels, canMoveTurnFrom, isRescheduleReadOnly, rescheduleMoveIds, rescheduleNextDay, rescheduleWay, resolveRescheduleSheetActions, type RescheduleProposalLabels, type RescheduleWay } from './reschedule-proposal'
 export { parseShowGeneralOnTodayPreference } from './preferences'
 export {
   capitalizeFirstLetter,

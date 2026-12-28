@@ -5,7 +5,7 @@ import { useListScrollReservation } from '@/hooks/use-list-scroll-reservation'
 import { useKeptListOffset } from '@/hooks/use-kept-list-offset'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { createListCellMotion } from '@/lib/list-motion'
-import { getFriendlyErrorMessage,isTodayLaunchCache,getHabitInlineDepthLimit,buildHabitDateBuckets,filterHabitViewRoots,formatHabitDateBucketLabel,collectSelectableDescendantIds,collectVisibleHabitTreeIds,sameHabitIds,formatAPIDate,formatAPIDateInTimeZone,getTodayBoundary,rescheduleMoveIds,rescheduleNextDay,EMPTY_HABITS_BY_ID,EMPTY_NORMALIZED_HABITS } from '@orbit/shared/utils'
+import { getFriendlyErrorMessage,isTodayLaunchCache,getHabitInlineDepthLimit,buildHabitDateBuckets,filterHabitViewRoots,formatHabitDateBucketLabel,collectSelectableDescendantIds,collectVisibleHabitTreeIds,sameHabitIds,formatAPIDate,formatAPIDateInTimeZone,getTodayBoundary,rescheduleMoveIds,rescheduleNextDay,canMoveTurnFrom,EMPTY_HABITS_BY_ID,EMPTY_NORMALIZED_HABITS } from '@orbit/shared/utils'
 import { getMoveParentInventory } from '@orbit/shared/utils/move-parent'
 import { createMoveParentActions,createMoveParentState } from '@orbit/shared/hooks/move-parent-core'
 import { useAccountGeneration,useAccountScopedState } from '@/hooks/use-session-reset'
@@ -52,9 +52,11 @@ export function useHabitListAccount({ view, requestedDate }: Pick<HabitListAccou
   const { t, i18n } = useTranslation()
   const accountHabitCount = useHabitCountLoaded()
   const { profile } = useProfile()
+  const { config } = useConfig()
   const accountTimeZone = profile?.timeZone
   const todayStr = useCurrentDate(accountTimeZone)
   const selectedDateStr = selectedDate ? formatAPIDate(selectedDate) : todayStr
+  const movesTurn = canMoveTurnFrom(selectedDateStr, todayStr, config.moveKeepsOtherDays)
   const rowDate = useMemo(() => new Date(`${selectedDateStr}T00:00:00`), [selectedDateStr])
   const settlementDateIsReadOnly = useCallback((date: string): boolean =>
     !profile || getTodayBoundary(date, formatAPIDateInTimeZone(new Date(), profile.timeZone)) === 'read-only',
@@ -66,7 +68,7 @@ export function useHabitListAccount({ view, requestedDate }: Pick<HabitListAccou
   )
   const { margin } = useScreen()
   const styles = useMemo(() => createStyles(tokens, margin), [tokens, margin])
-  return { accountGeneration, selectedDateStr, todayStr, i18n, t, settlementDateIsReadOnly, profile, accountTimeZone, selectedDate, rowDate, styles, tokens, accountHabitCount }
+  return { accountGeneration, selectedDateStr, movesTurn, todayStr, i18n, t, settlementDateIsReadOnly, profile, accountTimeZone, selectedDate, rowDate, styles, tokens, accountHabitCount }
 }
 
 export function useHabitListScroll({ isSelectMode, onScroll }: Pick<HabitListProps, 'isSelectMode' | 'onScroll'>) {

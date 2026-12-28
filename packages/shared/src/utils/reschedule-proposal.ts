@@ -1,8 +1,9 @@
 import type { NormalizedHabit, RescheduleSuggestion } from '../types/habit'
 import { parseAPIDate } from './dates'
 import { getTomorrowDateString } from './habit-optimistic'
+import { isHabitSkippedOnDate } from './all-done'
 import { isHabitDoneForRange } from './habit-visibility'
-import { collectSelectableDescendantIds } from './habits'
+import { collectSelectableDescendantIds, hasHabitScheduleOnDate } from './habits'
 import { computeHabitFrequencyLabel, type HabitCardTranslationAdapter } from './habit-card-helpers'
 import { formatLocaleDate } from './locale-format'
 
@@ -49,10 +50,23 @@ export type RescheduleWay = 'plan' | 'move'
 
 /** Where "Reschedule" of a habit leads. An overdue habit gets the plan of Orbit. Any other open habit gets the sheet that moves this one turn to another day,
  *  so its repeat never changes: a date in the When step of the edit flow means "a task on that day" and drops the repeat (orbit-tickets#3184).
- *  A general habit has no schedule, and a done habit or a read-only day has nothing to move. */
-export function rescheduleWay(habit: Readonly<{ isGeneral: boolean; isOverdue?: boolean | null }>, state: Readonly<{ readOnly: boolean; done: boolean }>): RescheduleWay | null {
+ *  A general habit has no schedule, and a done habit or a read-only day has nothing to move. `movesTurn` false, from {@link canMoveTurnFrom}, takes the move away. */
+export function rescheduleWay(habit: Readonly<{ isGeneral: boolean; isOverdue?: boolean | null }>, state: Readonly<{ readOnly: boolean; done: boolean; movesTurn?: boolean }>): RescheduleWay | null {
   if (state.readOnly || state.done || habit.isGeneral) return null
-  return habit.isOverdue ? 'plan' : 'move'
+  if (habit.isOverdue) return 'plan'
+  return state.movesTurn === false ? null : 'move'
+}
+
+/** Whether "Reschedule" is read-only on the open day. A later day cannot take a log of a repeating habit yet, but its turn there can move to another day. */
+export function isRescheduleReadOnly(habit: NormalizedHabit, openDay: string, accountDay: string, completionReadOnly: boolean): boolean {
+  if (!completionReadOnly || openDay <= accountDay) return completionReadOnly
+  return isHabitDoneForRange(habit) || isHabitSkippedOnDate(habit, openDay) || !hasHabitScheduleOnDate(habit, openDay)
+}
+
+/** A move of one turn from the open day keeps the turns of the other days, today included, on an API that says so in its config.
+ *  An older API also takes the turn of today away, so the apps offer a move from a day that is not today only on the new one (orbit-tickets#3206). */
+export function canMoveTurnFrom(openDay: string, accountDay: string, moveKeepsOtherDays: boolean): boolean {
+  return openDay === accountDay || moveKeepsOtherDays === true
 }
 
 /** The first way of the reschedule sheet: the day after the open day. It reads "Tomorrow" when the open day is the account day, and its date on a later day. */

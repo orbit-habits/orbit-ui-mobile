@@ -1,4 +1,4 @@
-import type { HabitFlowStepKey } from '@orbit/shared/utils'
+import { canMoveTurnFrom, type HabitFlowStepKey } from '@orbit/shared/utils'
 import { useTranslation } from "react-i18next";
 import type { NormalizedHabit } from "@orbit/shared/types/habit";
 import { plural } from '@orbit/shared/utils/plural';
@@ -7,6 +7,7 @@ import { SkipToDaySheet } from "@/components/habits/skip-to-day-sheet";
 
 import { ReferralDrawer } from "@/components/referral/referral-drawer";
 import { ConfirmSheet } from '@/components/ui/confirm-sheet'
+import { useConfig } from '@/hooks/use-config'
 
 interface TodayModalsProps {
   editHabit: NormalizedHabit | null;
@@ -19,6 +20,7 @@ interface TodayModalsProps {
   onConfirmBulkDelete: () => void;
   showBulkSkipSheet?: boolean;
   bulkSkipToday?: string;
+  bulkSkipOpenDay?: string;
   onBulkSkipOpenChange?: (open: boolean) => void;
   onConfirmBulkSkip?: (toDate?: string) => void;
   selectedCount: number;
@@ -43,6 +45,7 @@ export function TodayModals({
   onConfirmBulkDelete,
   showBulkSkipSheet = false,
   bulkSkipToday,
+  bulkSkipOpenDay,
   onBulkSkipOpenChange,
   onConfirmBulkSkip,
   selectedCount,
@@ -74,15 +77,23 @@ export function TodayModals({
         }}
       />
 
-      <SkipToDaySheet
-        open={showBulkSkipSheet}
-        today={bulkSkipToday}
-        onClose={() => onBulkSkipOpenChange?.(false)}
-        onSkipNextOccurrence={() => onConfirmBulkSkip?.()}
-        onSkipToDate={(toDate) => onConfirmBulkSkip?.(toDate)}
-      />
+      {showBulkSkipSheet ? (
+        <BulkSkipSheet
+          today={bulkSkipToday}
+          openDay={bulkSkipOpenDay}
+          onClose={() => onBulkSkipOpenChange?.(false)}
+          onSkipNextOccurrence={() => onConfirmBulkSkip?.()}
+          onSkipToDate={(toDate) => onConfirmBulkSkip?.(toDate)}
+        />
+      ) : null}
 
       <ReferralDrawer open={showReferral} onClose={onCloseReferral} />
     </>
   );
+}
+
+function BulkSkipSheet({ today, openDay, ...ways }: Readonly<{ today?: string; openDay?: string; onClose: () => void; onSkipNextOccurrence: () => void; onSkipToDate: (toDate: string) => void }>) {
+  const { config } = useConfig()
+  const picksDay = !today || !openDay || canMoveTurnFrom(openDay, today, config.moveKeepsOtherDays)
+  return <SkipToDaySheet open today={today} picksDay={picksDay} {...ways} />
 }

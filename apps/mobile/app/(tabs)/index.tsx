@@ -529,6 +529,7 @@ function TodayScreenContent() {
         onConfirmBulkDelete={() => void selection.confirmBulkDelete()}
         showBulkSkipSheet={selection.showBulkSkipSheet}
         bulkSkipToday={date.today}
+        bulkSkipOpenDay={actionDate}
         onBulkSkipOpenChange={selection.setShowBulkSkipSheet}
         onConfirmBulkSkip={(toDate) => void selection.confirmBulkSkip(toDate)}
         selectedCount={selection.selectedCount}

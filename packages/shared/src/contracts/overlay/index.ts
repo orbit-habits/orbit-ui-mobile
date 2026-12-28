@@ -9,3 +9,4 @@ export type {
 } from './Menu'
 export type { StepUpProps } from './StepUp'
 export type { PromptMomentProps } from './PromptMoment'
+export type { SkipToDaySheetProps } from './SkipToDaySheet'

@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
+import type { SkipToDaySheetProps } from '@orbit/shared/contracts/overlay'
 import { getAccountDay, getTomorrowDateString } from '@orbit/shared/utils'
 import { SkipForward } from '@/components/ui/icons'
 import { DateField } from '@/components/ui/date-field'
@@ -9,17 +10,6 @@ import { Sheet } from '@/components/ui/sheet'
 import { useSheetHost } from '@/hooks/use-sheet-host'
 import { useProfile } from '@/hooks/use-profile'
 
-export interface SkipToDaySheetProps {
-  open: boolean
-  today?: string
-  /** The title of the sheet. The selection keeps "Skip to when?". */
-  title?: string
-  /** The label of the first way. The selection keeps "Next occurrence". */
-  firstWayLabel?: string
-  onClose: () => void
-  onSkipNextOccurrence: () => void
-  onSkipToDate: (toDate: string) => void
-}
 
 export function SkipToDaySheet({ open, ...rest }: Readonly<SkipToDaySheetProps>) {
   return open ? <SkipToDaySheetOpen {...rest} /> : null
@@ -27,6 +17,7 @@ export function SkipToDaySheet({ open, ...rest }: Readonly<SkipToDaySheetProps>)
 
 function SkipToDaySheetOpen({
   today,
+  picksDay = true,
   title,
   firstWayLabel,
   onClose,
@@ -61,18 +52,20 @@ function SkipToDaySheetOpen({
           <SkipForward size={20} strokeWidth={1.8} aria-hidden="true" />
           {firstWayLabel ?? t('habits.bulkSkip.nextOccurrence')}
         </button>
-        <DateField
-          value=""
-          placeholder={t('habits.bulkSkip.pickDay')}
-          minDate={minDate}
-          onChange={(toDate) => {
-            if (!toDate) return
-            closeSheet(() => {
-              onClose()
-              onSkipToDate(toDate)
-            })
-          }}
-        />
+        {picksDay ? (
+          <DateField
+            value=""
+            placeholder={t('habits.bulkSkip.pickDay')}
+            minDate={minDate}
+            onChange={(toDate) => {
+              if (!toDate) return
+              closeSheet(() => {
+                onClose()
+                onSkipToDate(toDate)
+              })
+            }}
+          />
+        ) : null}
       </div>
     </Sheet>
   )

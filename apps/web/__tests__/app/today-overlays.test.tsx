@@ -1,6 +1,7 @@
 vi.mock('@/hooks/use-color-scheme', () => ({ useColorScheme: () => ({ currentTheme: 'dark', toggleTheme: vi.fn() }) }))
 import { Suspense, useState, type ReactNode } from 'react'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TodayView } from '@/app/(app)/use-today-page'
 import { getTodayBoundary } from '@orbit/shared/utils'
@@ -192,7 +193,7 @@ describe('Today lazy overlays', () => {
   })
 
   it('keeps Today visible during each first chunk load and preserves the overlay actions', async () => {
-    render(<TodayHarness />)
+    render(<QueryClientProvider client={new QueryClient()}><TodayHarness /></QueryClientProvider>)
     expect(screen.queryByTestId('bulk-action-bar')).not.toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(conversationEntry()).toBeVisible()
@@ -249,7 +250,7 @@ describe('Today lazy overlays', () => {
   })
 
   it('refreshes the hosted tray when a pinned selection passes the logging limit', async () => {
-    render(<TodayHarness />)
+    render(<QueryClientProvider client={new QueryClient()}><TodayHarness /></QueryClientProvider>)
     await enterSelection()
     await act(async () => { chunks.selection.resolve() })
     await waitForLazyContent(chunks.selection.ready)
