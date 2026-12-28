@@ -5,7 +5,7 @@ import { AppRouterContext, type AppRouterInstance } from 'next/dist/shared/lib/a
 import { NextIntlClientProvider } from 'next-intl'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { API } from '@orbit/shared/api'
-import { gamificationKeys, goalKeys, habitKeys, profileKeys, tagKeys } from '@orbit/shared/query'
+import { gamificationKeys, goalKeys, HABIT_LIST_PAGE_SIZE, habitKeys, profileKeys, tagKeys } from '@orbit/shared/query'
 import { createMockHabitScheduleItem, createMockProfile, createMockRetrospectiveMetrics } from '@orbit/shared/__tests__/factories'
 import en from '@orbit/shared/i18n/en.json'
 import type { CalendarMonthResponse, HabitScheduleItem } from '@orbit/shared/types/habit'
@@ -356,8 +356,8 @@ describe('useLogHabit', () => {
   })
 
   it('does not celebrate from a first page with an unseen due habit', async () => {
-    seed([completeList()], Array.from({ length: 50 }, (_, index) => dueToday(`habit-${index}`, { isLoggedInRange: index < 49 })))
-    await logHabit({ habitId: 'habit-49' })
+    seed([completeList()], Array.from({ length: HABIT_LIST_PAGE_SIZE }, (_, index) => dueToday(`habit-${index}`, { isLoggedInRange: index < HABIT_LIST_PAGE_SIZE - 1 })))
+    await logHabit({ habitId: `habit-${HABIT_LIST_PAGE_SIZE - 1}` })
     expect(celebrations()).toEqual([])
   })
 

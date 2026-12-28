@@ -223,13 +223,13 @@ describe('useHabits (mobile query hook)', () => {
     expect(requestedUrls()).toEqual(['/api/habits?pageSize=200'])
   })
 
-  it('does not override the page size for date-bounded single-day queries', async () => {
-    mocks.respond.mockResolvedValue({ items: [], page: 1, pageSize: 50, totalCount: 0, totalPages: 1 })
+  it('defaults to 200 items per page for date-bounded single-day queries', async () => {
+    mocks.respond.mockResolvedValue({ items: [], page: 1, pageSize: 200, totalCount: 0, totalPages: 1 })
 
     renderHookCapture(() => useHabits({ dateFrom: '2025-01-01', dateTo: '2025-01-01' }))
 
     await lastQuery().queryFn()
-    expect(requestedUrls()).toEqual(['/api/habits?dateFrom=2025-01-01&dateTo=2025-01-01'])
+    expect(requestedUrls()).toEqual(['/api/habits?dateFrom=2025-01-01&dateTo=2025-01-01&pageSize=200'])
   })
 
   it('records the total for a complete Today query with one full page', async () => {

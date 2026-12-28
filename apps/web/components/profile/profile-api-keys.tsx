@@ -19,6 +19,7 @@ import { ListRow } from '@/components/ui/list-row'
 import { PillButton } from '@/components/ui/pill-button'
 import { SettingsGroup } from '@/components/ui/settings-group'
 import { requestApiKeyCreationChallenge } from '@/lib/actions/api-keys'
+import { accountIntentWithOrigin } from '@/lib/client-action'
 import { useApiKeyManagement } from '@/hooks/use-api-key-management'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
 import { getAccountGeneration } from '@/lib/session-epoch'
@@ -48,7 +49,7 @@ function useApiKeyStepUp(isReadOnly: boolean, expiresAt: string) {
     setBusy(true)
     setError(null)
     try {
-      await requestApiKeyCreationChallenge(intendedAccountId)
+      await requestApiKeyCreationChallenge(accountIntentWithOrigin(intendedAccountId))
       if (getHeldAccountId() !== intendedAccountId || getAccountGeneration() !== accountGeneration) {
         setError(t('errors.api.accountChanged'))
         setBusy(false)

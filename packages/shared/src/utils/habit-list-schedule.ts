@@ -1,4 +1,5 @@
 import type { HabitsFilter, HabitScheduleChild, HabitScheduleItem, PaginatedResponse } from '../types/habit'
+import { HABIT_LIST_PAGE_SIZE } from './habit-list-pagination-core'
 import { fetchAllPaginatedItems } from './pagination'
 
 type ScheduleRow = HabitScheduleItem | HabitScheduleChild
@@ -41,7 +42,7 @@ export async function loadHabitListSchedule(
   const [list, schedule] = await Promise.all([
     items,
     scheduleDate ? fetchAllPaginatedItems<HabitScheduleItem, PaginatedResponse<HabitScheduleItem>>(
-      (page) => fetchPage({ dateFrom: scheduleDate, dateTo: scheduleDate, includeOverdue: true, pageSize: 200, page }),
+      (page) => fetchPage({ dateFrom: scheduleDate, dateTo: scheduleDate, includeOverdue: true, pageSize: HABIT_LIST_PAGE_SIZE, page }),
     ) : undefined,
   ])
   return !schedule || list.length === 0 ? list : mergeHabitListSchedule(list, schedule)

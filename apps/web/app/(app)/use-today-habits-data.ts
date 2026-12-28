@@ -102,7 +102,10 @@ export function useTodayHabitsData({
       queryClient.setQueryData(countKey, initialTotalCount)
     }
   }, [filters, initialTotalCount, listKeyHash, queryClient])
-  const habitsQuery = useHabits(filters, initialItems, queryOptions)
+  const habitsQuery = useHabits(filters, initialItems, {
+    ...queryOptions,
+    initialDataUpdatedAt: matchingInitialHabits?.updatedAt,
+  })
   const habitsById = habitsQuery.data?.habitsById ?? EMPTY_HABITS_BY_ID
   const childrenByParent = habitsQuery.data?.childrenByParent ?? EMPTY_CHILDREN_BY_PARENT
   const habitsCount = habitsById.size

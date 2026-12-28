@@ -1,7 +1,8 @@
 import React from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { setAccountEventOrigin } from '@orbit/shared/query'
 
 const heldAccount = { id: 'account-a' as string | null }
 const accountGeneration = { current: 0 }
@@ -17,6 +18,7 @@ vi.mock('@/stores/auth-store', () => ({
 vi.mock('@/lib/session-epoch', () => ({ getAccountGeneration: () => accountGeneration.current }))
 
 const { useAccountScopedMutation } = await import('@/hooks/use-account-scoped-mutation')
+const { accountIntentWithOrigin } = await import('@/lib/client-action')
 
 function createWrapper() {
   const queryClient = new QueryClient({
@@ -31,6 +33,11 @@ describe('useAccountScopedMutation', () => {
   beforeEach(() => {
     heldAccount.id = 'account-a'
     accountGeneration.current = 0
+    setAccountEventOrigin(null)
+  })
+
+  afterEach(() => {
+    setAccountEventOrigin(null)
   })
 
   it('carries the account the tab held when mutate was called', async () => {
@@ -263,5 +270,41 @@ describe('useAccountScopedMutation', () => {
     await expect(result.current.mutateAsync('habit-1')).resolves.toBe('habit-1')
 
     expect(seenAccounts).toEqual([null])
+  })
+
+  it('adds the event origin when an account event connection exists', async () => {
+    setAccountEventOrigin('connection-1')
+    const seenAccounts: (string | null)[] = []
+    const { result } = renderHook(
+      () => useAccountScopedMutation({
+        mutationFn: (habitId: string, intendedAccountId) => {
+          seenAccounts.push(intendedAccountId)
+          return Promise.resolve(habitId)
+        },
+      }),
+      { wrapper: createWrapper() },
+    )
+
+    await result.current.mutateAsync('habit-1')
+
+    expect(seenAccounts).toEqual([JSON.stringify({ accountId: 'account-a', eventOrigin: 'connection-1' })])
+  })
+
+  it('adds the event origin only one time when the caller also wraps the account intent', async () => {
+    setAccountEventOrigin('connection-1')
+    const seenAccounts: (string | null)[] = []
+    const { result } = renderHook(
+      () => useAccountScopedMutation({
+        mutationFn: (habitId: string, intendedAccountId) => {
+          seenAccounts.push(accountIntentWithOrigin(intendedAccountId))
+          return Promise.resolve(habitId)
+        },
+      }),
+      { wrapper: createWrapper() },
+    )
+
+    await result.current.mutateAsync('habit-1')
+
+    expect(seenAccounts).toEqual([JSON.stringify({ accountId: 'account-a', eventOrigin: 'connection-1' })])
   })
 })

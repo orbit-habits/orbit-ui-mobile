@@ -61,6 +61,7 @@ export function useHabits(filters: HabitsFilter, initialItems?: HabitScheduleIte
     enabled: options.enabled,
     select: selectNormalizedHabits,
     initialData: initialItems,
+    initialDataUpdatedAt: options.initialDataUpdatedAt,
     /** https://tanstack.com/query/v5/docs/framework/react/guides/paginated-queries#better-paginated-queries-with-placeholderdata: the list keeps its rows while the request of a typed filter runs. */
     placeholderData: filters.search ? keepPreviousData : undefined,
     refetchOnReconnect: true,

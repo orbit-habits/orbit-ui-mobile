@@ -42,6 +42,7 @@ export function reportAccountChanged(): void {
 }
 
 export function accountIntentWithOrigin(accountId: string | null): string | null {
+  if (accountId?.startsWith('{')) return accountId
   const eventOrigin = getAccountEventOrigin()
   return eventOrigin ? JSON.stringify({ accountId, eventOrigin }) : accountId
 }

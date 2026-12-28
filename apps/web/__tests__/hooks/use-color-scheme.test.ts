@@ -5,7 +5,9 @@ import React from 'react'
 import { renderToString } from 'react-dom/server'
 import { hydrateRoot } from 'react-dom/client'
 import { motionDurations } from '@orbit/shared/theme'
-import type { ThemeMode } from '@orbit/shared/types/profile'
+import { profileKeys } from '@orbit/shared/query'
+import { createMockProfile } from '@orbit/shared/__tests__/factories'
+import type { Profile, ThemeMode } from '@orbit/shared/types/profile'
 
 const heldAccount = vi.hoisted(() => ({ id: null as string | null }))
 const accountGeneration = vi.hoisted(() => ({ current: 0 }))
@@ -432,5 +434,34 @@ describe('useColorScheme', () => {
     } finally {
       Object.defineProperty(window, 'matchMedia', descriptor)
     }
+  })
+
+  it('saves the detected theme once per account, patches the profile in memory, and saves again for a new account', async () => {
+    const { updateThemePreference } = await import('@/lib/actions/profile')
+    const mock = vi.mocked(updateThemePreference)
+    mock.mockClear()
+    heldAccount.id = 'account-a'
+    queryClient.setQueryData<Profile>(profileKeys.detail(), createMockProfile({ themePreference: null }))
+
+    const { result } = renderHook(() => useColorScheme())
+    act(() => {
+      result.current.detectAndSaveThemeIfNeeded(null)
+      result.current.detectAndSaveThemeIfNeeded(null)
+    })
+
+    expect(mock).toHaveBeenCalledTimes(1)
+    expect(mock).toHaveBeenLastCalledWith({ themePreference: 'dark' }, 'account-a')
+    expect(queryClient.getQueryData<Profile>(profileKeys.detail())?.themePreference).toBe('dark')
+
+    heldAccount.id = 'account-b'
+    accountGeneration.current += 1
+    queryClient.setQueryData<Profile>(profileKeys.detail(), createMockProfile({ themePreference: null }))
+
+    act(() => {
+      result.current.detectAndSaveThemeIfNeeded(null)
+    })
+
+    expect(mock).toHaveBeenCalledTimes(2)
+    expect(mock).toHaveBeenLastCalledWith({ themePreference: 'dark' }, 'account-b')
   })
 })

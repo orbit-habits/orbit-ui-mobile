@@ -53,8 +53,9 @@ describe('Today initial habits', () => {
       ],
       items: [],
       totalCount: 0,
+      updatedAt: Date.now(),
     })
-    expect(readPaths()).toEqual(['/api/habits?dateFrom=2026-08-29&dateTo=2026-08-29&includeOverdue=true'])
+    expect(readPaths()).toEqual(['/api/habits?dateFrom=2026-08-29&dateTo=2026-08-29&includeOverdue=true&pageSize=200'])
   })
 
   it('preloads a selected past day without overdue habits', async () => {
@@ -62,7 +63,7 @@ describe('Today initial habits', () => {
 
     await loadTodayInitialHabits('2026-08-20', '2026-08-29')
 
-    expect(readPaths()).toEqual(['/api/habits?dateFrom=2026-08-20&dateTo=2026-08-20'])
+    expect(readPaths()).toEqual(['/api/habits?dateFrom=2026-08-20&dateTo=2026-08-20&pageSize=200'])
   })
 
   it('preloads every page before marking Today complete', async () => {
@@ -85,7 +86,7 @@ describe('Today initial habits', () => {
   })
 
   it.each([
-    { state: 'has 30 seconds left', secondsLeft: 30, reads: ['/api/habits?dateFrom=2026-08-29&dateTo=2026-08-29&includeOverdue=true'] },
+    { state: 'has 30 seconds left', secondsLeft: 30, reads: ['/api/habits?dateFrom=2026-08-29&dateTo=2026-08-29&includeOverdue=true&pageSize=200'] },
     { state: 'expired', secondsLeft: -60, reads: [] },
   ])('never spends the refresh token when the access token $state', async ({ secondsLeft, reads }) => {
     session.cookies.auth_token = sessionToken(secondsLeft)

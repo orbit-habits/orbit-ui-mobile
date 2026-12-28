@@ -1,7 +1,7 @@
 import { CancelledError, replaceEqualDeep, type QueryClient, type FetchQueryOptions } from '@tanstack/query-core'
 import type { HabitsFilter, HabitScheduleChild, HabitScheduleItem, PaginatedResponse } from '../types/habit'
 import { formatAPIDate, parseAPIDate } from '../utils/dates'
-import { habitListQueryFilters, shouldFetchAllHabitPages } from '../utils/habit-list-pagination-core'
+import { HABIT_LIST_PAGE_SIZE, habitListQueryFilters, shouldFetchAllHabitPages } from '../utils/habit-list-pagination-core'
 import { loadHabitListSchedule } from '../utils/habit-list-schedule'
 import { nextTask } from '../utils/next-task'
 import { fetchAllPaginatedItems } from '../utils/pagination'
@@ -14,6 +14,7 @@ export interface HabitListOptions {
   scheduleDate?: string
   enabled?: boolean
   prefetchAroundToday?: string
+  initialDataUpdatedAt?: number
 }
 
 interface HabitListAdapters {
@@ -118,7 +119,7 @@ export function habitListQueryOptions(
         return page
       }
       const readList = async () => {
-        const requestFilters = filters.dateFrom || filters.pageSize ? filters : { ...filters, pageSize: 200 }
+        const requestFilters = filters.pageSize ? filters : { ...filters, pageSize: HABIT_LIST_PAGE_SIZE }
         const firstPage = await readPage(requestFilters)
         const items = shouldFetchAllHabitPages(requestFilters, completeDay, firstPage.totalPages)
           ? deduplicateHabitList(await fetchAllPaginatedItems<HabitScheduleItem, PaginatedResponse<HabitScheduleItem>>(

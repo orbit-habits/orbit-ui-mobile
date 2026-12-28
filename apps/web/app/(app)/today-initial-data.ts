@@ -1,9 +1,11 @@
+import { cache } from 'react'
 import { API } from '@orbit/shared/api'
 import { deduplicateHabitList, habitKeys } from '@orbit/shared/query'
 import {
   buildHabitQueryString,
   buildUrlWithQuery,
   fetchAllPaginatedItems,
+  HABIT_LIST_PAGE_SIZE,
   habitListQueryFilters,
 } from '@orbit/shared/utils'
 import {
@@ -22,6 +24,7 @@ export interface TodayInitialHabits {
   queryKey: ReturnType<typeof habitKeys.list>
   items: HabitScheduleItem[]
   totalCount: number
+  updatedAt?: number
 }
 
 async function readHabitsPage(filters: HabitsFilter): Promise<PaginatedResponse<HabitScheduleItem>> {
@@ -49,15 +52,36 @@ export async function loadTodayInitialHabits(
     selectedTagIds: [],
     showGeneralOnToday: false,
   })
+  const requestFilters = filters.pageSize ? filters : { ...filters, pageSize: HABIT_LIST_PAGE_SIZE }
   const queryKey = habitKeys.list(habitListQueryFilters(filters, true))
 
   try {
-    const firstPage = await readHabitsPage(filters)
+    const firstPage = await readHabitsPage(requestFilters)
     const items = await fetchAllPaginatedItems<HabitScheduleItem, PaginatedResponse<HabitScheduleItem>>(
-      async (page) => page === 1 ? firstPage : readHabitsPage({ ...filters, page }),
+      async (page) => page === 1 ? firstPage : readHabitsPage({ ...requestFilters, page }),
     )
-    return { queryKey, items: deduplicateHabitList(items), totalCount: firstPage.totalCount }
+    return {
+      queryKey,
+      items: deduplicateHabitList(items),
+      totalCount: firstPage.totalCount,
+      updatedAt: Date.now(),
+    }
   } catch {
     return null
   }
+}
+
+const getRenderTodayHabitsCache = cache(() => new Map<string, Promise<TodayInitialHabits | null>>())
+
+export function readRenderTodayInitialHabits(
+  requestedDate: string | undefined,
+  today: string,
+): Promise<TodayInitialHabits | null> {
+  const requestCache = getRenderTodayHabitsCache()
+  const cacheKey = `${requestedDate ?? ''}:${today}`
+  const existing = requestCache.get(cacheKey)
+  if (existing) return existing
+  const pending = loadTodayInitialHabits(requestedDate, today)
+  requestCache.set(cacheKey, pending)
+  return pending
 }

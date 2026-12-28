@@ -9,6 +9,7 @@ import {
   setSessionCookies,
   type SessionTokens,
 } from '@/lib/auth-api'
+import { RENDER_DATE_HEADER, RENDER_PATHNAME_HEADER } from '@/lib/server-preload-headers'
 import { accountEventApiBase } from '@/lib/account-event-api-base'
 import { isPublicPath, SENTRY_TUNNEL_ROUTE } from '@/lib/public-paths'
 import { z } from 'zod'
@@ -184,14 +185,24 @@ async function rejectServerAction(request: NextRequest, contentSecurityPolicy: s
   return null
 }
 
-export async function proxy(request: NextRequest) {
-  const { pathname } = request.nextUrl
-  const nonce = Buffer.from(crypto.randomUUID()).toString('base64')
-  const contentSecurityPolicy = createContentSecurityPolicy(nonce)
+function buildProxyRequestHeaders(request: NextRequest, nonce: string, contentSecurityPolicy: string): Headers {
   const requestHeaders = new Headers(request.headers)
   requestHeaders.set('x-nonce', nonce)
   requestHeaders.set(CONTENT_SECURITY_POLICY, contentSecurityPolicy)
   requestHeaders.delete(ACCOUNT_ID_HEADER)
+  requestHeaders.delete(RENDER_PATHNAME_HEADER)
+  requestHeaders.delete(RENDER_DATE_HEADER)
+  requestHeaders.set(RENDER_PATHNAME_HEADER, request.nextUrl.pathname)
+  const requestedDate = request.nextUrl.searchParams.get('date')
+  if (requestedDate) requestHeaders.set(RENDER_DATE_HEADER, requestedDate)
+  return requestHeaders
+}
+
+export async function proxy(request: NextRequest) {
+  const { pathname } = request.nextUrl
+  const nonce = Buffer.from(crypto.randomUUID()).toString('base64')
+  const contentSecurityPolicy = createContentSecurityPolicy(nonce)
+  const requestHeaders = buildProxyRequestHeaders(request, nonce, contentSecurityPolicy)
 
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL
     ? new URL(process.env.NEXT_PUBLIC_SITE_URL)

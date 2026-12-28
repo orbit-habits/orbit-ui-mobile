@@ -8,6 +8,7 @@ import { getSessionEpoch } from '@/lib/session-epoch'
 import { reportProactiveOpened } from '@/app/actions/chat'
 import { fetchJson } from '@/lib/api-fetch'
 import { readClientCookie } from '@/lib/client-cookie'
+import { accountIntentWithOrigin } from '@/lib/client-action'
 import { resolveRequestLanguage } from '@/lib/resolve-request-language'
 import { getHeldAccountId } from '@/stores/auth-store'
 
@@ -17,7 +18,7 @@ export const proactiveItemController = createProactiveItemController({
     const query = new URLSearchParams({ clientContext: JSON.stringify(clientContext) })
     return fetchJson(`${API.proactive.current}?${query.toString()}`, proactiveItemSchema.nullable(), { handlesPayGate: true }, signal)
   },
-  reportOpened: (id) => reportProactiveOpened(id, getHeldAccountId()),
+  reportOpened: (id) => reportProactiveOpened(id, accountIntentWithOrigin(getHeldAccountId())),
   getChat: useChatStore.getState,
   openConversation: () => useUIStore.getState().setAiConversationOpen(true),
   getSessionEpoch,

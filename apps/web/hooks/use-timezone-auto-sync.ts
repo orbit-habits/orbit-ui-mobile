@@ -6,6 +6,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { gamificationKeys, habitKeys, profileKeys, refetchHabitLists } from '@orbit/shared/query'
 import type { Profile } from '@orbit/shared/types/profile'
 import { updateTimezone } from '@/lib/actions/profile'
+import { accountIntentWithOrigin } from '@/lib/client-action'
 import { getHeldAccountId } from '@/stores/auth-store'
 import { getAccountGeneration } from '@/lib/session-epoch'
 import { reportsAccountChanged } from '@/app/actions/action-result'
@@ -24,7 +25,7 @@ async function syncTimezoneIfNeeded(
   if (!detected || detected === 'UTC' || current.timeZone != null) return
 
   try {
-    await updateTimezone({ timeZone: detected }, intendedAccountId)
+    await updateTimezone({ timeZone: detected }, accountIntentWithOrigin(intendedAccountId))
     if (getHeldAccountId() !== intendedAccountId || getAccountGeneration() !== accountGeneration) return
     queryClient.setQueryData<Profile>(profileKeys.detail(), (old) =>
       old ? { ...old, timeZone: detected } : old,

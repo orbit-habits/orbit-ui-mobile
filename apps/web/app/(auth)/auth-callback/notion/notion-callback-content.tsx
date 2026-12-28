@@ -7,6 +7,7 @@ import { getQueryClient } from '@/lib/query-client'
 import { connectionKeys } from '@orbit/shared/query'
 import { NOTION_CALLBACK_PATH, NOTION_RETURN_PATH, notionCallbackRequestSchema } from '@orbit/shared/types/notion-connection'
 import { completeNotion } from '@/lib/actions/profile'
+import { accountIntentWithOrigin } from '@/lib/client-action'
 import { getAccountGeneration } from '@/lib/session-epoch'
 import { getHeldAccountId } from '@/stores/auth-store'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -28,7 +29,7 @@ export function NotionCallbackContent() {
       try {
         if (error) throw new Error('Notion authorization failed')
         const request = notionCallbackRequestSchema.parse({ code, state, redirectUri: `${window.location.origin}${NOTION_CALLBACK_PATH}` })
-        await completeNotion(request, getHeldAccountId())
+        await completeNotion(request, accountIntentWithOrigin(getHeldAccountId()))
         if (getAccountGeneration() !== generation) return
         await getQueryClient().invalidateQueries({ queryKey: connectionKeys.notion() })
         router.replace(NOTION_RETURN_PATH)

@@ -71,9 +71,9 @@ function titlesOf(habitsById: Map<string, { title: string }>): string[] {
 
 function expectNeighbourAndSeedReads() {
   expect(new Set(mocks.fetchJson.mock.calls.map(([url]) => url))).toEqual(new Set([
-    '/api/habits?dateFrom=2024-12-31&dateTo=2024-12-31',
-    '/api/habits?dateFrom=2025-01-01&dateTo=2025-01-01&includeOverdue=true',
-    '/api/habits?dateFrom=2025-01-02&dateTo=2025-01-02',
+    '/api/habits?dateFrom=2024-12-31&dateTo=2024-12-31&pageSize=200',
+    '/api/habits?dateFrom=2025-01-01&dateTo=2025-01-01&includeOverdue=true&pageSize=200',
+    '/api/habits?dateFrom=2025-01-02&dateTo=2025-01-02&pageSize=200',
   ]))
 }
 

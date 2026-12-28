@@ -88,6 +88,7 @@ export { cachedHabitDeletionIds, dropStaleHabitDeletion, isCachedHabitDeleted, r
 
 export { conversationKeys } from './keys'
 
+export { HABIT_LIST_PAGE_SIZE } from '../utils/habit-list-pagination-core'
 export { habitListQueryOptions, adjacentHabitDayFilters } from './habit-list'
 export type { HabitListOptions } from './habit-list'
 export { readHabitPage } from './habit-page'

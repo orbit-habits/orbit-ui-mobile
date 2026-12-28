@@ -14,6 +14,7 @@ import {
   isFreshStartConfirmed,
 } from '@orbit/shared/utils'
 import { resetAccount } from '@/lib/actions/profile'
+import { accountIntentWithOrigin } from '@/lib/client-action'
 import { getHeldAccountId } from '@/stores/auth-store'
 import { getAccountGeneration } from '@/lib/session-epoch'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
@@ -79,7 +80,7 @@ export function FreshStartModal({ open, onOpenChange }: Readonly<FreshStartModal
     setLoading(true)
     setError('')
     try {
-      await resetAccount(intendedAccountId)
+      await resetAccount(accountIntentWithOrigin(intendedAccountId))
       if (getHeldAccountId() !== intendedAccountId || getAccountGeneration() !== accountGeneration) {
         setError(t('errors.api.accountChanged'))
         return

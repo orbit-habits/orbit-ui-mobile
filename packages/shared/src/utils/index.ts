@@ -296,7 +296,7 @@ export type { CalendarOrbitLine, CalendarOrbitLineInput, CalendarOrbitSentence }
 export { resolveCalendarJumpPhrase } from './calendar-jump-phrase'
 export type { CalendarJumpContext } from './calendar-jump-phrase'
 export { fetchAllPaginatedItems } from './pagination'
-export { habitListQueryFilters, shouldFetchAllHabitPages, habitViewQueryOptions } from './habit-list-pagination-core'
+export { HABIT_LIST_PAGE_SIZE, habitListQueryFilters, shouldFetchAllHabitPages, habitViewQueryOptions } from './habit-list-pagination-core'
 export {
   buildHabitQueryString,
   buildUrlWithQuery,

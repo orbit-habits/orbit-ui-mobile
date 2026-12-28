@@ -4,7 +4,7 @@ import { getGoalProgressCelebration, getGoalStatusCelebration, type GoalMutation
 
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslations } from 'next-intl'
-import { goalKeys, goalListRollback, goalDetailRollback, goalDetailSettled, removeGoalFromCache, reorderGoalCache, updateGoalCache, invalidateGoalQueries } from '@orbit/shared/query'
+import { gamificationKeys, goalListRollback, goalDetailRollback, goalDetailSettled, removeGoalFromCache, reorderGoalCache, updateGoalCache, invalidateGoalQueries } from '@orbit/shared/query'
 import type {
   CreateGoalRequest,
   UpdateGoalRequest,
@@ -52,8 +52,7 @@ export function useUpdateGoal() {
       updateGoalAction(goalId, data, intendedAccountId),
 
     onSettled: (_data, _err, { goalId }) => {
-      void queryClient.invalidateQueries({ queryKey: goalKeys.lists() })
-      void queryClient.invalidateQueries({ queryKey: goalKeys.detail(goalId) })
+      void invalidateGoalQueries(queryClient, { goalId, includeHabits: true })
     },
   })
 }
@@ -67,7 +66,7 @@ export function useRestoreGoal() {
     mutationFn: (goalId: string, intendedAccountId) => restoreGoalAction(goalId, intendedAccountId),
 
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: goalKeys.lists() })
+      void invalidateGoalQueries(queryClient, { includeHabits: true })
       showSuccess(t('undo.restored'))
     },
 
@@ -101,7 +100,7 @@ export function useDeleteGoal({ onDeleted }: DeleteGoalOptions = {}) {
     onError: goalListRollback(queryClient),
 
     onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: goalKeys.lists() })
+      void invalidateGoalQueries(queryClient, { includeHabits: true })
     },
   })
 }
@@ -125,7 +124,11 @@ export function useUpdateGoalProgress() {
 
     onError: goalDetailRollback(queryClient),
 
-    onSettled: goalDetailSettled(queryClient),
+    onSettled: (result, error, variables) => {
+      goalDetailSettled(queryClient)(result, error, variables)
+      void invalidateGoalQueries(queryClient, { includeHabits: true })
+      void queryClient.invalidateQueries({ queryKey: gamificationKeys.all })
+    },
   })
 }
 
@@ -144,7 +147,11 @@ export function useUpdateGoalStatus() {
       if (celebration) setGoalCompletedCelebration(celebration)
     },
 
-    onSettled: goalDetailSettled(queryClient),
+    onSettled: (result, error, variables) => {
+      goalDetailSettled(queryClient)(result, error, variables)
+      void invalidateGoalQueries(queryClient, { includeHabits: true })
+      void queryClient.invalidateQueries({ queryKey: gamificationKeys.all })
+    },
   })
 }
 
@@ -160,7 +167,7 @@ export function useReorderGoals() {
     onError: goalListRollback(queryClient),
 
     onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: goalKeys.lists() })
+      void invalidateGoalQueries(queryClient, { includeHabits: true })
     },
   })
 }

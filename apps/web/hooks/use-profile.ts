@@ -1,20 +1,20 @@
 'use client'
 
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { createContext, useContext, useEffect, useCallback, useMemo, useState } from 'react'
+import { useContext, useEffect, useCallback, useMemo, useState } from 'react'
 import { useLocale } from 'next-intl'
 import { pickQueryFields, profileKeys, QUERY_STALE_TIMES } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import type { Profile } from '@orbit/shared/types/profile'
 import { getTrialExpired } from '@orbit/shared/utils'
 import { fetchJson } from '@/lib/api-fetch'
+import { PreloadedAccountContext, PreloadedProfileContext } from '@/lib/account-preload'
 import { getQueryGcTime } from '@/lib/query-gc-time'
-import { useColorScheme } from '@/hooks/use-color-scheme'
 import { useIsClient } from '@/hooks/use-is-client'
 import { useAccountGeneration } from '@/hooks/use-session-reset'
 import { useAuthStore, useHeldAccountId } from '@/stores/auth-store'
 
-export const PreloadedProfileContext = createContext<Profile | undefined>(undefined)
+export { PreloadedProfileContext }
 
 function writeLocaleCookie(value: string) {
   if (typeof document !== 'undefined') {
@@ -22,28 +22,30 @@ function writeLocaleCookie(value: string) {
   }
 }
 
-export function useProfile(options?: { enabled?: boolean; initialData?: Profile }) {
+export function useProfile(options?: { enabled?: boolean; initialData?: Profile; initialDataUpdatedAt?: number }) {
   const queryClient = useQueryClient()
   const locale = useLocale()
   const isClient = useIsClient()
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
   const heldAccountId = useHeldAccountId()
   const accountReady = isAuthenticated && heldAccountId !== null
+  const preloadedAccount = useContext(PreloadedAccountContext)
   const contextProfile = useContext(PreloadedProfileContext)
   const accountGeneration = useAccountGeneration()
   const [preloadAccountGeneration] = useState(accountGeneration)
-  const initialData = accountGeneration === preloadAccountGeneration
+  const isPreloadGeneration = accountGeneration === preloadAccountGeneration
+  const initialData = isPreloadGeneration
     ? options?.initialData ?? contextProfile
     : undefined
-  const {
-    syncThemeFromProfile,
-    detectAndSaveThemeIfNeeded,
-  } = useColorScheme()
+  const initialDataUpdatedAt = isPreloadGeneration
+    ? options?.initialDataUpdatedAt ?? (options?.initialData === undefined ? preloadedAccount?.profile?.updatedAt : undefined)
+    : undefined
 
   const query = useQuery({
     queryKey: profileKeys.detail(),
     queryFn: () => fetchJson<Profile>(API.profile.get),
     initialData,
+    initialDataUpdatedAt,
     staleTime: QUERY_STALE_TIMES.profile,
     gcTime: getQueryGcTime(24 * 60 * 60 * 1000),
     enabled: options?.enabled ?? true,
@@ -51,18 +53,6 @@ export function useProfile(options?: { enabled?: boolean; initialData?: Profile 
 
   const profile = isClient ? query.data : initialData
   const profileLanguage = profile?.language
-
-  useEffect(() => {
-    if (!accountReady || !profile) return
-    syncThemeFromProfile(profile.themePreference)
-    detectAndSaveThemeIfNeeded(profile.themePreference)
-    // react-doctor-disable-next-line exhaustive-deps -- profile selects query.data or initialData and is already in deps; react-doctor does not resolve the derived value; https://github.com/orbit-habits/orbit-ui-mobile/issues/243
-  }, [
-    accountReady,
-    profile,
-    syncThemeFromProfile,
-    detectAndSaveThemeIfNeeded,
-  ])
 
   useEffect(() => {
     if (!accountReady || !profileLanguage || profileLanguage === locale) return

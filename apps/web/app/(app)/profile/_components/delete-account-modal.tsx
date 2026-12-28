@@ -8,6 +8,7 @@ import type { Profile } from '@orbit/shared/types/profile'
 import { getFriendlyErrorMessage, markGuidedFlowCompleted } from '@orbit/shared/utils'
 import { getDeleteAccountWarningKeys } from '@orbit/shared/utils/delete-account'
 import { requestDeletion } from '@/lib/actions/auth'
+import { accountIntentWithOrigin } from '@/lib/client-action'
 import { beginStepUpChallenge } from '@/lib/step-up-storage'
 import { useOffline } from '@/hooks/use-offline'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
@@ -54,7 +55,7 @@ export function DeleteAccountModal({
     setLoading(true)
     setError('')
     try {
-      await requestDeletion(intendedAccountId)
+      await requestDeletion(accountIntentWithOrigin(intendedAccountId))
       if (getHeldAccountId() !== intendedAccountId || getAccountGeneration() !== accountGeneration) {
         setError(t('errors.api.accountChanged'))
         setLoading(false)

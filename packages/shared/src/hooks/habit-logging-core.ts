@@ -70,9 +70,6 @@ export function applyHabitLogSuccess(queryClient: QueryClient, response: LogHabi
         return { ...old, totalXp: old.totalXp + (response.xpEarned ?? 0) }
       })
     }
-    if (variables.intent === 'unlog' || response.xpEarned || response.newAchievementIds?.length) {
-      void queryClient.invalidateQueries({ queryKey: profileKeys.all })
-    }
 
     if (variables.intent === 'unlog' || response.isFirstCompletionToday || response.xpEarned || response.newAchievementIds?.length) {
       void queryClient.invalidateQueries({ queryKey: gamificationKeys.all })
