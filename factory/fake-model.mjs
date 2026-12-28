@@ -11,6 +11,7 @@
  * - "Ask me a choice" writes one question with options, and "Ask me a form" writes two.
  * - json_object requests answer a "Musculacao" setup read with fixed weekdays at 07:30 and a "Daily facts (JSON):" sheet with the daily summary and the open step that it names.
  * - A message that holds "Plan my week" gets a provider error, the failed turn of chat-failed-turn.spec.ts.
+ * - A message that holds "Take your time" gets its answer after 8 seconds, a reply that is still streaming when another device sends.
  * - Anything else gets one short text answer.
  *
  * Orbit code runs as in production: tools, previews and the database are real. With ORBIT_AI_KEY set, the factory does not start it and the API talks to the real provider.
@@ -227,8 +228,9 @@ export function serve(port) {
       const request = JSON.parse(raw || "{}")
       if (failsTurn(request.input ?? [])) return res.writeHead(500, { "content-type": "application/json" }).end(JSON.stringify({ error: { message: "The model is down.", type: "server_error" } }))
       const reply = answer(request)
-      if (!request.stream) return json(reply.response)
-      res.writeHead(200, { "content-type": "text/event-stream" }).end(stream(reply))
+      const send = () => request.stream ? res.writeHead(200, { "content-type": "text/event-stream" }).end(stream(reply)) : json(reply.response)
+      if (/Take your time/i.test(asked(request.input ?? []))) return void setTimeout(send, 8_000)
+      send()
     })
   }).listen(port)
 }
