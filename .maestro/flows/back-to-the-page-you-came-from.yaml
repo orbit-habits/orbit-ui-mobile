@@ -22,10 +22,21 @@ appId: org.useorbit.app
 - extendedWaitUntil:
     visible: "Goals"
     timeout: 60000
+- extendedWaitUntil:
+    visible: "Achievements.*"
+    timeout: 60000
+# A loaded Android emulator can take a swipe that starts on a row for a press, so it scrolls from the page margin.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - swipe:
+          start: 3%,75%
+          end: 3%,25%
+          duration: 600
 - scrollUntilVisible:
     element: "Top habit, Correr"
     visibilityPercentage: 50
-    centerElement: true
     timeout: 90000
 - tapOn: "Top habit, Correr|Correr"
 - extendedWaitUntil:
