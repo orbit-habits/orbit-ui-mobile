@@ -16,35 +16,34 @@ appId: org.useorbit.app
       id: "tab-hoje-current"
     timeout: 60000
 
+# A page slides in, and a tap on its arrow during the slide misses it, so each arrow waits for a still screen.
+
 # Progress, its top habit, back.
 - tapOn:
     id: "tab-progresso-inactive"
 - extendedWaitUntil:
     visible: "Goals"
     timeout: 60000
+# The top habit is the last row of Progress. The swipe starts on the page margin, because a loaded Android emulator can take a swipe that starts on a row
+# for a press, and it goes to the end of the page, where the last row stands above the create button.
+- swipe:
+    start: 3%,80%
+    end: 3%,20%
+    duration: 600
+- swipe:
+    start: 3%,80%
+    end: 3%,20%
+    duration: 600
 - extendedWaitUntil:
-    visible: "Achievements.*"
+    visible: "Top habit, Correr"
     timeout: 60000
-# A loaded Android emulator can take a swipe that starts on a row for a press, so it scrolls from the page margin.
-- runFlow:
-    when:
-      platform: Android
-    commands:
-      - swipe:
-          start: 3%,75%
-          end: 3%,25%
-          duration: 600
-- scrollUntilVisible:
-    element: "Top habit, Correr"
-    visibilityPercentage: 50
-    timeout: 90000
-- tapOn: "Top habit, Correr|Correr"
+- tapOn: "Top habit, Correr"
 - extendedWaitUntil:
     visible: "Back to Progress"
     timeout: 60000
-- tapOn:
-    text: "Back to Progress"
-    retryTapIfNoChange: true
+- waitForAnimationToEnd:
+    timeout: 10000
+- tapOn: "Back to Progress"
 - extendedWaitUntil:
     visible:
       id: "tab-progresso-current"
@@ -71,21 +70,21 @@ appId: org.useorbit.app
 - extendedWaitUntil:
     visible: "Back to the goal"
     timeout: 60000
-- tapOn:
-    text: "Back to the goal"
-    retryTapIfNoChange: true
+- waitForAnimationToEnd:
+    timeout: 10000
+- tapOn: "Back to the goal"
 - extendedWaitUntil:
     visible: "Back to Goals"
     timeout: 30000
-- tapOn:
-    text: "Back to Goals"
-    retryTapIfNoChange: true
+- waitForAnimationToEnd:
+    timeout: 10000
+- tapOn: "Back to Goals"
 - extendedWaitUntil:
     visible: "Back to Progress"
     timeout: 30000
-- tapOn:
-    text: "Back to Progress"
-    retryTapIfNoChange: true
+- waitForAnimationToEnd:
+    timeout: 10000
+- tapOn: "Back to Progress"
 
 # The Calendar, the habit of today, back.
 - extendedWaitUntil:
@@ -125,9 +124,9 @@ appId: org.useorbit.app
 - extendedWaitUntil:
     visible: "Back to Calendar"
     timeout: 60000
-- tapOn:
-    text: "Back to Calendar"
-    retryTapIfNoChange: true
+- waitForAnimationToEnd:
+    timeout: 10000
+- tapOn: "Back to Calendar"
 - extendedWaitUntil:
     visible:
       id: "tab-calendario-current"
@@ -148,9 +147,9 @@ appId: org.useorbit.app
     visible: "Alert options"
     timeout: 60000
 - takeScreenshot: notices-from-calendar
-- tapOn:
-    text: "Go back"
-    retryTapIfNoChange: true
+- waitForAnimationToEnd:
+    timeout: 10000
+- tapOn: "Go back"
 - extendedWaitUntil:
     visible:
       id: "tab-calendario-current"
@@ -166,15 +165,24 @@ appId: org.useorbit.app
     visible:
       id: "search-result-row"
     timeout: 30000
+# The first tap can only close the keyboard.
 - tapOn:
     id: "search-result-row"
-    retryTapIfNoChange: true
+- waitForAnimationToEnd:
+    timeout: 10000
+- runFlow:
+    when:
+      visible:
+        id: "search-result-row"
+    commands:
+      - tapOn:
+          id: "search-result-row"
 - extendedWaitUntil:
     visible: "Back to Search"
     timeout: 60000
-- tapOn:
-    text: "Back to Search"
-    retryTapIfNoChange: true
+- waitForAnimationToEnd:
+    timeout: 10000
+- tapOn: "Back to Search"
 - extendedWaitUntil:
     visible:
       id: "search-result-row"
@@ -197,9 +205,9 @@ appId: org.useorbit.app
 - extendedWaitUntil:
     visible: "Go back"
     timeout: 60000
-- tapOn:
-    text: "Go back"
-    retryTapIfNoChange: true
+- waitForAnimationToEnd:
+    timeout: 10000
+- tapOn: "Go back"
 - extendedWaitUntil:
     visible:
       id: "tab-perfil-current"
@@ -229,9 +237,9 @@ appId: org.useorbit.app
 - extendedWaitUntil:
     visible: "Back to Support"
     timeout: 60000
-- tapOn:
-    text: "Back to Support"
-    retryTapIfNoChange: true
+- waitForAnimationToEnd:
+    timeout: 10000
+- tapOn: "Back to Support"
 - extendedWaitUntil:
     visible: "The list froze"
     timeout: 30000
@@ -239,9 +247,9 @@ appId: org.useorbit.app
 - extendedWaitUntil:
     visible: "Alert options"
     timeout: 60000
-- tapOn:
-    text: "Go back"
-    retryTapIfNoChange: true
+- waitForAnimationToEnd:
+    timeout: 10000
+- tapOn: "Go back"
 - extendedWaitUntil:
     visible: "The list froze"
     timeout: 30000
