@@ -79,7 +79,7 @@ export function useShellComposerSlot(
   const host = useContext(ShellComposerSlotContext)
   const registerRenderer = useEffectEvent(() => host?.register(renderer))
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!enabled) return
     return registerRenderer()
   }, [enabled, host, refreshKey])
