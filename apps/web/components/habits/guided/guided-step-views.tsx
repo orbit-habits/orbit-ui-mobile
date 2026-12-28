@@ -111,7 +111,9 @@ export function useWhenView({ flow, formHelpers }: Readonly<ViewInput>): FlowSte
 
 export function useTimeView({ flow, formHelpers }: Readonly<ViewInput>): FlowStepView {
   const t = useTranslations()
+  const locale = useLocale()
   const { displayTime } = useTimeFormat()
+  const otherTimes = flow.localRead.otherTimes ?? []
   const uses12 = /[ap]\.?\s?m/i.test(displayTime('13:00'))
   const dueTime = formHelpers.form.watch('dueTime') ?? ''
   const shown = toTime24(dueTime) || HOUR_FALLBACK
@@ -131,7 +133,7 @@ export function useTimeView({ flow, formHelpers }: Readonly<ViewInput>): FlowSte
   }
   return {
     question: t('habits.flow.time.question'),
-    line: t('onboarding.flow.when.timeLabel'),
+    line: otherTimes.length > 0 ? t('habits.flow.time.oneTime', { time: formatConjunctionList(otherTimes.map(displayTime), locale) }) : t('onboarding.flow.when.timeLabel'),
     options: <>
       {exact ? null : <HourRuler value={shown} label={t('habits.sentence.hourLabel')} uses12HourClock={uses12} formatTime={displayTime} onChange={setHour} />}
       <Answers label={t('habits.flow.time.question')} value={exact ? 'exact' : none ? 'none' : quick} onChange={(value, via) => { if (via !== 'arrow') pick(value) }} options={[

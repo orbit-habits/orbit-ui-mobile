@@ -32,7 +32,7 @@ describe('getHabitPhraseTitle', () => {
     expect(getHabitPhraseTitle(sentence, 'en')).toBe(title)
   })
 
-  it.each(['Revisar as finanças sexta sim, sexta não', 'Revisar as finanças sexta'].flatMap((phrase) => [phrase, phrase.normalize('NFD')]))('preserves accented activity words beside a consumed schedule: %s', (phrase) => {
+  it.each(['Revisar as finanças sexta sim, sexta não', 'Revisar as finanças sextas'].flatMap((phrase) => [phrase, phrase.normalize('NFD')]))('preserves accented activity words beside a consumed schedule: %s', (phrase) => {
     expect(getHabitPhraseTitle(phrase, 'pt-BR').normalize('NFC')).toBe('Revisar as finanças')
   })
 
@@ -91,14 +91,21 @@ describe('getHabitPhraseTitle', () => {
 describe('a title beside a day or a range of days', () => {
   it.each([
     ['academia de segunda a sexta', 'pt-BR', 'academia'],
-    ['academia de segunda', 'pt-BR', 'academia'],
+    ['academia de segundas', 'pt-BR', 'academia'],
     ['academia das segundas às sextas', 'pt-BR', 'academia'],
     ['academia às segundas e às quartas', 'pt-BR', 'academia'],
     ['reunião às 10 da manhã de segunda a sexta', 'pt-BR', 'reunião'],
     ['gym from monday to friday', 'en', 'gym'],
-    ['gym from monday', 'en', 'gym'],
+    ['gym from mondays', 'en', 'gym'],
   ] as const)('drops the word that opens the days: %s', (phrase, locale, title) => {
     expect(getHabitPhraseTitle(phrase, locale)).toBe(title)
+  })
+
+  it.each([
+    ['academia de segunda', 'pt-BR', 'academia'],
+    ['gym from monday', 'en', 'gym'],
+  ] as const)('drops the word that opens one weekday of a habit: %s', (phrase, locale, title) => {
+    expect(getHabitPhraseTitle(phrase, locale, undefined, { loneWeekdayRepeats: true })).toBe(title)
   })
 
   it.each([
@@ -295,7 +302,7 @@ describe('a title beside a das range and a quantity with its own unit', () => {
     ['Estudar das 9 às 11 e quinze de segunda a sexta', 'Estudar'],
     ['Estudar das 9 às 11 e 15 de segunda a sexta', 'Estudar'],
     ['Estudar das 9 às 11 e quinze de seg a sex', 'Estudar'],
-    ['Estudar das 9 às 11 e quinze de segunda', 'Estudar'],
+    ['Estudar das 9 às 11 e quinze de segundas', 'Estudar'],
     ['Tomar remédio das 8 às 20 e 2 de xarope', 'Tomar remédio e 2 de xarope'],
   ] as const)('keeps the words of %s', (phrase, title) => {
     expect(getHabitPhraseTitle(phrase, 'pt-BR')).toBe(title)

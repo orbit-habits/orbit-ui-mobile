@@ -6,8 +6,8 @@ import { readHabitRecurrencePhrase } from '../utils/habit-recurrence-phrase'
 import { readDateWeekday } from '../utils/date-phrase-parser'
 import { isWeeklyRecurrencePhrase, readHabitPhrase as parseHabitPhrase, readTypedHabitPhrase, segmentHabitPhrase } from '../utils/habit-phrase-parser'
 
-function readHabitPhrase(...[input, locale]: Parameters<typeof parseHabitPhrase>) {
-  const read = parseHabitPhrase(input, locale)
+function readHabitPhrase(...[input, locale, options]: Parameters<typeof parseHabitPhrase>) {
+  const read = parseHabitPhrase(input, locale, options)
   let cursor = 0
   for (const token of read.consumed) {
     expect(token.start).toBeGreaterThanOrEqual(cursor)
@@ -39,8 +39,8 @@ const cases: PhraseCase[] = [
   { input: 'Alongar 20x semana', locale: 'pt-BR', cadence: 'flexible', quantity: 20 },
   { input: 'Ler terca e quinta as 8h30', locale: 'pt-BR', cadence: 'fixed', days: ['Tuesday', 'Thursday'], time: '08:30' },
   { input: 'Correr térça e quínta', locale: 'pt-BR', cadence: 'fixed', days: ['Tuesday', 'Thursday'] },
-  { input: 'LER SEGUNDA-FEIRA', locale: 'pt-BR', cadence: 'fixed', days: ['Monday'] },
-  { input: 'Meditar no domingo', locale: 'pt-BR', cadence: 'fixed', days: ['Sunday'] },
+  { input: 'LER SEGUNDA-FEIRA', locale: 'pt-BR', cadence: null },
+  { input: 'Meditar no domingo', locale: 'pt-BR', cadence: null },
   { input: 'Correr sabado e domingo', locale: 'pt-BR', cadence: 'fixed', days: ['Saturday', 'Sunday'] },
   { input: 'Meditar todos os dias às 7', locale: 'pt-BR', cadence: 'daily', time: '07:00' },
   { input: 'alongar diariamente 21:15', locale: 'pt-BR', cadence: 'daily', time: '21:15' },
@@ -58,9 +58,11 @@ const cases: PhraseCase[] = [
   { input: '3 times a week every 3 weeks', locale: 'en', cadence: 'flexible', quantity: 3, interval: 3 },
   { input: 'Beber água quando der', locale: 'pt-BR', cadence: null },
   { input: 'Drink coffee without sugar every Monday at 8', locale: 'en', cadence: 'fixed', days: ['Monday'], time: '08:00' },
-  { input: 'Ler sem celular na segunda às 8', locale: 'pt-BR', cadence: 'fixed', days: ['Monday'], time: '08:00' },
-  { input: 'Do not smoke on Monday at 8', locale: 'en', cadence: 'fixed', days: ['Monday'], time: '08:00' },
-  { input: 'Não fumar na segunda às 8', locale: 'pt-BR', cadence: 'fixed', days: ['Monday'], time: '08:00' },
+  { input: 'Ler sem celular na segunda às 8', locale: 'pt-BR', cadence: null, time: '08:00' },
+  { input: 'Do not smoke on Monday at 8', locale: 'en', cadence: null, time: '08:00' },
+  { input: 'Não fumar na segunda às 8', locale: 'pt-BR', cadence: null, time: '08:00' },
+  { input: 'Ler sem celular toda segunda às 8', locale: 'pt-BR', cadence: 'fixed', days: ['Monday'], time: '08:00' },
+  { input: 'Do not smoke on Mondays at 8', locale: 'en', cadence: 'fixed', days: ['Monday'], time: '08:00' },
 ]
 
 it('preserves complete reads from the existing corpus across normalized variants', () => {
@@ -69,8 +71,8 @@ it('preserves complete reads from the existing corpus across normalized variants
     input.normalize('NFD').replace(/\p{M}/gu, ''), input.replaceAll(' ', '\t  '),
     `  ${input}  `, `🧘 ${input}`,
   ].map((variant) => ({ input: variant, locale, read: readHabitPhrase(variant, locale) })))
-  expect(reads).toHaveLength(248)
-  expect(createHash('sha256').update(JSON.stringify(reads)).digest('hex')).toMatchInlineSnapshot(`"b8a861bba12f2641c37058334ad6ae2e1c35745bdd99cffa26218b37161f5384"`)
+  expect(reads).toHaveLength(264)
+  expect(createHash('sha256').update(JSON.stringify(reads)).digest('hex')).toMatchInlineSnapshot(`"d3a124977ff361e7c813bf0ff50fd614ed476c5453b633300c88668858fb850e"`)
 })
 
 it.each([
@@ -325,7 +327,7 @@ describe('readHabitPhrase', () => {
 
   it('includes trailing decomposed accents in highlighted spans', () => {
     const input = 'LER SEGUNDA-FEIRÁ'.normalize('NFD')
-    const segments = segmentHabitPhrase(input, readHabitPhrase(input, 'pt-BR').consumed)
+    const segments = segmentHabitPhrase(input, readHabitPhrase(input, 'pt-BR', { loneWeekdayRepeats: true }).consumed)
     expect(segments).toEqual([{ text: 'LER ', consumed: false }, { text: 'SEGUNDA-FEIRÁ'.normalize('NFD'), consumed: true }])
   })
 
@@ -364,7 +366,7 @@ describe('readHabitPhrase', () => {
 
   it('keeps UTF-16 token offsets exact after a supplementary character', () => {
     const input = '🏃 Run Monday at 8'
-    const read = readHabitPhrase(input, 'en')
+    const read = readHabitPhrase(input, 'en', { loneWeekdayRepeats: true })
     expect(read.consumed).toEqual([
       { start: 7, end: 13, kind: 'weekday' },
       { start: 14, end: 18, kind: 'time' },
@@ -625,27 +627,30 @@ describe('weekday qualifiers', () => {
     }
   })
 
+  // WHY: a row with one weekday and no repeat word is a date in the create flow and a repeat where the item is a habit. https://github.com/orbit-habits/orbit-tickets/issues/3195
   it.each([
-    ['pt-BR', 'Limpar o quarto toda sexta às 8', 'Friday', 'Limpar o quarto'],
-    ['pt-BR', 'Limpar o quarto na sexta às 8', 'Friday', 'Limpar o quarto'],
-    ['pt-BR', 'Ler no quarto na segunda às 8', 'Monday', 'Ler no quarto'],
-    ['pt-BR', 'Limpar o quarto todas as sextas às 8', 'Friday', 'Limpar o quarto'],
-    ['pt-BR', 'Ler sexta em quarto separado às 8', 'Friday', 'Ler em quarto separado'],
-    ['en', 'Clean the fourth room every Friday at 8', 'Friday', 'Clean the fourth room'],
-    ['en', 'Clean the fourth room on Friday at 8', 'Friday', 'Clean the fourth room'],
-    ['en', 'Read Friday in the last room at 8', 'Friday', 'Read in the last room'],
-    ['en', 'Read Friday for the first class at 8', 'Friday', 'Read for the first class'],
-  ] as const)('keeps activity words outside the weekday construction across consumers: %s %s', (locale, sentence, day, title) => {
+    ['pt-BR', 'Limpar o quarto toda sexta às 8', 'Friday', 'Limpar o quarto', true],
+    ['pt-BR', 'Limpar o quarto na sexta às 8', 'Friday', 'Limpar o quarto', false],
+    ['pt-BR', 'Ler no quarto na segunda às 8', 'Monday', 'Ler no quarto', false],
+    ['pt-BR', 'Limpar o quarto todas as sextas às 8', 'Friday', 'Limpar o quarto', true],
+    ['pt-BR', 'Ler sexta em quarto separado às 8', 'Friday', 'Ler em quarto separado', false],
+    ['en', 'Clean the fourth room every Friday at 8', 'Friday', 'Clean the fourth room', true],
+    ['en', 'Clean the fourth room on Friday at 8', 'Friday', 'Clean the fourth room', false],
+    ['en', 'Read Friday in the last room at 8', 'Friday', 'Read in the last room', false],
+    ['en', 'Read Friday for the first class at 8', 'Friday', 'Read for the first class', false],
+  ] as const)('keeps activity words outside the weekday construction across consumers: %s %s', (locale, sentence, day, title, repeats) => {
+    const habit = { loneWeekdayRepeats: true }
     for (const input of [sentence, sentence.toUpperCase(), sentence.normalize('NFD'), sentence.replaceAll(' ', '\t  ')]) {
-      const read = readHabitPhrase(input, locale)
+      const read = readHabitPhrase(input, locale, habit)
       expect(read).toMatchObject({ cadence: 'fixed', days: [day], intervalWeeks: null, dueTime: '08:00' })
       expect(read.consumed.map((token) => token.kind)).toEqual(['weekday', 'time'])
+      expect(readHabitPhrase(input, locale)).toMatchObject(repeats ? { cadence: 'fixed', days: [day] } : { cadence: null, days: [], dueTime: '08:00' })
       expect(buildOnboardingScheduleFromPhrase(input, locale)).toEqual({
         frequencyUnit: 'Day', frequencyQuantity: 1, intervalWeeks: 1,
         days: [day], isGeneral: false, isFlexible: false, dueTime: '08:00',
       })
-      expect(readTypedHabitPhrase(input, locale, 'habit', false)).toEqual(read)
-      expect(getHabitPhraseTitle(input, locale).toLowerCase().normalize('NFC')).toBe(title.toLowerCase())
+      expect(readTypedHabitPhrase(input, locale, 'habit', false, habit)).toEqual(read)
+      expect(getHabitPhraseTitle(input, locale, undefined, habit).toLowerCase().normalize('NFC')).toBe(title.toLowerCase())
     }
   })
 
@@ -745,7 +750,7 @@ describe('weekday qualifiers', () => {
     for (const first of weekdays) {
       for (const second of weekdays) {
         const expected = [...new Set([
-          ...readHabitPhrase(first, 'pt-BR').days, ...readHabitPhrase(second, 'pt-BR').days,
+          ...readHabitPhrase(first, 'pt-BR', { loneWeekdayRepeats: true }).days, ...readHabitPhrase(second, 'pt-BR', { loneWeekdayRepeats: true }).days,
         ])]
         expect(readHabitPhrase(`Ler ${first} ${second}`, 'pt-BR')).toMatchObject({ cadence: 'fixed', days: expected, intervalWeeks: null })
       }
@@ -908,7 +913,7 @@ describe('spoken part of the day', () => {
     ['pt-BR', 'toda sexta às 3 da tarde', '15:00'],
     ['pt-BR', 'academia toda sexta às 3 da tarde', '15:00'],
     ['pt-BR', 'toda sexta às 8 da noite', '20:00'],
-    ['pt-BR', 'sexta, às 9 da noite', '21:00'],
+    ['pt-BR', 'sextas, às 9 da noite', '21:00'],
     ['pt-BR', 'toda sexta às 9 da manhã', '09:00'],
     ['pt-BR', 'toda sexta às 12 da noite', '00:00'],
     ['pt-BR', 'toda sexta às 12 da tarde', '12:00'],
@@ -1232,7 +1237,7 @@ describe('the pt-BR abbreviation ter', () => {
     ['Treino de sexta e ter descanso no sábado', ['Friday', 'Saturday']],
     ['Treino das sextas e ter calma', ['Friday']],
   ] as const)('keeps ter as a verb beside a full day name: %s', (input, days) => {
-    expect(readHabitPhrase(input, 'pt-BR').days).toEqual(days)
+    expect(readHabitPhrase(input, 'pt-BR', { loneWeekdayRepeats: true }).days).toEqual(days)
   })
 
   it.each([
@@ -1329,7 +1334,7 @@ describe('a bare das hour range', () => {
     ['Estudar das 9h30 às 11h toda segunda', '09:30', ['Monday']],
     ['Estudar das 9 a 11 às segundas', '09:00', ['Monday']],
     ['Estudar das 9 a 11 as segundas', '09:00', ['Monday']],
-    ['Estudar das 9 a 11 na segunda', '09:00', ['Monday']],
+    ['Estudar das 9 a 11 na segunda', '09:00', []],
     ['Estudar das 9 a 11 cada segunda', '09:00', ['Monday']],
     ['Estudar das 9 a 11 a cada 2 semanas', '09:00', []],
     ['Estudar das 9 a 11 3 vezes por semana', '09:00', []],

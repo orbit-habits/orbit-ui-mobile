@@ -10,6 +10,7 @@ import {
   canRepeatOnboardingScheduleWeeks,
   deriveOnboardingCountDeskModel,
   getHabitPhraseTitle,
+  ONBOARDING_PHRASE_READ,
   getOnboardingScheduleMode,
   HABIT_TIME_OPTIONS,
   isOnboardingIntroScreen,
@@ -218,7 +219,7 @@ export function GuidedOnboardingFlow(props: Readonly<GuidedOnboardingProps>) {
     onMode: props.onMode, onTime: props.onTime, onBack: props.onBack, onSkip: props.onSkip, onContinueWithout: props.onContinueWithout,
   })
   const object = sceneObjectOf(props.habitEmoji) ?? sceneObjectOfPhrase(props.sentence)
-  const text = useSentenceText(props.schedule, getHabitPhraseTitle(props.sentence, locale))
+  const text = useSentenceText(props.schedule, getHabitPhraseTitle(props.sentence, locale, undefined, ONBOARDING_PHRASE_READ))
   const showCreating = useAfterDelay(props.creating, SHOW_CREATING_AFTER)
   const intro = isOnboardingIntroScreen(view)
   useGuidedRunTracking('onboarding', view, getOnboardingDisplayTotal())

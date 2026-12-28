@@ -377,6 +377,7 @@ export {
   ONBOARDING_WHEN_STEP,
   ONBOARDING_TOTAL_STEPS,
   ONBOARDING_REMINDER_MINUTES,
+  ONBOARDING_PHRASE_READ,
   shouldRequestOnboardingSuggestion,
 } from './onboarding'
 export { createOnboardingPhraseActions, createOnboardingSuggestionState, onboardingSuggestionReducer, onboardingUsedAiRead } from './onboarding-suggestion'

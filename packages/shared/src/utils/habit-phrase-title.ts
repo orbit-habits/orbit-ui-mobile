@@ -1,5 +1,5 @@
 import type { SupportedLocale } from '../types/profile'
-import { habitPhraseRepeats, readHabitPhrase, type HabitPhraseSpan } from './habit-phrase-parser'
+import { habitPhraseRepeats, readHabitPhrase, type HabitPhraseReadOptions, type HabitPhraseSpan } from './habit-phrase-parser'
 
 export interface AppliedHabitPhraseFields {
   cadence: boolean
@@ -94,11 +94,14 @@ export function getHabitPhraseTitle(
   sentence: string,
   locale: SupportedLocale,
   applied?: AppliedHabitPhraseFields,
+  options: HabitPhraseReadOptions = {},
 ): string {
-  const read = readHabitPhrase(sentence, locale)
+  const read = readHabitPhrase(sentence, locale, options)
+  // WHY: the time step opens to confirm a second hour or an hour with no part of the day, so its answer stands for the hours of the phrase and the name loses them. https://github.com/orbit-habits/orbit-tickets/issues/3195
+  const confirmedTime = read.timeUnsure === true || (read.otherTimes ?? []).length > 0
   const consumed = read.consumed.filter((token) => {
     if (!applied) return true
-    return token.kind === 'time' ? applied.dueTime : applied.cadence && habitPhraseRepeats(read)
+    return token.kind === 'time' ? applied.dueTime || confirmedTime : applied.cadence && habitPhraseRepeats(read)
   })
   const date = applied?.date ?? null
   if (consumed.length === 0 && date === null) return sentence.trim()

@@ -17,6 +17,7 @@ import {
   ONBOARDING_REMIND_STEP,
   ONBOARDING_WHEN_STEP,
   readHabitPhrase,
+  ONBOARDING_PHRASE_READ,
   createOnboardingSuggestionState,
   onboardingSuggestionReducer,
   onboardingUsedAiRead,
@@ -102,7 +103,7 @@ export function OnboardingFlow({ finalStepOnly = false, covered = false }: Reado
   const { isOnline } = useOffline()
   const end = useSavedEnd(isLive, actions.recordCompletion)
   const endRecorded = () => end.recorded() || profile?.hasCompletedOnboarding === true
-  const read = useMemo(() => readHabitPhrase(sentence, locale), [locale, sentence])
+  const read = useMemo(() => readHabitPhrase(sentence, locale, ONBOARDING_PHRASE_READ), [locale, sentence])
   const { dueTime } = schedule
   const allowance = profile?.aiMessagesLimit ?? 5
   const atLimit = isLive && (profile?.aiMessagesUsed ?? 0) >= allowance

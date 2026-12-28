@@ -566,7 +566,8 @@
         "question": "Tem hora certa?",
         "line": "Se tiver hora certa, eu te aviso.",
         "none": "Sem hora",
-        "freeLabel": "Outro horário"
+        "freeLabel": "Outro horário",
+        "oneTime": "Um hábito tem uma hora. Crie outro para as {time}."
       },
       "reminder": {
         "question": "Quer lembrete às {time}?",

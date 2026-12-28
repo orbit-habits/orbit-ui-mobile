@@ -16,6 +16,16 @@ export interface HabitPhraseRead {
   intervalWeeks: number | null
   dueTime: string | null
   consumed: HabitPhraseToken[]
+  /** Words that look like a day but that the read refused, such as "segunda via" or "última sexta do mês". No date comes from them. */
+  held?: HabitPhraseSpan[]
+  /** The hours of the phrase after the first one. A habit has one time, so the first one fills it and the name loses all of them. */
+  otherTimes?: string[]
+  /** The hour is 1 to 6 with no part of the day ("at 3"), so the person confirms it on the time step. */
+  timeUnsure?: boolean
+}
+/** How the phrase reads a weekday with no repeat word. A step where the type is already a habit reads it as a repeat. */
+export interface HabitPhraseReadOptions {
+  loneWeekdayRepeats?: boolean
 }
 export interface HabitPhraseSegment { text: string; consumed: boolean }
 
@@ -32,6 +42,8 @@ interface LocalePatterns {
   noon: RegExp
   isNoonOffset: (before: string, after: string) => boolean
   numberWords: Readonly<Record<string, number>>
+  isOrdinal?: (text: string, match: RegExpExecArray) => boolean
+  plural: RegExp
 }
 
 const PORTUGUESE_NUMBERS: Readonly<Record<string, number>> = {
@@ -49,7 +61,10 @@ const PT_MONTH_DAY = String.raw`\d{1,2}(?![\d:h])`
 const PT_MONTH_DAY_LIST = String.raw`${PT_MONTH_DAY}(?:(?:\s*,\s*(?:e\s+)?|\s+e\s+)(?:(?:o\s+)?dia\s+)?${PT_MONTH_DAY})*`
 const PT_MONTH_SUFFIX = String.raw`\s+(?:de cada|de todo|do|todo|a cada|cada)\s+mes`
 const MONTH_DAY_LIST_END = String.raw`(?=\s*(?:[,.;!?…]|$|a partir\b|comecando\b|from\b|starting\b))`
+// WHY: "todo dia 30 pagar conta" names a day of the month before the name. A count unit, a plural noun or "de" after the number ("todo dia 30 minutos", "todo dia 2 copos", "todo dia 30 de janeiro") keeps the number in the name, and so does a 1 before a word that is not a verb ("todo dia 1 capítulo"). https://github.com/orbit-habits/orbit-tickets/issues/3195
+const PT_MONTH_DAY_BEFORE_NAME = String.raw`(?=\s+[a-z])(?!\s+(?:(?:minutos?|mins?|segundos?|kms?|quilometros?|metros?|kgs?|quilos?|gramas?|litros?|ml|paginas?|pags?|reais|copos?|calorias?|kcal|passos?|series?|repeticoes|horas?|hrs?|hs|h|vez|d[aeo]s?|mes|meses|semanas?|anos?)\b|[a-z]*s\b))(?:(?<!(?<!\d)0?1)|(?=\s+[a-z]*(?:ar|er|ir|or)\b))`
 const EN_MONTH_DAY = String.raw`\d{1,2}(?:st|nd|rd|th)`
+const EN_MONTH_DAY_BEFORE_NAME = String.raw`(?=\s+[a-z])(?!\s+(?:days?|weeks?|months?|years?|times?|hours?|minutes?|of)\b)`
 const EN_MONTH_DAY_LIST = String.raw`${EN_MONTH_DAY}(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+)(?:the\s+)?${EN_MONTH_DAY})*`
 
 const PT_HOUR_UNIT = '(?:horas?|hrs?|hs|h)'
@@ -173,6 +188,30 @@ function isEnglishNoonOffset(before: string): boolean {
   return EN_OFFSET_CONNECTORS.has(connector) && (EN_OFFSET_WORDS.has(offset) || /^\d{1,2}$/u.test(offset))
 }
 
+// WHY: segunda, terça, quarta, quinta and sexta are also ordinals ("segunda via", "quinta sinfonia", "sexta série"). Before a noun the word is the ordinal; a weekday comes before a joiner, an hour, a verb or nothing. https://github.com/orbit-habits/orbit-tickets/issues/3195
+const PT_ORDINAL_WEEKDAY = /^(?:segunda|terca|quarta|quinta|sexta)$/u
+const PT_WEEKDAY_NAME = new RegExp(`^${PT_RANGE_DAY_NAME}$`, 'u')
+const PT_WEEKDAY_LEADS = new Set(['toda', 'todas', 'cada', 'proxima', 'nesta', 'nessa', 'esta', 'essa'])
+// WHY: "next Monday" and "esta sexta" name one date, so the date reader keeps them. An ordinal of the month or a month scope names a day that Orbit cannot save. https://github.com/orbit-habits/orbit-tickets/issues/3195
+const DATE_QUALIFIERS = new Set(['next', 'coming', 'upcoming', 'following', 'this', 'that', 'these', 'those',
+  'proximo', 'proxima', 'proximos', 'proximas', 'neste', 'nesta', 'nesse', 'nessa', 'este', 'esta', 'esse', 'essa'])
+const PT_WEEKDAY_FOLLOWERS = new Set([
+  'e', 'ou', 'a', 'ao', 'aos', 'as', 'ate', 'de', 'da', 'do', 'das', 'dos', 'no', 'na', 'nas', 'nos', 'em', 'pra', 'pro', 'para',
+  'com', 'sem', 'sim', 'nao', 'que', 'vem', 'feira', 'feiras', 'passada', 'proxima', 'depois', 'antes', 'apos', 'cedo', 'mais', 'tambem',
+  'pela', 'pelo', 'manha', 'tarde', 'noite', 'madrugada', 'meio', 'agora', 'logo', 'sempre', 'toda', 'todo', 'todas', 'todos', 'cada', 'inteira', 'ja', 'so',
+  'vou', 'tenho', 'tem', 'preciso', 'quero', 'devo', 'vamos', 'me', 'eu', 'semana', 'semanas', 'sim',
+  'livre', 'livres', 'ocupada', 'cheia', 'inteira', 'tranquila', 'corrida', 'santa', 'anterior', 'seguinte',
+])
+
+function isPortugueseOrdinal(text: string, match: RegExpExecArray): boolean {
+  if (!PT_ORDINAL_WEEKDAY.test(match[0])) return false
+  const lead = text.slice(0, match.index).trimEnd().split(' ').at(-1) ?? ''
+  if (PT_WEEKDAY_LEADS.has(lead)) return false
+  const next = /^ ([a-z]+)(?![\w-])/u.exec(text.slice(match.index + match[0].length))?.[1]
+  if (!next || PT_WEEKDAY_FOLLOWERS.has(next) || PT_WEEKDAY_NAME.test(next)) return false
+  return !/(?:ar|er|ir|or|mente|al)$/u.test(next)
+}
+
 const WEEK_ORDER = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 const WORK_WEEK = WEEK_ORDER.slice(0, 5)
 const WEEKEND = WEEK_ORDER.slice(5)
@@ -198,7 +237,7 @@ const LOCALE_PATTERNS: Record<SupportedLocale, LocalePatterns> = {
     interval: new RegExp(String.raw`\ba\s+cada\s+(${PT_NUMBER})\s+semanas?\b`, 'gu'),
     weeklySuffix: /^\s+((?:a cada|de cada|cada|toda|por) semana|todas as semanas)\b/u,
     monthDays: [
-      new RegExp(String.raw`\b(?:todo|todos os|em todo|cada|a cada)\s+dias?\s+${PT_MONTH_DAY_LIST}(?:${PT_MONTH_SUFFIX}(?![\w:])|${MONTH_DAY_LIST_END})`, 'gu'),
+      new RegExp(String.raw`\b(?:todo|todos os|em todo|cada|a cada)\s+dias?\s+${PT_MONTH_DAY_LIST}(?:${PT_MONTH_SUFFIX}(?![\w:])|${MONTH_DAY_LIST_END}|${PT_MONTH_DAY_BEFORE_NAME})`, 'gu'),
       new RegExp(String.raw`\b(?:(?:no|nos|em|todo)\s+)?dias?\s+${PT_MONTH_DAY_LIST}${PT_MONTH_SUFFIX}(?![\w:])`, 'gu'),
       new RegExp(String.raw`\b(?:todo|cada|a cada)\s+mes,?\s+(?:(?:no|nos|em)\s+)?dias?\s+${PT_MONTH_DAY_LIST}(?![\w:])`, 'gu'),
     ],
@@ -213,6 +252,8 @@ const LOCALE_PATTERNS: Record<SupportedLocale, LocalePatterns> = {
     noon: new RegExp(PT_NOON, 'gu'),
     isNoonOffset: isPortugueseNoonOffset,
     numberWords: PORTUGUESE_NUMBERS,
+    isOrdinal: isPortugueseOrdinal,
+    plural: /s(?:-feiras?)?$/u,
   },
   en: {
     weekdays: [
@@ -235,7 +276,7 @@ const LOCALE_PATTERNS: Record<SupportedLocale, LocalePatterns> = {
     monthDays: [
       new RegExp(String.raw`\b(?:on\s+)?(?:the\s+)?${EN_MONTH_DAY_LIST}\s+(?:(?:of\s+)?(?:every|each)\s+month|monthly)\b`, 'gu'),
       new RegExp(String.raw`\b(?:(?:every|each)\s+month|monthly),?\s+on\s+(?:the\s+)?${EN_MONTH_DAY_LIST}(?![\w:])`, 'gu'),
-      new RegExp(String.raw`\bevery\s+${EN_MONTH_DAY_LIST}(?:\s+of\s+the\s+month(?![\w:])|${MONTH_DAY_LIST_END})`, 'gu'),
+      new RegExp(String.raw`\bevery\s+${EN_MONTH_DAY_LIST}(?:\s+of\s+the\s+month(?![\w:])|${MONTH_DAY_LIST_END}|${EN_MONTH_DAY_BEFORE_NAME})`, 'gu'),
     ],
     times: [
       new RegExp(String.raw`\bat\s+([01]?\d|2[0-3])(?::([0-5]\d)|h([0-5]\d)?)?${EN_MERIDIEM}${EN_MERIDIEM_END}(?![:\dh]|[.,]\d)`, 'gu'),
@@ -246,6 +287,7 @@ const LOCALE_PATTERNS: Record<SupportedLocale, LocalePatterns> = {
     noon: new RegExp(EN_NOON, 'gu'),
     isNoonOffset: isEnglishNoonOffset,
     numberWords: ENGLISH_NUMBERS,
+    plural: /(?:days|^(?:sun|mon|fri|sat)s)\.?$/u,
   },
 }
 
@@ -407,14 +449,41 @@ function parseTime(match: RegExpExecArray, impliedPeriod?: DayPeriod): string | 
   return `${String(spokenHour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
 }
 
-function extractTime(remaining: string, phrase: NormalizedPhrase, patterns: LocalePatterns) {
-  const match = firstMatch(patterns.times, remaining) ?? firstNoonMatch(remaining, patterns)
+const DAY_PART_WORD = /(?:\b[ap]\.?m\b|[ap]\.m\.|\d[ap]m\b|\b(?:manha|tarde|noite|madrugada|morning|afternoon|evening|night)\b)/u
+// WHY: only a list joins a second hour. "das 19h às 21h", "from 7 to 9" and "até 11h" join a range, which keeps its own reading. https://github.com/orbit-habits/orbit-tickets/issues/3195
+const TIME_JOINER = /(?:\s*[,;&+]\s*|\s+(?:e|and)\s+)$/u
+
+// WHY: an hour from 1 to 6 with no part of the day, written with no leading zero, reads as the morning but may mean the afternoon, so the person confirms it. https://github.com/orbit-habits/orbit-tickets/issues/3195
+function isUnsureHour(match: RegExpExecArray): boolean {
+  if (match[1] === undefined || match.groups?.endHour !== undefined || match.groups?.endNoon !== undefined) return false
+  return /^[1-6]$/u.test(match[1]) && !DAY_PART_WORD.test(match[0])
+}
+
+function readTimeMatch(remaining: string, patterns: LocalePatterns, noon = true): { match: RegExpExecArray; dueTime: string } | null {
+  const match = firstMatch(patterns.times, remaining) ?? (noon ? firstNoonMatch(remaining, patterns) : null)
   const dueTime = match ? parseTime(match) : null
-  if (!match || !dueTime) return { dueTime: null, match: null, token: null, remaining }
-  return {
-    dueTime, match, token: toToken(phrase, match, 'time'),
-    remaining: maskRange(remaining, match.index, match.index + match[0].length),
+  return match && dueTime ? { match, dueTime } : null
+}
+
+// WHY: the first hour fills the time. Each later hour joins the read with its joiner ("e às 20h", "and 7pm"), so the name never keeps half of it. https://github.com/orbit-habits/orbit-tickets/issues/3195
+function extractTime(remaining: string, phrase: NormalizedPhrase, patterns: LocalePatterns) {
+  const first = readTimeMatch(remaining, patterns)
+  if (!first) return { dueTime: null, match: null, token: null, otherTokens: [], otherTimes: [], unsure: false, remaining }
+  const { match, dueTime } = first
+  let masked = maskRange(remaining, match.index, match.index + match[0].length)
+  const otherTokens: HabitPhraseToken[] = []
+  const otherTimes: string[] = []
+  // WHY: "Remédio do meio-dia às 12h30" names the noon in the name, so only a clock hour counts as a second hour. https://github.com/orbit-habits/orbit-tickets/issues/3195
+  for (let other = readTimeMatch(masked, patterns, false); other; other = readTimeMatch(masked, patterns, false)) {
+    const joiner = TIME_JOINER.exec(masked.slice(0, other.match.index))
+    if (!joiner) break
+    const start = other.match.index - joiner[0].trimStart().length
+    const end = other.match.index + other.match[0].length
+    otherTokens.push({ start: phrase.originalStarts[start]!, end: phrase.originalEnds[end - 1]!, kind: 'time' })
+    otherTimes.push(other.dueTime)
+    masked = maskRange(masked, start, end)
   }
+  return { dueTime, match, token: toToken(phrase, match, 'time'), otherTokens, otherTimes, unsure: isUnsureHour(match), remaining: masked }
 }
 
 function applyDailyPeriod(match: RegExpExecArray | null, dueTime: string | null, period: DayPeriod | undefined): string | null {
@@ -467,11 +536,12 @@ function buildMonthDayRead(
   patterns: LocalePatterns,
   dueTime: string | null,
   consumed: HabitPhraseToken[],
+  phrase: NormalizedPhrase,
 ): HabitPhraseRead {
   const resolved = monthDays !== 'unresolved' && !hasOtherCadence(monthDays.remaining, patterns)
   return {
     cadence: resolved ? 'monthly' : null, days: [], monthDays: resolved ? monthDays.monthDays : [],
-    frequencyQuantity: null, intervalWeeks: null, dueTime,
+    frequencyQuantity: null, intervalWeeks: null, dueTime, held: resolved ? [] : heldWeekdays(phrase.text, phrase, patterns),
     consumed: resolved ? [...consumed, monthDays.token].sort((left, right) => left.start - right.start) : consumed,
   }
 }
@@ -492,7 +562,7 @@ function matchWeekdays(text: string, patterns: LocalePatterns) {
   const all = patterns.weekdays.flatMap(({ day, pattern, withNeighbor }) => {
     pattern.lastIndex = 0
     return Array.from(text.matchAll(pattern), (match) => ({ day, match, withNeighbor: withNeighbor === true }))
-  })
+  }).filter(({ match }) => !patterns.isOrdinal?.(text, match))
   const standalone = all.filter((weekday) => !weekday.withNeighbor)
   const besideDay = ({ match }: (typeof all)[number]): boolean => standalone.some((other) => {
     const [first, second] = other.match.index < match.index ? [other.match, match] : [match, other.match]
@@ -504,6 +574,24 @@ function matchWeekdays(text: string, patterns: LocalePatterns) {
     .filter((weekday) => !weekday.withNeighbor || besideDay(weekday))
     .map(({ day, match }) => ({ day, match }))
     .sort((left, right) => left.match.index - right.match.index)
+}
+
+function matchOrdinalWords(phrase: NormalizedPhrase, patterns: LocalePatterns): HabitPhraseSpan[] {
+  const { isOrdinal } = patterns
+  if (!isOrdinal) return []
+  return patterns.weekdays.flatMap(({ pattern }) => {
+    pattern.lastIndex = 0
+    return Array.from(phrase.text.matchAll(pattern)).filter((match) => isOrdinal(phrase.text, match)).map((match) => toSpan(phrase, match))
+  })
+}
+
+function toSpan(phrase: NormalizedPhrase, match: RegExpExecArray): HabitPhraseSpan {
+  const { start, end } = toToken(phrase, match, 'weekday')
+  return { start, end }
+}
+
+function heldWeekdays(text: string, phrase: NormalizedPhrase, patterns: LocalePatterns): HabitPhraseSpan[] {
+  return matchWeekdays(text, patterns).map(({ match }) => toSpan(phrase, match))
 }
 
 function hasUnmodeledWeekdayPrefix(text: string): boolean {
@@ -538,6 +626,18 @@ function hasUnmodeledWeekday(text: string, patterns: LocalePatterns): boolean {
     const suffix = text.slice(match.index + match[0].length)
     return hasUnmodeledWeekdayPrefix(prefix) || hasUnmodeledWeekdaySuffix(suffix)
   })
+}
+
+function hasDateQualifier(prefix: string): boolean {
+  return prefix.trim().split(/\s+/u).slice(-2).some((word) => DATE_QUALIFIERS.has(word))
+}
+
+function unmodeledWeekdays(text: string, phrase: NormalizedPhrase, patterns: LocalePatterns): HabitPhraseSpan[] {
+  return matchWeekdays(text, patterns).filter(({ match }) => {
+    const prefix = text.slice(0, match.index)
+    if (hasUnmodeledWeekdaySuffix(text.slice(match.index + match[0].length))) return true
+    return hasUnmodeledWeekdayPrefix(prefix) && !hasDateQualifier(prefix)
+  }).map(({ match }) => toSpan(phrase, match))
 }
 
 function matchPortugueseAlternation(text: string, patterns: LocalePatterns): WeekdayAlternation[] {
@@ -678,11 +778,12 @@ function buildWeekdayExclusionRead(
   exclusion: { days: string[]; consumed: HabitPhraseToken[] } | 'unresolved',
   dueTime: string | null,
   consumed: HabitPhraseToken[],
+  held: HabitPhraseSpan[],
 ): HabitPhraseRead {
   const resolved = exclusion !== 'unresolved'
   return {
     cadence: resolved ? 'fixed' : null, days: resolved ? exclusion.days : [], monthDays: [],
-    frequencyQuantity: null, intervalWeeks: null, dueTime,
+    frequencyQuantity: null, intervalWeeks: null, dueTime, held,
     consumed: resolved
       ? [...consumed, ...exclusion.consumed.flatMap((token) => subtractConsumedTokens(token, consumed))].sort((left, right) => left.start - right.start)
       : consumed,
@@ -748,6 +849,29 @@ function matchDayGroups(text: string, patterns: LocalePatterns): Array<{ days: r
   })
 }
 
+const REPEAT_LEADS = new Set(['toda', 'todas', 'todo', 'todos', 'cada', 'every', 'each'])
+const REPEAT_WORDS = new Set([
+  'semana', 'semanas', 'semanal', 'semanalmente', 'quinzenal', 'quinzenalmente', 'mensal', 'mensalmente', 'anual', 'anualmente',
+  'week', 'weeks', 'weekly', 'biweekly', 'fortnightly', 'monthly', 'yearly', 'annually',
+])
+
+// WHY: one weekday with no repeat word is the next one in the calendar of the account, as DESIGN.md says in "Repetition". https://github.com/orbit-habits/orbit-tickets/issues/3195
+function isLoneWeekday(remaining: string, patterns: LocalePatterns, weekdays: ReturnType<typeof matchWeekdays>, fixed: ReturnType<typeof readFixedWeekdays>): boolean {
+  if (weekdays.length !== 1 || fixed.days.length !== 1 || fixed.consumed.length !== 1) return false
+  const { match } = weekdays[0]!
+  if (patterns.plural.test(match[0])) return false
+  const leads = remaining.slice(0, match.index).split(/[\s,.;:!?…]+/u).filter(Boolean).slice(-3)
+  if (leads.some((word) => REPEAT_LEADS.has(word))) return false
+  if (remaining.split(/[^a-z]+/u).some((word) => REPEAT_WORDS.has(word))) return false
+  return firstMatch([patterns.count, patterns.daily], remaining) === null
+}
+
+function isLoneWeekdayPhrase(remaining: string, phrase: NormalizedPhrase, patterns: LocalePatterns): boolean {
+  if (matchDayGroups(remaining, patterns).length > 0) return false
+  const weekdays = matchWeekdays(remaining, patterns)
+  return weekdays.length === 1 && isLoneWeekday(remaining, patterns, weekdays, readFixedWeekdays(remaining, phrase, patterns, weekdays))
+}
+
 function extractCadence(remaining: string, phrase: NormalizedPhrase, patterns: LocalePatterns) {
   const consumed: HabitPhraseToken[] = []
   const groups = matchDayGroups(remaining, patterns)
@@ -792,42 +916,57 @@ function extractCadence(remaining: string, phrase: NormalizedPhrase, patterns: L
   return { cadence, days, frequencyQuantity, dailyPeriod, consumed }
 }
 
-export function readHabitPhrase(text: string, locale: SupportedLocale): HabitPhraseRead {
+export function readHabitPhrase(text: string, locale: SupportedLocale, options: HabitPhraseReadOptions = {}): HabitPhraseRead {
   const phrase = normalizePhrase(text)
   const patterns = LOCALE_PATTERNS[locale]
-  let remaining = phrase.text
+  const time = extractTime(phrase.text, phrase, patterns)
+  const read = readSchedule(phrase, patterns, locale, time, options)
+  const held = [...(read.held ?? []), ...matchOrdinalWords(phrase, patterns)].sort((left, right) => left.start - right.start)
+  return {
+    ...read,
+    held,
+    otherTimes: time.otherTimes,
+    timeUnsure: time.unsure && !DAY_PART_WORD.test(phrase.text),
+  }
+}
+
+function readSchedule(
+  phrase: NormalizedPhrase,
+  patterns: LocalePatterns,
+  locale: SupportedLocale,
+  time: ReturnType<typeof extractTime>,
+  options: HabitPhraseReadOptions,
+): HabitPhraseRead {
   const consumed: HabitPhraseToken[] = []
-  const time = extractTime(remaining, phrase, patterns)
   let dueTime = time.dueTime
-  if (time.token) consumed.push(time.token)
-  remaining = time.remaining
+  if (time.token) consumed.push(time.token, ...time.otherTokens)
+  let remaining = time.remaining
+  const refuse = () => buildWeekdayExclusionRead('unresolved', dueTime, consumed, heldWeekdays(remaining, phrase, patterns))
 
   const monthDays = extractMonthDays(remaining, phrase, patterns)
-  if (monthDays) return buildMonthDayRead(monthDays, patterns, dueTime, consumed)
+  if (monthDays) return buildMonthDayRead(monthDays, patterns, dueTime, consumed, phrase)
 
   const alternating = extractAlternatingWeekdays(remaining, phrase, patterns, locale)
-  if (alternating.mixed) return buildWeekdayExclusionRead('unresolved', dueTime, consumed)
+  if (alternating.mixed) return refuse()
   remaining = alternating.remaining
-  if (hasUnmodeledWeekday(remaining, patterns)) return buildWeekdayExclusionRead('unresolved', dueTime, consumed)
-  if (matchDayGroups(remaining, patterns).some(({ match }) => hasWeekdayNegation(remaining.slice(0, match.index), locale))) return buildWeekdayExclusionRead('unresolved', dueTime, consumed)
+  if (hasUnmodeledWeekday(remaining, patterns)) return buildWeekdayExclusionRead('unresolved', dueTime, consumed, unmodeledWeekdays(remaining, phrase, patterns))
+  if (matchDayGroups(remaining, patterns).some(({ match }) => hasWeekdayNegation(remaining.slice(0, match.index), locale))) return refuse()
   const exclusion = readWeekdayExclusion(remaining, phrase, patterns, locale)
   if (exclusion) {
-    const read = alternating.consumed.length > 0 ? 'unresolved' : exclusion
-    const period = read === 'unresolved' ? undefined : read.dailyPeriod
-    return buildWeekdayExclusionRead(read, applyDailyPeriod(time.match, dueTime, period), consumed)
+    if (exclusion === 'unresolved' || alternating.consumed.length > 0) return refuse()
+    return buildWeekdayExclusionRead(exclusion, applyDailyPeriod(time.match, dueTime, exclusion.dailyPeriod), consumed, [])
   }
 
   const interval = extractInterval(remaining, phrase, patterns)
   const hasAlternation = alternating.consumed.length > 0
-  if (hasAlternation && interval.intervalWeeks !== null && interval.intervalWeeks !== 2) {
-    return buildWeekdayExclusionRead('unresolved', dueTime, consumed)
-  }
+  if (hasAlternation && interval.intervalWeeks !== null && interval.intervalWeeks !== 2) return refuse()
   const intervalWeeks = hasAlternation ? 2 : interval.intervalWeeks
   consumed.push(...alternating.consumed)
   if (interval.token) consumed.push(interval.token)
   remaining = interval.remaining
 
-  const cadenceRead = extractCadence(remaining, phrase, patterns)
+  const loneDate = intervalWeeks === null && !options.loneWeekdayRepeats && isLoneWeekdayPhrase(remaining, phrase, patterns)
+  const cadenceRead = loneDate ? { cadence: null, days: [], frequencyQuantity: null, dailyPeriod: undefined, consumed: [] } : extractCadence(remaining, phrase, patterns)
   dueTime = applyDailyPeriod(time.match, dueTime, cadenceRead.dailyPeriod)
   consumed.sort((left, right) => left.start - right.start)
   consumed.push(...cadenceRead.consumed.flatMap((token) => subtractConsumedTokens(token, consumed)))
@@ -862,11 +1001,12 @@ export function segmentHabitPhrase(text: string, consumed: readonly HabitPhraseT
   return segments
 }
 
-export function readTypedHabitPhrase(title: string, locale: SupportedLocale, type: 'task' | 'habit' | null | undefined, general: boolean): HabitPhraseRead {
-  const read = readHabitPhrase(title, locale)
+export function readTypedHabitPhrase(title: string, locale: SupportedLocale, type: 'task' | 'habit' | null | undefined, general: boolean, options: HabitPhraseReadOptions = {}): HabitPhraseRead {
+  const read = readHabitPhrase(title, locale, options)
   if (!general && type !== 'task') return read
   return { ...read, cadence: null, days: [], monthDays: [], frequencyQuantity: null, intervalWeeks: null,
     dueTime: general ? null : read.dueTime,
+    otherTimes: general ? [] : read.otherTimes, timeUnsure: general ? false : read.timeUnsure,
     consumed: general ? [] : read.consumed.filter((token) => token.kind === 'time') }
 }
 
