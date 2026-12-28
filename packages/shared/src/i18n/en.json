@@ -566,7 +566,8 @@
         "question": "Is there a set time?",
         "line": "If there is a set time, I can remind you.",
         "none": "No set time",
-        "freeLabel": "A different time"
+        "freeLabel": "A different time",
+        "oneTime": "A habit has one time. Create another one for {time}."
       },
       "reminder": {
         "question": "Remind you at {time}?",

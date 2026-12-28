@@ -174,7 +174,7 @@ function loneWeekdayWord(text: string, read: HabitPhraseRead): string | null {
  * task, so the step stays open with one line of guidance.
  */
 export function readHabitWhenWords(text: string, context: HabitWhenWordsContext): HabitWhenWords {
-  const read = readTypedHabitPhrase(text, context.language, null, false)
+  const read = readTypedHabitPhrase(text, context.language, null, false, { loneWeekdayRepeats: true })
   const weekday = bareWeekdayToken(text, read, context.language)
   const bareDate = weekday !== null && (context.deliberateType ?? context.itemType) !== 'habit'
   if (habitPhraseRepeats(read) && !bareDate) return { kind: 'repeat', read }
@@ -264,12 +264,13 @@ function isDateCandidate(text: string, words: readonly HabitPhraseSpan[]): boole
 /**
  * The date words in the phrase of a new item, by the date parser of the date question. A phrase with a repeat has no date, because the
  * repeat holds the When. The run with the most words that names a day today or later wins, and the last one if two have as many words.
- * A word the repeat or the time read already took is never part of a date. A short weekday name that is also a word ("ter", "sun"),
+ * A word the repeat or the time read already took, or a weekday that the read refused ("segunda via", "última sexta do mês"), is never part of a date. A short weekday name that is also a word ("ter", "sun"),
  * a short numeric date that is also a fraction (1/2) and "the 2nd" never make a date; "on the 2nd" and a date with its year do.
  */
-export function readHabitPhraseDate(phrase: string, read: Pick<HabitPhraseRead, 'cadence' | 'intervalWeeks' | 'consumed'>, context: DatePhraseContext): HabitPhraseDate | null {
+export function readHabitPhraseDate(phrase: string, read: Pick<HabitPhraseRead, 'cadence' | 'intervalWeeks' | 'consumed' | 'held'>, context: DatePhraseContext): HabitPhraseDate | null {
   if (habitPhraseRepeats(read)) return null
-  const unread = (word: HabitPhraseSpan) => read.consumed.every((token) => word.end <= token.start || word.start >= token.end)
+  const taken = [...read.consumed, ...(read.held ?? [])]
+  const unread = (word: HabitPhraseSpan) => taken.every((token) => word.end <= token.start || word.start >= token.end)
   const words = [...phrase.matchAll(WORD)].map((match) => ({ start: match.index, end: match.index + match[0].length }))
   for (let length = Math.min(DATE_WORDS_MAX, words.length); length > 0; length -= 1) {
     for (let first = words.length - length; first >= 0; first -= 1) {

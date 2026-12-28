@@ -21,6 +21,7 @@ import {
   ONBOARDING_REMIND_STEP,
   ONBOARDING_WHEN_STEP,
   readHabitPhrase,
+  ONBOARDING_PHRASE_READ,
   createOnboardingSuggestionState,
   onboardingSuggestionReducer,
   onboardingUsedAiRead,
@@ -135,7 +136,7 @@ export function OnboardingFlow({ finalStepOnly = false, onExit }: Readonly<{ fin
     registerOpenOverlay(modalId)
     return () => unregisterOpenOverlay(modalId)
   }, [modalId, overlayOpen, registerOpenOverlay, unregisterOpenOverlay])
-  const read = useMemo(() => readHabitPhrase(sentence, locale), [locale, sentence])
+  const read = useMemo(() => readHabitPhrase(sentence, locale, ONBOARDING_PHRASE_READ), [locale, sentence])
   const { dueTime } = schedule
   useGuidedRunCompletion([!resumed, step === ONBOARDING_DONE_STEP, Boolean(createdTitle)], onboardingUsedAiRead(suggestionState))
   const allowance = profile?.aiMessagesLimit ?? 5

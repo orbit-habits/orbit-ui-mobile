@@ -5,7 +5,7 @@ import { getCurrentPlan } from './profile-selectors'
 import { formatAPIDateInTimeZone, parseAPIDate } from './dates'
 import { guardHabitReadPatch, readHabitPhraseValues } from './habit-flow-details'
 import { buildHabitFormPatchFromSuggestion } from './habit-form-helpers'
-import { readHabitPhrase } from './habit-phrase-parser'
+import { readHabitPhrase, type HabitPhraseReadOptions } from './habit-phrase-parser'
 import { matchesHabitMonthDays } from './month-days'
 import { getHabitPhraseTitle } from './habit-phrase-title'
 
@@ -152,6 +152,9 @@ export function isOnboardingHabitDueToday(schedule: OnboardingSchedule, today: D
   return schedule.days.includes(WEEKDAY_BY_INDEX[new Date(`${accountDate}T00:00:00Z`).getUTCDay()]!)
 }
 
+/** The first steps make a habit, so one weekday with no repeat word repeats there, as on the When step of a habit. */
+export const ONBOARDING_PHRASE_READ: HabitPhraseReadOptions = { loneWeekdayRepeats: true }
+
 /**
  * Reads a typed sentence into the schedule the when screen shows. A bare "every 2 weeks" becomes the week unit with
  * quantity 2, not `intervalWeeks`, because the interval stepper binds the quantity and the API fires a weekly habit on
@@ -162,7 +165,7 @@ export function buildOnboardingScheduleFromPhrase(
   sentence: string,
   locale: SupportedLocale,
 ): OnboardingSchedule {
-  const read = readHabitPhrase(sentence, locale)
+  const read = readHabitPhrase(sentence, locale, ONBOARDING_PHRASE_READ)
   if (read.cadence === 'flexible') {
     return {
       frequencyUnit: 'Week', frequencyQuantity: read.frequencyQuantity ?? 1,
@@ -211,7 +214,7 @@ export function buildOnboardingProposal(
   locale: SupportedLocale,
 ): OnboardingProposal {
   const typedSchedule = buildOnboardingScheduleFromPhrase(sentence, locale)
-  const typed = { ...readHabitPhraseValues(sentence, readHabitPhrase(sentence, locale)), repeat: !typedSchedule.isGeneral }
+  const typed = { ...readHabitPhraseValues(sentence, readHabitPhrase(sentence, locale, ONBOARDING_PHRASE_READ)), repeat: !typedSchedule.isGeneral }
   const patch = guardHabitReadPatch(buildHabitFormPatchFromSuggestion(suggestion), {
     deliberateType: null, whenSet: false, timeSet: false, emojiSet: false, typed, undated: false,
   })
@@ -237,7 +240,7 @@ export function buildOnboardingHabitInput(input: {
   const { schedule } = input
   const reminderEnabled = input.reminderEnabled && Boolean(schedule.dueTime)
   return {
-    title: getHabitPhraseTitle(input.sentence, input.locale),
+    title: getHabitPhraseTitle(input.sentence, input.locale, undefined, ONBOARDING_PHRASE_READ),
     emoji: input.emoji || null,
     ...(!schedule.isGeneral && schedule.frequencyUnit ? { frequencyUnit: schedule.frequencyUnit } : {}),
     ...(!schedule.isGeneral && schedule.frequencyQuantity ? { frequencyQuantity: schedule.frequencyQuantity } : {}),

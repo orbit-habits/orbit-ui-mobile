@@ -1,0 +1,41 @@
+# Ticket 3195: a person writes the day of the month before the name. Orbit saves a monthly habit on day 30 and keeps the number out of the name.
+appId: org.useorbit.app
+tags:
+  - regression-android
+  - regression-ios
+---
+- runFlow: parts/sign-in.yaml
+- runScript:
+    file: parts/month-day-habit.js
+    env:
+      STEP: before
+- runFlow: parts/open-create.yaml
+- tapOn:
+    id: "input-control"
+- runFlow:
+    when:
+      visible: "O que você quer fazer.*"
+    commands:
+      - inputText: todo dia 30 pagar conta
+- runFlow:
+    when:
+      visible: "What do you want to do.*"
+    commands:
+      - inputText: every 30th pay the bill
+# The day of the month gets its own mark. The line above the field can scroll away under the Android keyboard, so the mark is what the flow reads.
+- extendedWaitUntil:
+    visible: "every 30th|todo dia 30"
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn: "Continue|Continuar"
+- runFlow: parts/finish-create.yaml
+- assertNotVisible: "(Change|Mudar): .*30 (pagar|pay).*"
+- takeScreenshot: month-day-phrase-habit
+- tapOn: "Create habit|Criar hábito"
+- extendedWaitUntil:
+    visible: "View today's habits|Ver hábitos de hoje|View in the calendar|Ver no calendário"
+    timeout: 20000
+- runScript:
+    file: parts/month-day-habit.js
+    env:
+      STEP: after

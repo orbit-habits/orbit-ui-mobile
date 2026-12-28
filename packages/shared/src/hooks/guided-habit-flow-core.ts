@@ -3,7 +3,7 @@ import type { DateInterpretation, HabitPhraseReadRequest, HabitPhraseReadRespons
 import type { SupportedLocale } from '../types/profile'
 import { getAccountDay } from '../utils/dates'
 import { isCalendarDate } from '../utils/date-phrase-parser'
-import { phraseLeavesWordsUnread, readPhraseCoverage, remainingHabitFlowSteps, resetCoveredAnswers, type HabitFlowAnswers, type HabitFlowStepId } from '../utils/habit-flow'
+import { phraseLeavesWordsUnread, phraseSettlesTime, readPhraseCoverage, remainingHabitFlowSteps, resetCoveredAnswers, type HabitFlowAnswers, type HabitFlowStepId } from '../utils/habit-flow'
 import { answerHabitReminder, answerHabitTime, answerHabitWhen, formHoldsTimelessReminder, habitRepeatLacksStart, type HabitFlowFormPort, type HabitWhenChoice } from '../utils/habit-flow-answers'
 import { guardHabitReadPatch, habitFlowFieldStep, isShortWeekdayWord, readHabitPhraseDate, readHabitPhraseValues, readHabitWhenWords, type HabitPhraseDate } from '../utils/habit-flow-details'
 import {
@@ -672,7 +672,7 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
       mode,
       hasDateOrRepeat: isGeneral || readPhraseCoverage(localRead, typedDate !== null).coversDateOrRepeat,
       hasTime: Boolean(watched.dueTime) && !proposals.time,
-      phraseGaveTime: localRead.dueTime !== null,
+      phraseGaveTime: phraseSettlesTime(localRead),
       whenLocked: lockedGeneral === true,
       undated: isGeneral,
       answers,
@@ -685,7 +685,7 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
         mode,
         hasDateOrRepeat: Boolean(values.isGeneral) || readPhraseCoverage(read, readDate(values.title, read) !== null).coversDateOrRepeat,
         hasTime: Boolean(values.dueTime) && !guessed.time,
-        phraseGaveTime: read.dueTime !== null,
+        phraseGaveTime: phraseSettlesTime(read),
         whenLocked: lockedGeneral === true,
         undated: Boolean(values.isGeneral),
         answers: nextAnswers,

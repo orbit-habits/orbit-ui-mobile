@@ -59,6 +59,14 @@ export function readPhraseCoverage(read: HabitPhraseRead, hasPhraseDate: boolean
 }
 
 /**
+ * The phrase settles the time, so the time step stays closed. A second hour ("às 8h e às 20h") or an hour from 1 to 6 with
+ * no part of the day ("at 3") fills the time, and the time step opens so that the person sees it and confirms it.
+ */
+export function phraseSettlesTime(read: Pick<HabitPhraseRead, 'dueTime' | 'otherTimes' | 'timeUnsure'>): boolean {
+  return read.dueTime !== null && read.timeUnsure !== true && (read.otherTimes ?? []).length === 0
+}
+
+/**
  * When the person edits the phrase after later steps have answers, the answers that the new phrase
  * covers reset. The other answers stay.
  */
