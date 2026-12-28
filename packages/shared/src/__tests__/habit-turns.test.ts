@@ -6,7 +6,7 @@ import { habitTurnUnit, habitTurnsNewestFirst, type HabitScheduleSource } from '
 interface TurnCase {
   name: string; unit: string | null; start: string; today: string; logs: string[]; turns: string
   quantity?: number; weekStart?: number; intervalWeeks?: number; monthDays?: number[]; days?: string[]
-  flexible?: boolean; bad?: boolean; end?: string; legacyDue?: string; moved?: string
+  flexible?: boolean; bad?: boolean; end?: string; legacyDue?: string; moved?: string; setAside?: string[]
 }
 
 const sourceOf = (turnCase: Partial<TurnCase>): HabitScheduleSource => ({
@@ -14,6 +14,7 @@ const sourceOf = (turnCase: Partial<TurnCase>): HabitScheduleSource => ({
   dueDate: turnCase.legacyDue ?? turnCase.start ?? '2026-01-01',
   scheduledStartDate: turnCase.legacyDue ? null : turnCase.start ?? '2026-01-01',
   movedOccurrenceDate: turnCase.moved ?? null,
+  setAsideDates: turnCase.setAside ?? [],
   endDate: turnCase.end ?? null,
   frequencyUnit: turnCase.unit === undefined ? 'Day' : turnCase.unit,
   frequencyQuantity: turnCase.quantity ?? 1,

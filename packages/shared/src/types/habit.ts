@@ -274,6 +274,7 @@ export const habitDetailSchema = baseHabitFieldsSchema.extend({
   children: z.array(habitDetailChildSchema),
   scheduledStartDate: z.iso.date().nullish(),
   movedOccurrenceDate: z.iso.date().nullish(),
+  setAsideDates: z.array(z.iso.date()).nullish(),
 })
 
 export type HabitDetail = z.infer<typeof habitDetailSchema>
@@ -303,6 +304,7 @@ export const normalizedHabitSchema = baseHabitFieldsSchema.extend({
   searchMatches: z.array(searchMatchFieldSchema).nullable().optional(),
   scheduledStartDate: z.iso.date().nullish(),
   movedOccurrenceDate: z.iso.date().nullish(),
+  setAsideDates: z.array(z.iso.date()).nullish(),
 })
 
 export type NormalizedHabit = z.infer<typeof normalizedHabitSchema>
