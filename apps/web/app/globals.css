@@ -1217,8 +1217,8 @@ button[data-habit-row-control="check"]:focus-visible {
 }
 
 /* WHY: each word of a name is an inline block, and a line through the parent does not reach an inline block. https://www.w3.org/TR/css-text-decor-3/#line-decoration */
-:is(.habit-row[data-done], .k-row.k-done .k-txt) [data-personal-text],
-:is(.habit-row[data-done], .k-row.k-done .k-txt) [data-personal-text] span {
+.habit-row[data-done] [data-personal-text],
+.habit-row[data-done] [data-personal-text] span {
   text-decoration: line-through;
   text-decoration-thickness: 1.5px;
 }

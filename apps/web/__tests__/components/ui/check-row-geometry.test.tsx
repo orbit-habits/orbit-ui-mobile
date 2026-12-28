@@ -8,6 +8,7 @@ import { CheckRow } from '@/components/ui/check-row'
 import { ListRow } from '@/components/ui/list-row'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
+import { PersonalText } from '@/components/ui/personal-text'
 import { loadAppFonts } from '@/__tests__/support/app-fonts'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
 import { expectFillShape, expectInteractionFill } from '@/e2e/layout/label-interaction-fill'
@@ -77,6 +78,19 @@ describe('personal checkbox interaction fills in Chromium', () => {
         }
         await expectRowHoverUnderlinesName(control)
       }
+    } finally { await page.close() }
+  })
+
+  it('draws the line of a name through each word, on hover and after a check', async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 600 } })
+    try {
+      const row = (state: string) => renderToStaticMarkup(<div className={`k-row ${state}`}><button type="button" className="k-open"><span className="k-txt"><b><PersonalText>Read the new errors</PersonalText></b></span></button></div>)
+      await page.setContent(`<!DOCTYPE html><html><style>${stylesheet}</style><body>${row('')}${row('k-done')}</body></html>`)
+      const lines = (index: number) => page.locator('.k-row').nth(index).locator('[data-personal-text] > span').evaluateAll((words) => words.map((word) => getComputedStyle(word).textDecorationLine))
+      expect(await lines(0)).toEqual(['none', 'none', 'none', 'none'])
+      expect(await lines(1)).toEqual(['line-through', 'line-through', 'line-through', 'line-through'])
+      await page.locator('.k-open').first().hover()
+      await expect.poll(() => lines(0)).toEqual(['underline', 'underline', 'underline', 'underline'])
     } finally { await page.close() }
   })
 

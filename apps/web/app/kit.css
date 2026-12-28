@@ -214,6 +214,8 @@ to { stroke-dashoffset:0; }
 .k-row .k-more { margin-right:-12px; color:var(--fg-3); }
 .k-row.k-child { margin-left:38px; min-height:50px; }
 .k-row.k-child .k-txt b { font-size:15px; }
+/* WHY: each word of a name is an inline block, and a line of the parent does not reach inside one, so the line showed only between the words. https://developer.mozilla.org/en-US/docs/Web/CSS/text-decoration */
+b [data-personal-text], b [data-personal-text] > span { text-decoration:inherit; }
 .k-row.k-done .k-txt b { color:var(--fg-3); text-decoration:line-through; text-decoration-thickness:1.500px; }
 /* WHY: a word joiner in an inline box keeps the dot on the line of the last word; an inline block goes alone to the next line. */
 .k-unread .k-txt b::after { content:"\2060"; margin-left:8px; padding-inline:3.500px; border-radius:50%; background:var(--primary-soft); font-size:5.400px; line-height:0; vertical-align:3px; }
