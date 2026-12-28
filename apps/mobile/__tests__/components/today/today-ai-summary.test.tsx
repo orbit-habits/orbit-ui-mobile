@@ -69,12 +69,12 @@ describe('daily summary on Hoje', () => {
     } finally { await TestRenderer.act(() => tree.unmount()) }
   })
 
-  it('opens the complete long summary through its shortened next-step preview when a long preamble would cut the habit name', async () => {
-    mocks.summary = 'Quando estiver pronto, o próximo passo é Beber 2 litros de água.'
+  it('opens the whole summary from the sentence of Orbit, with each word as Orbit wrote it', async () => {
+    mocks.summary = 'Hoje, lembre-se de se hidratar, treinar e enviar os documentos.'
     const tree = await renderSummary()
     try {
-      expect(hasText(tree, 'Próximo passo: Beber 2 litros de água.')).toBe(true)
-      await press(tree, 'Próximo passo: Beber 2 litros de água.')
+      expect(hasText(tree, mocks.summary)).toBe(true)
+      await press(tree, mocks.summary)
       expect(useUIStore.getState().aiConversationOpen).toBe(true)
       expect(useChatStore.getState().messages[0]).toMatchObject({ role: 'ai', content: mocks.summary })
     } finally { await TestRenderer.act(() => tree.unmount()) }

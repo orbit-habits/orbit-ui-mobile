@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react'
+import * as ReactNative from 'react-native'
 import { StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { motionDurations } from '@orbit/shared/theme'
@@ -57,6 +58,14 @@ describe('the quiet line of Orbit under the day row', () => {
     const waiting = render(<TodayQuietLine text="Nada marcado nesse dia." destination="Abrir conversa" loading />)
     expect(hostByTestId(waiting.root, 'summary-skeleton')).toBeDefined()
     expect(waiting.root.findAll((node) => node.type === 'Text' && node.props.children === 'Nada marcado nesse dia.')).toHaveLength(0)
+  })
+
+  it('gives a larger system font a third line, so the end of the sentence is never cut', () => {
+    const dimensions = vi.spyOn(ReactNative, 'useWindowDimensions').mockReturnValue({ width: 360, height: 640, scale: 1, fontScale: 1.3 })
+    try {
+      const tree = render(<TodayQuietLine text="Hoje, lembre-se de se hidratar, treinar e enviar os documentos." destination="Abrir conversa" />)
+      expect(tree.root.findAll((node) => node.type === 'Text')[0]!.props.numberOfLines).toBe(3)
+    } finally { dimensions.mockRestore() }
   })
 
   it('holds the room of two lines for a one line sentence, the same as the wait, so the row below does not move', () => {

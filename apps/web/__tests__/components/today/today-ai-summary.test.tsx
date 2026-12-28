@@ -45,10 +45,10 @@ describe('daily summary on Hoje', () => {
     expect(useUIStore.getState().aiConversationOpen).toBe(true)
   })
 
-  it('opens the complete long summary through its shortened next-step preview when a long preamble would cut the habit name', () => {
-    mocks.summary = 'Quando estiver pronto, o próximo passo é Beber 2 litros de água.'
+  it('opens the whole summary from the sentence of Orbit, with each word as Orbit wrote it', () => {
+    mocks.summary = 'Hoje, lembre-se de se hidratar, treinar e enviar os documentos.'
     render(<TodayAISummary date="2026-08-29" />)
-    const slot = screen.getByRole('button', { name: 'Próximo passo: Beber 2 litros de água.' })
+    const slot = screen.getByRole('button', { name: mocks.summary })
     fireEvent.click(slot)
     expect(useUIStore.getState().aiConversationOpen).toBe(true)
     expect(useChatStore.getState().messages[0]).toMatchObject({ role: 'ai', content: mocks.summary })

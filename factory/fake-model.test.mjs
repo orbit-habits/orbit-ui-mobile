@@ -106,16 +106,16 @@ test("a card answer to a question that holds Plan my week fails the turn", async
 
 const askJson = (user) => post({ text: { format: { type: "json_object" } }, input: [message("system", "You are Orbit."), message("user", user)] })
 
-test("the daily summary request gets JSON with one sentence and the id of the next step", async () => {
+test("the daily summary request gets JSON with one sentence and the open step that it names", async () => {
   const facts = { profileLanguage: "English", nextStep: { id: "7b7f6f3e-0000-4000-8000-000000000001", title: "Walk" } }
   const answer = JSON.parse(textOf(await askJson(`Daily facts (JSON):\n${JSON.stringify(facts)}`)))
-  assert.equal(answer.nextStepHabitId, facts.nextStep.id)
+  assert.deepEqual(answer.stepIds, [facts.nextStep.id])
   assert.match(answer.summary, /Walk\.$/)
 })
 
 test("the daily summary of a day without a next step closes the day in the language of the profile", async () => {
   const answer = JSON.parse(textOf(await askJson(`Daily facts (JSON):\n${JSON.stringify({ profileLanguage: "Brazilian Portuguese", nextStep: null })}`)))
-  assert.equal(answer.nextStepHabitId, null)
+  assert.deepEqual(answer.stepIds, [])
   assert.match(answer.summary, /^Por hoje/)
 })
 
