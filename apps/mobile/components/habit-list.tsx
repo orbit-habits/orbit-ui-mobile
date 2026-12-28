@@ -86,6 +86,7 @@ export interface RowActionHandlers {
 
 interface ActionRowProps extends Omit<HabitRowProps, 'actions'> {
   canSkip: boolean
+  canReschedule: boolean
   hasSubHabits: boolean
   isDrillCard: boolean
   onLongPressCard?: () => void
@@ -97,6 +98,7 @@ function ActionRow({
   habit,
   waitsForNextDate,
   canSkip,
+  canReschedule,
   hasSubHabits,
   isDrillCard,
   onLongPressCard,
@@ -114,9 +116,9 @@ function ActionRow({
       onLog: () => handlersRef.current.toggle(latestRef.current.habit, 'log'),
       onUnlog: () => handlersRef.current.toggle(latestRef.current.habit, 'unlog'),
       onSkip: canSkip && !habit.isGeneral ? () => handlersRef.current.skip(latestRef.current.habit) : undefined,
-      onReschedule: habit.isGeneral
-        ? undefined
-        : () => handlersRef.current.reschedule(latestRef.current.habit),
+      onReschedule: canReschedule
+        ? () => handlersRef.current.reschedule(latestRef.current.habit)
+        : undefined,
       onToggleExpand: () => rowProps.drillInsteadOfExpand ? handlersRef.current.drill(habitId) : handlersRef.current.expand(habitId),
       onDelete: () => handlersRef.current.delete(habitId),
       onDuplicate: () => handlersRef.current.duplicate(latestRef.current.habit),
@@ -133,7 +135,7 @@ function ActionRow({
       onReorder: (direction: -1 | 1) => handlersRef.current.reorder(latestRef.current.habit, direction),
       canReorder: (direction: -1 | 1) => handlersRef.current.canReorder(latestRef.current.habit, direction),
     }
-  }, [canSkip, rowProps.drillInsteadOfExpand, habit.isGeneral, habit.id, handlersRef, hasLongPress, hasSubHabits, isDrillCard])
+  }, [canSkip, canReschedule, rowProps.drillInsteadOfExpand, habit.isGeneral, habit.id, handlersRef, hasLongPress, hasSubHabits, isDrillCard])
 
   const { t } = useTranslation()
   const shown = useMemo(() => waitsForNextDate ? asNextOccurrence(habit) : habit, [waitsForNextDate, habit])
@@ -276,6 +278,7 @@ export const HabitList = forwardRef<HabitListHandle, HabitListProps>(
             canReorder={dial.canReorder}
             selectedDateStr={state.account.selectedDateStr}
             todayStr={state.account.todayStr}
+            movesTurn={state.account.movesTurn}
           /></TodayLaunchContent>
           {commonOverlays}
         </BulkMotionScope>
@@ -354,9 +357,9 @@ function useHabitRowActions(reorderRef: RefObject<Pick<RowActionHandlers, 'reord
   return { rowActionHandlersRef }
 }
 
-type HabitRowRenderingInputs = Pick<ReturnType<typeof useHabitListAccount>, 'selectedDateStr' | 'todayStr' | 'rowDate'> & Pick<ReturnType<typeof useHabitListItems>, 'maxInlineDepth'> & Pick<HabitListProps, 'isSelectMode'> & Pick<ReturnType<typeof useHabitRowActions>, 'rowActionHandlersRef'>
+type HabitRowRenderingInputs = Pick<ReturnType<typeof useHabitListAccount>, 'selectedDateStr' | 'todayStr' | 'rowDate' | 'movesTurn'> & Pick<ReturnType<typeof useHabitListItems>, 'maxInlineDepth'> & Pick<HabitListProps, 'isSelectMode'> & Pick<ReturnType<typeof useHabitRowActions>, 'rowActionHandlersRef'>
 
-function useHabitRowRendering(readRowState: ReturnType<typeof useHabitRowState>, { selectedDateStr, todayStr, rowDate }: Pick<HabitRowRenderingInputs, 'selectedDateStr' | 'todayStr' | 'rowDate'>, { maxInlineDepth }: Pick<HabitRowRenderingInputs, 'maxInlineDepth'>, { isSelectMode }: Pick<HabitRowRenderingInputs, 'isSelectMode'>, { rowActionHandlersRef }: Pick<HabitRowRenderingInputs, 'rowActionHandlersRef'>, todayList: boolean) {
+function useHabitRowRendering(readRowState: ReturnType<typeof useHabitRowState>, { selectedDateStr, todayStr, rowDate, movesTurn }: Pick<HabitRowRenderingInputs, 'selectedDateStr' | 'todayStr' | 'rowDate' | 'movesTurn'>, { maxInlineDepth }: Pick<HabitRowRenderingInputs, 'maxInlineDepth'>, { isSelectMode }: Pick<HabitRowRenderingInputs, 'isSelectMode'>, { rowActionHandlersRef }: Pick<HabitRowRenderingInputs, 'rowActionHandlersRef'>, todayList: boolean) {
   const renderRowCard = useCallback(
     (
       habit: NormalizedHabit,
@@ -375,6 +378,7 @@ function useHabitRowRendering(readRowState: ReturnType<typeof useHabitRowState>,
           key={habit.id}
           habit={habit}
           canSkip={canSkipHabitOnDate(habit, selectedDateStr, todayStr)}
+          canReschedule={rescheduleWay(habit, { readOnly: false, done: false, movesTurn }) !== null}
           structuralColumn
           selectedDate={rowDate}
           today={todayStr}
@@ -398,7 +402,7 @@ function useHabitRowRendering(readRowState: ReturnType<typeof useHabitRowState>,
 
       return row
     },
-    [selectedDateStr, todayStr, rowDate, maxInlineDepth, isSelectMode, rowActionHandlersRef, todayList],
+    [selectedDateStr, todayStr, rowDate, movesTurn, maxInlineDepth, isSelectMode, rowActionHandlersRef, todayList],
   )
   const renderHabitCard = useCallback(
     (habit: NormalizedHabit, depth: number, hasChildren: boolean, hasSubHabits: boolean, options?: { isDrillCard?: boolean }) =>

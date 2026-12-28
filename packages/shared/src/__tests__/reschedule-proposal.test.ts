@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest'
 import en from '../i18n/en.json'
 import ptBR from '../i18n/pt-BR.json'
 import { parseAPIDate } from '../utils/dates'
-import { buildRescheduleProposalLabels, rescheduleMoveIds, rescheduleNextDay, rescheduleWay } from '../utils/reschedule-proposal'
-import { createMockRescheduleSuggestion } from './factories'
+import { appConfigSchema } from '../types/config'
+import { buildRescheduleProposalLabels, canMoveTurnFrom, isRescheduleReadOnly, rescheduleMoveIds, rescheduleNextDay, rescheduleWay } from '../utils/reschedule-proposal'
+import { createMockHabit, createMockRescheduleSuggestion } from './factories'
 
 function translatorFor(messages: Record<string, unknown>) {
   return (key: string) => key.split('.').reduce<unknown>(
@@ -77,6 +78,35 @@ describe('rescheduleWay', () => {
     expect(rescheduleWay({ isGeneral: true, isOverdue: false }, open)).toBeNull()
     expect(rescheduleWay({ isGeneral: false, isOverdue: true }, { readOnly: false, done: true })).toBeNull()
     expect(rescheduleWay({ isGeneral: false, isOverdue: true }, { readOnly: true, done: false })).toBeNull()
+  })
+})
+
+describe('a move of one turn from a day that is not today (orbit-tickets#3206)', () => {
+  const today = '2026-12-28'
+
+  it('shows only on an API whose config says that it keeps the other days', () => {
+    const oldApi = appConfigSchema.parse({ limits: {}, features: {}, settings: { syncIntervalSeconds: 300, syncMaxBatchSize: 100 }, minVersion: '0.0.0' })
+    expect(oldApi.moveKeepsOtherDays).toBe(false)
+    expect(canMoveTurnFrom(today, today, oldApi.moveKeepsOtherDays)).toBe(true)
+    expect(canMoveTurnFrom('2026-12-29', today, false)).toBe(false)
+    expect(canMoveTurnFrom('2026-12-27', today, false)).toBe(false)
+    expect(canMoveTurnFrom('2026-12-29', today, true)).toBe(true)
+    expect(canMoveTurnFrom('2026-12-27', today, true)).toBe(true)
+  })
+
+  it('takes Reschedule away from a habit that is not late, and keeps it for a late habit', () => {
+    const closed = { readOnly: false, done: false, movesTurn: false }
+    expect(rescheduleWay({ isGeneral: false, isOverdue: false }, closed)).toBeNull()
+    expect(rescheduleWay({ isGeneral: false, isOverdue: true }, closed)).toBe('plan')
+    expect(rescheduleWay({ isGeneral: false, isOverdue: false }, { ...closed, movesTurn: true })).toBe('move')
+  })
+
+  it('lets a later day move the turn of a repeating habit that it cannot log yet', () => {
+    const daily = createMockHabit({ frequencyUnit: 'Day', frequencyQuantity: 1, dueDate: today, scheduledDates: [today, '2026-12-29'], isLoggedInRange: false, isCompleted: false })
+    expect(isRescheduleReadOnly(daily, '2026-12-29', today, true)).toBe(false)
+    expect(isRescheduleReadOnly(daily, '2026-12-30', today, true)).toBe(true)
+    expect(isRescheduleReadOnly(daily, '2026-12-27', today, true)).toBe(true)
+    expect(isRescheduleReadOnly(daily, today, today, false)).toBe(false)
   })
 })
 

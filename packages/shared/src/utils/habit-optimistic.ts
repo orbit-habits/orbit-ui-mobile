@@ -10,8 +10,8 @@ export type HabitTreeNode = HabitScheduleItem | HabitScheduleChild
 
 export const optimisticSkipMarker = '__optimisticSkip' as const
 
-/** One skip of a habit on one day, optionally moving the occurrence to a chosen future day. */
-export interface HabitSkip { habitId: string; date: string; toDate?: string }
+/** One skip of a habit on one day, optionally moving the occurrence to a chosen future day. `today` is the account day of a move. */
+export interface HabitSkip { habitId: string; date: string; toDate?: string; today?: string }
 
 function clearSkipMarkersFromNode<T extends HabitTreeNode>(node: T, skips: ReadonlySet<string>): T {
   const children = mapKeepingSame(node.children, (child) => clearSkipMarkersFromNode(child, skips))
@@ -88,43 +88,50 @@ export function findHabitsInList(items: readonly HabitTreeNode[], habitIds: Iter
 }
 
 /**
+ * The days that a move of the turn of `fromDate` to `toDate` takes from a repeating habit, as the API takes them: from a later day,
+ * that day and each day up to `toDate`; from an earlier day, only that day. A move from today keeps the result of a plain move.
+ * https://github.com/orbit-habits/orbit-tickets/issues/3206
+ */
+function takenByMoveFrom(fromDate: string, toDate: string, today: string): (date: string) => boolean {
+  return fromDate > today ? (date) => date >= fromDate && date < toDate : (date) => date === fromDate
+}
+
+function buildOptimisticMovePatch(
+  habit: HabitTreeNode,
+  fromDate: string,
+  toDate: string,
+  today: string,
+): Partial<HabitScheduleItem> & { [optimisticSkipMarker]: string } {
+  if (habit.frequencyUnit === null) {
+    return { dueDate: toDate, scheduledDates: [toDate], isOverdue: false, instances: [{ date: toDate, status: 'Pending', logId: null }], [optimisticSkipMarker]: fromDate }
+  }
+  const keepsOtherDays = !habit.isFlexible && fromDate !== today
+  const taken = keepsOtherDays ? takenByMoveFrom(fromDate, toDate, today) : (date: string) => date < toDate
+  const scheduledDates = habit.scheduledDates
+    ? [...new Set([...habit.scheduledDates.filter((date) => !taken(date)), toDate])].sort((first, second) => first.localeCompare(second))
+    : habit.scheduledDates
+  const keptInstances = habit.instances.filter((instance) => !taken(instance.date) || instance.logId !== null)
+  const instances = keptInstances.some((instance) => instance.date === toDate)
+    ? keptInstances
+    : [...keptInstances, { date: toDate, status: 'Pending' as const, logId: null }]
+      .sort((first, second) => first.date.localeCompare(second.date))
+  const dueDate = !keepsOtherDays ? toDate : taken(habit.dueDate) ? scheduledDates?.find((date) => date > fromDate) ?? toDate : habit.dueDate
+  return { dueDate, scheduledDates, instances, isOverdue: keepsOtherDays && fromDate > today && habit.isOverdue === true, [optimisticSkipMarker]: fromDate }
+}
+
+/**
  * Optimistic patch for skipping a habit: the current occurrence leaves the day
  * without becoming completed; one-time habits are postponed to tomorrow, or
  * every schedule moves its next occurrence to `toDate` when a day is chosen.
+ * A repeating habit moved from a day that is not `today` keeps its other turns, today included.
  */
 export function buildOptimisticSkipPatch(
   habit: HabitTreeNode,
   skippedDate = formatAPIDate(new Date()),
   toDate?: string,
+  today = skippedDate,
 ): Partial<HabitScheduleItem> & { [optimisticSkipMarker]: string } {
-  if (toDate) {
-    if (habit.frequencyUnit !== null) {
-      const keptDates = (habit.scheduledDates ?? []).filter((date) => date >= toDate)
-      const scheduledDates = habit.scheduledDates
-        ? [...new Set([toDate, ...keptDates])].sort((first, second) => first.localeCompare(second))
-        : habit.scheduledDates
-      const keptInstances = habit.instances.filter((instance) => instance.date >= toDate || instance.logId !== null)
-      const instances = keptInstances.some((instance) => instance.date === toDate)
-        ? keptInstances
-        : [...keptInstances, { date: toDate, status: 'Pending' as const, logId: null }]
-          .sort((first, second) => first.date.localeCompare(second.date))
-      return {
-        dueDate: toDate,
-        scheduledDates,
-        instances,
-        isOverdue: false,
-        [optimisticSkipMarker]: skippedDate,
-      }
-    }
-
-    return {
-      dueDate: toDate,
-      scheduledDates: [toDate],
-      isOverdue: false,
-      instances: [{ date: toDate, status: 'Pending', logId: null }],
-      [optimisticSkipMarker]: skippedDate,
-    }
-  }
+  if (toDate) return buildOptimisticMovePatch(habit, skippedDate, toDate, today)
 
   if (habit.frequencyUnit !== null) {
     const remainingDates = habit.scheduledDates?.filter((date) => date !== skippedDate)

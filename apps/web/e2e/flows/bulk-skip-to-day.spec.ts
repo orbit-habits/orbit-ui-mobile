@@ -83,6 +83,7 @@ for (const language of ['en', 'pt-BR'] as const) {
       await expect(page.locator('[data-habit-row-control="selection"][aria-pressed="true"]')).toHaveCount(4)
 
       const skipButton = page.getByRole('button', { name: words.habits.bulkBar.skip, exact: true })
+      await expect(skipButton).toBeEnabled()
       await skipButton.focus()
       await page.keyboard.press('Enter')
 
@@ -174,6 +175,55 @@ for (const language of ['en', 'pt-BR'] as const) {
       await page.getByRole('button', { name: words.undo.action, exact: true }).click()
       await expect(dial.getByRole('button', { name: /^Buy stamps(,|$)/ })).toBeVisible()
       await expect(dial.getByRole('button', { name: /^Weekly swim(,|$)/ })).toBeVisible()
+    })
+
+    test(`a selection on yesterday moves only the missed turn of yesterday and keeps today, and undo gives it back (${language})`, async ({ page, today }) => {
+      test.setTimeout(200_000)
+      expect((await page.request.put('/api/calendar/dismiss')).ok()).toBe(true)
+      const todayStr = formatAPIDate(new Date())
+      const yesterdayStr = addCalendarDays(todayStr, -1)
+      const tomorrowStr = addCalendarDays(todayStr, 1)
+      const chosenStr = addCalendarDays(todayStr, 3)
+      for (const title of ['Morning walk', 'Read a page']) {
+        expect((await page.request.post('/api/habits', { data: { title, frequencyUnit: 'Day', frequencyQuantity: 1, dueDate: yesterdayStr } })).ok()).toBe(true)
+      }
+      const titlesOn = async (day: string) =>
+        ((await (await page.request.get(`/api/habits?dateFrom=${day}&dateTo=${day}`)).json()) as { items: { title: string }[] }).items.map((item) => item.title)
+
+      const list = page.getByRole('group', { name: words.habits.sectionLabel, exact: true })
+      const dial = page.getByRole('list', { name: words.habits.sectionLabel, exact: true })
+      const walk = dial.getByRole('button', { name: /^Morning walk(,|$)/ })
+      await page.goto('/')
+      await expect(walk).toBeVisible()
+      await page.getByRole('button', { name: words.dates.previousDay, exact: true }).click()
+      await expect(walk).toBeVisible()
+      await page.getByRole('button', { name: words.habits.listOptions, exact: true }).click()
+      await page.getByRole('menuitem', { name: words.common.select, exact: true }).click()
+      await list.getByRole('group', { name: 'Morning walk', exact: true }).locator('[data-habit-row-control="selection"]').click()
+      await expect(page.locator('[data-habit-row-control="selection"][aria-pressed="true"]')).toHaveCount(1)
+
+      await page.getByRole('button', { name: words.habits.bulkBar.skip, exact: true }).click()
+      const skipDialog = page.getByRole('dialog', { name: copy.sheetTitle })
+      await expect(skipDialog).toBeVisible()
+      await skipDialog.getByRole('button', { name: copy.pickDay, exact: true }).click()
+      const calendarDialog = page.getByRole('dialog', { name: words.common.selectDate })
+      await expect(calendarDialog).toBeVisible()
+      if (chosenStr.slice(0, 7) !== tomorrowStr.slice(0, 7)) await calendarDialog.getByRole('button', { name: words.common.nextMonth, exact: true }).click()
+      await calendarDialog.locator(`button[data-day="${chosenStr}"]`).click()
+      await expect(skipDialog).toHaveCount(0)
+
+      const formatted = formatLocaleDate(chosenStr, language, { weekday: 'long', day: 'numeric', month: 'long' })
+      await expect(page.locator('[data-toast-message]')).toHaveText(copy.moved(1, formatted))
+      await expect(list.getByRole('group', { name: 'Morning walk', exact: true })).toHaveCount(0)
+      await expect(list.getByRole('group', { name: 'Read a page', exact: true })).toBeVisible()
+      for (const day of [todayStr, tomorrowStr, chosenStr]) expect(await titlesOn(day), day).toEqual(expect.arrayContaining(['Morning walk', 'Read a page']))
+
+      await page.getByRole('button', { name: words.undo.action, exact: true }).click()
+      await expect(list.getByRole('group', { name: 'Morning walk', exact: true })).toBeVisible()
+
+      await page.goto('/')
+      await expect(walk).toBeVisible()
+      await expect(dial.getByRole('button', { name: /^Read a page(,|$)/ })).toBeVisible()
     })
   })
 }

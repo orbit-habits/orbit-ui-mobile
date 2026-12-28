@@ -74,6 +74,7 @@ export const appConfigSchema = z.object({
     syncMaxBatchSize: z.number(),
   }),
   minVersion: z.string(),
+  moveKeepsOtherDays: z.boolean().default(false),
 })
 export type AppConfig = z.infer<typeof appConfigSchema>
 
@@ -94,4 +95,5 @@ export const DEFAULT_CONFIG: AppConfig = {
     syncMaxBatchSize: 100,
   },
   minVersion: '0.0.0',
+  moveKeepsOtherDays: false,
 }

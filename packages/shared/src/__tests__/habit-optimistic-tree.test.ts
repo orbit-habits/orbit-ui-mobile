@@ -103,6 +103,38 @@ describe('findHabitInTree / findHabitInList', () => {
   })
 })
 
+describe('buildOptimisticSkipPatch of a move of one turn of a daily habit, the days of the API (orbit-tickets#3206)', () => {
+  const today = '2026-12-28'
+  const week = ['2026-12-27', '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01']
+  const daily = makeItem({ dueDate: today, scheduledDates: week, instances: week.map((date) => ({ date, status: 'Pending' as const, logId: null })) })
+  const days = (patch: ReturnType<typeof buildOptimisticSkipPatch>) => ({ dueDate: patch.dueDate, scheduledDates: patch.scheduledDates, instances: patch.instances?.map((instance) => instance.date) })
+
+  it('from today sends the next turn to the chosen day', () => {
+    expect(days(buildOptimisticSkipPatch(daily, today, '2026-12-31', today))).toEqual({
+      dueDate: '2026-12-31', scheduledDates: ['2026-12-31', '2027-01-01'], instances: ['2026-12-31', '2027-01-01'],
+    })
+  })
+
+  it('from a later day takes that day and the days up to the chosen day, and keeps today', () => {
+    expect(days(buildOptimisticSkipPatch(daily, '2026-12-29', '2026-12-31', today))).toEqual({
+      dueDate: today, scheduledDates: ['2026-12-27', today, '2026-12-31', '2027-01-01'], instances: ['2026-12-27', today, '2026-12-31', '2027-01-01'],
+    })
+  })
+
+  it('from an earlier day takes only that missed day, and keeps today and the days after it', () => {
+    expect(days(buildOptimisticSkipPatch(daily, '2026-12-27', '2026-12-31', today))).toEqual({
+      dueDate: today, scheduledDates: week.slice(1), instances: week.slice(1),
+    })
+  })
+
+  it('from an earlier day adds a chosen day off the pattern', () => {
+    const mondays = makeItem({ dueDate: '2026-12-21', days: ['Monday'], scheduledDates: ['2026-12-21', today], instances: [] })
+    expect(days(buildOptimisticSkipPatch(mondays, '2026-12-21', '2026-12-30', today))).toEqual({
+      dueDate: today, scheduledDates: [today, '2026-12-30'], instances: ['2026-12-30'],
+    })
+  })
+})
+
 describe('buildOptimisticSkipPatch', () => {
   beforeEach(() => {
     vi.useFakeTimers()
