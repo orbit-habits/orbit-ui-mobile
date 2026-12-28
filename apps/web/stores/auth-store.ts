@@ -152,7 +152,7 @@ type SessionSnapshot =
 async function readCurrentSession(askApi = false): Promise<SessionSnapshot> {
   let response: Response
   try {
-    response = await fetchWithUpgradeGuidance(askApi ? '/api/auth/session?refresh=1' : '/api/auth/session')
+    response = await fetchWithUpgradeGuidance(askApi ? '/api/auth/session/refresh' : '/api/auth/session')
   } catch {
     return { kind: 'retryable' }
   }

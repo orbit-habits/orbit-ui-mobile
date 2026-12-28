@@ -6,7 +6,7 @@ import { useSessionNoticeTarget } from '@/components/ui/session-notice-host'
 import { useTranslations } from 'next-intl'
 import { useShallow } from 'zustand/react/shallow'
 import { getHeldAccountId, useAuthStore } from '@/stores/auth-store'
-import { rememberDraftScreenForSignIn } from '@/lib/edit-draft'
+import { rememberDraftScreenForSignIn } from '@/lib/draft-resume'
 import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { PillButton } from '@/components/ui/pill-button'
 

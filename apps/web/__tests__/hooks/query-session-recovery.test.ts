@@ -70,7 +70,7 @@ describe.each(resources)('$name query session composition', ({ endpoint, useHook
       if (input.split('?')[0] === endpoint) {
         return Response.json({ error: 'Unauthorized' }, { status: 401, headers: buildSessionRefreshHeaders(true) })
       }
-      if (input === '/api/auth/session') {
+      if (input === '/api/auth/session/refresh') {
         await new Promise((resolve) => setTimeout(resolve, 1_200))
         return Response.json({ expiresAt: null, userId: null, refreshFailed: true }, { status: 401 })
       }

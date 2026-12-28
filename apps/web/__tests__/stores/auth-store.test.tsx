@@ -386,7 +386,7 @@ describe('auth store', () => {
     await last
 
     expect(mockFetch).toHaveBeenCalledTimes(2)
-    expect(mockFetch.mock.calls.map(([path]) => path)).toEqual(['/api/auth/session?refresh=1', '/api/auth/session?refresh=1'])
+    expect(mockFetch.mock.calls.map(([path]) => path)).toEqual(['/api/auth/session/refresh', '/api/auth/session/refresh'])
     expect(useAuthStore.getState()).toMatchObject({ isAuthenticated: true, expiresAt: lastExpiry, sessionRefreshFailed: false })
   })
 

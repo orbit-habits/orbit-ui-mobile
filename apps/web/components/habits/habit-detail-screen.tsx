@@ -19,7 +19,7 @@ import { PersonalText } from '@/components/ui/personal-text'
 import { INTERACTION_FILL_CLEARANCE, SPACING } from '@orbit/shared/theme'
 import { ActionRow } from '@/components/ui/action-row'
 
-import { takeDraftResume } from '@/lib/edit-draft'
+import { takeDraftResume } from '@/lib/draft-resume'
 import { useHeldAccountId } from '@/stores/auth-store'
 import { createContext, useCallback, useId, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useLocale, useTranslations } from 'next-intl'

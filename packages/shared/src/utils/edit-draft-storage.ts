@@ -1,5 +1,5 @@
 import { buildAccountScopedStorageKey } from './account-scoped-storage'
-import { readDraftEnvelope, serializeCreationDraft } from './creation-draft-storage'
+import { readDraftEnvelope, serializeCreationDraft } from './draft-envelope'
 import { EDIT_DRAFT_STORAGE_KEY, type CreationDraftStorage } from './creation-draft-keys'
 import { isRecord } from './is-record'
 

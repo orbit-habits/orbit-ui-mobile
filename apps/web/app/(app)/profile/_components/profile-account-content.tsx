@@ -10,7 +10,7 @@ import { ExportDone } from './export-done'
 import { useDataExport } from './use-data-export'
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { takeDraftResume } from '@/lib/edit-draft'
+import { takeDraftResume } from '@/lib/draft-resume'
 import { useHeldAccountId } from '@/stores/auth-store'
 import { Pencil } from '@/components/ui/icons'
 import { SettingsGroup } from '@/components/ui/settings-group'
