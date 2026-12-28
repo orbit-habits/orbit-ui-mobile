@@ -111,6 +111,12 @@ function scroll(offset: number) {
   viewport.offset = offset
   listProps().onScroll?.({ nativeEvent: { contentOffset: { x: 0, y: offset }, contentSize: { width: 412, height: viewport.height }, layoutMeasurement: { width: 412, height: viewport.visibleHeight } } } as Parameters<NonNullable<FlatListProps<ChatMessage>['onScroll']>>[0])
 }
+function readEarlier(offset: number) {
+  const props = listProps()
+  props.onScrollBeginDrag?.({} as Parameters<NonNullable<FlatListProps<ChatMessage>['onScrollBeginDrag']>>[0])
+  scroll(offset)
+  props.onScrollEndDrag?.({ nativeEvent: { velocity: { x: 0, y: 0 } } } as Parameters<NonNullable<FlatListProps<ChatMessage>['onScrollEndDrag']>>[0])
+}
 
 it('opens and reopens a retained thread at its newest message', async () => {
   await act(() => { tree = create(<CardConversation operations={['clarification']} />) })
@@ -130,7 +136,7 @@ it.each([false, true])('reveals the clarification preview actions unless reading
   await act(() => { listProps().onContentSizeChange?.(412, 1400) })
   scroll(900)
   await start('clarification')
-  if (reading) scroll(100)
+  if (reading) readEarlier(100)
   scrollToEnd.mockClear()
   await act(async () => {
     finish({ operation: makeAgentOperationResult('PendingConfirmation', 1), pendingOperation: makeHeldHabitMessage().pendingOperations![0]! })
@@ -153,11 +159,11 @@ it.each(['following', 'before keyboard', 'while queued'])('keeps following reply
   await act(() => { listProps().onContentSizeChange?.(412, 1400) })
   expect(viewport.offset).toBe(900)
   await act(() => {
-    if (mode === 'before keyboard') scroll(100)
+    if (mode === 'before keyboard') readEarlier(100)
     const focus = tree.root.findAll(node => node.type === Composer)[0]!.props.onInputFocus as () => void
     focus()
     __emitKeyboardEvent('keyboardDidShow')
-    if (mode === 'while queued') scroll(100)
+    if (mode === 'while queued') readEarlier(100)
     viewport.visibleHeight = 250
     flushFrames()
     layout()

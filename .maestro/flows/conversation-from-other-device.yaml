@@ -1,0 +1,41 @@
+# A person has the conversation open on the phone and talks to Orbit on the computer.
+# The turn of the computer shows on the phone within 2 seconds after its answer ends, with no press.
+# The next message of the phone joins the same conversation after that turn, and a delete on the computer empties the open conversation.
+appId: org.useorbit.app
+---
+- runFlow: parts/sign-in.yaml
+- tapOn:
+    id: "conversation-entry-button"
+- extendedWaitUntil:
+    visible: "What would you like to do.|O que você quer fazer."
+    timeout: 60000
+# The first turn comes while the phone may still open its live connection after the sign-in, so its wait is long.
+- runScript:
+    file: parts/other-device-chat.js
+    env:
+      SAY: "Hello from the computer"
+- extendedWaitUntil:
+    visible: "Hello from the computer"
+    timeout: 30000
+- runScript:
+    file: parts/other-device-chat.js
+    env:
+      SAY: "More from the computer"
+- extendedWaitUntil:
+    visible: "More from the computer"
+    timeout: 2000
+- tapOn: "What would you like to do.|O que você quer fazer."
+- inputText: "Reply from the phone"
+- tapOn: "Send|Enviar"
+- extendedWaitUntil:
+    visible: "Reply from the phone"
+    timeout: 10000
+- runScript:
+    file: parts/other-device-chat.js
+    env:
+      EXPECT: "Hello from the computer | More from the computer | Reply from the phone"
+      DELETE: "yes"
+- extendedWaitUntil:
+    notVisible: "Reply from the phone"
+    timeout: 2000
+- assertNotVisible: "Tell me what to change."

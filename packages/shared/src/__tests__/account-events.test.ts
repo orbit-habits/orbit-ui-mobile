@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryObserver } from '@tanstack/query-core'
 import { createAccountEventParser, consumeAccountEventStream } from '../query/account-event-stream'
 import {
-  accountChangeQueryKeys, invalidateAccountEvent, invalidateAccountQueriesAtFailure, invalidateAccountQueriesBefore,
+  accountChangeQueryKeys, applyAccountEvent, invalidateAccountEvent, invalidateAccountQueriesAtFailure, invalidateAccountQueriesBefore,
 } from '../query/account-events'
 import { goalKeys, habitKeys, notificationKeys, profileKeys } from '../query/keys'
 import { createApiClientError } from '../utils/error-utils'
@@ -20,6 +20,36 @@ describe('account events', () => {
       { type: 'ready', connectionId: 'own', replayed: false, id: null },
       { type: 'changes', payload, id: 'epoch.1' },
     ])
+  })
+
+  it('reads a conversation event and drops an event name that it does not know, as the installed apps drop the conversation event', () => {
+    const parser = createAccountEventParser()
+    const turn = { v: 1, changes: [{ kind: 'conversation', op: 'create', ids: [habitId] }], origin: 'other' }
+    expect(parser.feed(`id: epoch.2\nevent: conversation\ndata: ${JSON.stringify(turn)}\n\nid: epoch.3\nevent: later\ndata: ${JSON.stringify(turn)}\n\n`))
+      .toEqual([{ type: 'conversation', payload: turn, id: 'epoch.2' }])
+    expect(parser.feed('id: epoch.4\nevent: conversation\ndata: {"v":2}\n\n')).toEqual([])
+  })
+
+  it('reads the newest turns for a conversation event of another device and reads no account data for it', () => {
+    const client = new QueryClient()
+    client.setQueryData(habitKeys.list({ date: 'today' }), 'habits')
+    client.setQueryData(profileKeys.detail(), 'profile')
+    const staleAccountReads = () => client.getQueryCache().findAll().filter(query => query.state.isInvalidated).length
+    const sync = vi.fn()
+    const conversation = (origin: string) => ({ type: 'conversation' as const, id: 'epoch.5',
+      payload: { v: 1 as const, changes: [{ kind: 'conversation', op: 'create', ids: [habitId] }], origin } })
+    applyAccountEvent(client, conversation('own'), 'own', sync)
+    expect(sync).not.toHaveBeenCalled()
+    applyAccountEvent(client, conversation('other'), 'own', sync)
+    expect(sync).toHaveBeenCalledTimes(1)
+    expect(staleAccountReads(), 'a message of another device reads no account data').toBe(0)
+    applyAccountEvent(client, { type: 'ready', connectionId: 'own', replayed: false, id: null }, 'own', sync)
+    expect(sync).toHaveBeenCalledTimes(2)
+    expect(staleAccountReads()).toBe(0)
+    applyAccountEvent(client, { type: 'resync', payload: { v: 1, changes: [] }, id: null }, 'own', sync)
+    expect(sync).toHaveBeenCalledTimes(3)
+    expect(staleAccountReads()).toBe(2)
+    client.clear()
   })
 
   it('maps notifications and skips events from the same connection', () => {
@@ -637,7 +667,7 @@ describe('a stream that covers the start of the app', () => {
           }) }
         },
         onOpen: (coveredSince, hasReplayCursor) => invalidateAccountQueriesBefore(client, coveredSince, hasReplayCursor),
-        onEvent: (event) => { if (event.type !== 'ready') invalidateAccountEvent(client, event, 'own') },
+        onEvent: (event) => applyAccountEvent(client, event, 'own', () => {}),
         onReconnect: () => {},
       })
       await vi.advanceTimersByTimeAsync(travel + 10)

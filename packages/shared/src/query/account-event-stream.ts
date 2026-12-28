@@ -6,7 +6,7 @@ import { accountEventPayloadSchema, type AccountEventPayload } from '../types/ac
 
 export type ParsedAccountEvent =
   | { type: 'ready'; connectionId: string; replayed: boolean; id: null }
-  | { type: 'changes' | 'resync'; payload: AccountEventPayload; id: string | null }
+  | { type: 'changes' | 'resync' | 'conversation'; payload: AccountEventPayload; id: string | null }
 
 export function createAccountEventParser(): { feed: (chunk: string) => ParsedAccountEvent[] } {
   let buffer = ''
@@ -37,7 +37,7 @@ function parseBlock(block: string): ParsedAccountEvent | null {
   const type = field('event')[0]
   const payloadText = field('data').join('\n')
   if (!type || !payloadText) return null
-  if (type !== 'ready' && type !== 'changes' && type !== 'resync') return null
+  if (type !== 'ready' && type !== 'changes' && type !== 'resync' && type !== 'conversation') return null
   const payload: unknown = JSON.parse(payloadText)
   if (type === 'ready') {
     if (typeof payload !== 'object' || payload === null || !('connectionId' in payload)) return null
@@ -45,7 +45,7 @@ function parseBlock(block: string): ParsedAccountEvent | null {
       ? { type, connectionId: payload.connectionId, replayed: 'replayed' in payload && payload.replayed === true, id: null } : null
   }
   const result = accountEventPayloadSchema.safeParse(payload)
-  if (!result.success) return { type: 'resync', payload: { v: 1, changes: [] }, id: field('id')[0] || null }
+  if (!result.success) return type === 'conversation' ? null : { type: 'resync', payload: { v: 1, changes: [] }, id: field('id')[0] || null }
   return { type, payload: result.data, id: field('id')[0] || null }
 }
 

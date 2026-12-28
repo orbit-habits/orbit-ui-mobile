@@ -235,3 +235,101 @@ describe('conversation restoration', () => {
     expect(store.getState()).toMatchObject({ messages: [], conversationId: null, serverConversationId: null, conversationBeforeOrder: null, conversationLoaded: true, conversationBusy: false })
   })
 })
+
+describe('a turn of another device', () => {
+  const textTurns = (from: number, to: number, conversationId = storedConversationId) => makeConversationPage({
+    conversationId, beforeOrder: from > 1 ? from : null,
+    turns: Array.from({ length: to - from + 1 }, (_, index) => {
+      const order = from + index
+      const turnId = `00000000-0000-4000-8000-${String(Math.ceil(order / 2)).padStart(12, '0')}`
+      return order % 2 === 1
+        ? { turnId, order, role: 'user', createdAtUtc: '2026-01-01T00:00:00Z', content: `Question ${order}`, responseJson: null, previewOutcomesJson: '[]', image: null }
+        : { turnId, order, role: 'assistant', createdAtUtc: '2026-01-01T00:00:00Z', content: `Answer ${order}`, responseJson: null, previewOutcomesJson: '[]', image: null }
+    }),
+  })
+  const texts = () => store.getState().messages.map(message => message.content)
+  const subscribed = createConversationHistory({ onModuleLoadError: vi.fn(), getState: store.getState, setState: store.setState,
+    getAccountGeneration: () => generation, read, remove, subscribe: listener => store.subscribe(listener) })
+
+  it('reads the newest page into the open conversation, and the earlier page that the person loaded stays before it', async () => {
+    read.mockResolvedValueOnce(textTurns(3, 4)).mockResolvedValueOnce(textTurns(1, 2))
+    await subscribed.latest(true)
+    await subscribed.earlier()
+    expect(texts()).toEqual(['Question 1', 'Answer 2', 'Question 3', 'Answer 4'])
+    read.mockResolvedValueOnce({ ...textTurns(3, 6), beforeOrder: 3 })
+    expect(await subscribed.sync()).toBe(true)
+    expect(read).toHaveBeenLastCalledWith({})
+    expect(texts()).toEqual(['Question 1', 'Answer 2', 'Question 3', 'Answer 4', 'Question 5', 'Answer 6'])
+    expect(store.getState().conversationBeforeOrder, 'the person already loaded the start of the conversation').toBeNull()
+  })
+
+  it('waits for the reply on its way on this device, then adds the other turns in the order of the server', async () => {
+    read.mockResolvedValueOnce(textTurns(1, 2))
+    await subscribed.latest(true)
+    store.getState().beginReply()
+    store.getState().addMessage({ id: 'local-question', role: 'user', content: 'Question 5', timestamp: new Date() })
+    store.getState().addMessage({ id: 'local-answer', role: 'ai', content: 'Answer', timestamp: new Date() })
+    store.getState().setStreamingMessageId('local-answer')
+    read.mockClear()
+    expect(await subscribed.sync()).toBe(false)
+    store.getState().appendToMessageContent('local-answer', ' 6')
+    expect(read).not.toHaveBeenCalled()
+    expect(texts()).toEqual(['Question 1', 'Answer 2', 'Question 5', 'Answer 6'])
+    read.mockResolvedValueOnce(textTurns(1, 6))
+    store.getState().setStreamingMessageId(null)
+    store.getState().finishReply(true)
+    await vi.waitFor(() => expect(texts()).toEqual(['Question 1', 'Answer 2', 'Question 3', 'Answer 4', 'Question 5', 'Answer 6']))
+    expect(read).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps a message of this device that waits for its reply to begin', async () => {
+    read.mockResolvedValueOnce(textTurns(1, 2))
+    await subscribed.latest(true)
+    store.getState().addMessage({ id: 'local-question', role: 'user', content: 'Question 5', timestamp: new Date() })
+    read.mockClear()
+    expect(await subscribed.sync()).toBe(false)
+    expect(read).not.toHaveBeenCalled()
+    expect(texts()).toEqual(['Question 1', 'Answer 2', 'Question 5'])
+    read.mockResolvedValueOnce(textTurns(1, 4))
+    store.getState().addMessage({ id: 'local-answer', role: 'ai', content: 'Answer 6', timestamp: new Date() })
+    await vi.waitFor(() => expect(texts()).toEqual(['Question 1', 'Answer 2', 'Question 3', 'Answer 4']))
+  })
+
+  it('keeps the proactive line and the summary of the day, and a delete on another device empties the conversation', async () => {
+    read.mockResolvedValueOnce(textTurns(1, 2))
+    await subscribed.latest(true)
+    store.getState().openDailySummary('2026-01-02', 'You logged 3 habits.')
+    read.mockResolvedValueOnce(null)
+    expect(await subscribed.sync()).toBe(true)
+    expect(texts()).toEqual(['You logged 3 habits.'])
+    expect(store.getState()).toMatchObject({ serverConversationId: null, conversationId: null })
+  })
+
+  it('takes the conversation of the other device when this device knew none', async () => {
+    read.mockResolvedValueOnce(null)
+    await subscribed.latest(true)
+    store.getState().ensureConversation('00000000-0000-4000-8000-00000000abcd')
+    read.mockResolvedValueOnce(textTurns(1, 2))
+    await subscribed.sync()
+    expect(texts()).toEqual(['Question 1', 'Answer 2'])
+    expect(store.getState()).toMatchObject({ serverConversationId: storedConversationId, conversationId: storedConversationId })
+  })
+
+  it('reads again after the first load when a turn of another device comes during it', async () => {
+    let finishFirstRead: (page: ConversationPage | null) => void = () => {}
+    read.mockImplementationOnce(() => new Promise(resolve => { finishFirstRead = resolve }))
+    const opening = subscribed.latest(true)
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1))
+    expect(await subscribed.sync()).toBe(false)
+    read.mockResolvedValueOnce(textTurns(1, 2))
+    finishFirstRead(null)
+    await opening
+    await vi.waitFor(() => expect(texts()).toEqual(['Question 1', 'Answer 2']))
+    expect(read).toHaveBeenCalledTimes(2)
+  })
+
+  it('reads nothing before the conversation first loads', async () => {
+    expect(await subscribed.sync()).toBe(false)
+    expect(read).not.toHaveBeenCalled()
+  })
+})

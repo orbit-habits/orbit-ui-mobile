@@ -2,7 +2,7 @@ import { loadModule } from '../utils/load-module'
 import { API } from '../api/endpoints'
 import type { ConversationPage } from '../types/conversation'
 import type { ChatStoreState } from '../stores/chat-store'
-import type { ChatClientContext } from '../types/chat'
+import type { ChatClientContext, ChatMessage } from '../types/chat'
 
 export interface ConversationCursor { conversationId?: string; beforeOrder?: number | string }
 
@@ -20,6 +20,7 @@ interface HistoryAdapter {
   getAccountGeneration: () => number
   read: (cursor: ConversationCursor) => Promise<ConversationPage | null>
   remove: (id: string) => Promise<void>
+  subscribe?: (listener: () => void) => () => void
 }
 
 export interface ConversationHistory {
@@ -28,6 +29,25 @@ export interface ConversationHistory {
   remove: () => Promise<boolean>
   isReady: () => boolean
   prepareSend: () => Promise<boolean>
+  /**
+   * Reads the newest page of a loaded conversation after a turn or a delete on another device. A reply on its way, a read
+   * or a delete on this device goes first, and the read waits until it ends. Earlier pages and the open cards of the
+   * turns that stay keep their place.
+   */
+  sync: () => Promise<boolean>
+}
+
+const isLocalLine = (message: ChatMessage) => Boolean(message.proactiveItem) || message.id.startsWith('daily-summary-')
+
+function mergeNewestPage(current: ChatMessage[], newest: ChatMessage[]): { messages: ChatMessage[]; keepsEarlier: boolean } {
+  const byId = new Map(current.map(message => [message.id, message]))
+  const thread = current.filter(message => !isLocalLine(message))
+  const first = newest[0] ? thread.findIndex(message => message.id === newest[0]!.id) : -1
+  const earlier = first > 0 ? thread.slice(0, first) : []
+  return {
+    messages: [...current.filter(isLocalLine), ...earlier, ...newest.map(message => byId.get(message.id) ?? message)],
+    keepsEarlier: earlier.length > 0,
+  }
 }
 
 export function createConversationHistory(adapter: HistoryAdapter): ConversationHistory {
@@ -95,13 +115,76 @@ export function createConversationHistory(adapter: HistoryAdapter): Conversation
       return true
     })
   }
+  let syncWaits = false
+  let syncRunning = false
+  // WHY: a message of this device stands in the thread before its reply begins, while its send still waits for the first checks. https://github.com/orbit-habits/orbit-tickets/issues/3192
+  const sendOnItsWay = (messages: ChatMessage[]) => {
+    const last = messages.filter(message => !isLocalLine(message)).at(-1)
+    return last?.role === 'user' && !last.id.startsWith('stored-')
+  }
+  const replyOnItsWay = (state: ChatStoreState) => state.replyActive || state.isTyping || state.streamingMessageId !== null || sendOnItsWay(state.messages)
+  let watching = false
+  const watchReplyEnd = () => adapter.subscribe?.(() => {
+    const state = adapter.getState()
+    // WHY: the end of a read changes the state before its job leaves, so the waiting sync starts after it. https://developer.mozilla.org/en-US/docs/Web/API/Window/queueMicrotask
+    if (canResume(state)) queueMicrotask(() => { if (canResume(adapter.getState())) void sync() })
+  })
+  function canResume(state: ChatStoreState) {
+    return syncWaits && !syncRunning && !replyOnItsWay(state) && !state.conversationBusy
+  }
+  async function sync(): Promise<boolean> {
+    if (!watching) { watching = true; watchReplyEnd() }
+    const snapshot = adapter.getState()
+    if (!snapshot.conversationLoaded && !snapshot.conversationBusy) return false
+    if (syncRunning || replyOnItsWay(snapshot) || snapshot.conversationBusy) {
+      syncWaits = true
+      return false
+    }
+    syncWaits = false
+    syncRunning = true
+    try {
+      return await run(async isCurrent => {
+        const { restoreConversationPage } = await loadModule(() => import('./conversation-restore'), adapter.onModuleLoadError)
+        if (!isCurrent()) return false
+        const before = adapter.getState()
+        const page = await adapter.read({})
+        const now = adapter.getState()
+        if (!isCurrent()) return false
+        if (now.messages !== before.messages || replyOnItsWay(now)) {
+          syncWaits = true
+          return false
+        }
+        if (!page) {
+          if (!now.serverConversationId) return false
+          adapter.setState({ messages: now.messages.filter(isLocalLine), conversationId: null, serverConversationId: null,
+            conversationBeforeOrder: null, dismissedOfferKeys: [] })
+          return true
+        }
+        const sameConversation = page.conversationId === now.serverConversationId
+        const merged = mergeNewestPage(sameConversation ? now.messages : now.messages.filter(isLocalLine), restoreConversationPage(page))
+        adapter.setState({
+          conversationId: page.conversationId, serverConversationId: page.conversationId,
+          conversationBeforeOrder: merged.keepsEarlier ? now.conversationBeforeOrder : page.beforeOrder,
+          ...(sameConversation ? {} : { dismissedOfferKeys: [] }),
+          messages: merged.messages,
+        })
+        return true
+      })
+    } catch {
+      // WHY: a failed read leaves the thread as it is, and the next event or the next return to the front reads again. https://github.com/orbit-habits/orbit-tickets/issues/3192
+      return false
+    } finally {
+      syncRunning = false
+      if (canResume(adapter.getState())) void sync()
+    }
+  }
   async function prepareSend(): Promise<boolean> {
     const generation = adapter.getAccountGeneration()
     const snapshot = adapter.getState()
     if (!snapshot.conversationLoaded || snapshot.conversationBusy) await latest()
     return generation === adapter.getAccountGeneration()
   }
-  return { latest, earlier, remove, prepareSend, isReady: () => adapter.getState().conversationLoaded && !adapter.getState().conversationBusy }
+  return { latest, earlier, remove, prepareSend, sync, isReady: () => adapter.getState().conversationLoaded && !adapter.getState().conversationBusy }
 }
 
 export function prepareConversationSend(

@@ -4,15 +4,19 @@ import * as Sentry from '@sentry/nextjs'
 import { useEffect } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import {
-  consumeAccountEventStream, invalidateAccountEvent, invalidateAccountQueriesAtFailure, invalidateAccountQueriesBefore,
+  consumeAccountEventStream, applyAccountEvent, invalidateAccountQueriesAtFailure, invalidateAccountQueriesBefore,
 } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import { useAuthStore } from '@/stores/auth-store'
 import { fetchWithUpgradeGuidance, sessionAwareFetch } from './api-fetch'
+import { reportModuleLoadError } from './report-module-load-error'
 import { getAccountEventOrigin, setAccountEventOrigin } from '@orbit/shared/query'
 
 // WHY: the page starts at its navigation, and its first account read leaves after this module runs: https://developer.mozilla.org/en-US/docs/Web/API/Performance/timeOrigin
 const APP_START = { startedAt: performance.timeOrigin, firstReadAt: Date.now() }
+
+// WHY: the conversation code loads with the first event, so the event connection starts without it. https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/import
+const syncConversation = () => { void import('./conversation-history').then(({ conversationHistory }) => conversationHistory.sync()).catch(reportModuleLoadError) }
 
 interface TicketResponse { ticket: string; apiBase: string }
 
@@ -62,7 +66,7 @@ export function AccountEventConnection(): null {
         onEvent: (event) => {
           if (event.id) lastEventId = event.id
           if (event.type === 'ready') setAccountEventOrigin(event.connectionId)
-          else invalidateAccountEvent(queryClient, event, getAccountEventOrigin())
+          applyAccountEvent(queryClient, event, getAccountEventOrigin(), syncConversation)
         },
       })
       resumed = true

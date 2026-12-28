@@ -64,7 +64,7 @@ export {
 } from './habit-cache'
 
 export {
-  accountChangeQueryKeys, configureAccountQueryDefaults, invalidateAccountEvent, invalidateAccountQueriesAtFailure, invalidateAccountQueriesBefore,
+  accountChangeQueryKeys, applyAccountEvent, configureAccountQueryDefaults, invalidateAccountEvent, invalidateAccountQueriesAtFailure, invalidateAccountQueriesBefore,
 } from './account-events'
 export { consumeAccountEventStream, createAccountEventParser } from './account-event-stream'
 export type { AccountEventAppStart, ParsedAccountEvent } from './account-event-stream'
