@@ -25,27 +25,34 @@ appId: org.useorbit.app
       id: "pending-band"
     timeout: 120000
 - assertVisible: ".*Money.*"
-- scrollUntilVisible:
-    element: "Check the card bill"
-    direction: DOWN
-    speed: 20
-- scrollUntilVisible:
-    element: "Stay as they are|Ficam como estão"
-    direction: DOWN
-    speed: 20
-- scrollUntilVisible:
-    element: "Call the dentist"
-    direction: DOWN
-    speed: 20
-# With the keyboard open, the fixed composer sits around y=45..60%, so swipe inside the upper thread viewport to reach the card actions.
 - waitForAnimationToEnd
+# A slow swipe has no throw, so it never jumps over a row of the card.
+- repeat:
+    times: 10
+    while:
+      notVisible: "Check the card bill"
+    commands:
+      - swipe: { start: "50%, 55%", end: "50%, 40%", duration: 900 }
+- assertVisible: "Check the card bill"
+- repeat:
+    times: 10
+    while:
+      notVisible: "Stay as they are|Ficam como estão"
+    commands:
+      - swipe: { start: "50%, 55%", end: "50%, 40%", duration: 900 }
+- assertVisible: "Stay as they are|Ficam como estão"
+- repeat:
+    times: 10
+    while:
+      notVisible: "Call the dentist"
+    commands:
+      - swipe: { start: "50%, 55%", end: "50%, 40%", duration: 900 }
+- assertVisible: "Call the dentist"
+# The iPhone counts a button behind the composer as visible, so the swipes go to the end of the conversation.
 - repeat:
     times: 4
     commands:
-      - swipe:
-          start: 50%, 38%
-          end: 50%, 16%
-          duration: 200
+      - swipe: { start: "50%, 55%", end: "50%, 30%", duration: 300 }
 - waitForAnimationToEnd
 - tapOn:
     id: "button-primary-sm"
