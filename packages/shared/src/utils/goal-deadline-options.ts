@@ -31,3 +31,12 @@ export const GOAL_DEADLINE_CHOICES: readonly { choice: GoalDeadlineChoice; label
   { choice: 'monthEnd', label: 'goals.flow.deadline.monthEnd' },
   { choice: 'yearEnd', label: 'goals.flow.deadline.yearEnd' },
 ]
+
+/**
+ * The quick option that shows as chosen for a deadline, or null when none saves it. In December the end of the month and the end of the year are one day,
+ * so the option that the person picked wins over the first option with that day.
+ */
+export function chosenGoalDeadlineChoice(deadline: string, picked: GoalDeadlineChoice | null, valueOf: (choice: GoalDeadlineChoice) => string | null): GoalDeadlineChoice | null {
+  if (picked !== null && valueOf(picked) === deadline) return picked
+  return GOAL_DEADLINE_CHOICES.find(({ choice }) => valueOf(choice) === deadline)?.choice ?? null
+}

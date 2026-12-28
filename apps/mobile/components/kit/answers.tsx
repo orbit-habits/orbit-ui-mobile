@@ -18,7 +18,7 @@ function Answer({ option, index, total, on, multiple, large, onPress }: Readonly
     return () => { for (const one of leave) one?.() }
   }, [anchor, row])
   return (
-    <Press ref={place} collapsable={false} accessibilityRole={multiple ? 'checkbox' : 'radio'} accessibilityLabel={[option.label, option.hint].filter(Boolean).join(', ')}
+    <Press ref={place} collapsable={false} testID={`answer-${option.value}`} accessibilityRole={multiple ? 'checkbox' : 'radio'} accessibilityLabel={[option.label, option.hint].filter(Boolean).join(', ')}
       accessibilityState={{ checked: on, disabled: Boolean(option.disabled) }} aria-posinset={index + 1} aria-setsize={total} disabled={option.disabled} onPress={onPress}
       style={[styles.answer, { backgroundColor: on ? tokens.fg1 : tokens.bgElev2 }, option.hint ? styles.withHint : null, large ? styles.large : null, option.disabled ? styles.disabled : null]}>
       {option.swatch ? <View style={[styles.swatch, { backgroundColor: option.swatch }]} /> : null}

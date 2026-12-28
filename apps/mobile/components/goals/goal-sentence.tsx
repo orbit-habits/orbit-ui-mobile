@@ -5,8 +5,8 @@ import { goalHabitsWithNew, type GuidedGoalFlowNavigation } from '@orbit/shared/
 import type { GoalType } from '@orbit/shared/types/goal'
 import { MAX_GOAL_TITLE_LENGTH, MAX_GOAL_UNIT_LENGTH, MAX_HABITS_PER_GOAL } from '@orbit/shared/validation'
 import {
-  buildGoalSentence, getAccountDay, GOAL_DEADLINE_CHOICES, GOAL_SENTENCE_NOTES, GOAL_SENTENCE_PARTS, goalAmountFromStepper, goalAmountShown, goalStepHintFor, isGoalDeadlinePast,
-  parseDatePhrase, resolveGoalDeadlineChoice, toggleSelectedId, type GoalDraftPort, type GoalFlowStep, type GoalStepHint,
+  buildGoalSentence, chosenGoalDeadlineChoice, getAccountDay, GOAL_DEADLINE_CHOICES, GOAL_SENTENCE_NOTES, GOAL_SENTENCE_PARTS, goalAmountFromStepper, goalAmountShown, goalStepHintFor, isGoalDeadlinePast,
+  parseDatePhrase, resolveGoalDeadlineChoice, toggleSelectedId, type GoalDeadlineChoice, type GoalDraftPort, type GoalFlowStep, type GoalStepHint,
 } from '@orbit/shared/utils'
 import { Answers } from '@/components/kit/answers'
 import { ChoiceRow } from '@/components/kit/choice-row'
@@ -46,7 +46,9 @@ export interface GoalSentenceProps {
   notice?: ReactNode
 }
 
-function DeadlineDesk({ draft, advance, note }: Readonly<Pick<GoalSentenceProps, 'draft'> & { advance: () => void; note?: string }>) {
+interface DeadlinePickKeptByTheFlow { picked: GoalDeadlineChoice | null; setPicked: (choice: GoalDeadlineChoice | null) => void }
+
+function DeadlineDesk({ draft, advance, note, pick }: Readonly<Pick<GoalSentenceProps, 'draft'> & { advance: () => void; note?: string; pick: DeadlinePickKeptByTheFlow }>) {
   'use no memo' // WHY: React Compiler would cache this clock read, so a later render would keep the old time. https://react.dev/reference/react-compiler/directives/use-no-memo
   const { t, i18n } = useTranslation()
   const timeZone = useProfile().profile?.timeZone
@@ -54,9 +56,9 @@ function DeadlineDesk({ draft, advance, note }: Readonly<Pick<GoalSentenceProps,
   const [issue, setIssue] = useState<string | undefined>()
   const now = new Date()
   const today = timeZone === undefined ? undefined : getAccountDay(now, timeZone)
-  const valueOf = (choice: (typeof GOAL_DEADLINE_CHOICES)[number]['choice']) => (choice === 'none' ? '' : today === undefined ? null : resolveGoalDeadlineChoice(choice, now, timeZone))
-  const choose = (deadline: string) => { setIssue(undefined); draft.setDeadline(deadline); advance() }
-  const chosen = GOAL_DEADLINE_CHOICES.find(({ choice }) => valueOf(choice) === draft.deadline)?.choice ?? null
+  const valueOf = (choice: GoalDeadlineChoice) => (choice === 'none' ? '' : today === undefined ? null : resolveGoalDeadlineChoice(choice, now, timeZone))
+  const choose = (deadline: string, choice: GoalDeadlineChoice | null = null) => { setIssue(undefined); pick.setPicked(choice); draft.setDeadline(deadline); advance() }
+  const chosen = chosenGoalDeadlineChoice(draft.deadline, pick.picked, valueOf)
   const submitWords = () => {
     if (words.trim().length === 0) { advance(); return }
     if (today === undefined) return
@@ -67,7 +69,7 @@ function DeadlineDesk({ draft, advance, note }: Readonly<Pick<GoalSentenceProps,
   }
   return (
     <Desk note={note} ways={<PillButton onPress={submitWords}>{t('habits.flow.continue')}</PillButton>}>
-      <Answers label={t('goals.form.deadlineQuestion')} value={chosen} oneLine options={GOAL_DEADLINE_CHOICES.map(({ choice, label }) => ({ value: choice, label: t(label), disabled: valueOf(choice) === null }))} onChange={(choice) => { const value = valueOf(choice); if (value !== null) choose(value) }} />
+      <Answers label={t('goals.form.deadlineQuestion')} value={chosen} oneLine options={GOAL_DEADLINE_CHOICES.map(({ choice, label }) => ({ value: choice, label: t(label), disabled: valueOf(choice) === null }))} onChange={(choice) => { const value = valueOf(choice); if (value !== null) choose(value, choice) }} />
       <Input label={t('habits.flow.when.freeLabel')} placeholder={t('goals.form.deadlineWordsPlaceholder')} name="goal-deadline-words" value={words} error={issue} onChange={(value) => { setIssue(undefined); setWords(value) }} onSubmit={submitWords} />
       <DateField label={t('habits.flow.when.calendar')} value={draft.deadline} minDate={today} onChange={(date) => { if (date) choose(date) }} />
     </Desk>
@@ -151,6 +153,7 @@ function SentenceText({ props, step, word }: Readonly<{ props: GoalSentenceProps
 export function GoalSentence(props: Readonly<GoalSentenceProps>) {
   const { t } = useTranslation()
   const { mode, flow, save, requestClose } = props
+  const [picked, setPicked] = useState<GoalDeadlineChoice | null>(null)
   const step = flow.current.step
   const returning = flow.current.trail.length > 0
   const word = (id: GoalFlowStep, text: string, end?: string, disabled = false) => (
@@ -165,7 +168,7 @@ export function GoalSentence(props: Readonly<GoalSentenceProps>) {
   const note = GOAL_SENTENCE_NOTES[step] ? t(GOAL_SENTENCE_NOTES[step] ?? '') : undefined
   const saving = <Desk ways={<PillButton loading={save.loading} onPress={save.onPress}>{save.label}</PillButton>}>{props.notice}{save.error ? <ErrorText>{save.error}</ErrorText> : null}</Desk>
   const answers = <Desk note={note} ways={next}><StepDesk step={step} props={props} /></Desk>
-  const byStep: Partial<Record<GoalFlowStep, ReactNode>> = { deadline: <DeadlineDesk draft={props.draft} advance={flow.advance} note={note} />, summary: saving }
+  const byStep: Partial<Record<GoalFlowStep, ReactNode>> = { deadline: <DeadlineDesk draft={props.draft} advance={flow.advance} note={note} pick={{ picked, setPicked }} />, summary: saving }
   const desk = byStep[step] ?? answers
   return <SentenceScreen top={top} scene={step === 'summary' ? READY_SCENES[mode] : SENTENCE_SCENE} sentence={sentence} desk={desk} />
 }
