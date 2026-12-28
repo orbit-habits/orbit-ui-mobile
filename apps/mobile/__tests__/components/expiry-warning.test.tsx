@@ -399,7 +399,7 @@ describe('ExpiryWarning', () => {
 
     expect(renderedText(instance)).toContain(i18n.t('auth.sessionRefreshFailed'))
     expect(action(instance, i18n.t('auth.refresh')).props.accessibilityLabel).toBe(i18n.t('auth.refresh'))
-    expect(renderedText(instance)).not.toContain(i18n.t('auth.login'))
+    expect(renderedText(instance)).not.toContain(i18n.t('auth.signIn'))
 
     await TestRenderer.act(async () => {
       await (action(instance, i18n.t('auth.refresh')).props.onPress as () => Promise<void>)()
@@ -417,7 +417,7 @@ describe('ExpiryWarning', () => {
     const instance = await renderExpiredWarning()
 
     expect(action(instance, i18n.t('auth.refresh')).props.accessibilityLabel).toBe(i18n.t('auth.refresh'))
-    expect(renderedText(instance)).not.toContain(i18n.t('auth.login'))
+    expect(renderedText(instance)).not.toContain(i18n.t('auth.signIn'))
 
     await TestRenderer.act(async () => {
       await (action(instance, i18n.t('auth.refresh')).props.onPress as () => Promise<void>)()
@@ -461,7 +461,7 @@ describe('ExpiryWarning', () => {
 
     expect(renderedText(instance)).toContain(i18n.t('auth.sessionRefreshFailed'))
     expect(action(instance, i18n.t('auth.refresh')).props.accessibilityLabel).toBe(i18n.t('auth.refresh'))
-    expect(renderedText(instance)).not.toContain(i18n.t('auth.login'))
+    expect(renderedText(instance)).not.toContain(i18n.t('auth.signIn'))
     expect(mocks.clearSessionAndResetAuth).not.toHaveBeenCalled()
     expect(mocks.authState.isAuthenticated).toBe(true)
   })

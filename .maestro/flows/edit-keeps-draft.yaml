@@ -1,0 +1,125 @@
+# Ticket 3162: the edit of a habit, the progress of a goal and the name keep the words that the person typed after the system closes the app, and shows them with "Your draft is back."
+appId: org.useorbit.app
+---
+- runScript:
+    file: parts/seed-edit-habit.js
+    env:
+      TITLE: Read pages
+      GOAL: Run 100 km
+- runFlow: parts/sign-in.yaml
+- openLink: orbit://habits/${output.habitId}
+- extendedWaitUntil:
+    visible: "Edit habit|Editar hábito"
+    timeout: 60000
+- tapOn: "Edit habit|Editar hábito"
+- extendedWaitUntil:
+    visible: "Save|Salvar"
+    timeout: 30000
+- tapOn: ".*read pages.*"
+- extendedWaitUntil:
+    visible:
+      id: "input-control"
+    timeout: 15000
+- tapOn:
+    id: "input-control"
+- eraseText: 30
+- inputText: Read pages before bed
+- assertVisible: "Read pages before bed"
+# The system ends the app process while the edit is open.
+- stopApp
+- runScript:
+    file: parts/dev-client-link.js
+- retry:
+    maxRetries: 2
+    commands:
+      - openLink: ${output.link}
+      - extendedWaitUntil:
+          visible:
+            id: "fab"
+          timeout: 120000
+- openLink: orbit://habits/${output.habitId}
+- extendedWaitUntil:
+    visible: "Edit habit|Editar hábito"
+    timeout: 60000
+- tapOn: "Edit habit|Editar hábito"
+- extendedWaitUntil:
+    visible: "Your draft is back.|Seu rascunho voltou."
+    timeout: 30000
+- assertVisible: ".*read pages before bed.*"
+- takeScreenshot: edit-keeps-draft
+# Discard empties the draft and shows the stored title.
+- tapOn: "Discard|Descartar"
+- extendedWaitUntil:
+    notVisible: "Your draft is back.|Seu rascunho voltou."
+    timeout: 15000
+- assertNotVisible: ".*before bed.*"
+# With no change left, the edit closes with no question.
+- runFlow: parts/go-back.yaml
+# The progress of a goal keeps the typed number after the system closes the app.
+- openLink: orbit://progress/goals/${output.goalId}
+- extendedWaitUntil:
+    visible: "Update progress|Atualizar progresso"
+    timeout: 60000
+- tapOn: "Update progress|Atualizar progresso"
+- extendedWaitUntil:
+    visible: "Save|Salvar"
+    timeout: 30000
+- tapOn:
+    id: "input-control"
+    index: 0
+- eraseText: 10
+- inputText: "12"
+- stopApp
+- retry:
+    maxRetries: 2
+    commands:
+      - openLink: ${output.link}
+      - extendedWaitUntil:
+          visible:
+            id: "fab"
+          timeout: 120000
+- openLink: orbit://progress/goals/${output.goalId}
+- extendedWaitUntil:
+    visible: "Update progress|Atualizar progresso"
+    timeout: 60000
+- tapOn: "Update progress|Atualizar progresso"
+- extendedWaitUntil:
+    visible: "Your draft is back.|Seu rascunho voltou."
+    timeout: 30000
+- assertVisible: "12"
+- tapOn: "Discard|Descartar"
+- extendedWaitUntil:
+    notVisible: "Your draft is back.|Seu rascunho voltou."
+    timeout: 15000
+- runFlow: parts/go-back.yaml
+# The name keeps the typed name after the system closes the app.
+- openLink: orbit://profile/account
+- extendedWaitUntil:
+    visible: ".*Edit name.*|.*Editar nome.*"
+    timeout: 60000
+- tapOn: ".*Edit name.*|.*Editar nome.*"
+- extendedWaitUntil:
+    visible: "Save|Salvar"
+    timeout: 30000
+- tapOn:
+    id: "input-control"
+- eraseText: 40
+- inputText: Ana Clara
+- stopApp
+- retry:
+    maxRetries: 2
+    commands:
+      - openLink: ${output.link}
+      - extendedWaitUntil:
+          visible:
+            id: "fab"
+          timeout: 120000
+- openLink: orbit://profile/account
+- extendedWaitUntil:
+    visible: ".*Edit name.*|.*Editar nome.*"
+    timeout: 60000
+- tapOn: ".*Edit name.*|.*Editar nome.*"
+- extendedWaitUntil:
+    visible: "Your draft is back.|Seu rascunho voltou."
+    timeout: 30000
+- assertVisible: "Ana Clara"

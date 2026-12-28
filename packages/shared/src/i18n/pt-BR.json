@@ -135,6 +135,7 @@
     "dismiss": "Fechar",
     "confirm": "Confirmar",
     "discard": "Descartar",
+    "draftBack": "Seu rascunho voltou.",
     "keepEditing": "Continuar editando",
     "discardChangesAction": "Descartar alterações",
     "seeMore": "Ver mais",
@@ -491,7 +492,6 @@
     "sessionSignedOut": "Você saiu da conta. Entre para continuar de onde parou.",
     "sessionRefreshFailed": "Não consegui atualizar sua sessão. Tente novamente.",
     "refresh": "Atualizar",
-    "login": "Entrar",
     "legalConsent": "Ao continuar, você concorda com os <terms>Termos</terms> e a <privacy>Política de privacidade</privacy>",
     "errors": {
       "invalidEmail": "Use um e-mail completo, como nome@exemplo.com",

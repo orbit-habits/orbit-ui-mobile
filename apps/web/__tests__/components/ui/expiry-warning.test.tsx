@@ -25,6 +25,7 @@ vi.mock('@/stores/auth-store', () => ({
     },
     logout: mockLogout,
   }),
+  getHeldAccountId: () => 'account-1',
 }))
 
 import { ExpiryWarning } from '@/components/ui/expiry-warning'
@@ -42,12 +43,13 @@ describe('ExpiryWarning', () => {
     expect(replace).not.toHaveBeenCalled()
   })
 
-  it('routes a confirmed ended session to sign in once across repeated renders', () => {
+  it('keeps a confirmed ended session on the same page until the person presses sign in', () => {
     mockSessionRefreshFailed = true
     const mounted = render(<StrictMode><ExpiryWarning /></StrictMode>)
     mounted.rerender(<StrictMode><ExpiryWarning /></StrictMode>)
 
-    expect(replace).toHaveBeenCalledExactlyOnceWith('/login')
+    expect(screen.getByText('auth.sessionSignedOut')).toBeInTheDocument()
+    expect(replace).not.toHaveBeenCalled()
     expect(mockLogout).not.toHaveBeenCalled()
   })
 
@@ -61,14 +63,14 @@ describe('ExpiryWarning', () => {
   it('offers sign in after refresh fails and never offers refresh', () => {
     mockSessionRefreshFailed = true
     render(<ExpiryWarning />)
-    expect(screen.getByText('auth.login')).toBeInTheDocument()
+    expect(screen.getByText('auth.signIn')).toBeInTheDocument()
     expect(screen.queryByText('auth.refresh')).not.toBeInTheDocument()
   })
 
   it('uses the shared small ghost pill for recovery', () => {
     mockSessionRefreshFailed = true
     render(<ExpiryWarning />)
-    const action = screen.getByRole('button', { name: 'auth.login' })
+    const action = screen.getByRole('button', { name: 'auth.signIn' })
     expect(action).toHaveAttribute('data-size', 'sm')
     expect(action).toHaveAttribute('data-variant', 'ghost')
   })
@@ -77,7 +79,7 @@ describe('ExpiryWarning', () => {
     mockSessionRefreshFailed = true
     render(<ExpiryWarning />)
     expect(screen.getByText('auth.sessionSignedOut')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'auth.login' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'auth.signIn' })).toBeInTheDocument()
     expect(document.querySelectorAll('[data-orbit-face="rig"][data-orbit-state="parado"]')).toHaveLength(1)
     expect(document.querySelector('[data-orbit-state="feliz"]')).toBeNull()
   })
@@ -93,18 +95,18 @@ describe('ExpiryWarning', () => {
     }
   })
 
-  it('signs the person out and routes to sign in from the action', () => {
+  it('signs the person out and returns to the same page after the sign-in', () => {
     mockSessionRefreshFailed = true
+    globalThis.history.replaceState(null, '', '/habits/habit-1?date=2026-12-28')
     render(<ExpiryWarning />)
-    expect(replace).toHaveBeenCalledExactlyOnceWith('/login')
-    fireEvent.click(screen.getByRole('button', { name: 'auth.login' }))
-    expect(mockLogout).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', { name: 'auth.signIn' }))
+    expect(mockLogout).toHaveBeenCalledExactlyOnceWith({ returnUrl: '/habits/habit-1?date=2026-12-28' })
   })
 
   it('navigates through logout when sign in is clicked', () => {
     mockSessionRefreshFailed = true
     render(<ExpiryWarning />)
-    fireEvent.click(screen.getByText('auth.login'))
+    fireEvent.click(screen.getByText('auth.signIn'))
     expect(mockLogout).toHaveBeenCalled()
   })
 })

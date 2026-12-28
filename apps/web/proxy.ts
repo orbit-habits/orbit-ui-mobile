@@ -69,6 +69,15 @@ function redirectAndroidAppCallback(request: NextRequest): NextResponse | null {
   })
 }
 
+function buildSignInRedirect(request: NextRequest, pathname: string): URL {
+  const url = new URL('/login', process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000')
+  if (pathname.startsWith('/') && !pathname.startsWith('//')) {
+    url.searchParams.set('returnUrl', pathname + request.nextUrl.search)
+  }
+  if (request.cookies.has(AUTH_COOKIE) || request.cookies.has(REFRESH_COOKIE)) url.searchParams.set('signedOut', '1')
+  return url
+}
+
 async function resolveProxySession(request: NextRequest): Promise<{
   token: string | null
   refreshedTokens: SessionTokens | null
@@ -250,11 +259,7 @@ export async function proxy(request: NextRequest) {
   if (accountId) requestHeaders.set(ACCOUNT_ID_HEADER, accountId)
 
   if (!session.token && !isPublic) {
-    const url = new URL('/login', process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000')
-    if (pathname.startsWith('/') && !pathname.startsWith('//')) {
-      url.searchParams.set('returnUrl', pathname + request.nextUrl.search)
-    }
-    return secureResponse(NextResponse.redirect(url), contentSecurityPolicy)
+    return secureResponse(NextResponse.redirect(buildSignInRedirect(request, pathname)), contentSecurityPolicy)
   }
 
   if (session.token && pathname === '/login' && request.nextUrl.searchParams.get('googleError') !== '1') {

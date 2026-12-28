@@ -116,7 +116,7 @@ beforeEach(async () => {
       verificationSignal = options?.signal
       return pending
     }
-    if (input === '/api/auth/session') return Promise.resolve(sessionAccepted
+    if (typeof input === 'string' && input.startsWith('/api/auth/session')) return Promise.resolve(sessionAccepted
       ? Response.json({ expiresAt: Date.now() + 3600000, userId: success.userId, refreshFailed: false })
       : Response.json({ expiresAt: null, userId: null, refreshFailed: true }, { status: 401 }))
     if (input === '/api/auth/send-code') return Promise.resolve(new Response(null, { status: 204 }))

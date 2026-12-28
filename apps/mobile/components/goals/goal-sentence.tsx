@@ -42,6 +42,8 @@ export interface GoalSentenceProps {
   habits?: { ids: string[]; names: string[]; onChange: (ids: string[]) => void; editable: boolean }
   save: { label: string; onPress: () => void; loading: boolean; error?: string }
   requestClose: () => void
+  /** A line above the save of the summary, such as the draft that came back. */
+  notice?: ReactNode
 }
 
 function DeadlineDesk({ draft, advance, note }: Readonly<Pick<GoalSentenceProps, 'draft'> & { advance: () => void; note?: string }>) {
@@ -161,7 +163,7 @@ export function GoalSentence(props: Readonly<GoalSentenceProps>) {
   const sentence = <SentenceText props={props} step={step} word={word} />
   const next = step === 'what' || step === 'amount' || step === 'habits' ? <PillButton onPress={() => (step === 'habits' ? flow.advance() : props.submit(step))}>{t('habits.flow.continue')}</PillButton> : undefined
   const note = GOAL_SENTENCE_NOTES[step] ? t(GOAL_SENTENCE_NOTES[step] ?? '') : undefined
-  const saving = <Desk ways={<PillButton loading={save.loading} onPress={save.onPress}>{save.label}</PillButton>}>{save.error ? <ErrorText>{save.error}</ErrorText> : null}</Desk>
+  const saving = <Desk ways={<PillButton loading={save.loading} onPress={save.onPress}>{save.label}</PillButton>}>{props.notice}{save.error ? <ErrorText>{save.error}</ErrorText> : null}</Desk>
   const answers = <Desk note={note} ways={next}><StepDesk step={step} props={props} /></Desk>
   const byStep: Partial<Record<GoalFlowStep, ReactNode>> = { deadline: <DeadlineDesk draft={props.draft} advance={flow.advance} note={note} />, summary: saving }
   const desk = byStep[step] ?? answers

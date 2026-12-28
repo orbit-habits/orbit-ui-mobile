@@ -18,6 +18,11 @@ import { useAccountScopedMutation } from '@/hooks/use-account-scoped-mutation'
 import { useProfile } from '@/hooks/use-profile'
 import { updateName } from '@/lib/actions/profile'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
+import { DraftBackLine } from '@/components/ui/draft-back-line'
+import { isSignedOutFailure } from '@/lib/client-action'
+import { useEditDraft } from '@/lib/edit-draft'
+import { useHeldAccountId } from '@/stores/auth-store'
+import { useEffect, useRef } from 'react'
 
 const useEditNameController = createUseEditNameController({
   useEditState: useAccountScopedState,
@@ -32,13 +37,26 @@ interface EditNameScreenProps {
 export function EditNameScreen({ open, onOpenChange }: Readonly<EditNameScreenProps>) {
   const t = useTranslations()
   const { profile, patchProfile, invalidate } = useProfile()
+  const accountId = useHeldAccountId()
+  const forget = useRef(() => {})
   const controller = useEditNameController({
     open,
     profile,
     patchProfile,
     onClose: () => onOpenChange(false),
     t,
+    onForget: () => forget.current(),
+    isSignedOutFailure,
   })
+  const kept = useEditDraft({
+    accountId,
+    flow: 'profile-name',
+    entityId: open ? accountId : null,
+    stored: open && profile ? { name: controller.initialName } : null,
+    current: { name: controller.name },
+    restore: (fields) => { if (fields.name !== undefined) controller.handleNameChange(fields.name) },
+  })
+  useEffect(() => { forget.current = kept.forget })
 
   const mutation = useAccountScopedMutation<void, Error, string, { previous: string | undefined }>({
     mutationFn: (nextName, intendedAccountId) => updateName({ name: nextName }, intendedAccountId),
@@ -68,6 +86,7 @@ export function EditNameScreen({ open, onOpenChange }: Readonly<EditNameScreenPr
                 </>
               )}
             >
+              {kept.restored ? <DraftBackLine onDiscard={() => { kept.discard(); controller.handleNameChange(controller.initialName) }} /> : null}
               <Input label={t('profile.editName.label')} hideLabel value={controller.name} onChange={controller.handleNameChange} autoComplete="name" autoFocus onSubmit={handleSave} />
               {profile?.email ? <PersonalText expanded translate="no" size="sm" tone="fg2">{profile.email}</PersonalText> : null}
               {controller.error ? <ErrorText>{controller.error}</ErrorText> : null}

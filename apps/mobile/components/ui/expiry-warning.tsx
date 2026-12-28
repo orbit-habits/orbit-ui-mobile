@@ -203,7 +203,7 @@ export function ExpiryWarning() {
             t('auth.sessionExpiring', { minutes: minutesLeft ?? 0 })
           )}
         </Text>
-        {isTerminal ? <PillButton variant="ghost" onClick={() => void handleAction()}>{t('auth.login')}</PillButton> : <IconButton label={t('auth.refresh')} onClick={() => void handleAction()} disabled={isRefreshing} loading={isRefreshing}><RefreshCw size={20} accessible={false} /></IconButton>}
+        {isTerminal ? <PillButton variant="ghost" onClick={() => void handleAction()}>{t('auth.signIn')}</PillButton> : <IconButton label={t('auth.refresh')} onClick={() => void handleAction()} disabled={isRefreshing} loading={isRefreshing}><RefreshCw size={20} accessible={false} /></IconButton>}
       </View>
     </View>
   )

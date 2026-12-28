@@ -43,6 +43,9 @@ async function ensureKeyLoaded(key: string): Promise<void> {
   }
 }
 
+/** The storage of the edit drafts: the same memory copy of AsyncStorage, which reads a key from disk before the first read. */
+export const mobileEditDraftStorage = { ...mobileMemoryStorage, load: ensureKeyLoaded }
+
 export async function preloadCreationDrafts(accountId: string | null): Promise<void> {
   if (!accountId) return
   await Promise.all([

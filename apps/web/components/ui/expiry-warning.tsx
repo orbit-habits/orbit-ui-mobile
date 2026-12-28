@@ -1,34 +1,34 @@
 'use client'
 
-import { useCallback, useEffect, useRef } from 'react'
-import { useRouter } from 'next/navigation'
+import { useCallback } from 'react'
+import { createPortal } from 'react-dom'
+import { useSessionNoticeTarget } from '@/components/ui/session-notice-host'
 import { useTranslations } from 'next-intl'
 import { useShallow } from 'zustand/react/shallow'
-import { useAuthStore } from '@/stores/auth-store'
+import { getHeldAccountId, useAuthStore } from '@/stores/auth-store'
+import { rememberDraftScreenForSignIn } from '@/lib/edit-draft'
 import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { PillButton } from '@/components/ui/pill-button'
 
+/**
+ * The notice of an ended session. It stays until the person presses Sign in, so the reason is read,
+ * and the sign-in opens the same screen again with its draft.
+ */
 export function ExpiryWarning() {
-  const t = useTranslations()
+  const target = useSessionNoticeTarget()
   const { sessionRefreshFailed, logout } = useAuthStore(useShallow((state) => ({ sessionRefreshFailed: state.sessionRefreshFailed, logout: state.logout })))
-  const router = useRouter()
-  const routedToSignIn = useRef(false)
-
-  useEffect(() => {
-    if (!sessionRefreshFailed) {
-      routedToSignIn.current = false
-      return
-    }
-    if (routedToSignIn.current) return
-    routedToSignIn.current = true
-    router.replace('/login')
-  }, [router, sessionRefreshFailed])
 
   const handleSignIn = useCallback(() => {
-    void logout()
+    void logout({ returnUrl: rememberDraftScreenForSignIn(getHeldAccountId()) })
   }, [logout])
 
   if (!sessionRefreshFailed) return null
+  const notice = <SignedOutNotice onSignIn={handleSignIn} />
+  return target ? createPortal(notice, target) : notice
+}
+
+function SignedOutNotice({ onSignIn }: Readonly<{ onSignIn: () => void }>) {
+  const t = useTranslations()
 
   return (
     <div
@@ -64,8 +64,8 @@ export function ExpiryWarning() {
             {t('auth.sessionSignedOut')}
           </span>
         </span>
-        <PillButton variant="ghost" size="sm" onClick={handleSignIn}>
-          {t('auth.login')}
+        <PillButton variant="ghost" size="sm" onClick={onSignIn}>
+          {t('auth.signIn')}
         </PillButton>
       </div>
     </div>

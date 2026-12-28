@@ -29,17 +29,23 @@ import { useUpdateHabit } from '@/hooks/use-update-habit'
 import { useHabitDetail } from '@/hooks/use-habit-queries'
 import { useAccountGeneration } from '@/hooks/use-session-reset'
 import { getAccountGeneration } from '@/lib/session-epoch'
+import { useEditDraft } from '@/lib/edit-draft'
+import { isSignedOutFailure } from '@/lib/client-action'
+import { useHeldAccountId } from '@/stores/auth-store'
+import { DraftBackLine } from '@/components/ui/draft-back-line'
 import {
   applyHabitFormMode, applyHabitEmojiSuggestion, buildHabitFormPatchFromSuggestion, buildUpdateHabitRequest, EMPTY_HABIT_FORM_PROPOSAL,
   coalesceFormText, createHabitFormSuggestionRevision, extractBackendErrorCode, extractBackendStatus,
   getFriendlyErrorMessage, getHabitDisplayStartDate, describeEditDetailsError, resolveEditDetails, createHabitSetupApplication,
   type HabitFlowStepKey, type HabitPhraseFormOwnership,
+  buildHabitEditDraftValues, buildStoredHabitEditValues, restoreHabitEditDraft, type HabitEditDraftValues,
 } from '@orbit/shared/utils'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import { MAX_GOALS_PER_HABIT } from '@orbit/shared/validation'
 import { createSuggestionRequestCoordinator, createUseEditHabitSessionSync, createUseTrackedEditTagSelection, useHabitGoalSelection, type SubmitOutcome } from '@orbit/shared/hooks'
 
 import type { HabitSuggestionDraft } from '@orbit/shared/types'
+import type { HabitFormData } from '@orbit/shared/validation'
 
 const useEditHabitSessionSync = createUseEditHabitSessionSync({ useRef, useEffect, useLayoutEffect })
 const useTrackedEditTagSelection = createUseTrackedEditTagSelection({ useMemo })
@@ -77,9 +83,11 @@ function hasEditHabitChanges(
 
 export function EditHabitModal(props: Readonly<EditHabitModalProps>) {
   const generation = useAccountGeneration()
+  const [discardRound, setDiscardRound] = useState(0)
   if (!props.open) return null
-  return <EditHabitDraft key={`${generation}:${props.habit?.id}`} {...props} />
+  return <EditHabitDraft key={`${generation}:${props.habit?.id}:${discardRound}`} {...props} onDraftDiscarded={() => setDiscardRound((round) => round + 1)} />
 }
+
 
 function EditHabitDraft({
   open,
@@ -90,7 +98,8 @@ function EditHabitDraft({
   relationshipFieldsLoaded = true,
   lockedGeneral = null,
   startStep,
-}: Readonly<EditHabitModalProps>) {
+  onDraftDiscarded,
+}: Readonly<EditHabitModalProps & { onDraftDiscarded: () => void }>) {
   const t = useTranslations()
   const allowanceText = useAiAllowanceCopy()
   const translate = allowanceText
@@ -162,9 +171,29 @@ function EditHabitDraft({
 
   const { closeSheet } = useSheetHost()
   const pendingNavigation = useRef<(() => void) | null>(null)
+  const accountId = useHeldAccountId()
+  const [storedForm, setStoredForm] = useState<HabitFormData | null>(null)
+  const storedReady = Boolean(habitDetail) && relationshipFieldsLoaded && !initialSuggestion
+  const draft = useEditDraft<HabitEditDraftValues>({
+    accountId,
+    flow: 'habit-edit',
+    entityId: sessionHabitId,
+    returnPath: sessionHabitId ? `/habits/${sessionHabitId}` : undefined,
+    stored: storedReady ? buildStoredHabitEditValues(storedForm, { slipAlertEnabled: formHelpers.form.formState.defaultValues?.slipAlertEnabled, tagIdsJson: initialTagIds, goalIdsJson: initialGoalIds, reminderTimesJson: initialReminderTimes }) : null,
+    current: buildHabitEditDraftValues(formHelpers.form.watch() as HabitFormData, { tagIds: tags.selectedTagIds, goalIds: selectedGoalIds, reminderTimes, pendingChecklistItem, newTagName: tags.newTagName }),
+    restore: (fields) => restoreHabitEditDraft(fields, {
+      setFormValue: (name, value) => formHelpers.form.setValue(name, value as never, { shouldDirty: true }),
+      touched: relationshipFieldsTouchedRef.current,
+      replaceTags: tags.replaceSelectedTags,
+      setGoalIds: setSelectedGoalIds,
+      setReminderTimes,
+      setPendingChecklistItem,
+      setNewTagName: tags.setNewTagName,
+    }),
+  })
   const dismissGuard = useDismissGuard({
     isDirty: fieldsDirty || parent.dirty || uncertain,
-    onDismiss: () => closeSheet(() => { onOpenChange(false); pendingNavigation.current?.() }),
+    onDismiss: () => { draft.forget(); closeSheet(() => { onOpenChange(false); pendingNavigation.current?.() }) },
   })
   useHabitEditNavigationGuard((action) => {
     if (isSubmitting()) return
@@ -231,7 +260,7 @@ function EditHabitDraft({
     resetModeDrafts: formHelpers.resetModeDrafts,
     resetForm: (values) => formHelpers.form.reset(values),
     resetSlipAlertField: (defaultValue) => formHelpers.form.resetField('slipAlertEnabled', { defaultValue }),
-    applyMode: (mode) => applyHabitFormMode(mode, formHelpers),
+    applyMode: (mode) => { applyHabitFormMode(mode, formHelpers); setStoredForm(formHelpers.form.getValues() as HabitFormData) },
     setOriginalEndDate,
     setReminderTimes,
     setSelectedGoalIds,
@@ -269,6 +298,7 @@ function EditHabitDraft({
     try {
       await updateHabit.mutateAsync({ habitId: habit.id, data: request })
       if (!isCurrent()) return 'stay'
+      draft.forget()
       setUncertain(false)
       captureGuidedFlowCompleted('habit_edit', completion?.stepCount ?? 1, completion?.usedAiRead ?? false)
       setSaved(true)
@@ -276,6 +306,7 @@ function EditHabitDraft({
     } catch (error: unknown) {
       if (!isCurrent()) return 'stay'
       if (formHelpers.reportBackendErrors(error)) return 'stay'
+      if (isSignedOutFailure(error)) { setSaveError(null); return 'stay' }
       const status = extractBackendStatus(error)
       const unknownOutcome = status === undefined || status >= 500 || status === 408
       setUncertain((previous) => previous || unknownOutcome)
@@ -392,7 +423,7 @@ function EditHabitDraft({
           detailsLoading={details.loading}
           detailsError={detailsFailure}
           saveError={saveError}
-          notice={isOnline ? null : <div role="status"><OfflineRefusal icon="edit" title={t('offline.edit.title')} reason={t('offline.edit.reason')} /></div>}
+          notice={isOnline ? (draft.restored ? <DraftBackLine onDiscard={() => { draft.discard(); onDraftDiscarded() }} /> : null) : <div role="status"><OfflineRefusal icon="edit" title={t('offline.edit.title')} reason={t('offline.edit.reason')} /></div>}
           createLabel={t('common.save')}
           onSubmit={(completion) => { if (habit && isOnline && !details.blocked) void runSubmission((startRequest) => submitSave(startRequest, completion)) }}
           onClose={() => { if (!isSubmitting()) dismissGuard.requestDismiss() }}

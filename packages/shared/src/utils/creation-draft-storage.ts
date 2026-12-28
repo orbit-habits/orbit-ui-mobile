@@ -117,7 +117,8 @@ export function serializeCreationDraft<Draft>(draft: Draft, now = Date.now()): s
   return JSON.stringify(envelope)
 }
 
-function readEnvelope(raw: string | null, now: number): { status: 'ok'; draft: Record<string, unknown> } | { status: 'empty' | 'expired' | 'invalid' } {
+/** Reads the stored envelope that every device draft shares: its version, its age and its record. */
+export function readDraftEnvelope(raw: string | null, now: number): { status: 'ok'; draft: Record<string, unknown> } | { status: 'empty' | 'expired' | 'invalid' } {
   if (raw === null) return { status: 'empty' }
   let parsed: unknown
   try {
@@ -198,7 +199,7 @@ export function parseHabitCreationDraft(
   raw: string | null,
   options: { today: string; now?: number },
 ): ParsedCreationDraft<HabitCreationDraft> {
-  const envelope = readEnvelope(raw, options.now ?? Date.now())
+  const envelope = readDraftEnvelope(raw, options.now ?? Date.now())
   if (envelope.status !== 'ok') return { status: envelope.status }
 
   const record = envelope.draft
@@ -231,7 +232,7 @@ export function parseGoalCreationDraft(
   raw: string | null,
   options: { today: string; now?: number },
 ): ParsedCreationDraft<GoalCreationDraft> {
-  const envelope = readEnvelope(raw, options.now ?? Date.now())
+  const envelope = readDraftEnvelope(raw, options.now ?? Date.now())
   if (envelope.status !== 'ok') return { status: envelope.status }
 
   const record = envelope.draft

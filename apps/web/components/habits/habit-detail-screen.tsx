@@ -19,6 +19,8 @@ import { PersonalText } from '@/components/ui/personal-text'
 import { INTERACTION_FILL_CLEARANCE, SPACING } from '@orbit/shared/theme'
 import { ActionRow } from '@/components/ui/action-row'
 
+import { takeDraftResume } from '@/lib/edit-draft'
+import { useHeldAccountId } from '@/stores/auth-store'
 import { createContext, useCallback, useId, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import { useRouter } from 'next/navigation'
@@ -724,6 +726,11 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
   }, [cachedHabitsQuery.data, detailQuery.data, habitId, dateStr, habitsQuery.data, parentId])
   useDocumentTitle(detailQuery.isLoading ? t('habits.detail.screenTitle') : habit?.title ?? t('habits.detail.screenTitle'), habitId)
   const askOrbit = useHabitAsk(habit ?? ({ id: habitId, title: '' } as NormalizedHabit))
+  const heldAccountId = useHeldAccountId()
+  const hasHabit = habit !== null
+  useEffect(() => {
+    if (hasHabit && takeDraftResume('habit-edit', habitId, heldAccountId)) { setEditStep(null); setEditOpen(true) }
+  }, [hasHabit, habitId, heldAccountId, setEditOpen, setEditStep])
   const relationshipControlsAvailable = detailQuery.data ? hasAuthoritativeHabitRelationshipState(detailQuery.data, cachedHabitsQuery.data?.habitsById.get(habitId), habitsQuery.data?.habitsById.get(habitId)) : false
   const logs = logsQuery.data ?? []
   const logsKnown = logsQuery.data !== undefined

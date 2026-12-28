@@ -100,7 +100,7 @@ describe('web config and flags', () => {
     const { useAuthStore } = await import('@/stores/auth-store')
     const { useAppToastStore } = await import('@/stores/app-toast-store')
     const showError = vi.spyOn(useAppToastStore.getState(), 'showError')
-    const upstream = vi.fn(async (input: RequestInfo | URL) => input === '/api/auth/session'
+    const upstream = vi.fn(async (input: RequestInfo | URL) => typeof input === 'string' && input.startsWith('/api/auth/session')
       ? Response.json({ expiresAt: null, userId: null, refreshFailed: true }, { status: 401 })
       : new Response(null, { status: 401, headers: { 'x-orbit-session-refresh': 'failed' } }))
     mocks.fetch.mockImplementation(actual.sessionAwareFetch)
@@ -113,9 +113,10 @@ describe('web config and flags', () => {
     try {
       render(React.createElement(SessionComposition), { wrapper: Wrapper })
       await act(async () => { await actual.sessionAwareFetch(API.profile.get) })
-      await waitFor(() => expect(mocks.replace).toHaveBeenCalledExactlyOnceWith('/login'))
+      await waitFor(() => expect(useAuthStore.getState().sessionRefreshFailed).toBe(true))
 
-      expect(upstream.mock.calls.filter(([input]) => input === '/api/auth/session')).toHaveLength(1)
+      expect(mocks.replace).not.toHaveBeenCalled()
+      expect(upstream.mock.calls.filter(([input]) => typeof input === 'string' && input.startsWith('/api/auth/session'))).toHaveLength(1)
       expect(mocks.report).not.toHaveBeenCalled()
       expect(showError).not.toHaveBeenCalled()
     } finally {

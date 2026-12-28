@@ -425,7 +425,7 @@ export function useLoginFlow(isAuthCallback = false) {
     validationCode: extractBackendErrorCode(validationError) ?? (errorKey === 'auth.errors.codeFormat' ? 'VALIDATION_VERIFICATION_CODE_FORMAT' : undefined),
     onCodeBlur: () => { if (entry.codeDigits.join('').length > 0 && !isValidVerificationCode(entry.codeDigits.join(''))) setErrorKey('auth.errors.codeFormat') },
     validationGeneralError: unmappedBackendFormError(validationError, [step === 'email' ? 'Email' : 'Code']),
-    errorMessage: errorKey ? t(errorKey) : null, successMessage, referralCode, fromOnboarding,
+    errorMessage: errorKey ? t(errorKey) : null, successMessage, referralCode, fromOnboarding, signedOut: searchParams.get('signedOut') === '1',
     turnstileSiteKey, turnstileToken, turnstileResetKey, onTurnstileToken: handleTurnstileToken, awaitsCheck: turnstileWaiting && isOnline,
     onTurnstileState: (state: TurnstileWidgetState) => checkState(state, pendingAutoCode.current !== null || linkAttempt.current?.submitted === false),
     pendingHabitCount, isOnline, authStepMotion, ...entry, onCodeChange, codeFailure, lockCountdown, accountBack,
