@@ -1,0 +1,44 @@
+# A person checks Walk today, goes back to a day on which Walk was missed, finds it there and logs it late. Read was logged yesterday, so that day shows Read as done.
+appId: org.useorbit.app
+tags:
+  - regression-android
+  - regression-ios
+---
+- runScript:
+    file: parts/seed-missed-days.js
+- runFlow:
+    when:
+      visible: ".*isn.t responding.*"
+    commands:
+      - tapOn: "Wait"
+- runFlow: parts/sign-in.yaml
+- extendedWaitUntil:
+    visible: "((Not done|Não feito), )?(Log habit|Registrar hábito): Walk"
+    timeout: 60000
+- runFlow:
+    file: parts/log-habit.yaml
+    env:
+      TITLE: Walk
+- assertNotVisible: "((Not done|Não feito), )?(Log habit|Registrar hábito): Walk"
+- tapOn: "Previous day|Dia anterior"
+- extendedWaitUntil:
+    notVisible: "((Not done|Não feito), )?(Log habit|Registrar hábito): Read"
+    timeout: 20000
+- tapOn: "Previous day|Dia anterior"
+- extendedWaitUntil:
+    visible: "((Not done|Não feito), )?(Log habit|Registrar hábito): Read"
+    timeout: 20000
+- extendedWaitUntil:
+    visible: "((Not done|Não feito), )?(Log habit|Registrar hábito): Walk"
+    timeout: 20000
+- takeScreenshot: missed-day-before-late-log
+- runFlow:
+    file: parts/log-habit.yaml
+    env:
+      TITLE: Walk
+- runScript:
+    file: parts/assert-late-log.js
+    env:
+      TITLE: Walk
+      DAY: ${output.missedDay}
+- takeScreenshot: missed-day-after-late-log
