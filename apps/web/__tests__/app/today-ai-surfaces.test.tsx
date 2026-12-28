@@ -9,7 +9,7 @@ import { renderToString } from 'react-dom/server'
 import { TodayPageClient } from '@/app/(app)/today-page-client'
 import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/profile'
 import type { Profile } from '@orbit/shared/types/profile'
-import { useUIStore } from '@/stores/ui-store'
+import { useUIPreferencesReadiness, useUIStore } from '@/stores/ui-store'
 import { advanceAccountGeneration } from '@/lib/session-epoch'
 import { useHabitViewSearch } from '@/hooks/use-habit-view-search'
 
@@ -339,6 +339,8 @@ describe('web Today Orbit owned surfaces', () => {
     vi.setSystemTime(new Date('2026-08-29T12:00:00Z'))
     mocks.push.mockClear()
     mocks.lastCompletionDate = lastCompletionDate
+    useUIPreferencesReadiness.setState({ ready: true })
+    useUIStore.setState({ returnAnsweredOn: '' })
 
     render(<TodayPageClient initialToday="2026-08-29" initialHabits={null} />)
 

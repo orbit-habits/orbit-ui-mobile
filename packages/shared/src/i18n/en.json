@@ -2405,6 +2405,7 @@
       "newIcon": "New icon",
       "staysInside": "Already here",
       "staysAlone": "Stay as they are",
+      "leavesGroup": "Out of its group",
       "staleUnavailable": "You can't refresh this preview anymore. Ask Orbit to prepare it again.",
       "list": {
         "add": "Add item",
@@ -4743,7 +4744,13 @@
     "return": {
       "title": "You're back.|I kept it all.",
       "seeDay": "See today",
-      "seeProgress": "See progress"
+      "seeProgress": "See progress",
+      "offerTitle": "Good to|see you again.",
+      "offerLine": "I can reorganize what stayed behind. Nothing changes until you say yes.",
+      "lateTasks": "Overdue tasks",
+      "stoppedHabits": "Habits that stopped",
+      "reorganize": "Reorganize",
+      "prompt": "I was away for a few days. Reorganize what stayed behind: keep for today only what fits, move the rest to days that can take it, and take out what no longer makes sense."
     },
     "pick": {
       "title": "Select habits"

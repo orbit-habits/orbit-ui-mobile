@@ -14,7 +14,7 @@ const root = path.resolve(__dirname, '../../../..')
 
 const CHANGES_UNDER_THE_SAME_ARGUMENTS = [
   'watch', 'getValues', 'mayOrbitRunLoop', 'isOrbitMotionEnabled', 'getTodayDate', 'dailySummaryQueryOptions',
-  'getReturningInterval', 'formatNotificationRelativeTime', 'nowDate', 'repairStateOf',
+  'getOpenReturn', 'getReturningInterval', 'formatNotificationRelativeTime', 'nowDate', 'repairStateOf',
   'createHabitVisibilityHelpers', 'gamificationStreakPresentation', 'getCachedCalendarDayMap', 'habitListReadControl', 'habitListRowState',
   'getQueryData', 'isCachedHabitDeleted', 'findCachedHabitDetail', 'getAccountGeneration', 'getHeldAccountId', 'getRuntimeTheme', 'getClientTimeZone',
 ]

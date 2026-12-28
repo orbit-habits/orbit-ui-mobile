@@ -492,7 +492,7 @@ export {
   type OlderNotifications,
 } from './notification-cache'
 export { formatNotificationRelativeTime } from './notification-time'
-export { getReturningInterval, getReturningIntervalBetween, type ReturningInterval } from './returning-interval'
+export { getOpenReturn, getReturnBacklog, getReturningInterval, getReturningIntervalBetween, type ReturnBacklog, type ReturningInterval } from './returning-interval'
 export {
   getNotificationDetailActionVisibility,
   getNotificationDestination,

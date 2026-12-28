@@ -5,6 +5,7 @@
  * `Chat/Loop/tools.json` with the short IDs of the account text, and it writes the blocks that `Chat/Loop/AnswerText.cs` reads.
  *
  * - "Organize today's tasks" and "Organize minhas tarefas de hoje" call bulk_create_habits: the money tasks go into the group "Money" or "Dinheiro" of the account, and the others into one new group. A task about the dentist stays alone.
+ * - "I was away for a few days" and "Fiquei uns dias fora" call bulk_update_habits: each late task goes to tomorrow.
  * - "Change <habit> to <weekdays>", alone or with "with the description <text>" or "at <HH:mm> until <date>", and "Rename <habit> to <title>" call update_habit.
  * - "Rename a habit that is gone" calls bulk_update_habits on a habit that the account does not hold, which the server refuses: the failed turn of the failed turn record.
  * - "Ask me a choice" writes one question with options, and "Ask me a form" writes two.
@@ -81,6 +82,29 @@ export function organizedTasks(input) {
   }
 }
 
+/** The open one-time tasks of the account under one heading of its text, such as "overdue". */
+function openTasks(input, bucket) {
+  const account = input.filter((item) => item.type === "message" && item.role === "system").map(textOf).join("\n")
+  const section = [...account.matchAll(/## Open one-time tasks by date[^\n]*\n([\s\S]*?)(?=\n\n#|\n## |$)/g)].at(-1)?.[1] ?? ""
+  const ids = []
+  let open = false
+  for (const line of section.split("\n")) {
+    if (/^\S/.test(line)) open = line.toLowerCase().startsWith(bucket)
+    else if (open) ids.push(/^  \[([0-9a-f]{8})\] /u.exec(line)?.[1])
+  }
+  return ids.filter(Boolean)
+}
+
+/** The bulk_update_habits arguments that move each late task to tomorrow, for the button of the return page, or null. */
+export function returnPlan(input) {
+  if (!/^(?:I was away for a few days|Fiquei uns dias fora)\b/i.test(asked(input))) return null
+  const account = input.filter((item) => item.type === "message" && item.role === "system").map(textOf).join("\n")
+  const today = /^# The account on \S+ (\d{4}-\d{2}-\d{2})/m.exec(account)?.[1]
+  const late = openTasks(input, "overdue")
+  if (!today || late.length === 0) return null
+  return { filter: { habit_ids: late }, updates: { due_date: new Date(Date.parse(`${today}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10) } }
+}
+
 /** The update_habit arguments for "Change Walk to Tuesdays and Thursdays with the description Around the park", "... at 09:00 until 2027-01-31", only "Change Walk to Tuesdays and Thursdays" (days alone, no frequency) or "Rename Walk to Morning walk", or null. */
 export function proposal(input) {
   const renamed = /^Rename (.+?) to (.+)$/.exec(asked(input))
@@ -145,7 +169,7 @@ export function question(input) {
 /** The one tool call of a request, or null. A round that holds the result of the call gets the answer in words. */
 function toolCall({ input = [], tools = [] }) {
   if (input.some((item) => item.type === "function_call_output")) return null
-  const calls = [["bulk_create_habits", organizedTasks(input)], ["update_habit", proposal(input)], ["bulk_update_habits", refusal(input)]]
+  const calls = [["bulk_create_habits", organizedTasks(input)], ["update_habit", proposal(input)], ["bulk_update_habits", refusal(input) ?? returnPlan(input)]]
   const [name, set] = calls.find(([, found]) => found) ?? []
   return tools.some((tool) => tool.name === name) ? { name, arguments: JSON.stringify(set) } : null
 }
@@ -156,6 +180,8 @@ function words(request) {
   const waits = input.some((item) => item.type === "function_call_output" && JSON.stringify(item.output).includes("waits_for_approval"))
   if (waits && /^Organize minhas tarefas de hoje\b/i.test(asked(input))) return "Suas tarefas de hoje viram 3 itens."
   if (waits && /^Organize today's tasks\b/i.test(asked(input))) return "Your tasks of today become 3 items."
+  if (waits && /^Fiquei uns dias fora\b/i.test(asked(input))) return "Suas tarefas atrasadas vão para amanhã."
+  if (waits && /^I was away for a few days\b/i.test(asked(input))) return "Your late tasks move to tomorrow."
   return waits ? "The habit changes when you approve it." : question(input) ?? "Tell me what to change."
 }
 

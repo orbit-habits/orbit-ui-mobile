@@ -2405,6 +2405,7 @@
       "newIcon": "Novo ícone",
       "staysInside": "Já está aqui",
       "staysAlone": "Ficam como estão",
+      "leavesGroup": "Fora do grupo",
       "staleUnavailable": "Você não pode mais atualizar esta prévia. Peça ao Orbit para prepará-la novamente.",
       "list": {
         "add": "Adicionar item",
@@ -4743,7 +4744,13 @@
     "return": {
       "title": "Você voltou.|Eu guardei tudo.",
       "seeDay": "Ver hoje",
-      "seeProgress": "Ver progresso"
+      "seeProgress": "Ver progresso",
+      "offerTitle": "Que bom|te ver de novo.",
+      "offerLine": "Eu reorganizo o que ficou para trás. Nada muda antes do seu sim.",
+      "lateTasks": "Tarefas atrasadas",
+      "stoppedHabits": "Hábitos parados",
+      "reorganize": "Reorganizar",
+      "prompt": "Fiquei uns dias fora. Reorganize o que ficou para trás: deixe para hoje só o que cabe, passe o resto para dias que dão conta e tire o que não faz mais sentido."
     },
     "pick": {
       "title": "Selecionar hábitos"

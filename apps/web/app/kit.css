@@ -149,6 +149,7 @@ button.k-views { width:fit-content; min-height:44px; align-items:center; }
 .k-open { flex:1; min-width:0; display:flex; align-items:center; gap:12px; align-self:stretch; }
 .k-txt { flex:1; min-width:0; display:grid; gap:1px; }
 .k-txt b { font-weight:500; font-size:1rem; line-height:1.28; letter-spacing:-.01em; }
+.k-count { font:600 28px/1 var(--font-display); letter-spacing:-.03em; font-variant-numeric:tabular-nums; }
 .k-txt small { display:flex; align-items:center; gap:5px; color:var(--fg-3); font-size:.8125rem; line-height:1.4; }
 .k-txt em { font-style:normal; color:var(--primary-text); font-weight:500; }
 .k-moon .k-txt b { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:1; overflow:hidden; overflow-wrap:anywhere; }

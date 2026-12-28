@@ -56,9 +56,13 @@ function Change({ item, frame, outcome }: Readonly<{ item: FrameItem; frame: Fra
   </View>
 }
 
+function ConfirmNote({ note }: Readonly<{ note: string }>) {
+  const tokens = usePaperTokens()
+  return <Text style={[kitType.note, { color: tokens.fg1 }]}>{note}</Text>
+}
+
 /** A change that waits for a yes crosses the screen as a band: the old value struck out, the new one large, and the two answers below. The row of answers is the action of the fields, so both rise together above the keyboard. */
 export function PendingBand({ frame, framed }: Readonly<{ frame: Frame; framed: ReactNode }>) {
-  const tokens = usePaperTokens()
   const waysRef = useRef<View>(null)
   const waiting = (frame.state === 'resting' || frame.state === 'acting') && frame.items.length > 0 && frame.items.every((item) => item.status === undefined)
   if (!waiting) return framed
@@ -67,7 +71,7 @@ export function PendingBand({ frame, framed }: Readonly<{ frame: Frame; framed: 
   return <KeyboardRevealActionContext.Provider value={waysRef}><Band testID="pending-band" note={frame.title} ways={frame.actions} waysRef={waysRef} waysTestID="block-frame-action-row">
     <View testID="block-frame-body" accessibilityState={frame.state === 'acting' ? { busy: true } : undefined} accessibilityLiveRegion={frame.state === 'acting' ? 'polite' : undefined} style={styles.items}>
       {frame.items.map((item, index) => item.stays ? <Stays key={item.id} item={item} follows={frame.items[index - 1]?.stays === true} /> : <Change key={item.id} item={item} frame={frame} outcome={outcomes[index]!} />)}
-      {irreversible && frame.confirmNote ? <Text style={[kitType.note, { color: tokens.fg1 }]}>{frame.confirmNote}</Text> : null}
+      {irreversible && frame.confirmNote ? <ConfirmNote note={frame.confirmNote} /> : null}
       {frame.body}
     </View>
   </Band></KeyboardRevealActionContext.Provider>

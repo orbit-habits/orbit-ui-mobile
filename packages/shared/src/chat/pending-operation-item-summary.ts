@@ -5,7 +5,7 @@ import { formatHabitReminderLabel } from '../utils/habit-form-helpers'
 import { shiftCalendarDate } from '../utils/habit-flow-answers'
 import { parseAPIDate } from '../utils/dates'
 import { agreeHourArticle } from '../utils/hour-article'
-import { formatLocaleDate } from '../utils/locale-format'
+import { capitalizeFirstLetter, formatLocaleDate } from '../utils/locale-format'
 import { formatHabitMonthDays, isHabitMonthDay } from '../utils/month-days'
 
 export const PENDING_OPERATION_WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const
@@ -82,7 +82,8 @@ function summarizeNewValues(
   const cadence = cadenceSummary(fields, translate, actionKey)
   const intervalLabel = weekIntervalSummary(value('interval_weeks'), translate, creating && cadence.label != null)
   const date = value('due_date') ?? value('date')
-  const dateLabel = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? dayLabel(date, translate, locale, today, { dateStyle: 'medium' }) : null
+  const day = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? dayLabel(date, translate, locale, today, weekdayNearElseYear(date, today)) : null
+  const dateLabel = day && !cadence.label && !intervalLabel ? capitalizeFirstLetter(day) : day
   const time = value('due_time')
   const summary = [cadence.label, intervalLabel, dateLabel, time ? agreeHourArticle(translate('chat.preview.atTime', { time: formatTime(time) })) : null, ...additionalChanges(fields, translate, formatTime, locale, cadence.complete, creating), creating ? createReminderSummary(fields, translate, formatTime) : null].filter(Boolean).join(' · ')
   const namesAction = actionKey != null && PREVIEW_ACTION_KEYS.includes(actionKey) && (creating || !HABIT_CREATE_ACTION_KEYS.includes(actionKey))
@@ -94,6 +95,13 @@ function summarizeDone(fields: readonly PendingOperationChange[], translate: Pre
   if (fields.length !== 1 || field?.field !== 'date' || field.oldValue || !field.newValue || !/^\d{4}-\d{2}-\d{2}$/.test(field.newValue)) return undefined
   return field.newValue === today ? translate('chat.preview.doneToday')
     : translate('chat.preview.doneOn', { date: formatLocaleDate(parseAPIDate(field.newValue), locale, { dateStyle: 'medium' }) })
+}
+
+const NEAR_DAYS = 300
+
+function weekdayNearElseYear(date: string, today: string | undefined): Intl.DateTimeFormatOptions {
+  const near = today && date > shiftCalendarDate(today, -NEAR_DAYS) && date < shiftCalendarDate(today, NEAR_DAYS)
+  return near ? { weekday: 'short', day: 'numeric', month: 'short' } : { dateStyle: 'medium' }
 }
 
 function dayLabel(date: string, translate: PreviewTranslation, locale: string, today: string | undefined, form: Intl.DateTimeFormatOptions): string {
@@ -109,7 +117,7 @@ function rescheduleOutcome(fields: readonly PendingOperationChange[], translate:
     const change = compactDateChange([date], translate, locale, today)
     if (change) return change
   }
-  return { after: dayLabel(date.newValue, translate, locale, today, { dateStyle: 'medium' }) }
+  return { after: capitalizeFirstLetter(dayLabel(date.newValue, translate, locale, today, weekdayNearElseYear(date.newValue, today))) }
 }
 
 function habitUpdateOutcome(
@@ -303,8 +311,8 @@ function writeOutcome(field: PendingOperationChange, translate: PreviewTranslati
 function placeOutcome(field: PendingOperationChange, translate: PreviewTranslation): string[] {
   const text = field.newValue ?? ''
   if (field.field === 'parent_id' || field.field === 'new_parent_id') return [translate(`chat.preview.summary.${text ? 'moveUnderHabit' : 'moveToTop'}`)]
-  if (field.field === 'clear_parent') return [text === 'true' ? translate('habits.moveParent.toRoot') : text]
-  if (field.field === 'parent_habit_id') return [field.proposedValue === null ? translate('habits.moveParent.toRoot') : text]
+  if (field.field === 'clear_parent') return [text === 'true' ? translate('chat.operation.leavesGroup') : text]
+  if (field.field === 'parent_habit_id') return [field.proposedValue === null ? translate('chat.operation.leavesGroup') : text]
   return []
 }
 

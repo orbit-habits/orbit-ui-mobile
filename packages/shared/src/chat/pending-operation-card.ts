@@ -241,7 +241,7 @@ export function buildPendingOperationCardLabels(
       target_value: translate('goals.form.targetValue'), unit: translate('goals.form.unit'),
       current_value: translate('goals.progress'), note: translate('goals.progressNote'),
       goal_type: translate('goals.form.type'), status: translate('goals.detail.statusLabel'),
-      clear_parent: translate('habits.moveParent.toRoot'),
+      clear_parent: translate('chat.operation.leavesGroup'),
       timezone: translate('chat.account.row.timeZone'), language: translate('chat.account.row.language'),
       week_start_day: translate('chat.account.row.weekStartDay'), uses_24_hour_clock: translate('settings.clock.title'),
       theme_preference: translate('chat.account.row.themePreference'),

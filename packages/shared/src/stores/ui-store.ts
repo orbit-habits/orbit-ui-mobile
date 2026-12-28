@@ -59,6 +59,7 @@ export interface PersistedUIState {
   todayLayout: TodayLayout;
   calendarShowRecurring: boolean;
   progressFiguresSeen: ProgressFigureValues | null;
+  returnAnsweredOn: string;
 }
 
 export function migratePersistedUIState(
@@ -78,6 +79,7 @@ export function migratePersistedUIState(
     activeView: isActiveView(state.activeView) ? state.activeView : "today",
     todayLayout: state.todayLayout === "list" ? "list" : "orbit",
     progressFiguresSeen: parseProgressFigures(state.progressFiguresSeen),
+    returnAnsweredOn: typeof state.returnAnsweredOn === "string" ? state.returnAnsweredOn : "",
   };
 }
 
@@ -99,6 +101,9 @@ export interface UIStoreState {
   /** The Progresso root figures as the person last saw them on this device. */
   progressFiguresSeen: ProgressFigureValues | null;
   setProgressFiguresSeen: (figures: ProgressFigureValues) => void;
+  /** The day when the person last answered the page of a return on this device. */
+  returnAnsweredOn: string;
+  setReturnAnsweredOn: (day: string) => void;
   todayResetVersion: number;
   resetToday: () => void;
 
@@ -201,6 +206,7 @@ export function getPersistedUIState(state: UIStoreState): PersistedUIState {
     calendarShowRecurring: state.calendarShowRecurring,
     setupChecklistDismissed: state.setupChecklistDismissed,
     progressFiguresSeen: state.progressFiguresSeen,
+    returnAnsweredOn: state.returnAnsweredOn,
   };
 }
 
@@ -277,6 +283,8 @@ export function createUIStoreState(
     setTodayLayout: (todayLayout) => set({ todayLayout }),
     progressFiguresSeen: null,
     setProgressFiguresSeen: (progressFiguresSeen) => set({ progressFiguresSeen }),
+    returnAnsweredOn: "",
+    setReturnAnsweredOn: (returnAnsweredOn) => set({ returnAnsweredOn }),
     todayResetVersion: 0,
     resetToday: () => set((state) => ({
       todayResetVersion: state.todayResetVersion + 1,

@@ -356,8 +356,8 @@ describe.each([{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR
     const update = buildPendingOperationCardLabels({ ...operation, actionKey: 'updateHabit' }, (key, values) => translateMessages(messages, key, values), (value) => `clock:${value}`, locale)
     const out = (oldValue: string | null) => ({ ...fields[0]!, field: 'clear_parent', oldValue, newValue: 'true', proposedValue: true })
     const into = (oldValue: string | null) => ({ ...fields[0]!, field: 'parent_habit_id', oldValue, newValue: 'Evening', proposedValue: 'a7f0c0de-0000-4000-8000-000000000001' })
-    expect(update.summarize([out('Morning')])).toBe(`Morning → ${messages.habits.moveParent.toRoot}`)
-    expect(update.summarize([out(null)])).toBe(messages.habits.moveParent.toRoot)
+    expect(update.summarize([out('Morning')])).toBe(`Morning → ${messages.chat.operation.leavesGroup}`)
+    expect(update.summarize([out(null)])).toBe(messages.chat.operation.leavesGroup)
     expect(update.summarize([into('Morning')])).toBe('Morning → Evening')
     expect(update.summarize([into(null)])).toBe('Evening')
   })
@@ -1692,6 +1692,16 @@ it('shows the old name beside each other change when an item gets a new name', (
   renderPendingOperationCard({ card: createCard(), labels: buildPendingOperationCardLabels(operation, translateEnglish, value => value), render, pendingOperation: operation, onVerifyStepUp: vi.fn() })
   expect(record.frame?.items[0]).toMatchObject({ label: 'Read 5 pages', meta: 'Read 10 pages → Read 5 pages' })
   expect(record.frame?.items[1]?.meta).toBe('Read 10 pages → Read 5 pages · at 20:00 → at 21:00')
+})
+
+it.each([
+  { locale: 'en', messages: en, days: ['Tomorrow', 'Fri, Oct 30', 'Jan 4, 2028'] },
+  { locale: 'pt-BR', messages: ptBR, days: ['Amanhã', 'Sex., 30 de out.', '4 de jan. de 2028'] },
+])('writes a day near today with its weekday, and a far day with its year, in $locale', ({ locale, messages, days }) => {
+  const [change] = makeRestartPlanPreview().items![0]!.fields
+  const on = (day: string) => ({ ...change!, oldValue: day, newValue: day, proposedValue: day })
+  const labels = buildPendingOperationCardLabels(makeRestartPlanPreview(), (key, values) => translateMessages(messages, key, values), value => value, locale, '2026-10-28')
+  expect(['2026-10-29', '2026-10-30', '2028-01-04'].map((day) => labels.summarize([on(day)]))).toEqual(days)
 })
 
 it.each([{ locale: 'en', messages: en, expected: { name: '3 changes', items: ['Done today', 'Done on Oct 26, 2026', 'Tomorrow'] } },

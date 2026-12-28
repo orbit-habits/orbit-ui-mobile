@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { getReturningInterval } from '../utils/returning-interval'
+import { getOpenReturn, getReturnBacklog, getReturningInterval } from '../utils/returning-interval'
+import { createMockHabit } from './factories'
 import en from '../i18n/en.json'
 import ptBR from '../i18n/pt-BR.json'
 
@@ -40,5 +41,44 @@ describe('getReturningInterval', () => {
       .toEqual({ kind: 'elapsed', days: 3 })
     expect(getReturningInterval('2026-08-25', 'UTC', instant))
       .toEqual({ kind: 'elapsed', days: 4 })
+  })
+})
+
+describe('getOpenReturn', () => {
+  const person = { lastCompletionDate: '2026-08-20', timeZone: 'UTC' }
+
+  it.each([
+    ['', { kind: 'elapsed', days: 9 }],
+    ['2026-08-29', null],
+    ['2026-08-27', null],
+    ['2026-08-26', { kind: 'elapsed', days: 9 }],
+  ] as const)('shows the page again only 3 days after its answer: %s', (answeredOn, expected) => {
+    expect(getOpenReturn(person, answeredOn, noon)).toEqual(expected)
+  })
+
+  it('stays closed for a person with no completion or no profile', () => {
+    expect(getOpenReturn({ lastCompletionDate: null, timeZone: 'UTC' }, '', noon)).toBeNull()
+    expect(getOpenReturn(undefined, '', noon)).toBeNull()
+  })
+})
+
+describe('getReturnBacklog', () => {
+  const late = (id: string, more = {}) => createMockHabit({ id, frequencyUnit: null, isOverdue: true, ...more })
+  const stopped = (id: string, more = {}) => createMockHabit({ id, frequencyUnit: 'Day', instances: [{ date: '2026-08-27', status: 'Overdue', logId: null }], ...more })
+  const pro = { hasProAccess: true, resting: false }
+
+  it('counts the late tasks and the habits that stopped, with no habit to avoid and nothing that is done', () => {
+    expect(getReturnBacklog([
+      late('a'), late('b'), late('done', { isCompleted: true }), late('today', { isOverdue: false }),
+      stopped('c'), stopped('avoid', { isBadHabit: true }), createMockHabit({ id: 'fresh', frequencyUnit: 'Day', instances: [] }),
+    ], pro)).toEqual({ lateTasks: 2, stoppedHabits: 1 })
+  })
+
+  it('offers no plan for one or two items', () => {
+    expect(getReturnBacklog([late('a'), stopped('b')], pro)).toBeNull()
+  })
+
+  it.each([{ hasProAccess: false, resting: false }, { hasProAccess: true, resting: true }])('offers no plan when Orbit cannot make one: %o', (person) => {
+    expect(getReturnBacklog([late('a'), late('b'), late('c')], person)).toBeNull()
   })
 })

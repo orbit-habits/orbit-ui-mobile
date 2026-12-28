@@ -34,10 +34,14 @@ function Cell({ label, hint, disabled, danger, onPress, children }: Readonly<{ l
   )
 }
 
+function Note({ children }: Readonly<{ children: string }>) {
+  const tokens = usePaperTokens()
+  return <Text maxFontSizeMultiplier={1.3} style={[kitType.note, { color: tokens.fg2 }]}>{children}</Text>
+}
+
 /** The desk of a selection: four actions in two columns on the opposite paper. The count and select all are in the top of the page. */
 export function SelectionTray({ count, skippableCount = count, logLabel, skipLabel, moveLabel, deleteLabel, onLog, onSkip, onMove, onDelete, completionReadOnly = false, completionReason }: Readonly<SelectionTrayProps>) {
   const { t } = useTranslation()
-  const tokens = usePaperTokens()
   const empty = count === 0
   const moveLimit = count > MAX_BULK_OPERATION_SIZE ? t('habits.bulkBar.moveLimit', { limit: MAX_BULK_OPERATION_SIZE }) : undefined
   const hint = completionReadOnly ? completionReason : undefined
@@ -50,8 +54,8 @@ export function SelectionTray({ count, skippableCount = count, logLabel, skipLab
           {skippableCount > 0 || empty ? <Cell label={skipLabel} hint={hint} disabled={skippableCount === 0 || completionReadOnly} onPress={onSkip}>{(color) => <SkipForward size={20} color={color} strokeWidth={2} />}</Cell> : null}
           <Cell label={deleteLabel} danger disabled={empty} onPress={onDelete}>{(color) => <Trash2 size={20} color={color} strokeWidth={2} />}</Cell>
         </View>
-        {skippableCount > 0 && skippableCount < count ? <Text maxFontSizeMultiplier={1.3} style={[kitType.note, { color: tokens.fg2 }]}>{t('habits.bulkBar.skipEligible', { count: skippableCount })}</Text> : null}
-        {moveLimit ? <Text maxFontSizeMultiplier={1.3} style={[kitType.note, { color: tokens.fg2 }]}>{moveLimit}</Text> : null}
+        {skippableCount > 0 && skippableCount < count ? <Note>{t('habits.bulkBar.skipEligible', { count: skippableCount })}</Note> : null}
+        {moveLimit ? <Note>{moveLimit}</Note> : null}
       </Paper>
     </ShellContent>
   )
