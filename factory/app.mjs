@@ -10,7 +10,7 @@
  * `ORBIT_UI` and `ORBIT_API` are the checkouts to run. The defaults are this checkout and `../api`.
  */
 import { spawn, spawnSync } from "node:child_process"
-import { cpSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { createServer, request as httpRequest } from "node:http"
 import { createConnection } from "node:net"
@@ -362,24 +362,101 @@ async function phoneApp(platform, ui) {
   if (!existsSync(services)) writeFileSync(services, JSON.stringify(localFirebase()))
   const { createFingerprintAsync, SourceSkips } = createRequire(join(ui, "package.json"))("@expo/fingerprint")
   const { hash: fingerprint } = await createFingerprintAsync(mobile, { platforms: [platform], silent: true, sourceSkips: SourceSkips.PackageJsonScriptsAll })
-  const file = join(FACTORY, "apps", `${fingerprint}.${platform === "android" ? "apk" : "app"}`)
-  const lock = join(FACTORY, "apps", `${platform}.lock`)
+  return await buildOnce({
+    name: platform,
+    file: join(FACTORY, "apps", `${fingerprint}.${platform === "android" ? "apk" : "app"}`),
+    lock: join(FACTORY, "apps", `${platform}.lock`),
+    build: () => {
+      console.error(`The native code changed. The ${platform} build takes about 7 minutes.`)
+      return platform === "android" ? buildAndroid(mobile) : buildIos(mobile)
+    },
+  })
+}
+
+/** A live holder that keeps a build lock longer than this is stuck, so the wait stops with the name of that process. A build takes about 7 minutes. */
+const BUILD_LOCK_LIMIT_MS = 60 * 60_000
+/** A lock with no holder file is from a holder that stopped before it wrote the file, or from an older app.mjs that writes none. */
+const HOLDERLESS_LOCK_LIMIT_MS = 30 * 60_000
+
+/** The start time of a process, or null when no process has that number. A start time tells the holder from a later process that got its number. */
+function startOf(pid) {
+  const listed = run("ps", ["-o", "lstart=", "-p", String(pid)])
+  if (!listed.error) return listed.status === 0 ? listed.stdout.trim() : null
+  try {
+    process.kill(pid, 0)
+    return ""
+  } catch (error) {
+    return error.code === "EPERM" ? "" : null
+  }
+}
+
+const holderOf = (lock) => {
+  try {
+    return JSON.parse(readFileSync(join(lock, "holder.json"), "utf8"))
+  } catch {
+    // No holder file yet, or the lock went away.
+    return null
+  }
+}
+
+const holds = (holder) => {
+  const started = startOf(holder.pid)
+  return started !== null && (started === "" || holder.started === "" || started === holder.started)
+}
+
+/**
+ * Builds `file` once for all agents: one process holds `lock` and builds, and the others wait for `file`.
+ * A build that is killed never reaches its `finally`, so the lock names its holder, and the next process takes over the lock of a holder that is gone.
+ */
+export async function buildOnce({ name, file, lock, build, poll = 5000 }) {
   mkdirSync(dirname(file), { recursive: true })
+  let told = false
   while (!existsSync(file)) {
     try {
       mkdirSync(lock)
     } catch (error) {
       if (error.code !== "EEXIST") throw error
-      await sleep(5000)
+      const holder = holderOf(lock)
+      let since
+      try {
+        since = holder?.since ?? statSync(lock).mtimeMs
+      } catch {
+        // The holder released the lock in this moment.
+        continue
+      }
+      const held = Date.now() - since
+      if (holder ? !holds(holder) : held > HOLDERLESS_LOCK_LIMIT_MS) {
+        console.error(`The ${name} build lock ${lock} has no live holder (${holder ? `process ${holder.pid} ended` : `no holder for ${Math.round(held / 60_000)} minutes`}). This process takes it over.`)
+        rmSync(lock, { recursive: true, force: true })
+        continue
+      }
+      if (held > BUILD_LOCK_LIMIT_MS) {
+        throw new Error(
+          `The ${name} build of process ${holder?.pid ?? "unknown"} has held ${lock} for ${Math.round(held / 60_000)} minutes, and a build takes about 7. ` +
+            `Stop that process, or delete ${lock} when no ${name} build runs, and start again.`,
+        )
+      }
+      if (!told) console.error(`The ${name} build of process ${holder?.pid ?? "unknown"} holds ${lock}. This process waits for it.`)
+      told = true
+      await sleep(poll)
       continue
     }
+    const mine = { pid: process.pid, started: startOf(process.pid) ?? "", since: Date.now() }
+    writeFileSync(join(lock, "holder.json"), JSON.stringify(mine))
     try {
-      console.error(`The native code changed. The ${platform} build takes about 7 minutes.`)
-      const built = platform === "android" ? buildAndroid(mobile) : buildIos(mobile)
-      cpSync(built, `${file}.new`, { recursive: true })
-      renameSync(`${file}.new`, file)
+      const built = await build()
+      // A name of its own: a process that took over a stuck lock can build at the same time.
+      const next = `${file}.${process.pid}.new`
+      rmSync(next, { recursive: true, force: true })
+      cpSync(built, next, { recursive: true })
+      try {
+        renameSync(next, file)
+      } catch (error) {
+        if (!existsSync(file)) throw error
+        rmSync(next, { recursive: true, force: true })
+      }
     } finally {
-      rmSync(lock, { recursive: true })
+      if (holderOf(lock)?.pid === mine.pid) rmSync(lock, { recursive: true, force: true })
     }
   }
   return file
