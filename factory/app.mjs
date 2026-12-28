@@ -308,7 +308,7 @@ async function upSentry(target) {
 
 /**
  * Puts both test accounts of a platform back to a person who finished the first steps and has no data, in English and the theme of the phone.
- * The account reset keeps the language and the theme, and a seed part can change them, so a later flow would open in Portuguese.
+ * The account reset keeps the language, the theme and the motion of Orbit, and a flow can change them, so a later flow would open in Portuguese or with Orbit still.
  */
 async function freshAccounts({ ports }, platform) {
   forgetSignIns(ports)
@@ -331,6 +331,7 @@ async function freshAccounts({ ports }, platform) {
       await call("PUT", "profile/marketing-consent", { enabled: false }, token)
       await call("PUT", "profile/language", { language: "en" }, token)
       await call("PUT", "profile/theme-preference", { themePreference: null }, token)
+      await call("PUT", "profile/mascot-motion", { enabled: true }, token)
     }),
   )
 }

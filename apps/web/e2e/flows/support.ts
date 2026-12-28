@@ -90,6 +90,7 @@ export function todayOf(page: Page, language: Language) {
 /**
  * `page` opens as one person with no data. Choose the person and the language of a file with `test.use`.
  * `new` is a person who did not finish the first steps. Each parallel worker has its own accounts.
+ * The account reset keeps the preferences of the person, so the fixture puts back each one that a flow can change.
  */
 export const test = base.extend<{ person: Person; language: Language; today: ReturnType<typeof todayOf> }>({
   today: async ({ page, language }, provide) => provide(todayOf(page, language)),
@@ -102,6 +103,7 @@ export const test = base.extend<{ person: Person; language: Language; today: Ret
       await signIn(page.context(), email, language)
       await send(page.request, 'post', 'profile/reset')
       await send(page.request, 'put', 'profile/language', { language })
+      await send(page.request, 'put', 'profile/mascot-motion', { enabled: true })
       await send(page.request, 'put', 'profile/timezone', { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })
       if (person !== 'new') {
         for (const step of ['onboarding', 'tour', 'import-prompt/dismiss']) await send(page.request, 'put', `profile/${step}`)
