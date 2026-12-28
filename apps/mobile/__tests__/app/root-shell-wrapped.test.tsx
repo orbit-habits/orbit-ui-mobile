@@ -77,6 +77,7 @@ vi.mock('expo-router', () => {
     ThemeProvider: ({ children }: Readonly<{ children?: ReactNode }>) =>
       React.createElement(RootPortalContext.Provider, { value: `${useContext(RootPortalContext)}/navigation` }, children),
     useGlobalSearchParams: () => routeState.searchParams,
+    useLocalSearchParams: () => routeState.searchParams,
     usePathname: () => routeState.pathname,
     useRouter: () => ({ push: createState.push, replace: vi.fn() }),
     useSegments: () => routeState.segments,

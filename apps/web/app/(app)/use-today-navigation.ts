@@ -38,12 +38,47 @@ function subscribeToHydrationToday() {
   return () => {}
 }
 
+const dayChangeListeners = new Set<() => void>()
+let shownDayUrl: string | null = null
+
+function noteShownDay() {
+  shownDayUrl = window.location.pathname === '/' ? window.location.href : null
+}
+
+function onHistoryStep() {
+  noteShownDay()
+  for (const listener of dayChangeListeners) listener()
+}
+
+function subscribeToDayChange(listener: () => void) {
+  if (dayChangeListeners.size === 0) window.addEventListener('popstate', onHistoryStep)
+  dayChangeListeners.add(listener)
+  return () => {
+    dayChangeListeners.delete(listener)
+    if (dayChangeListeners.size === 0) window.removeEventListener('popstate', onHistoryStep)
+  }
+}
+
+/**
+ * WHY: Next.js renders a `pushState` URL in a transition, so the rows and the tap handlers of the old day stay until that render ends.
+ * Today reads the day of the URL that it showed at once, so the screen never shows one day under the URL of another. https://nextjs.org/docs/app/api-reference/functions/use-router#windowhistorypushstate
+ * https://react.dev/reference/react/useSyncExternalStore
+ */
+function showDay(url: string) {
+  window.history.pushState(null, '', url)
+  onHistoryStep()
+}
+
+function readDateParam(routerDate: string | null) {
+  return shownDayUrl !== null && shownDayUrl === window.location.href ? new URLSearchParams(window.location.search).get('date') : routerDate
+}
+
 function moveSelectedDay(offset: number, today: string) {
   const dateParam = new URLSearchParams(window.location.search).get('date')
   const selectedDay = resolveHabitDetailRouteDate(dateParam) ?? today
   if (offset > 0 && !canNavigateToNextDay(selectedDay, today)) return
   const destination = addDays(new Date(`${selectedDay}T00:00:00`), offset)
-  window.history.pushState(null, '', `/?date=${formatAPIDate(destination)}`)
+  showDay(`/?date=${formatAPIDate(destination)}`)
 }
 
 /**
@@ -59,7 +94,8 @@ export function useTodayNavigation(initialToday: string): TodayNavigation {
   const setActiveView = useUIStore((s) => s.setActiveView)
   const { profile } = useProfile()
 
-  const dateParam = searchParams.get('date')
+  const routerDate = searchParams.get('date')
+  const dateParam = useSyncExternalStore(subscribeToDayChange, () => readDateParam(routerDate), () => routerDate)
   const pinnedDateStr = resolveHabitDetailRouteDate(dateParam)
 
   const localToday = useToday(profile?.timeZone)
@@ -85,7 +121,7 @@ export function useTodayNavigation(initialToday: string): TodayNavigation {
 
   const goToToday = useCallback(() => {
     setActiveView('today')
-    window.history.pushState(null, '', '/')
+    showDay('/')
   }, [setActiveView])
 
   const dayName = useMemo(() => {

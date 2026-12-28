@@ -137,7 +137,8 @@ export function ListFilterLoading({ layout }: Readonly<{ layout?: TodayLayout }>
 }
 
 /** The day row while the page loads: the same line, held still, so that the page does not move when the habits come. */
-export function TodayDayRowLoading() {
+/** The day row while the habits of `day` load. With no day it names today. */
+export function TodayDayRowLoading({ day }: Readonly<{ day?: string | null }>) {
   const { i18n } = useTranslation()
   const today = useCurrentDate()
   const tokens = usePaperTokens()
@@ -146,7 +147,7 @@ export function TodayDayRowLoading() {
     <Held>
       <View testID="today-date-row-loading" style={[styles.day, small ? styles.daySmall : null]}>
         <View style={styles.step}><ChevronLeft size={20} strokeWidth={2} color={tokens.fg3} /></View>
-        <View style={styles.date}><Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={[kitType.value, { color: tokens.fg2 }]}>{formatLocaleDayMonth(parseAPIDate(today), i18n.language)}</Text></View>
+        <View style={styles.date}><Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={[kitType.value, { color: tokens.fg2 }]}>{formatLocaleDayMonth(parseAPIDate(day ?? today), i18n.language)}</Text></View>
         <View style={styles.step}><ChevronRight size={20} strokeWidth={2} color={tokens.fg3} /></View>
         <View style={styles.gap} />
         <View style={styles.step}><MoreVertical size={24} strokeWidth={2} color={tokens.fg1} /></View>

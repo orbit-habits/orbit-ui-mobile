@@ -5,11 +5,11 @@ import type { SceneSpec } from '@orbit/shared/contracts/kit'
 import { useSceneAnchor, useSceneMoved } from '@/components/kit/scene-slot'
 import { useScreen } from '@/components/kit/use-screen'
 import { AccessibilityInfo, Animated, StyleSheet, Text, View } from 'react-native'
-import { useFocusEffect, useRouter } from 'expo-router'
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { useShellScrollToTopSlot } from '@/components/shell/shell-scroll-to-top-slot'
 import { ScrollToTopButton } from '@/components/ui/scroll-to-top-button'
-import { getAllDoneOnDate, getOpenReturn, getReturnBacklog, getTodayBoundary, hasOpenHabitOnDate, isHabitDoneForRange, shouldShowOrganizeTodayTasks, showsCompletedHabits, showsCompletedOnView, updateScrollToTopState, EMPTY_HABITS_BY_ID, type HabitFlowStepKey, type ReturningInterval } from '@orbit/shared/utils'
+import { getAllDoneOnDate, getOpenReturn, getReturnBacklog, getTodayBoundary, hasOpenHabitOnDate, isHabitDoneForRange, shouldShowOrganizeTodayTasks, showsCompletedHabits, showsCompletedOnView, updateScrollToTopState, resolveHabitDetailRouteDate, EMPTY_HABITS_BY_ID, type HabitFlowStepKey, type ReturningInterval } from '@orbit/shared/utils'
 import { getOrbitRest } from '@orbit/shared/chat'
 import type { HabitsFilter, NormalizedHabit } from '@orbit/shared/types/habit'
 import { useHabitCountLoaded, useHabits } from '@/hooks/use-habit-queries'
@@ -73,7 +73,9 @@ function TodayLoading() {
   const router = useRouter()
   const activeView = useUIStore((state) => state.activeView)
   const setActiveView = useUIStore((state) => state.setActiveView)
-  return <TodayWaiting view={activeView} dayRow={activeView === 'today'} select={false} label={t('profile.loading')} top={<TodayTop view={activeView} onChangeView={setActiveView} onSearch={() => router.push('/search')} />} />
+  const { date } = useLocalSearchParams<{ date?: string | string[] }>()
+  const day = resolveHabitDetailRouteDate(Array.isArray(date) ? date[0] : date)
+  return <TodayWaiting view={activeView} day={day} dayRow={activeView === 'today'} select={false} label={t('profile.loading')} top={<TodayTop view={activeView} onChangeView={setActiveView} onSearch={() => router.push('/search')} />} />
 }
 
 function waitingShape(view: ActiveView, layout: TodayLayout, select: boolean) {
@@ -81,10 +83,10 @@ function waitingShape(view: ActiveView, layout: TodayLayout, select: boolean) {
   return view === 'today' ? 'day' : 'list'
 }
 
-function TodayWaiting({ view, dayRow, select, label, top }: Readonly<{ view: ActiveView; dayRow: boolean; select: boolean; label: string; top: ReactNode }>) {
+function TodayWaiting({ view, day, dayRow, select, label, top }: Readonly<{ view: ActiveView; day: string | null; dayRow: boolean; select: boolean; label: string; top: ReactNode }>) {
   const layout = useUIStore((state) => state.todayLayout)
   const shape = waitingShape(view, layout, select)
-  return <PageSkeleton shape={shape} label={label} scene={shape === 'list' ? { act: 'home' } : undefined} top={<>{top}{dayRow ? <TodayDayRowLoading /> : null}<ListFilterLoading layout={view === 'today' && !select ? layout : undefined} /></>} />
+  return <PageSkeleton shape={shape} label={label} scene={shape === 'list' ? { act: 'home' } : undefined} top={<>{top}{dayRow ? <TodayDayRowLoading day={day} /> : null}<ListFilterLoading layout={view === 'today' && !select ? layout : undefined} /></>} />
 }
 
 function TodayLoadFailure({ onRetry }: Readonly<{ onRetry: () => void }>) {
@@ -144,7 +146,7 @@ function TodayReturning({ returning, today, habits, topLevel, top }: Readonly<{ 
   const { isOnline } = useOffline()
   const { profile } = useProfile()
   const ready = useUIPreferencesReadiness((state) => state.ready)
-  if (!ready) return <TodayWaiting view="today" dayRow select={false} label={t('common.loading')} top={top} />
+  if (!ready) return <TodayWaiting view="today" day={today} dayRow select={false} label={t('common.loading')} top={top} />
   const answer = () => useUIStore.getState().setReturnAnsweredOn(today)
   const backlog = getReturnBacklog(habits, { hasProAccess: profile?.hasProAccess === true, resting: Boolean(getOrbitRest({ isOnline, profile })) })
   if (backlog) return <TodayReturnOffer top={top} backlog={backlog} onAnswer={answer} />
@@ -152,13 +154,14 @@ function TodayReturning({ returning, today, habits, topLevel, top }: Readonly<{ 
   return <TodayReturn top={top} line={line} habits={topLevel} onOpen={(id) => openHabit(id, today, true)} onProgress={() => router.navigate('/progress')} onDay={answer} />
 }
 
-function todayStateScreen({ t, top, view, isToday, isSelectMode, today, habits, topLevel, completedDay, doneSeen, empty, toNextDay, returningAllowed, answeredOn, profile, loading, onDone, onCreate, onLog }: Readonly<{
+function todayStateScreen({ t, top, view, isToday, isSelectMode, today, day, habits, topLevel, completedDay, doneSeen, empty, toNextDay, returningAllowed, answeredOn, profile, loading, onDone, onCreate, onLog }: Readonly<{
   t: TFunction
   top: ReactNode
   view: ActiveView
   isToday: boolean
   isSelectMode: boolean
   today: string
+  day: string
   habits: Iterable<NormalizedHabit>
   topLevel: NormalizedHabit[]
   completedDay: boolean
@@ -176,7 +179,7 @@ function todayStateScreen({ t, top, view, isToday, isSelectMode, today, habits, 
   const returning = isToday && returningAllowed && !completedDay && !isSelectMode && topLevel.length > 0
     ? getOpenReturn(profile, answeredOn) : null
   if (returning) return <TodayReturning returning={returning} today={today} habits={habits} topLevel={topLevel} top={top} />
-  if (loading) return <TodayWaiting view={view} dayRow={isToday && !isSelectMode} select={isSelectMode} label={t('common.loading')} top={top} />
+  if (loading) return <TodayWaiting view={view} day={day} dayRow={isToday && !isSelectMode} select={isSelectMode} label={t('common.loading')} top={top} />
   if (completedDay && !doneSeen && !isSelectMode) {
     return <MomentScreen paper="moment" top={top} title={t('today.done.title')} max={46} line={t('habits.allDoneHint')} scene={{ act: 'system', options: { party: true, size: 1.4 } }} talk
       ways={<>{toNextDay ? <PillButton variant="primary" onClick={toNextDay}>{t('habits.seeUpcoming')}</PillButton> : null}<PillButton variant="ghost" onClick={onDone}>{t('today.return.seeDay')}</PillButton></>} />
@@ -550,7 +553,7 @@ function TodayScreenContent() {
   )
 
   const stateScreen = todayStateScreen({
-    t, top, view: activeView, isToday, isSelectMode, today: date.today, habits: habitsById.values(), topLevel, completedDay, doneSeen, empty, toNextDay,
+    t, top, view: activeView, isToday, isSelectMode, today: date.today, day: date.dateStr, habits: habitsById.values(), topLevel, completedDay, doneSeen, empty, toNextDay,
     returningAllowed: date.dateStr === date.today && !frequencyUnit && !filtering,
     answeredOn,
     profile,
