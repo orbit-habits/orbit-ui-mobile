@@ -493,8 +493,8 @@ describe('PendingOperationCard (mobile)', () => {
     visibleLocale.actual = true
     visibleLocale.language = locale
     const { tree } = renderCard(makeOrganizedTasksPreview())
-    const rows = tree.root.findAll((node) => typeof node.type === 'string' && /^block-frame-item-.*-(pending(-proposed)?|stays)$/.test(String(node.props.testID ?? '')))
-    const level = (title: string) => Number((StyleSheet.flatten(rows.find((row) => renderedText(row).includes(title))!.props.style) as { paddingStart?: number }).paddingStart ?? 0) / 24
+    const rows = tree.root.findAll((node: ReactTestInstance) => typeof node.type === 'string' && /^block-frame-item-.*-(pending(-proposed)?|stays)$/.test(String(node.props.testID ?? '')))
+    const level = (title: string) => Number((StyleSheet.flatten(rows.find((row: ReactTestInstance) => renderedText(row).includes(title))!.props.style) as { paddingStart?: number }).paddingStart ?? 0) / 24
     expect(['New home', 'Copy the keys', 'Kitchen', 'Pick the sink', 'Sign the contract', 'Fix the shoes', 'Buy the ticket'].map(level)).toEqual([0, 1, 1, 2, 2, 0, 1])
     expect(renderedText(tree.toJSON())).toContain((locale === 'en' ? en : ptBR).chat.operation.staysInside)
   })
