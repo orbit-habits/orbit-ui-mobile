@@ -837,7 +837,7 @@ describe('pending operation card view', () => {
     expect(record.frame?.items[0]?.habit, 'a line of a habit starts with its mark').toBe(true)
   })
 
-  it.each([{ locale: 'en', messages: en, expected: '10/28 → 11/4/26' }, { locale: 'pt-BR', messages: ptBR, expected: '28/10 → 04/11/26' }])('retains both dates in the compact $locale change', ({ locale, messages, expected }) => {
+  it.each([{ locale: 'en', messages: en, expected: 'Oct 28, 2026 → Nov 4, 2026' }, { locale: 'pt-BR', messages: ptBR, expected: '28 de out. de 2026 → 4 de nov. de 2026' }])('retains both dates in the compact $locale change', ({ locale, messages, expected }) => {
     const operation = makeExistingHabitPreview()
     const localized = buildPendingOperationCardLabels(operation, (key, values) => translateMessages(messages, key, values), value => value, locale)
     expect(localized.summarize(operation.items![0]!.fields)).toBe(expected)
@@ -1345,8 +1345,8 @@ it.each(['en', 'pt-BR'])('includes one enabled reminder token in create summarie
 })
 
 
-it.each([{ locale: 'en', messages: en, expected: ['Today', 'Today', '10/26 → Today', '10/27 → Tomorrow', 'Today → 11/4/26'] },
-  { locale: 'pt-BR', messages: ptBR, expected: ['Hoje', 'Hoje', '26/10 → Hoje', '27/10 → Amanhã', 'Hoje → 04/11/26'] }])('shows every restart plan date in $locale from item fields', ({ locale, messages, expected }) => {
+it.each([{ locale: 'en', messages: en, expected: ['Today', 'Today', 'Mon, Oct 26 → Today', 'Tue, Oct 27 → Tomorrow', 'Today → Wed, Nov 4'] },
+  { locale: 'pt-BR', messages: ptBR, expected: ['Hoje', 'Hoje', 'Seg., 26 de out. → Hoje', 'Ter., 27 de out. → Amanhã', 'Hoje → Qua., 4 de nov.'] }])('shows every restart plan date in $locale from item fields', ({ locale, messages, expected }) => {
   const operation = makeRestartPlanPreview()
   expect(operation.changes).toHaveLength(3)
   const localized = buildPendingOperationCardLabels(operation, (key, values) => translateMessages(messages, key, values), value => value, locale, '2026-10-28')

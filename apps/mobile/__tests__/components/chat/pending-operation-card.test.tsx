@@ -1932,7 +1932,7 @@ describe('restart plan preview', () => {
     const onRevise = vi.fn().mockResolvedValue({ ok: true, result: { cancelled: false, preview: { ...operation, items: [revised], previewFingerprint: 'edited' } } })
     const { tree } = renderCard(operation, onRevise)
     const struck = () => tree.root.findAllByType(Text).filter((node: ReactTestInstance) => (StyleSheet.flatten(node.props.style as TextStyle) as TextStyle | undefined)?.textDecorationLine === 'line-through').map((node: ReactTestInstance) => renderedText(node))
-    const old = locale === 'en' ? '10/26' : '26/10'
+    const old = locale === 'en' ? 'Mon, Oct 26' : 'Seg., 26 de out.'
     expect(renderedText(tree.toJSON())).toContain(item!.entityName)
     expect(struck()).toEqual([old])
     TestRenderer.act(() => press(tree, messages.chat.operation.edit).props.onPress())
@@ -1952,7 +1952,7 @@ describe('restart plan preview', () => {
     const onRevise = vi.fn().mockResolvedValue({ ok: true, result: { cancelled: false, preview: { ...operation, items: revised, previewFingerprint: 'restart-edited' } } })
     const { tree, handlers } = renderCard(operation, onRevise)
     handlers.onConfirmExecute.mockResolvedValue({ ok: true, response: { operation: { status: 'Succeeded' } } })
-    const expected = locale === 'en' ? ['Today', 'Today', '10/26 → Today', '10/27 → Tomorrow', 'Today → 11/4/26'] : ['Hoje', 'Hoje', '26/10 → Hoje', '27/10 → Amanhã', 'Hoje → 04/11/26']
+    const expected = locale === 'en' ? ['Today', 'Today', 'Mon, Oct 26 → Today', 'Tue, Oct 27 → Tomorrow', 'Today → Wed, Nov 4'] : ['Hoje', 'Hoje', 'Seg., 26 de out. → Hoje', 'Ter., 27 de out. → Amanhã', 'Hoje → Qua., 4 de nov.']
     const summaries = () => items.map(item => tree.root.find((node: ReactTestInstance) => typeof node.props.testID === 'string' && node.props.testID.startsWith(`block-frame-item-${item.itemId}-`))).map(row => row.findAllByType(Text).map((node: ReactTestInstance) => renderedText(node)))
     const [first, second] = summaries()
     expect(first).toContain(expected[0])
@@ -1965,7 +1965,7 @@ describe('restart plan preview', () => {
       previewFingerprint: operation.previewFingerprint,
       items: items.map((item, index) => ({ itemId: item.itemId, ...(index === 0 ? { edits: { due_date: '2026-10-30' } } : {}) })),
     })
-    const editedExpected = [`${messages.chat.operation.edited} · ${locale === 'en' ? 'Today → 10/30/26' : 'Hoje → 30/10/26'}`, ...expected.slice(1)]
+    const editedExpected = [`${messages.chat.operation.edited} · ${locale === 'en' ? 'Today → Fri, Oct 30' : 'Hoje → Sex., 30 de out.'}`, ...expected.slice(1)]
     summaries().forEach((texts, index) => expect(texts).toContain(editedExpected[index]))
     expect(handlers.onConfirmExecute).not.toHaveBeenCalled()
     await TestRenderer.act(async () => { press(tree, translateVisible('chat.operation.approveCount.rescheduleHabits', { count: 5 })).props.onPress(); await Promise.resolve() })

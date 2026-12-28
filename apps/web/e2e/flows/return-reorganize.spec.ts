@@ -1,9 +1,16 @@
+import { execFileSync } from 'node:child_process'
 import type { Page } from '@playwright/test'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { expect, test } from './support'
 
 test.setTimeout(180_000)
+
+const slot = process.env.ORBIT_SLOT ?? String(Number(new URL(process.env.FLOW_BASE_URL ?? 'http://localhost:3100').port) - 3100)
+const psql = (statement: string) =>
+  // eslint-disable-next-line sonarjs/no-os-command-from-path -- docker is the only way into the database of the flow
+  execFileSync('docker', ['exec', 'orbit-factory-postgres', 'psql', '-U', 'postgres', '-d', `orbit_factory_${Number(slot)}`, '-v', 'ON_ERROR_STOP=1', '-tAc', statement], { encoding: 'utf8' })
+const quote = (value: string) => `'${value.replaceAll("'", "''")}'`
 
 const dayAt = (offset: number) => new Intl.DateTimeFormat('en-CA').format(new Date(Date.now() + offset * 86_400_000))
 const LATE = ['Pay the internet bill', 'Answer the school', 'Buy pet food']
@@ -37,6 +44,7 @@ test.describe('a person on Pro who comes back to many late items', () => {
     const conversation = page.locator('[data-shell-conversation="overlay"]')
     await expect(conversation.getByText('Your late tasks move to tomorrow.')).toBeVisible()
     for (const title of LATE) await expect(conversation.locator('.cv-change').filter({ hasText: title })).toBeVisible()
+    await expect(conversation.locator('.cv-change').first()).toContainText(en.dates.tomorrow)
     const due = async () => {
       const { items } = (await (await page.request.get(`/api/habits?dateFrom=${dayAt(0)}&dateTo=${dayAt(1)}&includeOverdue=true`)).json()) as { items: { title: string; dueDate: string }[] }
       return items.filter((item) => LATE.includes(item.title)).map((item) => item.dueDate)
@@ -72,8 +80,15 @@ test.describe('a person on the free plan who comes back', () => {
   test.use({ person: 'free', language: 'pt-BR' })
 
   test('sees the page with no offer', async ({ page }) => {
-    await comeBackAfterFiveDays(page, LATE)
-    await expect(page.getByRole('heading', { level: 2, name: plain(ptBR.today.return.title) })).toBeVisible()
-    await expect(page.getByRole('button', { name: ptBR.today.return.reorganize, exact: true })).toHaveCount(0)
+    const { userId } = (await (await page.request.get('/api/auth/session')).json()) as { userId: string }
+    const savedTrial = psql(`SELECT COALESCE("TrialEndsAt"::text, '') FROM "Users" WHERE "Id" = ${quote(userId)};`).trim()
+    psql(`UPDATE "Users" SET "TrialEndsAt" = NULL, "BonusProExpiresAtUtc" = NULL WHERE "Id" = ${quote(userId)};`)
+    try {
+      await comeBackAfterFiveDays(page, LATE)
+      await expect(page.getByRole('heading', { level: 2, name: plain(ptBR.today.return.title) })).toBeVisible()
+      await expect(page.getByRole('button', { name: ptBR.today.return.reorganize, exact: true })).toHaveCount(0)
+    } finally {
+      psql(`UPDATE "Users" SET "TrialEndsAt" = ${savedTrial ? `${quote(savedTrial)}::timestamptz` : 'NULL'} WHERE "Id" = ${quote(userId)};`)
+    }
   })
 })

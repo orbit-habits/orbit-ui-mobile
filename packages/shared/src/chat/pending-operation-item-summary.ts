@@ -62,7 +62,7 @@ function otherOutcome(
   if (done) return { after: done }
   const changed = fields.filter(field => field.oldValue !== field.newValue && !['habit_id', 'title', 'emoji'].includes(field.field))
   if (['updateHabit', 'updateHabits'].includes(actionKey ?? '') && changed.length) {
-    return habitUpdateOutcome(fields, changed, translate, formatTime, locale)
+    return habitUpdateOutcome(fields, changed, translate, formatTime, locale, today)
   }
   return { after: summarizeNewValues(fields, translate, formatTime, locale, actionKey, today) }
 }
@@ -82,7 +82,7 @@ function summarizeNewValues(
   const cadence = cadenceSummary(fields, translate, actionKey)
   const intervalLabel = weekIntervalSummary(value('interval_weeks'), translate, creating && cadence.label != null)
   const date = value('due_date') ?? value('date')
-  const day = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? dayLabel(date, translate, locale, today, weekdayNearElseYear(date, today)) : null
+  const day = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? dayLabel(date, translate, locale, today) : null
   const dateLabel = day && !cadence.label && !intervalLabel ? capitalizeFirstLetter(day) : day
   const time = value('due_time')
   const summary = [cadence.label, intervalLabel, dateLabel, time ? agreeHourArticle(translate('chat.preview.atTime', { time: formatTime(time) })) : null, ...additionalChanges(fields, translate, formatTime, locale, cadence.complete, creating), creating ? createReminderSummary(fields, translate, formatTime) : null].filter(Boolean).join(' · ')
@@ -104,10 +104,10 @@ function weekdayNearElseYear(date: string, today: string | undefined): Intl.Date
   return near ? { weekday: 'short', day: 'numeric', month: 'short' } : { dateStyle: 'medium' }
 }
 
-function dayLabel(date: string, translate: PreviewTranslation, locale: string, today: string | undefined, form: Intl.DateTimeFormatOptions): string {
+function dayLabel(date: string, translate: PreviewTranslation, locale: string, today: string | undefined): string {
   if (date === today) return translate('dates.today')
   if (today && date === shiftCalendarDate(today, 1)) return translate('dates.tomorrow')
-  return formatLocaleDate(parseAPIDate(date), locale, form)
+  return formatLocaleDate(parseAPIDate(date), locale, weekdayNearElseYear(date, today))
 }
 
 function rescheduleOutcome(fields: readonly PendingOperationChange[], translate: PreviewTranslation, locale: string, today?: string): OutcomeLine | undefined {
@@ -117,19 +117,19 @@ function rescheduleOutcome(fields: readonly PendingOperationChange[], translate:
     const change = compactDateChange([date], translate, locale, today)
     if (change) return change
   }
-  return { after: capitalizeFirstLetter(dayLabel(date.newValue, translate, locale, today, weekdayNearElseYear(date.newValue, today))) }
+  return { after: capitalizeFirstLetter(dayLabel(date.newValue, translate, locale, today)) }
 }
 
 function habitUpdateOutcome(
   fields: readonly PendingOperationChange[], changed: readonly PendingOperationChange[],
-  translate: PreviewTranslation, formatTime: (value: string) => string, locale: string,
+  translate: PreviewTranslation, formatTime: (value: string) => string, locale: string, today?: string,
 ): OutcomeLine {
-  const dateChange = compactDateChange(changed, translate, locale)
+  const dateChange = compactDateChange(changed, translate, locale, today)
   if (dateChange) return dateChange
   const changedSchedule = changed.some(field => ['frequency_unit', 'frequency_quantity', 'days', 'month_days', 'due_date', 'due_time', 'is_general', 'is_flexible'].includes(field.field))
   const summarizedFields = changedSchedule ? fields.filter(field => !['habit_id', 'title', 'emoji'].includes(field.field) && (field.field !== 'is_bad_habit' || changed.includes(field))) : changed
-  const before = summarizeNewValues(summarizedFields.filter(field => !ADDED_ON_UPDATE_FIELDS.includes(field.field) || field.oldValue).map(beforeChange), translate, formatTime, locale, 'scheduleDiff')
-  const after = summarizeNewValues(summarizedFields, translate, formatTime, locale, 'scheduleDiff')
+  const before = summarizeNewValues(summarizedFields.filter(field => !ADDED_ON_UPDATE_FIELDS.includes(field.field) || field.oldValue).map(beforeChange), translate, formatTime, locale, 'scheduleDiff', today)
+  const after = summarizeNewValues(summarizedFields, translate, formatTime, locale, 'scheduleDiff', today)
   return before === after || !before ? { after } : { before, after }
 }
 
@@ -144,11 +144,8 @@ function compactDateChange(fields: readonly PendingOperationChange[], translate:
   const field = fields[0]
   if (fields.length !== 1 || !field || !['due_date', 'date'].includes(field.field)
     || !field.oldValue || !field.newValue || !/^\d{4}-\d{2}-\d{2}$/.test(field.oldValue) || !/^\d{4}-\d{2}-\d{2}$/.test(field.newValue)) return undefined
-  const sameYear = field.oldValue.slice(0, 4) === field.newValue.slice(0, 4)
-  return {
-    before: dayLabel(field.oldValue, translate, locale, today, { day: 'numeric', month: 'numeric', ...(!sameYear ? { year: '2-digit' } as const : {}) }),
-    after: dayLabel(field.newValue, translate, locale, today, { day: 'numeric', month: 'numeric', year: '2-digit' }),
-  }
+  const day = (date: string) => capitalizeFirstLetter(dayLabel(date, translate, locale, today))
+  return { before: day(field.oldValue), after: day(field.newValue) }
 }
 
 function weekIntervalSummary(value: string | null | undefined, translate: PreviewTranslation, omitDefault: boolean): string | null {

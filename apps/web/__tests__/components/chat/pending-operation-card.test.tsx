@@ -1807,15 +1807,15 @@ describe('restart plan preview', () => {
     const revised = { ...item!, fields: item!.fields.map(field => ({ ...field, newValue: '2026-10-30', proposedValue: '2026-10-30' })) }
     const onRevise = vi.fn().mockResolvedValue({ ok: true, result: { cancelled: false, preview: { ...operation, items: [revised], previewFingerprint: 'edited' } } })
     const { container } = render(<PendingOperationCard pendingOperation={operation} onRevise={onRevise} onConfirmExecute={vi.fn()} onPrepareStepUp={prepareStepUp} onVerifyStepUp={verifyStepUp} />)
-    const old = locale === 'en' ? '10/26' : '26/10'
+    const old = locale === 'en' ? 'Mon, Oct 26' : 'Seg., 26 de out.'
     expect(screen.getByRole('button', { name: item!.entityName })).toBeInTheDocument()
-    expect(container.querySelector('s')!.textContent).toBe(old)
+    expect(container.querySelector('s')!.textContent.replace(/\u00a0/g, ' ')).toBe(old)
     fireEvent.click(screen.getByRole('button', { name: messages.chat.operation.edit }))
     selectPreviewDate(messages.chat.operation.field.due_date, '2026-10-30')
     fireEvent.click(screen.getByRole('button', { name: messages.common.save }))
     expect(await screen.findByText(messages.chat.operation.edited, { exact: true })).toBeInTheDocument()
-    expect(container.querySelector('s')!.textContent).toBe(old)
-    expect(container.querySelector('strong')!.textContent).toBe(locale === 'en' ? '10/30/26' : '30/10/26')
+    expect(container.querySelector('s')!.textContent.replace(/\u00a0/g, ' ')).toBe(old)
+    expect(container.querySelector('strong')!.textContent.replace(/\u00a0/g, ' ')).toBe(locale === 'en' ? 'Fri, Oct 30' : 'Sex., 30 de out.')
   })
 
   it.each(['en', 'pt-BR'])('renders each proposed date and preserves the batch when editing in %s', async locale => {
@@ -1827,7 +1827,7 @@ describe('restart plan preview', () => {
     const onRevise = vi.fn().mockResolvedValue({ ok: true, result: { cancelled: false, preview: { ...operation, items: revised, previewFingerprint: 'restart-edited' } } })
     const onConfirmExecute = vi.fn().mockResolvedValue({ ok: true, response: { operation: { status: 'Succeeded' } } })
     const { container } = render(<PendingOperationCard pendingOperation={operation} onRevise={onRevise} onConfirmExecute={onConfirmExecute} onPrepareStepUp={prepareStepUp} onVerifyStepUp={verifyStepUp} />)
-    const expected = locale === 'en' ? ['Today', 'Today', '10/26 → Today', '10/27 → Tomorrow', 'Today → 11/4/26'] : ['Hoje', 'Hoje', '26/10 → Hoje', '27/10 → Amanhã', 'Hoje → 04/11/26']
+    const expected = locale === 'en' ? ['Today', 'Today', 'Mon, Oct 26 → Today', 'Tue, Oct 27 → Tomorrow', 'Today → Wed, Nov 4'] : ['Hoje', 'Hoje', 'Seg., 26 de out. → Hoje', 'Ter., 27 de out. → Amanhã', 'Hoje → Qua., 4 de nov.']
     expect(Array.from(container.querySelectorAll('[data-preview-item-meta]'), row => row.textContent.replace(/\u00a0/g, ' '))).toEqual(expected.slice(1))
     fireEvent.click(screen.getByRole('button', { name: messages.chat.operation.edit }))
     selectPreviewDate(messages.chat.operation.field.due_date, '2026-10-30')
@@ -1837,7 +1837,7 @@ describe('restart plan preview', () => {
       items: items.map((item, index) => ({ itemId: item.itemId, ...(index === 0 ? { edits: { due_date: '2026-10-30' } } : {}) })),
     }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(Array.from(container.querySelectorAll('[data-preview-item-meta]'), row => row.textContent.replace(/\u00a0/g, ' '))).toEqual([`${messages.chat.operation.edited} · ${locale === 'en' ? 'Today → 10/30/26' : 'Hoje → 30/10/26'}`, ...expected.slice(1)])
+    expect(Array.from(container.querySelectorAll('[data-preview-item-meta]'), row => row.textContent.replace(/\u00a0/g, ' '))).toEqual([`${messages.chat.operation.edited} · ${locale === 'en' ? 'Today → Fri, Oct 30' : 'Hoje → Sex., 30 de out.'}`, ...expected.slice(1)])
     expect(onConfirmExecute).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: translateVisible('chat.operation.approveCount.rescheduleHabits', { count: 5 }) }))
     await waitFor(() => expect(onConfirmExecute).toHaveBeenCalledExactlyOnceWith(operation.id))
