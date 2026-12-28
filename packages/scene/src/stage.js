@@ -19,9 +19,16 @@ export const UNIT = 40;
 /** The smallest side of a control that a finger can press. */
 export const TOUCH = 44;
 const PACE = 6.5;
+/** A part that goes faster than one point in a picture of 30 a second needs up to 60 pictures, in points a second. */
+const FAST = 30;
+/** How long the quick rate stays after the last quick step, in seconds, so a move that slows down for one picture keeps its rate. */
+const FAST_AFTER = 0.1;
+const CHEER = 1.5;
+const POINTER = 2200;
 const straight = new Vector3();
 const seen = new Vector3();
 const toFront = new Quaternion();
+const corner = new Vector3();
 
 /** How far a thing goes from its own place, in its own units. A thing that opens or flies gives its `reach`. */
 function reachOf(thing) {
@@ -64,6 +71,10 @@ export class Stage {
     this.wide = 0;
     this.high = 0;
     this.pointerAt = { x: 0, y: 0, at: -Infinity };
+    this.near = false;
+    this.loading = 0;
+    this.racing = -Infinity;
+    this.places = new WeakMap();
   }
 
   /** `orbitPlace(rect)`: where Orbit is. `home(on)`: Orbit left its seat for the bar, or came back. */
@@ -160,6 +171,7 @@ export class Stage {
     this.exact = exact;
     this.size();
     const passed = exact ? 0 : t - (this.last ?? t);
+    this.passed = passed;
     this.t = t;
     this.last = t;
     this.step = passed > 0 ? Math.min(passed, 0.05) : passed < 0 ? 0.016 : 0;
@@ -173,6 +185,33 @@ export class Stage {
     this.touch();
     this.pose(t, this);
     for (const thing of this.facing) if (thing.visible) this.showFront(thing);
+    this.followSpeed();
+  }
+
+  /**
+   * True while a part of the scene moves fast, the layout moves, the pointer is near or Orbit is glad: the scene then gets up to 60
+   * pictures a second. At rest it gets 30, and a step of less than one point looks the same at 30 and at 60.
+   */
+  get quick() {
+    const glad = this.t - (this.glad ?? -Infinity);
+    return this.t < (this.hot ?? 0) || this.near || (glad >= 0 && glad < CHEER) || this.t < this.racing;
+  }
+
+  /** Keeps the quick rate while a part of the scene, or the ring of Orbit, goes faster than FAST. */
+  followSpeed() {
+    const far = this.lens.from[2];
+    let most = 0;
+    for (const thing of this.scene.children) {
+      if (!thing.visible) continue;
+      if (thing.lively) most = Infinity;
+      const near = (far / (far - thing.position.z)) * this.unit;
+      const size = Math.max(thing.scale.x, thing.scale.y) * near;
+      const spot = [thing.position.x * near, thing.position.y * near, size, thing === this.star?.group ? this.star.ring.rotation.angles[2] : 0];
+      const was = this.places.get(thing);
+      this.places.set(thing, spot);
+      if (was) most = Math.max(most, Math.abs(spot[0] - was[0]), Math.abs(spot[1] - was[1]), Math.abs(size - was[2]), Math.abs(spot[3] - was[3]) * size);
+    }
+    if (this.passed > 0 && most / this.passed > FAST) this.racing = this.t + FAST_AFTER;
   }
 
   /** What the last frame covers, in points of the window: { left, top, right, bottom }, or null when nothing shows. */
@@ -189,6 +228,36 @@ export class Stage {
       found.right = Math.max(found.right, x + reach);
       found.top = Math.min(found.top, y - reach);
       found.bottom = Math.max(found.bottom, y + reach);
+    }
+    return found;
+  }
+
+  /**
+   * What a person can see of the last frame, in points of the window: the box of each visible part, closer than `extent`, with no
+   * shadow. A shadow alone is a still remainder of Orbit, so it keeps no scene awake. Null when nothing shows.
+   */
+  seen() {
+    const far = this.lens.from[2];
+    let found = null;
+    const walk = (thing) => {
+      if (!thing.visible || thing.shade) return;
+      const box = thing.geometry?.attributes ? thing.geometry.box : null;
+      for (let k = 0; box && k < 8; k += 1) {
+        corner.set(box[k & 1][0], box[(k >> 1) & 1][1], box[(k >> 2) & 1][2]).applyMatrix4(thing.matrixWorld);
+        const near = (far / (far - corner.z)) * this.unit;
+        const [x, y] = [this.wide / 2 + corner.x * near, this.high / 2 - corner.y * near];
+        found ??= { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+        found.left = Math.min(found.left, x);
+        found.right = Math.max(found.right, x);
+        found.top = Math.min(found.top, y);
+        found.bottom = Math.max(found.bottom, y);
+      }
+      for (const child of thing.children) walk(child);
+    };
+    for (const thing of this.scene.children) {
+      if (!thing.visible) continue;
+      thing.updateMatrixWorld();
+      walk(thing);
     }
     return found;
   }
@@ -261,8 +330,9 @@ export class Stage {
   /** Follows the pointer. `mind` is how much the scene thinks of it, from 0 to 1. */
   touch() {
     const p = this.pointerAt;
-    const near = performance.now() - p.at < 2200 && p.x > -80 && p.x < this.wide + 80 && p.y > -120 && p.y < this.high + 160;
+    const near = performance.now() - p.at < POINTER && p.x > -80 && p.x < this.wide + 80 && p.y > -120 && p.y < this.high + 160;
     const soft = (rate) => 1 - Math.exp(-rate * this.step);
+    this.near = near;
     this.mind = mix(this.mind, near ? 1 : 0, soft(5));
     const goal = [(p.x - this.wide / 2) / this.unit, -(p.y - this.high / 2) / this.unit];
     this.hand = near && this.mind < 0.1 ? goal : this.hand.map((v, i) => mix(v, goal[i], soft(13)));
@@ -317,7 +387,8 @@ export class Stage {
     if (!this.dry && name !== "house" && !holds(name)) {
       if (!this.asked.has(name)) {
         this.asked.add(name);
-        loadHabits([name], this.readFile).catch(() => this.asked.delete(name));
+        this.loading += 1;
+        loadHabits([name], this.readFile).catch(() => this.asked.delete(name)).finally(() => { this.loading -= 1; });
       }
       return null;
     }
@@ -338,12 +409,14 @@ export class Stage {
       shadow.scale.setScalar(scale * (1 + lift * 0.12));
       shadow.ink.opacity = this.world.shadow * Math.max(0, 1 - lift / 3.5);
     };
+    shadow.shade = true;
     return shadow;
   }
   /** Paper bits for a moment of joy. They stay in front. */
   bits(n = 46, size = 0.17, floor = -Infinity) {
     const colors = this.world === ORANGE ? ["#FFFFFF", "#33150A", "#F7BE45", "#B5DAF8"] : ["#ED773E", "#F7BE45", "#5C8DF0", "#5CBB80", "#9076E4", "#B5DAF8"];
-    return this.add(confetti({ count: n, size, speed: 6.4, spread: 2.1, colors, floor }));
+    // Paper bits fly fast inside their group, so the scene keeps the quick rate while they show.
+    return this.add(Object.assign(confetti({ count: n, size, speed: 6.4, spread: 2.1, colors, floor }), { lively: true }));
   }
   put(thing, { at: [x, y, z = 0], scale = 1, yaw = 0, pitch = 0.1, roll = 0 }) {
     const [fx, fy, fz] = this.far([x, y, z]);

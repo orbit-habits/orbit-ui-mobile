@@ -1,8 +1,12 @@
 // How many pictures a device gets. A scene is a guest on a screen that a person uses, so it never takes the time of a tap. The device
 // tells how long a picture takes. A slow device gets half of the pictures, and a device that is still too slow gets one still picture.
 
-/** No scene needs more than about 90 pictures a second, and a screen of 120 or more shows every second one. In milliseconds. */
-const SHORTEST = 10;
+/**
+ * The shortest time between two pictures, in milliseconds. A quick move gets at most 60 a second (45 to 60 on a screen of 90, 120 or
+ * 144). A scene at rest moves less than one point in a picture of 30 a second, so it gets 30, as Apple and Android ask for a slow, small
+ * motion: https://developer.apple.com/documentation/quartzcore/optimizing-iphone-and-ipad-apps-to-support-promotion-displays
+ */
+const SHORTEST = 15;
 const HALF = 30;
 /** At each pace, the most work of one picture and the longest time that the device lets the scene wait for its turn, in milliseconds. A saving mode of 30 pictures a second is not a slow device. */
 const LIMITS = [{ work: 8, wait: 28 }, { work: 16, wait: 50 }];
@@ -29,9 +33,14 @@ export class Pace {
     this.good = 0;
   }
 
-  /** The shortest time between two pictures. */
+  /** The shortest time between two pictures in a quick move. */
   get gap() {
     return this.level === FULL ? SHORTEST : HALF;
+  }
+
+  /** The shortest time between two pictures while the scene rests. */
+  get rest() {
+    return HALF;
   }
 
   /**

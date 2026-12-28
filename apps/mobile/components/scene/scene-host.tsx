@@ -4,6 +4,7 @@ import { TrueSheetOverlay } from '@lodev09/react-native-true-sheet'
 import { GLView } from 'expo-gl'
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import type { Mode, Rect, Seat } from '@orbit/scene'
+import { isOrbitMotionEnabled, subscribeOrbitLoop } from '@orbit/shared/utils'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { useUIStore } from '@/stores/ui-store'
 import { OrbitDoor } from './orbit-door'
@@ -44,7 +45,11 @@ export function SceneHost({ warm = false, playing = true, children }: Readonly<{
   }), [director])
 
   useEffect(() => (playing && inFront ? openSceneWindow(director.setCovered) : undefined), [director, playing, inFront])
-  useEffect(() => { director.setCalm(calm) }, [calm, director])
+  useEffect(() => {
+    const follow = () => { director.setCalm(calm || !isOrbitMotionEnabled()) }
+    follow()
+    return subscribeOrbitLoop(follow)
+  }, [calm, director])
   useEffect(() => { director.setTalking(warm && talking) }, [director, talking, warm])
   useEffect(() => {
     const watch = AppState.addEventListener('change', (state) => { director.setPaused(state !== 'active') })

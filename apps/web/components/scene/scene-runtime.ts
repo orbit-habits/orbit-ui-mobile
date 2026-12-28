@@ -1,5 +1,6 @@
 import { actOf, Box, Player, Renderer, StandIn, Stage } from '@orbit/scene'
 import type { Rect } from '@orbit/scene'
+import { isOrbitMotionEnabled, subscribeOrbitLoop } from '@orbit/shared/utils'
 import { publishSceneControls } from './scene-controls'
 import type { SceneRun } from './scene-types'
 import { afterPaint } from '@/lib/after-paint'
@@ -147,9 +148,11 @@ export function mountScene(host: HTMLElement, screen: Element, run: SceneRun) {
   const target = run.spec.options?.target
   let place: ReturnType<typeof scrollAreaOf> = null
   let cut = ''
+  let clearTop = 0
   const keepClear = () => {
     const line = place ? headerLine(place.top, place.area.scrollTop) : null
-    const next = line === null ? '' : `inset(${Math.max(0, line)}px 0 0 0)`
+    clearTop = line === null ? 0 : Math.max(0, line)
+    const next = line === null ? '' : `inset(${clearTop}px 0 0 0)`
     if (next !== cut) host.style.clipPath = cut = next
   }
   const moved = () => {
@@ -164,6 +167,7 @@ export function mountScene(host: HTMLElement, screen: Element, run: SceneRun) {
     moved()
   }
   let stopRead = () => {}
+  let stopMotion = () => {}
   const readAfterPaint = () => {
     stopRead()
     stopRead = afterPaint(again)
@@ -211,12 +215,15 @@ export function mountScene(host: HTMLElement, screen: Element, run: SceneRun) {
     }
     await stage.build(renderer, read)
     if (stop.signal.aborted) return
-    player = new Player({ stage, renderer, pixels: followPicture(canvas, stage, all), frame: (fn) => requestAnimationFrame(fn), cancel: (id) => { cancelAnimationFrame(id) }, flush })
-    player.setCalm(calm.matches)
+    const view = () => ({ left: 0, top: clearTop, right: all.width, bottom: all.height })
+    player = new Player({ stage, renderer, pixels: followPicture(canvas, stage, all), frame: (fn) => requestAnimationFrame(fn), cancel: (id) => { cancelAnimationFrame(id) }, flush, view })
+    const still = () => calm.matches || !isOrbitMotionEnabled()
+    player.setCalm(still())
     player.setPaused(document.hidden)
     player.start()
     player.invalidate(0.6)
-    calm.addEventListener('change', () => player?.setCalm(calm.matches), passive)
+    calm.addEventListener('change', () => player?.setCalm(still()), passive)
+    stopMotion = subscribeOrbitLoop(() => player?.setCalm(still()))
     document.addEventListener('visibilitychange', () => player?.setPaused(document.hidden), passive)
     window.addEventListener('pointermove', (event) => { stage.pointer({ x: event.clientX, y: event.clientY }) }, passive)
     publishSceneControls({ cheer: () => { stage.cheer() } })
@@ -235,6 +242,7 @@ export function mountScene(host: HTMLElement, screen: Element, run: SceneRun) {
     dispose() {
       stop.abort()
       stopRead()
+      stopMotion()
       host.style.clipPath = ''
       resize.disconnect()
       parts.disconnect()

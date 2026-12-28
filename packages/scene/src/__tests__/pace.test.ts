@@ -48,29 +48,97 @@ describe('the pace of a device', () => {
 })
 
 describe('the frame loop', () => {
-  function play(step: number, work: number, pace = new Pace()) {
+  type Seen = { left: number; top: number; right: number; bottom: number } | null
+  function play(step: number, work: number, { pace = new Pace(), quick = false, seen = { left: 10, top: 10, right: 90, bottom: 90 } as Seen } = {}) {
     let time = 0
     let next: (() => void) | null = null
     const drawn: number[] = []
-    const stage = { still: 2.4, frame: (t: number) => { drawn.push(t); time += work }, render: () => {}, invalidate: () => {} }
+    const stage = { t: 0, still: 2.4, quick, loading: 0, wide: 100, high: 100, seen: () => seen, frame: (t: number) => { stage.t = t; drawn.push(t); time += work }, render: () => {}, invalidate: () => {} }
     const player = new Player({ stage, renderer: { lost: false } as Renderer, pace, now: () => time, pixels: () => ({ width: 100, height: 100 }), frame: (fn: () => void) => { next = fn; return 1 }, cancel: () => { next = null } }).start()
     const until = (end: number) => { while (next && time < end) { time = Math.ceil((time + 0.001) / step) * step; const fn: () => void = next; next = null; fn() } }
-    return { player, drawn, until, waiting: () => next !== null }
+    const wait = (end: number) => { until(end); time = Math.max(time, end) }
+    return { player, drawn, until, wait, stage, waiting: () => next !== null, move: (to: Seen) => { seen = to } }
   }
+  const SCREENS = [60, 90, 120, 144]
 
-  it.each([[60, 1000 / 60, 60], [90, 1000 / 90, 90], [120, 1000 / 120, 60]])('a screen of %d a second shows about %d pictures', (_hertz, step, most) => {
-    const { drawn, until } = play(step, 1)
-    until(1000)
-    expect(drawn.length).toBeGreaterThan(most * 0.95)
-    expect(drawn.length).toBeLessThanOrEqual(most + 1)
+  it.each(SCREENS)('a scene at rest on a screen of %d a second shows about 30 pictures', (hertz) => {
+    const { drawn, until } = play(1000 / hertz, 1)
+    until(10_000)
+    expect(drawn.length / 10).toBeGreaterThanOrEqual(28)
+    expect(drawn.length / 10).toBeLessThanOrEqual(34)
+  })
+
+  it.each(SCREENS)('a quick move on a screen of %d a second shows 45 to 60 pictures', (hertz) => {
+    const { drawn, until } = play(1000 / hertz, 1, { quick: true })
+    until(10_000)
+    expect(drawn.length / 10).toBeGreaterThanOrEqual(45)
+    expect(drawn.length / 10).toBeLessThanOrEqual(60.1)
   })
 
   it('stops with one still picture on a device that is much too slow, and asks for no more turns', () => {
-    const { drawn, until, waiting, player } = play(1000 / 60, 60)
+    const { drawn, until, waiting, player } = play(1000 / 60, 60, { quick: true })
     until(60_000)
     expect(player.still).toBe(true)
     expect(drawn.at(-1)).toBe(2.4)
     expect(waiting()).toBe(false)
+  })
+
+  it('stands still at once when it is calm, draws one still picture for a new layout, and moves on from there when it is not', () => {
+    const { drawn, until, wait, waiting, player } = play(1000 / 60, 1)
+    until(1000)
+    player.setCalm(true)
+    wait(2000)
+    expect(drawn.at(-1)).toBe(2.4)
+    expect(waiting()).toBe(false)
+    const before = drawn.length
+    player.invalidate(0.4)
+    wait(3000)
+    expect(drawn.length).toBe(before + 1)
+    expect(drawn.at(-1)).toBe(2.4)
+    player.setCalm(false)
+    until(3100)
+    expect(waiting()).toBe(true)
+    expect(drawn.at(-1)).toBeGreaterThan(0.9)
+    expect(drawn.at(-1)).toBeLessThan(1.2)
+  })
+
+  it('asks for no more turns when its picture is out of the window, and a new layout wakes it where it stopped', () => {
+    const { drawn, until, wait, waiting, player, move } = play(1000 / 60, 1)
+    until(1000)
+    move({ left: 10, top: -300, right: 90, bottom: -200 })
+    until(1600)
+    expect(waiting()).toBe(false)
+    const stopped = drawn.at(-1)!
+    const before = drawn.length
+    wait(5000)
+    expect(drawn.length).toBe(before)
+    move({ left: 10, top: 10, right: 90, bottom: 90 })
+    player.invalidate(0.4)
+    expect(waiting()).toBe(true)
+    until(5100)
+    expect(drawn[before]! - stopped).toBeLessThan(0.05)
+    expect(waiting()).toBe(true)
+  })
+
+  it('keeps playing out of the window while a part moves fast, so Orbit can come in from outside', () => {
+    const { drawn, until, waiting } = play(1000 / 60, 1, { quick: true, seen: { left: -300, top: 10, right: -200, bottom: 90 } })
+    until(1000)
+    expect(waiting()).toBe(true)
+    expect(drawn.length).toBeGreaterThan(50)
+  })
+
+  it('sleeps under the line of the header of a page too, because the page hides the picture there', () => {
+    let time = 0
+    let next: (() => void) | null = null
+    const stage = { t: 0, still: 2.4, quick: false, loading: 0, wide: 100, high: 100, seen: () => ({ left: 10, top: 10, right: 90, bottom: 40 }), frame: (t: number) => { stage.t = t; time += 1 }, render: () => {}, invalidate: () => {} }
+    const view = { left: 0, top: 0, right: 100, bottom: 100 }
+    new Player({ stage, renderer: { lost: false } as Renderer, pace: new Pace(), now: () => time, view: () => view, pixels: () => ({ width: 100, height: 100 }), frame: (fn: () => void) => { next = fn; return 1 }, cancel: () => { next = null } }).start()
+    const until = (end: number) => { while (next && time < end) { time = Math.ceil((time + 0.001) / (1000 / 60)) * (1000 / 60); const fn: () => void = next; next = null; fn() } }
+    until(500)
+    expect(next).not.toBeNull()
+    view.top = 50
+    until(1600)
+    expect(next).toBeNull()
   })
 })
 
