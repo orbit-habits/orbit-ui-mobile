@@ -24,7 +24,7 @@ export function CalendarLoadingBody({ label, view }: Readonly<{ label: string; v
   return (
     <>
       {view === 'month' ? <MonthLoading label={label} weekdays={formatWeekdayLabels(locale, weekStartsOn)} /> : <CalendarViewLoading shape={VIEW_SHAPE[view]} label={label} />}
-      <span aria-hidden="true" data-scene="title" className="pointer-events-none fixed inset-x-0 top-16 h-20" style={{ left: '55%' }} />
+      <span aria-hidden="true" data-scene="title" className="k-wait-seat pointer-events-none fixed top-16 h-20" style={{ left: '55%' }} />
       <LongWait />
     </>
   )
