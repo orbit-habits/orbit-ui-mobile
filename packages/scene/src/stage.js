@@ -278,7 +278,7 @@ export class Stage {
 
   /** Draws the last frame. `width` and `height` are the pixels of the drawing buffer. `crop`: the part of the window that it holds. */
   render(renderer, width, height, crop) {
-    this.last = [renderer, width, height, crop];
+    this.drawnWith = [renderer, width, height, crop];
     renderer.render(this.scene, this.lens, width, height, { window: this.wide / this.high, crop });
   }
 
@@ -289,7 +289,7 @@ export class Stage {
     const gone = this.scene.children.filter((thing) => near && thing.visible && (thing === star.group || (thing.shade && Math.abs(thing.position.x - where.at[0]) < near && Math.abs(thing.position.y - where.at[1]) < near * 3)));
     for (const part of gone) part.visible = false;
     const left = this.seen();
-    if (left) this.render(...this.last);
+    if (left) this.render(...this.drawnWith);
     for (const part of gone) part.visible = true;
     return left;
   }
