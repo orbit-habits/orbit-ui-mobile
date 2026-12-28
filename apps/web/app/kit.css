@@ -372,7 +372,7 @@ to { stroke-dashoffset:0; }
 .k-hour time, .k-nowline time { flex:none; width:78px; color:var(--fg-3); font-size:14px; font-variant-numeric:tabular-nums; }
 .k-hour.k-event b { color:var(--primary-text); }
 .k-hour .k-txt { white-space:normal; }
-.k-nowline { position:relative; display:flex; align-items:center; height:18px; margin:22px 0 8px; }
+.k-nowline { position:relative; display:flex; align-items:center; height:18px; margin:42px 0 8px; }
 .k-nowline::after { content:""; flex:1; height:2px; border-radius:1px; background:var(--primary-soft); }
 .k-nowline time { color:var(--primary-text); }
 .k-place { font:600 22px/1 var(--font-display); letter-spacing:-.035em; }

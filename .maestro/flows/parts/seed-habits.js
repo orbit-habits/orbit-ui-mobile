@@ -1,4 +1,4 @@
-// Gives the signed-out test account COUNT daily habits through the API. API, EMAIL and CODE come from `factory/app.mjs`. With OTHER_DAY set, each habit is due on tomorrow's weekday only, so today has none. With OTHER_DAY 2, it is due on tomorrow's weekday and on the one 2 days after it, as a habit on Tuesday and Thursday seen on a Monday. LANGUAGE sets the language of the account. THEME (dark or light) sets the theme of the account. DUE_TIME gives each habit this hour.
+// Gives the signed-out test account COUNT daily habits through the API. API, EMAIL and CODE come from `factory/app.mjs`. With OTHER_DAY set, each habit is due on tomorrow's weekday only, so today has none. With OTHER_DAY 2, it is due on tomorrow's weekday and on the one 2 days after it, as a habit on Tuesday and Thursday seen on a Monday. LANGUAGE sets the language of the account. THEME (dark or light) sets the theme of the account. DUE_TIME gives each habit this hour. TITLE and EMOJI give the first habit its name and its emoji.
 const headers = { 'Content-Type': 'application/json' }
 const call = (path, body, token) => http.post(`${API}/api/${path}`, {
   headers: token ? { ...headers, Authorization: `Bearer ${token}` } : headers,
@@ -42,5 +42,6 @@ const weekday = (ahead) => ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursda
 const days = typeof OTHER_DAY === 'undefined' ? {} : { days: Number(OTHER_DAY) === 2 ? [weekday(1), weekday(3)] : [weekday(1)] }
 const due = typeof DUE_TIME === 'undefined' ? {} : { dueTime: DUE_TIME }
 for (let number = 1; number <= Number(COUNT); number += 1) {
-  send('habits', { title: `Habit ${number}`, frequencyUnit: 'Day', frequencyQuantity: 1, ...days, ...due }, token)
+  const own = number === 1 && typeof TITLE !== 'undefined' ? { title: TITLE, ...(typeof EMOJI === 'undefined' ? {} : { emoji: EMOJI }) } : { title: `Habit ${number}` }
+  send('habits', { ...own, frequencyUnit: 'Day', frequencyQuantity: 1, ...days, ...due }, token)
 }

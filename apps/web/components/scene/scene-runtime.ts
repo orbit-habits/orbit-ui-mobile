@@ -118,9 +118,9 @@ function followPicture(canvas: HTMLCanvasElement, stage: Stage, all: { width: nu
 
 /**
  * Starts a scene in `host`, over the parts of `screen`. A browser that cannot draw in 3D or has no graphics chip for it, and a
- * computer that needs a long time to start, shows the flat Orbit at the same place.
+ * computer that needs a long time to start, shows the flat Orbit at the same place. `from` is the second of the scene at its start.
  */
-export function mountScene(host: HTMLElement, screen: Element, run: SceneRun) {
+export function mountScene(host: HTMLElement, screen: Element, run: SceneRun, from = 0) {
   let latest = run
   const all = { width: host.clientWidth, height: host.clientHeight }
   const adapter = {
@@ -142,6 +142,7 @@ export function mountScene(host: HTMLElement, screen: Element, run: SceneRun) {
   stage.listen('home', (on) => latest.onHome(on))
 
   let player: Player | null = null
+  let pixels: ReturnType<typeof followPicture> | null = null
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)')
   const stop = new AbortController()
   const passive = { passive: true, signal: stop.signal }
@@ -216,7 +217,8 @@ export function mountScene(host: HTMLElement, screen: Element, run: SceneRun) {
     await stage.build(renderer, read)
     if (stop.signal.aborted) return
     const view = () => ({ left: 0, top: clearTop, right: all.width, bottom: all.height })
-    player = new Player({ stage, renderer, pixels: followPicture(canvas, stage, all), frame: (fn) => requestAnimationFrame(fn), cancel: (id) => { cancelAnimationFrame(id) }, flush, view })
+    pixels = followPicture(canvas, stage, all)
+    player = new Player({ stage, renderer, pixels, from, frame: (fn) => requestAnimationFrame(fn), cancel: (id) => { cancelAnimationFrame(id) }, flush, view })
     const still = () => calm.matches || !isOrbitMotionEnabled()
     player.setCalm(still())
     player.setPaused(document.hidden)
@@ -229,7 +231,27 @@ export function mountScene(host: HTMLElement, screen: Element, run: SceneRun) {
     publishSceneControls({ cheer: () => { stage.cheer() }, sigh: () => { stage.sigh() } })
   }
 
+  function freeze(): HTMLCanvasElement | null {
+    if (!surface || !pixels || !player?.drawn || surface.renderer.lost || stop.signal.aborted) return null
+    const { canvas, renderer } = surface
+    const { width, height, crop } = pixels()
+    // WHY: a WebGL canvas keeps its picture only until the browser shows it, so the copy reads it in the same task as the draw. https://developer.mozilla.org/en-US/docs/Web/API/HTMLCanvasElement/getContext#preservedrawingbuffer
+    if (!stage.renderObjects(renderer, width, height, crop)) return null
+    const still = document.createElement('canvas')
+    still.width = width
+    still.height = height
+    still.getContext('2d')?.drawImage(canvas, 0, 0)
+    still.dataset.sceneStill = ''
+    still.style.cssText = canvas.style.cssText
+    still.style.opacity = ''
+    const cut = clearTop - (Number.parseFloat(canvas.style.top) || 0)
+    if (cut > 0) still.style.clipPath = `inset(${cut}px 0 0 0)`
+    return still
+  }
+
   return {
+    freeze,
+    clock: () => stage.t,
     update(next: SceneRun) {
       if (next.mode !== latest.mode || next.paper !== latest.paper) {
         stage.setMode(next.mode, next.paper)

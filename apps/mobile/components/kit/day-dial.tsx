@@ -10,7 +10,7 @@ import { useScreenReader } from '@/hooks/use-screen-reader'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { KIT_FONT_SCALE, kitType, type AppTokensV2 } from '@/lib/theme'
 import { SMALL_SCREEN } from '@orbit/shared/theme'
-import { useSceneState } from '@/components/scene'
+import { useSceneLive } from '@/components/scene'
 import { ListChecks } from '@/components/ui/icons'
 import { HabitCheck, PartDots } from './habit-check'
 import { HabitMark } from './habit-mark'
@@ -79,7 +79,7 @@ function sample(list: readonly number[], at: number) {
 
 function Seat({ habit, front, tokens, index }: Readonly<Pick<Moon, 'habit' | 'front' | 'tokens' | 'index'>>) {
   const anchor = useSceneAnchor('moon', index)
-  const { live } = useSceneState()
+  const live = useSceneLive()
   const drawn = front && live && Boolean(habit.object)
   const point = habit.step || (habit.depth && !front)
   if (point) return <View style={[styles.partSeat, { borderColor: tokens.bg, backgroundColor: tokens.bg }]}><View style={[styles.partDot, { backgroundColor: tokens.fg4 }]} /></View>

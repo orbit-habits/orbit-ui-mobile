@@ -279,6 +279,27 @@ export class Stage {
     renderer.render(this.scene, this.lens, width, height, { window: this.wide / this.high, crop });
   }
 
+  /** Orbit and the shadow under it: the parts that leave a page for a sheet, while the objects of the page stay. */
+  orbitParts() {
+    const parts = [];
+    const { star, where } = this;
+    if (!star || !where) return parts;
+    parts.push(star.group);
+    const near = Math.max(where.size, 0.5);
+    for (const thing of this.scene.children) if (thing.shade && Math.abs(thing.position.x - where.at[0]) < near && Math.abs(thing.position.y - where.at[1]) < near * 3) parts.push(thing);
+    return parts;
+  }
+
+  /** Draws the last frame of the objects alone, with no Orbit, for the still picture that a page keeps under a sheet. False when nothing is left to draw. */
+  renderObjects(renderer, width, height, crop) {
+    const gone = this.orbitParts().filter((part) => part.visible);
+    for (const part of gone) part.visible = false;
+    const left = this.seen();
+    if (left) this.render(renderer, width, height, crop);
+    for (const part of gone) part.visible = true;
+    return left;
+  }
+
   // ------------------------------------------------------------ the elements of the screen
   /** The rectangle of an element, or the whole screen when the screen has no such element. */
   rect(name, n = 0) {

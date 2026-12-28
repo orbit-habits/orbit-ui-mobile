@@ -417,7 +417,7 @@ function LogDateError({ visible, tokens }: Readonly<{ visible: boolean; tokens: 
   return <View accessibilityLiveRegion="polite">{visible ? <Text style={[styles.muted, { color: tokens.statusBadText, marginHorizontal: SPACING.s16 }]}>{t('habits.detail.logDateUnavailable')}</Text> : null}</View>
 }
 
-function HabitDetailMenu({ items, onSelect, tokens }: Readonly<{ items: ReturnType<typeof buildHabitDetailMenuItems>; onSelect: (id: string) => void; tokens: ReturnType<typeof usePaperTokens> }>) {
+function HabitDetailMenu({ title, items, onSelect, tokens }: Readonly<{ title: string; items: ReturnType<typeof buildHabitDetailMenuItems>; onSelect: (id: string) => void; tokens: ReturnType<typeof usePaperTokens> }>) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   return (
@@ -425,7 +425,7 @@ function HabitDetailMenu({ items, onSelect, tokens }: Readonly<{ items: ReturnTy
       <Menu.Trigger asChild>
         <TopTool label={t('habits.actions.more')} onPress={() => setOpen(true)}><MoreVertical size={24} strokeWidth={2} color={tokens.fg1} /></TopTool>
       </Menu.Trigger>
-      <Menu.Content title={t('habits.actions.more')} shortTitle={t('habits.actions.menuTitle')} items={items} onSelect={onSelect} />
+      <Menu.Content title={title || t('habits.actions.menuTitle')} titleMode={title ? 'typed' : 'label'} items={items} onSelect={onSelect} />
     </Menu.Root>
   )
 }
@@ -767,7 +767,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
   const progressLine = childProgress.total > 0 ? t('habits.drillProgress', { done: childProgress.done, total: childProgress.total }) : ''
 
   return (
-    <HabitDetailFrame kids={kids} object={object} onScrollTo={passedTitle.onScrollTo} header={<HabitDetailNavigation parentId={parentId} name={<PassedName passed={passedTitle.passed}>{habit.title}</PassedName>} onBack={back} onEdit={() => openEdit()} editLabel={t(getHabitTypeLabelKey(habit) === 'habits.form.typeTask' ? 'habits.editTask' : 'habits.editHabit')} menu={<HabitDetailMenu items={menuItems} onSelect={selectMenu} tokens={paper} />} />}>
+    <HabitDetailFrame kids={kids} object={object} onScrollTo={passedTitle.onScrollTo} header={<HabitDetailNavigation parentId={parentId} name={<PassedName passed={passedTitle.passed}>{habit.title}</PassedName>} onBack={back} onEdit={() => openEdit()} editLabel={t(getHabitTypeLabelKey(habit) === 'habits.form.typeTask' ? 'habits.editTask' : 'habits.editHabit')} menu={<HabitDetailMenu title={habit.title} items={menuItems} onSelect={selectMenu} tokens={paper} />} />}>
       <View testID="habit-detail-content" style={styles.content}>
       <View>
         <Header passedTitle={passedTitle} emoji={habit.emoji} hasObject={Boolean(object)} ring={kids ? null : ring} habit={habit} cleanDays={cleanDays} line={kids ? progressLine : line} logged={logged} canUseReminderTime={Boolean(habit.dueTime) && !kids} tokens={tokens} onLog={() => { void writeLog(habitId, logged ? 'unlog' : 'log') }} onUseReminderTime={() => setTakenOpen(true)} onOpenHistory={openHistory} completionDisabled={completionDisabled} />

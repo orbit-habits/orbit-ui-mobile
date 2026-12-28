@@ -443,14 +443,14 @@ function RescueWait({ query }: Readonly<{ query: Pick<ReturnType<typeof useResch
   </div>
 }
 
-function HabitDetailMenu({ items, onSelect }: Readonly<{ items: ReturnType<typeof buildHabitDetailMenuItems>; onSelect: (id: string) => void }>) {
+function HabitDetailMenu({ title, items, onSelect }: Readonly<{ title: string; items: ReturnType<typeof buildHabitDetailMenuItems>; onSelect: (id: string) => void }>) {
   const t = useTranslations()
   const [open, setOpen] = useState(false)
   const id = useId()
   return (
     <Menu.Root open={open} onOpenChange={setOpen}>
       <Menu.Trigger asChild><button type="button" className="k-ib" aria-label={t('habits.actions.more')} aria-expanded={open} aria-controls={id}><MoreVertical size={20} strokeWidth={2} aria-hidden="true" /></button></Menu.Trigger>
-      <Menu.Content id={id} title={t('habits.actions.more')} shortTitle={t('habits.actions.menuTitle')} items={items} onSelect={onSelect} />
+      <Menu.Content id={id} title={title || t('habits.actions.menuTitle')} titleMode={title ? 'typed' : 'label'} items={items} onSelect={onSelect} />
     </Menu.Root>
   )
 }
@@ -828,7 +828,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
   const subHabitCreation = <div className={showCreateRefusal ? 'flex flex-col gap-3' : undefined}><ListRow title={t('habits.detail.addSubHabit')} chevron={false} onClick={openSubHabitCreation} /><div aria-live="polite" aria-atomic="true">{showCreateRefusal ? <OfflineRefusal icon="create" embedded title={t('offline.create.title')} reason={t('offline.create.reason')} /> : null}</div></div>
 
   return (
-    <HabitDetailFrame kids={kids} object={object} header={<HabitDetailNavigation parentId={parentId} name={<PassedName title={headingRef}>{habit.title}</PassedName>} onBack={goBack} onEdit={() => openEdit()} editLabel={t(getHabitTypeLabelKey(habit) === 'habits.form.typeTask' ? 'habits.editTask' : 'habits.editHabit')} menu={<HabitDetailMenu items={menuItems} onSelect={selectMenu} />} />}>
+    <HabitDetailFrame kids={kids} object={object} header={<HabitDetailNavigation parentId={parentId} name={<PassedName title={headingRef}>{habit.title}</PassedName>} onBack={goBack} onEdit={() => openEdit()} editLabel={t(getHabitTypeLabelKey(habit) === 'habits.form.typeTask' ? 'habits.editTask' : 'habits.editHabit')} menu={<HabitDetailMenu title={habit.title} items={menuItems} onSelect={selectMenu} />} />}>
       <div className="flex flex-col gap-6 min-[1024px]:grid min-[1024px]:grid-cols-[minmax(0,1fr)_minmax(380px,1fr)] min-[1024px]:items-center min-[1024px]:gap-16">
         <div className="min-[1024px]:sticky min-[1024px]:top-12 min-[1024px]:grid min-[1024px]:h-[calc(100dvh-96px)] min-[1024px]:content-center min-[1024px]:self-start">
           <HabitRing kids={kids} ring={ring} cleanDays={cleanDays} emoji={habit.emoji} title={habit.title} hasObject={Boolean(object)} wide={wideDesktop} onOpen={openHistory} />

@@ -1,0 +1,59 @@
+# A person opens the menu of the habit in front of Today and on the page of the habit. The bottle of the habit stays at its place as a still
+# picture below the sheet, and the menu of the page has the name of the habit as its title. The iPhone hides the page behind a sheet from
+# the tests, so there the flow reads the title of the menu, and the pictures of the run show the bottle.
+appId: org.useorbit.app
+tags:
+  - regression-android
+  - regression-ios
+---
+- runScript:
+    file: parts/seed-habits.js
+    env:
+      COUNT: 1
+      TITLE: Take a vitamin
+      EMOJI: 💊
+- runFlow: parts/sign-in.yaml
+- extendedWaitUntil:
+    visible: "Take a vitamin"
+    timeout: 60000
+- waitForAnimationToEnd
+- tapOn: "More actions|Mais ações"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: scene-still
+          timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: object-today-open
+- tapOn: "Open the habit|Abrir o hábito"
+- extendedWaitUntil:
+    visible: "Log habit|Registrar hábito"
+    timeout: 60000
+- waitForAnimationToEnd
+- tapOn: "More actions|Mais ações"
+- extendedWaitUntil:
+    visible: "Pause this week|Pausar a semana"
+    timeout: 30000
+- assertNotVisible: "Habit|Hábito"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: scene-still
+          timeout: 15000
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible: "Take a vitamin"
+- waitForAnimationToEnd
+- takeScreenshot: object-page-open
+- tapOn: "Close|Fechar"
+- waitForAnimationToEnd
+- assertVisible: "Log habit|Registrar hábito"
+- takeScreenshot: object-page-closed

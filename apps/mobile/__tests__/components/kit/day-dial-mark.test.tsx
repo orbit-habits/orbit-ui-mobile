@@ -1,10 +1,12 @@
 import type { ReactElement } from 'react'
-import { Text } from 'react-native'
+import { StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DialHabit } from '@orbit/shared/contracts/kit'
 import { DayDial } from '@/components/kit/day-dial'
 import { HabitMark } from '@/components/kit/habit-mark'
+import { SceneLayerContext } from '@/components/scene'
+import { publishScene } from '@/components/scene/scene-controls'
 
 let tree: ReactTestRenderer | undefined
 const mount = (element: ReactElement) => { void act(() => { tree = create(element) }); return tree!.root }
@@ -54,4 +56,33 @@ it('shrinks the words of a first step to its room, and never the words of the pe
   const words = (title: string) => root.findAll((node) => String(node.type) === 'Text' && node.props.children === title)[0]!
   expect(words('First step').props).toMatchObject({ adjustsFontSizeToFit: true, minimumFontScale: 0.8 })
   expect(words('charger').props.adjustsFontSizeToFit).toBe(false)
+})
+
+describe('the emoji of the habit in front when a scene draws (mobile)', () => {
+  const pills: DialHabit[] = [{ id: 'pills', emoji: '💊', title: 'Take a vitamin', done: false, object: 'bottle' }]
+  const markOfPage = () => {
+    const root = mount(
+      <SceneLayerContext.Provider value="page">
+        <DayDial habits={pills} habitOf={(id) => pills.find((habit) => habit.id === id)} front="pills" onFront={vi.fn()} onOpen={vi.fn()} onToggleParts={vi.fn()} onCheck={vi.fn()} checkLabel={(id) => `log ${id}`} label="Today" />
+      </SceneLayerContext.Provider>,
+    )
+    const dial = root.findAll((node) => node.props.testID === 'day-dial')[0]!
+    void act(() => { (dial.props.onLayout as (event: unknown) => void)({ nativeEvent: { layout: { width: 390, height: 700, x: 0, y: 0 } } }) })
+    return () => StyleSheet.flatten(root.findAllByType(HabitMark)[0]!.parent!.props.style as StyleProp<ViewStyle>).opacity ?? 1
+  }
+  afterEach(() => { void act(() => { publishScene({ live: { page: false, conversation: false, over: false } }) }) })
+
+  it('stays when only the scene of a sheet draws, so the page never shows an empty place', () => {
+    const opacity = markOfPage()
+    void act(() => { publishScene({ live: { over: true } }) })
+    expect(opacity()).toBe(1)
+  })
+
+  it('gives its place to the drawing when the scene of its own page draws', () => {
+    const opacity = markOfPage()
+    void act(() => { publishScene({ live: { page: true } }) })
+    expect(opacity()).toBe(0)
+    void act(() => { publishScene({ live: { page: false, over: true } }) })
+    expect(opacity()).toBe(1)
+  })
 })
