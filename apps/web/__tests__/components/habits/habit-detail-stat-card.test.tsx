@@ -185,11 +185,12 @@ describe('habit detail stat card', () => {
     expect(screen.getByText(en.habits.detail.longestStreak)).toBeInTheDocument()
   })
 
-  it('shows no figure, and a way to try again, when the figures did not load', () => {
+  it('shows no figure, the words of the failure and a way to try again, when the figures did not load', () => {
     mocks.error = true
     renderDetail()
     const card = document.querySelector<HTMLElement>('[data-habit-detail-stat-card]')!
-    expect([...card.querySelectorAll('dd')].map((value) => value.textContent)).toEqual(['-', '-', '-'])
+    expect(card.querySelectorAll('dd')).toHaveLength(0)
+    expect(within(card).getByText(en.habits.detail.metricsError)).toBeInTheDocument()
     fireEvent.click(within(card).getByRole('button', { name: en.habits.detail.retry }))
     expect(mocks.refetchMetrics).toHaveBeenCalledOnce()
   })

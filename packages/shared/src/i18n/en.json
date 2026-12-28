@@ -640,6 +640,7 @@
         "more": "{count, plural, one {# more item} other {# more items}}",
         "none": "No tag",
         "searchMiss": "No tag with that name.",
+        "loadError": "Could not load your tags. Try again.",
         "manage": "Rename or delete a tag?"
       },
       "checklist": {
@@ -1172,6 +1173,7 @@
       "dayHabitsLoading": "Loading this day's habits",
       "dayHabitsLoadError": "We could not load this day's habits.",
       "logsError": "We could not load the activity.",
+      "metricsError": "We could not load the numbers.",
       "retry": "Try again",
       "rename": "Rename habit",
       "log": "Log \"{title}\"",
@@ -4905,7 +4907,8 @@
     "notYet": "Still to earn",
     "seeStreak": "See streak",
     "deleteGoalTitle": "Delete this goal?",
-    "lockTitle": "One missed day|resets nothing"
+    "lockTitle": "One missed day|resets nothing",
+    "someFailed": "Some numbers did not load. Try again."
   },
   "goalSentence": {
     "my": "My goal is",

@@ -17,6 +17,7 @@ import {
   splitDescriptionLinks,
   isHabitDetailCompletionDisabled,
   buildHabitDetailChildDateModel,
+  resolveHabitDetailDone,
   buildHabitHistoryMonth,
   buildHabitRing,
   habitRecentTurns,
@@ -141,18 +142,20 @@ function UnscheduledChildReason({ reason, notScheduledReason, tokens }: Readonly
 
 function Metrics({ onOpen, onRetry, visible, loading, error, metrics, isBadHabit, cleanDays }: Readonly<{ onOpen: () => void; onRetry: () => void; visible: boolean; loading: boolean; error: boolean; metrics: ReturnType<typeof useHabitMetrics>['data']; isBadHabit: boolean; cleanDays: number | null }>) {
   const { t } = useTranslation()
+  const tokens = usePaperTokens()
   if (!visible) return null
-  const none = error ? '-' : 0
-  const known = !error && metrics && (metrics.totalCompletions > 0 || isBadHabit) ? metrics : null
-  const values = [
-    { label: t(isBadHabit ? 'habits.detail.daysFree' : 'habits.detail.currentStreak'), value: String(cleanDays ?? known?.currentStreak ?? none) },
-    { label: t('habits.detail.longestStreak'), value: String(known?.longestStreak ?? none) },
-    { label: t('habits.detail.monthlyRate'), value: known && known.hasRate !== false ? `${Math.round(known.monthlyCompletionRate)}%` : '-' },
-  ]
+  const known = metrics && (metrics.totalCompletions > 0 || isBadHabit) ? metrics : null
+  const values = error
+    ? (cleanDays === null ? [] : [{ label: t('habits.detail.daysFree'), value: String(cleanDays) }])
+    : [
+        { label: t(isBadHabit ? 'habits.detail.daysFree' : 'habits.detail.currentStreak'), value: String(cleanDays ?? known?.currentStreak ?? 0) },
+        { label: t('habits.detail.longestStreak'), value: String(known?.longestStreak ?? 0) },
+        { label: t('habits.detail.monthlyRate'), value: known && known.hasRate !== false ? `${Math.round(known.monthlyCompletionRate)}%` : '-' },
+      ]
   return (
     <View testID="habit-detail-stat-card" accessible={loading} accessibilityRole={loading ? 'progressbar' : undefined} accessibilityLabel={loading ? t('common.loading') : undefined}>
-      <Pressable accessibilityRole="button" accessibilityLabel={t('habits.detail.history')} onPress={onOpen}><Facts>{values.map((item) => <Fact key={item.label} label={item.label} value={loading ? '...' : item.value} />)}</Facts></Pressable>
-      {error ? <View style={styles.retry}><IconButton label={t('habits.detail.retry')} onClick={onRetry}><RefreshCw size={20} strokeWidth={1.5} accessible={false} /></IconButton></View> : null}
+      {values.length > 0 ? <Pressable accessibilityRole="button" accessibilityLabel={t('habits.detail.history')} onPress={onOpen}><Facts>{values.map((item) => <Fact key={item.label} label={item.label} value={loading ? '...' : item.value} />)}</Facts></Pressable> : null}
+      {error ? <RetryLine words={t('habits.detail.metricsError')} onRetry={onRetry} tokens={tokens} /> : null}
     </View>
   )
 }
@@ -665,7 +668,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
   const relationshipControlsAvailable = detailQuery.data ? hasAuthoritativeHabitRelationshipState(detailQuery.data, cachedHabitsQuery.data?.habitsById.get(habitId), habitsQuery.data?.habitsById.get(habitId)) : false
   const logs = logsQuery.data ?? []
   const logsKnown = logsQuery.data !== undefined
-  const logged = logs.some((entry) => entry.date === dateStr && entry.value > 0)
+  const { done: logged, known: doneKnown } = resolveHabitDetailDone(logsQuery.data, habitsQuery.data?.habitsById.get(habitId), dateStr)
   const language = profile.language ?? i18n.language
   const { summary, ring, recent, slipping } = deriveHabitView(habit, { t, logs: logsQuery.data, metrics: metricsQuery.data, today, weekStartDay: profile.weekStartDay, timeZone: profile.timeZone })
   const overdue = todayHabitsQuery.data?.habitsById.get(habitId)?.isOverdue === true
@@ -675,7 +678,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
   const dueTime = displayTime(habit?.dueTime)
   const line = habitDetailLine(t, summary, dueTime, habit?.dueTime)
   const boundary = getTodayBoundary(dateStr, todayStr)
-  const completionDisabled = !logsKnown || isHabitDetailCompletionDisabled(habit, dateStr, todayStr)
+  const completionDisabled = !doneKnown || isHabitDetailCompletionDisabled(habit, dateStr, todayStr)
   const completionReason = completionReasonOf(boundary, t)
   const back = useCallback(() => leaveHabitDetail(router, { parentId, fromToday, dateStr }), [dateStr, fromToday, parentId, router])
   const runWrite = useCallback(async (write: () => Promise<unknown>, errorMessage: string | ((error: unknown) => string)): Promise<boolean> => {
@@ -792,7 +795,6 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
 }
 
 const styles = StyleSheet.create({
-  retry: { alignItems: 'flex-start' },
   stripSection: { gap: 8 },
   content: { alignSelf: 'center', width: '100%', maxWidth: 620, gap: 24 },
   summary: { fontFamily: 'Geist_400Regular', fontSize: 12, lineHeight: 16, fontVariant: ['tabular-nums'] },

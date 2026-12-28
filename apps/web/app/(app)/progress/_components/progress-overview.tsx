@@ -78,7 +78,16 @@ function SectionRows() {
     goals: active === undefined ? undefined : t('progressSun.goalsValue', { count: active }),
     achievements: level === undefined ? undefined : t('progressSun.levelValue', { level }),
   }
-  return <SettingsGroup>{PROGRESS_SUBMENUS.map((entry) => <LeadRow key={entry.id} href={entry.route} title={t(entry.labelKey)} value={values[entry.id]} />)}</SettingsGroup>
+  const goalsFailed = goals.isError && !goals.data
+  const achievementsFailed = canView && gamification.isError && !gamification.data
+  const retry = () => {
+    if (goalsFailed) void goals.refetch()
+    if (achievementsFailed) void gamification.refetch()
+  }
+  return <>
+    <SettingsGroup>{PROGRESS_SUBMENUS.map((entry) => <LeadRow key={entry.id} href={entry.route} title={t(entry.labelKey)} value={values[entry.id]} />)}</SettingsGroup>
+    {goalsFailed || achievementsFailed ? <InlineLoadError message={t('progressSun.someFailed')} onRetry={retry} /> : null}
+  </>
 }
 
 function SectionPills() {

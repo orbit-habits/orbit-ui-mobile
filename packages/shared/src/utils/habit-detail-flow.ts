@@ -85,6 +85,27 @@ export function getAvailableHabitDetailScopedChild(
   return isError || isLoading ? undefined : scopedChild
 }
 
+function isScopedHabitDone(scopedHabit: NormalizedHabit, dateStr: string): boolean {
+  return scopedHabit.isGeneral
+    ? scopedHabit.isCompleted
+    : scopedHabit.instances.some((instance) => instance.date === dateStr && instance.status === 'Completed') || scopedHabit.isLoggedInRange
+}
+
+/**
+ * Whether the habit of the page is done on its date. The activity of the habit decides when it is known. While it fails or loads,
+ * the day list decides, as it does for the sub-habits, so a failed activity never turns a done habit into an open one.
+ * `known` is false when neither read holds the habit, and the page then keeps its button off.
+ */
+export function resolveHabitDetailDone(
+  logs: readonly HabitLog[] | undefined,
+  scopedHabit: NormalizedHabit | undefined,
+  dateStr: string,
+): { done: boolean; known: boolean } {
+  if (logs) return { done: logs.some((entry) => entry.date === dateStr && entry.value > 0), known: true }
+  if (scopedHabit) return { done: isScopedHabitDone(scopedHabit, dateStr), known: true }
+  return { done: false, known: false }
+}
+
 export function buildHabitDetailChildDateModel(
   detailChild: NormalizedHabit,
   scopedChild: NormalizedHabit | undefined,
@@ -92,14 +113,7 @@ export function buildHabitDetailChildDateModel(
   todayStr: string,
   source?: HabitDetailChild,
 ): HabitDetailChildDateModel {
-  let completed = false
-  if (scopedChild) {
-    completed = scopedChild.isGeneral
-      ? scopedChild.isCompleted
-      : scopedChild.instances.some(
-          (instance) => instance.date === dateStr && instance.status === 'Completed',
-        ) || scopedChild.isLoggedInRange
-  }
+  const completed = scopedChild ? isScopedHabitDone(scopedChild, dateStr) : false
   const habit = {
     ...detailChild,
     ...scopedChild,

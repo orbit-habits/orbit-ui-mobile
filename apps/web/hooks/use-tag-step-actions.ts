@@ -21,7 +21,7 @@ export function useTagStepActions(tags: TagSelectionState, { title, description 
   const t = useTranslations()
   const language = useLocale()
   const translate = useCallback((key: string, values?: Record<string, string | number | Date>) => t(key, values), [t])
-  const { tags: availableTags } = useTags()
+  const { tags: availableTags, isLoading: tagsLoading, isError: tagsFailed, retry: retryTags } = useTags()
   const createTag = useCreateTag()
   const updateTag = useUpdateTag()
   const deleteTag = useDeleteTag()
@@ -63,6 +63,9 @@ export function useTagStepActions(tags: TagSelectionState, { title, description 
 
   return {
     availableTags,
+    tagsLoading,
+    tagsFailed,
+    retryTags,
     pending,
     creating: createHold.waiting,
     renaming: renameHold.waiting,
