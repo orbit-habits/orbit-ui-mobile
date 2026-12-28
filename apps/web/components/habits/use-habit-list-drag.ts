@@ -4,7 +4,7 @@ import { useMemo,useCallback,useEffect,useRef } from 'react'
 import { buildHabitDateBuckets,computeHabitReorderPositions,formatHabitDateBucketLabel,sortNormalizedHabits } from '@orbit/shared/utils'
 import { useHabitInlineDepthLimit } from './use-habit-row-large-text'
 import { buildDragItemsFlat,buildHabitListRows,type DragItem,type HabitView } from './habit-list/tree-helpers'
-import { PointerSensor,TouchSensor,useSensor,useSensors,type DragStartEvent,type DragEndEvent } from '@dnd-kit/core'
+import type { DragStartEvent,DragEndEvent } from '@dnd-kit/core'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import { useAccountScopedState,useResetOnAccountChange } from '@/hooks/use-session-reset'
 import type { useHabitListVisibility,useHabitListRoots,useHabitListQueries,useHabitListCollapse } from './use-habit-list-state'
@@ -61,14 +61,6 @@ export function useHabitListDrag(visibilityState: HabitListDragInputs['visibilit
   const activeDragItems = dragOverrideItems ?? dragItems
   const rows = useMemo(() => buildHabitListRows(activeDragItems, headings), [activeDragItems, headings])
 
-  const pointerSensor = useSensor(PointerSensor, {
-    activationConstraint: { distance: 5 },
-  })
-  const touchSensor = useSensor(TouchSensor, {
-    activationConstraint: { delay: 300, tolerance: 5 },
-  })
-  const sensors = useSensors(pointerSensor, touchSensor)
-
   const isDndEnabled = view !== 'all' && !isSelectMode
   function handleDragStart(event: DragStartEvent) {
     autoCollapsedOnDragRef.current = null
@@ -124,7 +116,7 @@ export function useHabitListDrag(visibilityState: HabitListDragInputs['visibilit
     }
   }
   return { isDragging: activeId !== null, activeId, dragItems, rows, listContainerRef, maxInlineDepth,
-    sensors, activeDragItems, isDndEnabled, setListContainerRef, handleDragStart, handleDragEnd, restoreAfterDrag }
+    activeDragItems, isDndEnabled, setListContainerRef, handleDragStart, handleDragEnd, restoreAfterDrag }
 }
 
 type HabitListKeyboardReorderInputs = { siblingsOf: (habit: NormalizedHabit) => readonly NormalizedHabit[] } & Pick<ReturnType<typeof useHabitListQueries>, 'dndContextId' | 'reorderHabitsMut' | 't' | 'habitsById' | 'getChildren'> & Pick<ReturnType<typeof useHabitListDrag>, 'isDragging'>

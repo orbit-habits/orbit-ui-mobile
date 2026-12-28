@@ -30,6 +30,7 @@ export const LAZY_COMPONENT_MODULES = [
   'share/share-card-sheet',
   'advanced/advanced-sections',
   'habits/habit-list/habit-drill',
+  'habits/habit-list/sortable-list',
   'desktop-window-bar-frame',
   'profile/profile-rows',
   'pro/prompt-moment-page',

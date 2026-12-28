@@ -27,6 +27,8 @@ const LATER_PARTS = {
   "the rows of the Profile menu": "profile-settings-groups",
   "the drill of a parent habit": "data-habit-drill-header",
   "the title bar of the desktop app": "data-desktop-window-bar-content",
+  // WHY: the id prefix of the screen reader text of @dnd-kit/core. The empty Today and its dial show no row to drag. https://github.com/orbit-habits/orbit-tickets/issues/3230
+  "the drag engine of the habit list": "DndDescribedBy",
 }
 
 /** The built files of every script that Lighthouse saw Today download, its prefetches included. */
