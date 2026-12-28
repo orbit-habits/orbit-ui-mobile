@@ -7,10 +7,13 @@ appId: org.useorbit.app
     id: "dial-middle"
     point: "90%,30%"
     retryTapIfNoChange: false
+# A loaded API can take long to answer, and the page then waits for it.
 - extendedWaitUntil:
     visible: "Back to Today|Voltar para Hoje"
-    timeout: 15000
-- assertVisible: "${FRONT}"
+    timeout: 60000
+- extendedWaitUntil:
+    visible: "${FRONT}"
+    timeout: 60000
 - runFlow: go-back.yaml
 - extendedWaitUntil:
     visible:
