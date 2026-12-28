@@ -839,7 +839,7 @@ Motion with no cause is limited to: Orbit and its objects in their scene, the be
 - On a phone each route holds the places of its own Orbit, so a page under another page never moves the Orbit on top.
 - The scene stops when it is out of view, below a sheet that does not hold it, when the app is in the background, and when `Orbit em movimento` is off. When nothing moves, it draws no frame.
 - **The page never waits for the 3D.** The words and the controls work first. When a device cannot draw in 3D, or is late, the flat Orbit stands at the same place with the same size.
-- **The scene is light.** On the web, the canvas covers only the part of the window that Orbit and the objects use. The scene draws at most 60 pictures a second. On a slow device it draws 30, and then one still picture. `packages/scene/src/__tests__/cost.test.ts` holds the cost limit of each act. Never raise the limit to get a green check: make the act lighter.
+- **The scene is light.** On the web, the canvas covers only the part of the window that Orbit and the objects use. The scene draws at most 60 pictures a second, in a touch, a scroll or a quick move. At rest, when Orbit only blinks, breathes and looks around, it draws 30. On a slow device it draws 30, and then one still picture. `packages/scene/src/__tests__/cost.test.ts` holds the cost limit of each act. Never raise the limit to get a green check: make the act lighter.
 - **Reduced motion:** each scene shows its best still frame. A change of state is an instant change of the face.
 
 ### Shared motion tokens

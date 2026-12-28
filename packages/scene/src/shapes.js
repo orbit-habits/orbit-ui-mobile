@@ -56,19 +56,30 @@ export class Geometry {
     } else this.attributes.normal = new Numbers(out, 3);
   }
 
+  /** The lowest and the highest corner of the box that holds all the points: [low, high]. */
+  get box() {
+    if (this.corners) return this.corners;
+    const { array, itemSize, count, normalized } = this.attributes.position;
+    const unitOf = normalized ? 32767 : 1;
+    const [low, high] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
+    for (let i = 0; i < count; i += 1) {
+      for (let k = 0; k < 3; k += 1) {
+        const v = array[i * itemSize + k] / unitOf;
+        low[k] = Math.min(low[k], v);
+        high[k] = Math.max(high[k], v);
+      }
+    }
+    this.corners = [low, high];
+    return this.corners;
+  }
+
   /** The smallest ball around the middle of the points that holds them all: { center, radius }. */
   get ball() {
     if (this.around) return this.around;
     const { array, itemSize, count, normalized } = this.attributes.position;
     const unitOf = normalized ? 32767 : 1;
     const read = (i, k) => array[i * itemSize + k] / unitOf;
-    const [low, high] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
-    for (let i = 0; i < count; i += 1) {
-      for (let k = 0; k < 3; k += 1) {
-        low[k] = Math.min(low[k], read(i, k));
-        high[k] = Math.max(high[k], read(i, k));
-      }
-    }
+    const [low, high] = this.box;
     const middle = low.map((v, k) => (v + high[k]) / 2);
     let most = 0;
     for (let i = 0; i < count; i += 1) most = Math.max(most, (read(i, 0) - middle[0]) ** 2 + (read(i, 1) - middle[1]) ** 2 + (read(i, 2) - middle[2]) ** 2);

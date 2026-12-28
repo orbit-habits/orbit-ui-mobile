@@ -1,19 +1,25 @@
-// The frame loop of one stage. It owns the clock, and it stops when nothing moves: a hidden screen, reduced motion, a lost context.
+// The frame loop of one stage. It owns the clock, and it stops when nothing moves: a hidden screen, reduced motion or the switch of
+// Orbit's motion, a lost context, and a picture that is out of the view.
 // The host gives the frame function (`requestAnimationFrame`), the pixels of its drawing buffer and the renderer.
 import { devicePace, STILL } from "./pace.js";
 
 const WHOLE = { left: 0, top: 0, width: 1, height: 1 };
+/** How long a picture stays out of the view before the player sleeps, in seconds of the scene. The first pictures of an act tell no speed yet. */
+const AWAY = 0.5;
 
 /**
  * stage: a built Stage. renderer: a Renderer. pixels(): { width, height, crop } of the drawing buffer, where `crop` is the part of the
  * window that the buffer holds, in fractions. frame(fn) and cancel(id): the host loop. flush(): called after each picture (expo-gl needs
  * `endFrameEXP`). behind(): waits for the graphics thread and gives the time in ms, for a host that does not wait for it by itself.
+ * view(): the part of the window that a person sees, in points: { left, top, right, bottom }. The whole window when it is not given.
  */
 export class Player {
-  constructor({ stage, renderer, pixels, frame, cancel, flush = () => {}, behind = null, pace = devicePace, now = () => performance.now() }) {
-    Object.assign(this, { stage, renderer, pixels, request: frame, abort: cancel, flush, behind, pace, now });
+  constructor({ stage, renderer, pixels, frame, cancel, flush = () => {}, behind = null, pace = devicePace, now = () => performance.now(), view = null }) {
+    Object.assign(this, { stage, renderer, pixels, request: frame, abort: cancel, flush, behind, pace, now, view });
     this.calm = false;
     this.paused = false;
+    this.asleep = false;
+    this.awaySince = null;
     this.stale = true;
     this.id = 0;
     this.began = null;
@@ -36,7 +42,12 @@ export class Player {
   }
 
   get moving() {
-    return !this.still && !this.paused && !this.renderer.lost;
+    return !this.still && !this.paused && !this.asleep && !this.renderer.lost;
+  }
+
+  /** True when the player asks for no picture until something changes: a still picture, or a picture out of the view. */
+  get resting() {
+    return this.still || this.asleep;
   }
 
   start() {
@@ -70,6 +81,7 @@ export class Player {
   setCalm(calm) {
     if (calm === this.calm) return;
     this.calm = calm;
+    this.asleep = false;
     this.stale = true;
     this.settle();
   }
@@ -78,6 +90,7 @@ export class Player {
   setPaused(paused) {
     if (paused === this.paused) return;
     this.paused = paused;
+    if (!paused) this.asleep = false;
     if (paused && this.id) {
       this.abort(this.id);
       this.id = 0;
@@ -89,7 +102,24 @@ export class Player {
   invalidate(seconds = 0) {
     this.stage.invalidate(seconds);
     this.stale = true;
-    this.wake();
+    if (!this.asleep) return this.wake();
+    this.asleep = false;
+    this.settle();
+  }
+
+  /**
+   * True when the last picture is out of the view and nothing in it can come back by itself. A scroll and a new layout call
+   * `invalidate`, which wakes the player. It stays awake while a part moves fast, the layout moves or a drawing loads, so an act that
+   * brings Orbit in from outside the window plays on. https://rive.app/docs/getting-started/best-practices
+   */
+  away() {
+    const { stage } = this;
+    const seen = stage.seen?.();
+    const view = seen && (this.view?.() ?? { left: 0, top: 0, right: stage.wide, bottom: stage.high });
+    const out = Boolean(view) && !stage.quick && !stage.loading && (seen.right <= view.left || seen.left >= view.right || seen.bottom <= view.top || seen.top >= view.bottom);
+    if (!out) this.awaySince = null;
+    else this.awaySince ??= stage.t;
+    return out && stage.t - this.awaySince >= AWAY;
   }
 
   loop() {
@@ -97,7 +127,7 @@ export class Player {
     if (this.renderer.lost || this.paused) return;
     if (!this.moving && !this.stale) return;
     const began = this.now();
-    if (this.moving && began - this.last < this.pace.gap) {
+    if (this.moving && began - this.last < (this.stage.quick ? this.pace.gap : this.pace.rest)) {
       this.wake();
       return;
     }
@@ -115,6 +145,11 @@ export class Player {
     this.flush();
     this.pictures += 1;
     this.stale = false;
+    if (!still && this.away()) {
+      this.asleep = true;
+      this.stoppedAt ??= this.now();
+      return;
+    }
     if (still || !this.pace.add(this.now() - began, began - this.asked, this.behind) || !this.still) return;
     this.stale = true;
     this.settle();

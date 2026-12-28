@@ -21,7 +21,7 @@ export interface Act {
   needs: string[]
 }
 export interface PlayerOptions {
-  stage: Pick<Stage, 'frame' | 'render' | 'invalidate' | 'still'>
+  stage: Pick<Stage, 'frame' | 'render' | 'invalidate' | 'still'> & Partial<Pick<Stage, 'quick' | 'loading' | 'seen' | 'wide' | 'high' | 't'>>
   renderer: Renderer
   /** The pixels of the drawing buffer. `crop` is the part of the window that it holds, in fractions, and the whole window without it. */
   pixels(): { width: number; height: number; crop?: Rect }
@@ -32,6 +32,8 @@ export interface PlayerOptions {
   behind?(): number
   pace?: Pace
   now?(): number
+  /** The part of the window that a person sees, in points. The whole window when it is not given. */
+  view?(): Extent
 }
 export interface Extent { left: number; top: number; right: number; bottom: number }
 /** The part of the window that a drawing surface holds. It follows the picture and changes as seldom as it can. */
@@ -58,7 +60,10 @@ export class StandIn {
 /** How many pictures the device gets: all, fewer, or one still picture. */
 export class Pace {
   level: number
+  /** The shortest time between two pictures in a quick move, in ms. */
   readonly gap: number
+  /** The shortest time between two pictures at rest, in ms. */
+  readonly rest: number
   add(work: number, wait: number, behind?: () => number): boolean
   again(): void
 }
@@ -94,8 +99,19 @@ export class Stage {
   readonly star: object | undefined
   readonly where: { readonly rect: Rect } | undefined
   invalidate(seconds?: number): void
+  /** True while a part moves fast, the layout moves, the pointer is near or Orbit is glad: the scene gets up to 60 pictures a second, and 30 at rest. */
+  readonly quick: boolean
+  /** How many drawings load now. */
+  readonly loading: number
+  /** The second of the last frame. */
+  readonly t: number
+  /** The size of the window in points. */
+  readonly wide: number
+  readonly high: number
   /** What the last frame covers, in points of the window. */
   extent(): Extent | null
+  /** What a person can see of the last frame, in points of the window: the box of each visible part, with no shadow. */
+  seen(): Extent | null
   setMode(mode: Mode, paper?: Paper): void
   /** The habit in front of the day. The ring makes one turn for each step, in the direction of the step, and a fast scroll is one motion at one speed. */
   setFront(index: number): void
@@ -108,6 +124,8 @@ export class Player {
   readonly drawn: boolean
   /** True when the scene shows its one still picture. */
   readonly still: boolean
+  /** True when it asks for no picture until something changes: a still picture, or a picture out of the view. */
+  readonly resting: boolean
   start(): this
   setCalm(calm: boolean): void
   setPaused(paused: boolean): void
