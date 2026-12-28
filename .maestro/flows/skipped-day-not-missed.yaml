@@ -1,0 +1,63 @@
+# A person skips a past day of a daily habit that was done the days around it. The habit page keeps the streak of 3 and 100% for the last 30 days, and its activity shows no day as not done. The web flow also checks the streak goal in Progress.
+appId: org.useorbit.app
+tags:
+  - regression-android
+  - regression-ios
+---
+- runScript:
+    file: parts/seed-missed-days.js
+    env:
+      SCENE: skipped-day
+- runFlow:
+    when:
+      visible: ".*isn.t responding.*"
+    commands:
+      - tapOn: "Wait"
+- extendedWaitUntil:
+    visible: "Skip intro|Pular introdução|Don.t Allow|Não Permitir"
+    timeout: 300000
+- runFlow: parts/sign-in.yaml
+- extendedWaitUntil:
+    visible: "((Not done|Não feito), )?(Log habit|Registrar hábito): Walk"
+    timeout: 60000
+- tapOn: "Previous day|Dia anterior"
+- extendedWaitUntil:
+    notVisible: "((Not done|Não feito), )?(Log habit|Registrar hábito): Walk"
+    timeout: 20000
+- tapOn: "Previous day|Dia anterior"
+- extendedWaitUntil:
+    visible: "((Not done|Não feito), )?(Log habit|Registrar hábito): Walk"
+    timeout: 20000
+- tapOn: "Skip|Pular"
+- extendedWaitUntil:
+    notVisible: "((Not done|Não feito), )?(Log habit|Registrar hábito): Walk"
+    timeout: 20000
+- tapOn: "Next day|Próximo dia"
+- tapOn: "Next day|Próximo dia"
+- extendedWaitUntil:
+    visible: "((Not done|Não feito), )?(Log habit|Registrar hábito): Walk"
+    timeout: 20000
+- tapOn:
+    id: "dial-middle"
+    point: "90%,30%"
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: "Activity|Atividade"
+    timeout: 60000
+# iOS reads the numbers only inside the name of the Activity button, so only Android names each one.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - extendedWaitUntil:
+          visible: "3 (Current streak|Sequência atual)"
+          timeout: 60000
+      - assertVisible: "3 (Longest streak|Recorde)"
+      - assertVisible: "100% (Last 30 days|Últimos 30 dias)"
+- takeScreenshot: skipped-day-habit-page
+- tapOn: "Activity|Atividade"
+- extendedWaitUntil:
+    visible: ".*, (not scheduled|não agendado), .*"
+    timeout: 20000
+- assertNotVisible: ".*, (not done|não concluído).*"
+- takeScreenshot: skipped-day-activity

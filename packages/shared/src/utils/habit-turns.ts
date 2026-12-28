@@ -29,6 +29,7 @@ export interface HabitScheduleSource {
   isFlexible: boolean
   scheduledStartDate?: string | null
   movedOccurrenceDate?: string | null
+  setAsideDates?: readonly string[] | null
 }
 
 export type HabitTurnState = 'done' | 'missed' | 'open'
@@ -150,7 +151,23 @@ function holdsTurn(source: HabitScheduleSource, start: Date, end: Date, habitSta
   return false
 }
 
-type Turn = (start: string, end: string) => HabitTurn
+type Turn = (start: string, end: string) => HabitTurn | null
+
+/**
+ * True when a skip or a move set aside each day of the plan in the turn, so the turn is not due, as on the Calendar.
+ * The API reads the same days in `HabitTurns.cs`. https://github.com/orbit-habits/orbit-tickets/issues/3215
+ */
+function isSetAsideTurn(source: HabitScheduleSource, start: string, end: string, weekStartsOn: 0 | 1): boolean {
+  const setAside = new Set(source.setAsideDates ?? [])
+  if (source.isFlexible || source.isGeneral || source.frequencyUnit === null || setAside.size === 0) return false
+  let held = false
+  for (let date = parseAPIDate(start); formatAPIDate(date) <= end; date = addDays(date, 1)) {
+    const dateStr = formatAPIDate(date)
+    if (setAside.has(dateStr)) held = true
+    else if (source.movedOccurrenceDate === dateStr || isHabitPatternDay(source, date, weekStartsOn)) return false
+  }
+  return held
+}
 
 function turnJudge(source: HabitScheduleSource, logs: readonly TurnLog[], today: string, habitStart: string, weekStartsOn: 0 | 1): Turn {
   const firstDay = parseAPIDate(habitStart)
@@ -164,6 +181,7 @@ function turnJudge(source: HabitScheduleSource, logs: readonly TurnLog[], today:
     const reached = countBetween(from, end) >= target
     if (source.isBadHabit) return { start, end, state: reached ? 'missed' : 'done' }
     if (reached) return { start, end, state: 'done' }
+    if (isSetAsideTurn(source, start, end, weekStartsOn)) return null
     return { start, end, state: end >= today ? 'open' : 'missed' }
   }
 }
@@ -200,12 +218,12 @@ function turnsFrom(
   const todayStr = formatAPIDate(today)
   if (source.isGeneral || habitStart > todayStr) return []
   const turnOf = turnJudge(source, logs, todayStr, habitStart, weekStartsOn)
-  if (source.frequencyUnit === null) return [turnOf(habitStart, habitStart)]
+  if (source.frequencyUnit === null) return [turnOf(habitStart, habitStart)].filter((turn) => turn !== null)
 
   const { endDate } = source
-  return periodsNewestFirst(source, parseAPIDate(todayStr), parseAPIDate(habitStart), weekStartsOn, limit).map(([start, end]) => {
+  return periodsNewestFirst(source, parseAPIDate(todayStr), parseAPIDate(habitStart), weekStartsOn, limit).flatMap(([start, end]) => {
     const endStr = formatAPIDate(end)
-    return turnOf(formatAPIDate(start), endDate && endDate < endStr ? endDate : endStr)
+    return turnOf(formatAPIDate(start), endDate && endDate < endStr ? endDate : endStr) ?? []
   })
 }
 
