@@ -354,7 +354,7 @@ describe('auth store', () => {
     try {
       await useAuthStore.getState().logout()
 
-      expect(mockFetch).toHaveBeenCalledWith('/api/auth/logout', { method: 'POST', headers: expect.any(Headers) })
+      expect(mockFetch).toHaveBeenCalledWith('/api/auth/logout', { method: 'POST', headers: expect.any(Headers), signal: expect.any(AbortSignal) })
       expect(useAuthStore.getState()).toMatchObject({ isAuthenticated: false, user: null, expiresAt: null, sessionInactive: true })
       expect(document.cookie).not.toContain('orbit_design=')
       expect(posthogBoundary.client.reset).toHaveBeenCalledOnce()
@@ -405,7 +405,7 @@ describe('auth store', () => {
     await useAuthStore.getState().logout()
     unsubscribe()
 
-    expect(mockFetch).toHaveBeenCalledWith('/api/auth/logout', { method: 'POST', headers: expect.any(Headers) })
+    expect(mockFetch).toHaveBeenCalledWith('/api/auth/logout', { method: 'POST', headers: expect.any(Headers), signal: expect.any(AbortSignal) })
     expect(document.cookie).not.toContain('orbit_design=')
     expect(posthogBoundary.client.reset).toHaveBeenCalledOnce()
     expect(resetAtSignedOut).toHaveBeenCalledWith(1)
@@ -475,7 +475,7 @@ describe('auth store', () => {
 
     expect(subscription.unsubscribe).toHaveBeenCalledTimes(1)
     expect(sentryMocks.captureException).toHaveBeenCalledWith(expect.objectContaining({ message: 'network down' }))
-    expect(mockFetch).toHaveBeenCalledWith('/api/auth/logout', { method: 'POST', headers: expect.any(Headers) })
+    expect(mockFetch).toHaveBeenCalledWith('/api/auth/logout', { method: 'POST', headers: expect.any(Headers), signal: expect.any(AbortSignal) })
     expect(useAuthStore.getState().isAuthenticated).toBe(false)
   })
 
@@ -525,7 +525,7 @@ describe('auth store', () => {
       await useAuthStore.getState().logout()
       releaseInitial('previous account')
       expect(queryFn).toHaveBeenCalledTimes(1)
-      expect(mockFetch).toHaveBeenCalledWith('/api/auth/logout', { method: 'POST', headers: expect.any(Headers) })
+      expect(mockFetch).toHaveBeenCalledWith('/api/auth/logout', { method: 'POST', headers: expect.any(Headers), signal: expect.any(AbortSignal) })
       expect(mockFetch).not.toHaveBeenCalledWith('/api/profile')
     } finally {
       unsubscribe()
@@ -556,7 +556,7 @@ describe('auth store', () => {
     useAuthStore.getState().setAuth(makeLoginResponse())
 
     const oldLogout = useAuthStore.getState().logout()
-    await vi.waitFor(() => expect(mockFetch).toHaveBeenCalledWith('/api/auth/logout', { method: 'POST', headers: expect.any(Headers) }))
+    await vi.waitFor(() => expect(mockFetch).toHaveBeenCalledWith('/api/auth/logout', { method: 'POST', headers: expect.any(Headers), signal: expect.any(AbortSignal) }))
     const replacementLogin = fetchAuthEndpoint('/api/auth/verify-code', {
       email: 'new@example.com', code: '123456',
     }).then((response) => useAuthStore.getState().setAuth(response as LoginResponse))
@@ -595,7 +595,7 @@ describe('auth store', () => {
     useAuthStore.getState().setAuth(makeLoginResponse())
 
     const oldLogout = useAuthStore.getState().logout()
-    await vi.waitFor(() => expect(mockFetch).toHaveBeenCalledWith('/api/auth/logout', { method: 'POST', headers: expect.any(Headers) }))
+    await vi.waitFor(() => expect(mockFetch).toHaveBeenCalledWith('/api/auth/logout', { method: 'POST', headers: expect.any(Headers), signal: expect.any(AbortSignal) }))
     const replacementLogin = fetchAuthEndpoint('/api/auth/verify-code', {
       email: 'alex@example.com', code: '123456',
     })
@@ -624,7 +624,7 @@ describe('auth store', () => {
     useAuthStore.getState().setAuth(makeLoginResponse())
 
     const oldLogout = useAuthStore.getState().logout()
-    await vi.waitFor(() => expect(mockFetch).toHaveBeenCalledWith('/api/auth/logout', { method: 'POST', headers: expect.any(Headers) }))
+    await vi.waitFor(() => expect(mockFetch).toHaveBeenCalledWith('/api/auth/logout', { method: 'POST', headers: expect.any(Headers), signal: expect.any(AbortSignal) }))
     useAuthStore.getState().adoptAccountFromSignal('user-2')
     await vi.waitFor(() => expect(useAuthStore.getState()).toMatchObject({
       isAuthenticated: true,
@@ -706,7 +706,7 @@ describe('auth store', () => {
     })))
 
     useAuthStore.getState().adoptAccountFromSignal(null)
-    await vi.waitFor(() => expect(mockFetch).toHaveBeenCalledWith('/api/auth/session', { headers: expect.any(Headers) }))
+    await vi.waitFor(() => expect(mockFetch).toHaveBeenCalledWith('/api/auth/session', { headers: expect.any(Headers), signal: expect.any(AbortSignal) }))
 
     expect(useAuthStore.getState()).toMatchObject({
       isAuthenticated: true,
@@ -935,7 +935,7 @@ describe('auth store', () => {
       await vi.runOnlyPendingTimersAsync()
 
       expect(typeof cleanup).toBe('function')
-      expect(mockFetch).toHaveBeenCalledWith('/api/auth/session', { headers: expect.any(Headers) })
+      expect(mockFetch).toHaveBeenCalledWith('/api/auth/session', { headers: expect.any(Headers), signal: expect.any(AbortSignal) })
       cleanup()
     })
 
@@ -953,7 +953,7 @@ describe('auth store', () => {
       await vi.advanceTimersByTimeAsync(60000)
 
       expect(mockFetch).toHaveBeenCalledTimes(1)
-      expect(mockFetch).toHaveBeenCalledWith('/api/auth/session', { headers: expect.any(Headers) })
+      expect(mockFetch).toHaveBeenCalledWith('/api/auth/session', { headers: expect.any(Headers), signal: expect.any(AbortSignal) })
       cleanup()
     })
 

@@ -62,6 +62,9 @@ import {
   createHabitSetupApplication,
   buildSubHabitRequest,
   buildCreateHabitRequest,
+  createRepeatKey,
+  extractBackendStatus,
+  isUnknownOutcome,
 } from '@orbit/shared/utils'
 import type {
   GuidedHabitFlowInitialDraftState,
@@ -256,6 +259,7 @@ export function CreateHabitModal({
   const pendingNavigation = useRef<(() => void) | null>(null)
   useEffect(() => { if (leaveAction) completeHabitCreateNavigation(leaveAction) }, [leaveAction])
   const { waiting: submissionWaiting, isRunning: isSubmitting, run: runSubmission, release: releaseSubmission } = useSubmitHold()
+  const [createKeys] = useState(() => createRepeatKey(() => crypto.randomUUID()))
   const finishClose = useCallback((action: () => void) => {
     if (presentation === 'screen') setLeaveAction(() => action)
     else closeSheet(() => { releaseSubmission(); action() })
@@ -386,6 +390,11 @@ export function CreateHabitModal({
   }, [formHelpers.form])
 
   const reportCreateFailure = useCallback((error: unknown) => {
+    // WHY: a create with no answer may have saved, so the person sees that the result is unknown, and the next press with the same answers sends the same key, https://github.com/orbit-habits/orbit-tickets/issues/3167
+    if (isUnknownOutcome(extractBackendStatus(error))) {
+      setSaveError(t('habits.form.saveUncertain'))
+      return
+    }
     reportCreateHabitModalFailure({
       error,
       isSubHabitMode,
@@ -394,7 +403,7 @@ export function CreateHabitModal({
       setCreateBoundary,
       setSaveError,
     })
-  }, [formHelpers, isSubHabitMode, translate])
+  }, [formHelpers, isSubHabitMode, t, translate])
 
   const clearSavedDraft = useCallback(() => {
     draftSave.stop()
@@ -435,10 +444,12 @@ export function CreateHabitModal({
           : getHabitPhraseTitle(data.title, resolveSupportedLocale(locale), phraseOwnershipRef.current)
         if (isSubHabitMode) {
           const subRequest = buildSubHabitRequest({ ...data, title }, reminderTimes, tags.selectedTagIds)
-          await createSubHabit.mutateAsync({ parentId: parentHabit.id, data: subRequest })
+          await createSubHabit.mutateAsync({ parentId: parentHabit.id, data: subRequest, idempotencyKey: createKeys.keyFor({ parentId: parentHabit.id, subRequest }) })
+          createKeys.forget()
         } else {
           const request = buildCreateHabitRequest({ ...data, title }, reminderTimes, tags.selectedTagIds, selectedGoalIds, subHabitValues)
-          const created = await createHabit.mutateAsync(request)
+          const created = await createHabit.mutateAsync({ request, idempotencyKey: createKeys.keyFor(request) })
+          createKeys.forget()
           if (getAccountGeneration() === submittingAccount) {
             clearSavedDraft()
             captureGuidedFlowCompleted('habit_create', completion?.stepCount ?? 0, completion?.usedAiRead ?? false)
@@ -457,7 +468,7 @@ export function CreateHabitModal({
         return 'stay'
       }
     },
-    [clearSavedDraft, savedHabitId, reportCreateFailure, requestReminderPermission, finishClose, createHabit, createSubHabit, formHelpers, isOnline, isSubHabitMode, locale, onCreated, onHabitMade, onOpenChange, parentHabit, reminderTimes, selectedGoalIds, subHabits, tags],
+    [createKeys, clearSavedDraft, savedHabitId, reportCreateFailure, requestReminderPermission, finishClose, createHabit, createSubHabit, formHelpers, isOnline, isSubHabitMode, locale, onCreated, onHabitMade, onOpenChange, parentHabit, reminderTimes, selectedGoalIds, subHabits, tags],
   )
 
   const handleSuggestEmoji = useCallback(async () => {

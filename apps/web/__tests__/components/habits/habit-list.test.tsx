@@ -12,7 +12,7 @@ import {
   createSelectedDayCompletionHabits,
   registerTwoBranchBulkHierarchyNoopSuite,
 } from '@orbit/shared/test-support/habit-list-fixtures'
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest'
 import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import { render, screen, fireEvent, act, cleanup, within, waitFor } from '@testing-library/react'
 import React from 'react'
@@ -116,6 +116,17 @@ vi.mock('@/lib/api-fetch', async (importOriginal) => {
       : ({ items: String(args[0]).includes('dateFrom=') && skipFlow.scheduleItems ? skipFlow.scheduleItems : skipFlow.items, totalCount: skipFlow.items.length, totalPages: 1, page: 1, pageSize: 200 }),
   }
 })
+
+/** The BFF route of a browser habit change answers through `skipFlow.mutate`, as the API does, https://github.com/orbit-habits/orbit-tickets/issues/3167 */
+function answerHabitWritesWithSkipFlow() {
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const pathname = new URL(input instanceof Request ? input.url : input.toString(), 'http://orbit.test').pathname
+    if ((init?.method ?? 'GET') === 'GET' || !pathname.startsWith('/api/habits/')) throw new Error(`Unexpected request ${pathname}`)
+    await skipFlow.mutate(pathname, { method: init?.method, body: init?.body })
+    return new Response(null, { status: 204 })
+  })
+  onTestFinished(() => { vi.unstubAllGlobals() })
+}
 
 function SkipToastHost() {
   const current = useAppToastStore((state) => state.currentToast)
@@ -3478,6 +3489,7 @@ describe('HabitList', () => {
         skipFlow.items = []
       }
     })
+    answerHabitWritesWithSkipFlow()
     renderWithProviders(<><HabitList view="all" filters={{ dateFrom: TODAY, dateTo: TODAY, includeOverdue: true }} /><SkipToastHost /></>)
     await screen.findByText('Walk')
     fireEvent.pointerDown(screen.getByRole('button', { name: 'habits.actions.more' }), { button: 0, ctrlKey: false })
@@ -3521,6 +3533,7 @@ describe('HabitList', () => {
         skipFlow.items = [{ ...parent, children: [loggedChild] }]
       }
     })
+    answerHabitWritesWithSkipFlow()
     renderWithProviders(<><HabitList view="all" filters={{ dateFrom: TODAY, dateTo: TODAY, includeOverdue: true }} /><SkipToastHost /></>)
     const childRow = (await screen.findByText(personalText('Pending child'))).closest('[data-testid="habit-row"]') as HTMLElement
     fireEvent.pointerDown(within(childRow).getByRole('button', { name: 'habits.actions.more' }), { button: 0, ctrlKey: false })

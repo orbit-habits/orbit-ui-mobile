@@ -94,7 +94,7 @@ export function useOfflineNoticeContent() {
   const { t } = useTranslation()
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
-  const { isOnline, pendingCount, isFlushing, hasFailed } = useOffline()
+  const { isOnline, pendingCount, sendingCount, isFlushing, hasFailed } = useOffline()
   const drop = useOfflineSyncStore((state) => state.drops[0])
   const currentToast = useAppToastStore((state) => state.currentToast)
   const [sawPending, setSawPending] = useState(false)
@@ -105,7 +105,7 @@ export function useOfflineNoticeContent() {
 
   let notice
   if (drop) notice = <DroppedNotice key={drop.id} drop={drop} remaining={pendingCount} />
-  else if (pendingCount > 0 && isFlushing) notice = <Toast kind="working" message={t('common.syncing', { count: pendingCount })} />
+  else if (pendingCount > 0 && (isFlushing || sendingCount > 0)) notice = <Toast kind="working" message={t('common.syncing', { count: pendingCount })} />
   else if (pendingCount > 0 && isOnline && hasFailed) notice = <Toast kind="neutral" icon={<RefreshCw size={20} color={tokens.fg2} />} message={t('common.syncRetrying')} />
   else if (pendingCount > 0) notice = <Toast kind="neutral" icon={<WifiOff size={20} color={tokens.fg2} />} message={t('common.queued', { count: pendingCount })} />
   else if (sawPending && !isFlushing) notice = <Toast kind="done" message={t('common.synced')} onDone={clearSynced} />

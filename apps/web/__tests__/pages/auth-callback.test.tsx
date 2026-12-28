@@ -322,7 +322,7 @@ describe('Google code callback', () => {
     fetchMock.mockResolvedValue(new Response('{}', { status: 200 }))
     render(<AuthCallbackContent pendingWebStates={{ apple: null, google: null }} />)
     if (query.includes('state=')) {
-      expect(fetchMock).toHaveBeenCalledWith('/api/auth/google/code?state=oauth-state', { method: 'DELETE', headers: expect.any(Headers) })
+      expect(fetchMock).toHaveBeenCalledWith('/api/auth/google/code?state=oauth-state', { method: 'DELETE', headers: expect.any(Headers), signal: expect.any(AbortSignal) })
     } else {
       expect(fetchMock).not.toHaveBeenCalled()
     }

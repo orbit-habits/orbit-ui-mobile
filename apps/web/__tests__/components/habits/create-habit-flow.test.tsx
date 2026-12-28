@@ -693,7 +693,8 @@ describe('the create flow at its boundaries', () => {
     expect(router.push).toHaveBeenCalledTimes(1)
   })
 
-  it.each([[429, 'RATE_LIMITED', en.toast.errors.tooManyRequests], [500, 'INTERNAL_SERVER_ERROR', en.toast.errors.server]])(
+  // WHY: a server error may come after the API saved, so the summary says that the result is unknown, as the edit does, https://github.com/orbit-habits/orbit-tickets/issues/3167
+  it.each([[429, 'RATE_LIMITED', en.toast.errors.tooManyRequests], [500, 'INTERNAL_SERVER_ERROR', en.habits.form.saveUncertain]])(
     'states the classified error for %i %s on the summary', async (status, code, message) => {
       behaviour.createStatus = status
       behaviour.createCode = code

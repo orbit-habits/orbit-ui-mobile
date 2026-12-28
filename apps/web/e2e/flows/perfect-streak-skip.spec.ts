@@ -20,10 +20,10 @@ async function createHabit(page: Page, title: string, schedule: object) {
 }
 
 function serverAction(page: Page, id: string) {
-  // WHY: the web write is a Server Action, which posts to the page itself https://nextjs.org/docs/app/getting-started/mutating-data
+  // WHY: the web sends a change to its API route with a time limit, so one change with no answer holds no other, https://github.com/orbit-habits/orbit-tickets/issues/3167
   return page.waitForResponse((response) => {
     const request = response.request()
-    return request.method() === 'POST' && 'next-action' in request.headers() && (request.postData() ?? '').includes(id)
+    return request.method() === 'POST' && new URL(request.url()).pathname.startsWith(`/api/habits/${id}/`)
   })
 }
 

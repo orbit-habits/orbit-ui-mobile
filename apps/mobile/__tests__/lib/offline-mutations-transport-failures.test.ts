@@ -79,7 +79,7 @@ describe('offline mutation transport failures and tombstones', () => {
     const result = await queueOrExecute({ mutation: updateHabit('habit-1', 'Retry'), execute: () => Promise.reject(error), queuedResult: queuedAck })
 
     expect(result).toBe(queuedAck)
-    expect(harness.queued()).toMatchObject([{ status: 'failed', lastError: error.message, retries: 0 }])
+    expect(harness.queued()).toMatchObject([{ status: 'failed', lastError: error.message, retries: 1 }])
   })
 
   it('does not persist a non-replayable mutation after an online network failure', async () => {

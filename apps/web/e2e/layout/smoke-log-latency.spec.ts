@@ -32,10 +32,9 @@ for (const locale of ['en', 'pt-BR'] as const) {
           body: { ...emptyHabitsPageFixture, items: [habit], totalCount: 1 },
         }])
         let logResponses = 0
-        await page.route(`${LAYOUT_ORIGIN}/`, async (route) => {
+        await page.route(`${LAYOUT_ORIGIN}/api/habits/${habit.id}/log`, async (route) => {
           const request = route.request()
-          if (request.method() !== 'POST' || !('next-action' in request.headers()) ||
-              !request.postData()?.startsWith(`["${habit.id}",`)) return route.continue()
+          if (request.method() !== 'POST') return route.continue()
           const response = await route.fetch()
           await setLayoutFixtureSession(context, [{
             path: API.habits.list,

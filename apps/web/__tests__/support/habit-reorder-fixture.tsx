@@ -23,8 +23,13 @@ const profile = { ...profileFixture, language: 'en', timeZone: 'UTC' }
 client.setQueryData(profileKeys.detail(), profile)
 client.setQueryData(habitKeys.count(), 6)
 
-globalThis.fetch = async (input) => {
+globalThis.fetch = async (input, init) => {
   const path = input instanceof Request ? input.url : input.toString()
+  // WHY: the browser sends the new order to the BFF route, https://github.com/orbit-habits/orbit-tickets/issues/3167
+  if (init?.method && init.method !== 'GET') {
+    await window.reorderFixture(path, { body: typeof init.body === 'string' ? init.body : '' })
+    return new Response(null, { status: 204 })
+  }
   const body = path.startsWith(API.habits.list) ? { items, totalCount: items.length, totalPages: 1, page: 1, pageSize: 200 }
     : path === API.profile.get ? profile : null
   if (body === null) throw new Error(`Unexpected fixture read: ${path}`)

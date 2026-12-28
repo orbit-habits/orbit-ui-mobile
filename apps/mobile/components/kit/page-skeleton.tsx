@@ -219,7 +219,12 @@ const PERIODS = { week: Week, range: Range, hours: Hours } as const
 /** One period of the calendar while its data waits, under the real name of the period. */
 export function PeriodLoading({ shape, label, weekdays }: Readonly<{ shape: 'month' | keyof typeof PERIODS; label: string; weekdays: readonly string[] }>) {
   const Period = shape === 'month' ? null : PERIODS[shape]
-  return <View testID={`page-skeleton-${shape}`} accessible accessibilityRole="progressbar" accessibilityLabel={label} accessibilityState={{ busy: true }}>{Period ? <Period named /> : <Month weekdays={weekdays} named />}</View>
+  return (
+    <View>
+      <View testID={`page-skeleton-${shape}`} accessible accessibilityRole="progressbar" accessibilityLabel={label} accessibilityState={{ busy: true }}>{Period ? <Period named /> : <Month weekdays={weekdays} named />}</View>
+      <LongWait left={0} right={0} inline />
+    </View>
+  )
 }
 
 /** The room of Orbit above the list of Today and of a selection, in the same height as the ready page. */

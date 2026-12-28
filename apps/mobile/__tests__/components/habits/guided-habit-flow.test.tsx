@@ -58,6 +58,7 @@ vi.mock('@/hooks/use-ai-allowance-copy', () => ({ useAiAllowanceCopy: () => (key
 
 const submit = vi.fn()
 const close = vi.fn()
+const saving: { set?: (pending: boolean) => void } = {}
 const helpers = () => state.helpers!
 let queryClient: QueryClient
 
@@ -71,6 +72,8 @@ function Harness({ mode = 'create', saveError = null, lockedGeneral = null, init
   const tags = useTagSelection()
   const [reminderTimes, setReminderTimes] = useState([0, 15])
   const [pendingChecklistItem, setPendingChecklistItem] = useState('')
+  const [pending, setPending] = useState(false)
+  saving.set = setPending
   state.helpers = formHelpers
   state.reminderTimes = reminderTimes
   const fields: GuidedHabitFields = {
@@ -79,7 +82,7 @@ function Harness({ mode = 'create', saveError = null, lockedGeneral = null, init
   }
   return (
     <QueryClientProvider client={queryClient}>
-      <GuidedHabitFlow mode={mode} formHelpers={formHelpers} fields={fields} lockedGeneral={lockedGeneral} fromConversation={false} pending={false}
+      <GuidedHabitFlow mode={mode} formHelpers={formHelpers} fields={fields} lockedGeneral={lockedGeneral} fromConversation={false} pending={pending}
         saveError={saveError} createLabel="Criar tarefa" onSubmit={submit} onClose={close} />
     </QueryClientProvider>
   )
@@ -205,6 +208,32 @@ describe.each([
     expect(helpers().form.getValues()).toMatchObject({ itemType: 'task', dueDate: '2026-11-14', dueTime: '08:00', reminderEnabled: true })
     await primary(tree)
     expect(submit).toHaveBeenCalledWith({ stepCount: 5, usedAiRead: false })
+    tree.unmount()
+  })
+
+  it('gives the close button to a save with no answer after 5 seconds, and it goes back to the summary with the answers', async () => {
+    const tree = renderNavigation(<Harness />)
+    await phrase(tree, locale === 'en' ? 'call John' : 'ligar para o João')
+    await tap(tree, flowCopy().when.tomorrow)
+    await tap(tree, '08:00')
+    await remind(tree)
+    vi.useFakeTimers({ now: new Date('2026-11-13T12:00:00Z'), toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    await act(() => { saving.set!(true) })
+    expect(heading(tree)).toBe(flowCopy().saved)
+    expect(control(tree, flowCopy().close)).toBeUndefined()
+
+    await act(() => { vi.advanceTimersByTime(4999) })
+    expect(control(tree, flowCopy().close)).toBeUndefined()
+    await act(() => { vi.advanceTimersByTime(1) })
+    await tap(tree, flowCopy().close)
+
+    expect(close).not.toHaveBeenCalled()
+    expect(heading(tree)).toBe('')
+    expect(tree.hosts().some((node) => node.props.testID === 'button-primary-sm')).toBe(true)
+    expect(helpers().form.getValues()).toMatchObject({ itemType: 'task', dueDate: '2026-11-14', dueTime: '08:00', reminderEnabled: true })
+    await act(() => { saving.set!(false) })
+    await act(() => { saving.set!(true) })
+    expect(heading(tree)).toBe(flowCopy().saved)
     tree.unmount()
   })
 

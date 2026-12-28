@@ -238,6 +238,7 @@ vi.mock('@/lib/offline-mutations', () => ({
 vi.mock('@/lib/offline-queue', () => ({
   clear: vi.fn(),
   count: vi.fn(() => 0),
+  queueCounts: vi.fn((all = 0) => ({ all, notice: all, sending: 0, replayable: all })),
   enqueue: vi.fn(),
   getAll: vi.fn(() => []),
   getById: vi.fn(() => null),

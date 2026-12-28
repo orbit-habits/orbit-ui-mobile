@@ -29,10 +29,10 @@ test('a person logs a habit, the check is full on the first frame that shows it 
       observer.observe(check, { attributes: true, attributeFilter: ['aria-pressed'] })
     }),
   }))
-  // WHY: the web write is a Server Action, which posts to the page itself https://nextjs.org/docs/app/getting-started/mutating-data
+  // WHY: the web sends a check to its API route with a time limit, so one check with no answer holds no other, https://github.com/orbit-habits/orbit-tickets/issues/3167
   const logged = page.waitForResponse((response) => {
     const request = response.request()
-    return request.method() === 'POST' && 'next-action' in request.headers() && (request.postData() ?? '').includes(id)
+    return request.method() === 'POST' && new URL(request.url()).pathname === `/api/habits/${id}/log`
   })
   await button.click()
 

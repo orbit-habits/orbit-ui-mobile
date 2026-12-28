@@ -248,6 +248,10 @@ const LAST_WRITE_WINS_TYPES = new Set<string>([
 ])
 
 const FIRST_WRITE_WINS_TYPES = new Set<string>(['logHabit'])
+
+/** A change with no answer for this long shows "Sending 1 change." A normal answer comes before it and shows no notice. */
+export const TAP_SEND_NOTICE_MS = 5_000
+const tapSends = new Map<string, { startedAt: number; timer: ReturnType<typeof setTimeout>; done: Promise<void>; finished: () => void }>()
 export const ACCOUNT_TIMEZONE_DEPENDENCY = 'offline-account-timezone'
 
 export function accountTimezoneDependency(timezoneMutationId: string): string {
@@ -266,8 +270,10 @@ function findFirstWrite(
 ): PersistedQueuedMutation | null {
   if (!mutation.dedupeKey || !FIRST_WRITE_WINS_TYPES.has(mutation.type)) return null
 
+  // WHY: a row that its tap sends now is no queued write yet, so an undo right after a check goes out at once, https://github.com/orbit-habits/orbit-tickets/issues/3167
   return queued.find(
     (queuedMutation) =>
+      !tapSends.has(queuedMutation.id) &&
       queuedMutation.type === mutation.type &&
       queuedMutation.dedupeKey === mutation.dedupeKey,
   ) ?? null
@@ -391,11 +397,88 @@ export function enqueue(
   return enqueueWithCompaction(mutation).id
 }
 
+/**
+ * Stores a change before its tap sends it, so a closed app or a request with no answer loses nothing: the next start sends the row alone
+ * with its own id as the Idempotency-Key. The row counts in the notice only after `TAP_SEND_NOTICE_MS`, and a flush skips it while this
+ * process sends it. https://developer.android.com/topic/architecture/data-layer/offline-first
+ */
+export function storeBeforeSend(mutation: QueuedMutation): void {
+  const timer = setTimeout(emitQueueCount, TAP_SEND_NOTICE_MS)
+  let finished!: () => void
+  const done = new Promise<void>((resolve) => { finished = resolve })
+  tapSends.set(mutation.id, { startedAt: Date.now(), timer, done, finished })
+  upsert(getDb(), { ...mutation, dependsOn: mutation.dependsOn ?? [] }, currentAccountId())
+  emitQueueCount()
+}
+
+export function endTapSend(id: string): void {
+  const send = tapSends.get(id)
+  if (!send) return
+  clearTimeout(send.timer)
+  tapSends.delete(id)
+  send.finished()
+  emitQueueCount()
+}
+
+export function isTapSending(id: string): boolean {
+  return tapSends.has(id)
+}
+
+/** Ends when the tap that sends `id` has its answer or its failure, or at once when no tap sends it. */
+export function tapSendEnd(id: string): Promise<void> | null {
+  return tapSends.get(id)?.done ?? null
+}
+
+export interface QueueCounts {
+  /** Every row, also one that its tap sends now: the question of the sign-out counts it (#3164). */
+  all: number
+  /** The rows of the notice: a row that its tap sends counts after `TAP_SEND_NOTICE_MS`. */
+  notice: number
+  /** The rows that its tap sends for `TAP_SEND_NOTICE_MS` or more. */
+  sending: number
+  /** The rows that a flush can send now. */
+  replayable: number
+}
+
+export function queueCounts(all = count(), now = Date.now()): QueueCounts {
+  if (all === 0 || tapSends.size === 0) return { all, notice: all, sending: 0, replayable: all }
+  const ids = new Set(getAll().map((mutation) => mutation.id))
+  let young = 0
+  let sending = 0
+  for (const [id, send] of tapSends) {
+    if (!ids.has(id)) continue
+    if (now - send.startedAt < TAP_SEND_NOTICE_MS) young += 1
+    else sending += 1
+  }
+  return { all, notice: all - young, sending, replayable: all - young - sending }
+}
+
+function keptTimezoneWrite(existing: PersistedQueuedMutation[], normalized: QueuedMutation): string | null {
+  if (normalized.type !== 'setTimeZone' || normalized.dedupeKey !== 'profile-timezone-auto') return null
+  const pendingTimezone = existing.find((queued) =>
+    queued.type === normalized.type && queued.dedupeKey === normalized.dedupeKey)
+  if (!pendingTimezone) return null
+  const hasDependentHabit = existing.some((queued) =>
+    queued.dependsOn?.includes(accountTimezoneDependency(pendingTimezone.id)))
+  const samePayload = JSON.stringify(pendingTimezone.payload) === JSON.stringify(normalized.payload)
+  if (!hasDependentHabit && !samePayload) return null
+  const droppedDependency = accountTimezoneDependency(normalized.id)
+  const retainedDependency = accountTimezoneDependency(pendingTimezone.id)
+  if (samePayload && droppedDependency !== retainedDependency && existing.some((queued) => queued.dependsOn?.includes(droppedDependency))) {
+    storeChanges(existing, existing.map((queued) => queued.dependsOn?.includes(droppedDependency) ? {
+      ...queued,
+      dependsOn: queued.dependsOn.map((dependency) => dependency === droppedDependency ? retainedDependency : dependency),
+    } : queued))
+  }
+  return pendingTimezone.id
+}
+
 export function enqueueWithCompaction(
   mutation: Omit<QueuedMutation, 'retries' | 'maxRetries'> & {
     retries?: number
     maxRetries?: number
   },
+  replacing?: string,
 ): { id: string; compactedCreate: PersistedQueuedMutation | null } {
   const normalized: QueuedMutation = {
     ...mutation,
@@ -405,34 +488,23 @@ export function enqueueWithCompaction(
     dependsOn: mutation.dependsOn ?? [],
   }
 
-  const existing = getForAccount(currentAccountId())
+  const stored = getForAccount(currentAccountId())
+  const existing = replacing === undefined ? stored : stored.filter((queued) => queued.id !== replacing)
   const existingMutation = findFirstWrite(existing, normalized)
 
-  if (existingMutation) return { id: existingMutation.id, compactedCreate: null }
+  if (existingMutation) {
+    if (existing !== stored) storeChanges(stored, existing)
+    return { id: existingMutation.id, compactedCreate: null }
+  }
 
-  if (normalized.type === 'setTimeZone' && normalized.dedupeKey === 'profile-timezone-auto') {
-    const pendingTimezone = existing.find((queued) =>
-      queued.type === normalized.type && queued.dedupeKey === normalized.dedupeKey)
-    if (pendingTimezone) {
-      const hasDependentHabit = existing.some((queued) =>
-        queued.dependsOn?.includes(accountTimezoneDependency(pendingTimezone.id)))
-      const samePayload = JSON.stringify(pendingTimezone.payload) === JSON.stringify(normalized.payload)
-      if (hasDependentHabit || samePayload) {
-        const droppedDependency = accountTimezoneDependency(normalized.id)
-        const retainedDependency = accountTimezoneDependency(pendingTimezone.id)
-        if (samePayload && droppedDependency !== retainedDependency && existing.some((queued) => queued.dependsOn?.includes(droppedDependency))) {
-          storeChanges(existing, existing.map((queued) => queued.dependsOn?.includes(droppedDependency) ? {
-            ...queued,
-            dependsOn: queued.dependsOn.map((dependency) => dependency === droppedDependency ? retainedDependency : dependency),
-          } : queued))
-        }
-        return { id: pendingTimezone.id, compactedCreate: null }
-      }
-    }
+  const keptTimezone = keptTimezoneWrite(existing, normalized)
+  if (keptTimezone !== null) {
+    if (replacing !== undefined) remove(replacing)
+    return { id: keptTimezone, compactedCreate: null }
   }
 
   const compacted = compactQueuedMutations(existing, normalized)
-  storeChanges(existing, compacted.mutations)
+  storeChanges(stored, compacted.mutations)
   return { id: normalized.id, compactedCreate: compacted.compactedCreate }
 }
 

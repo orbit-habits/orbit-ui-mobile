@@ -53,8 +53,13 @@ import {
   findUnfinalizedFirstWrite,
   getAll,
   getById,
+  endTapSend,
+  isTapSending,
+  queueCounts,
   remove,
   replaceEntityReferences,
+  storeBeforeSend,
+  tapSendEnd,
   update,
   updateMany,
 } from './offline-queue'
@@ -279,25 +284,29 @@ export async function executeSkipUndo(mutation: Pick<PersistedQueuedMutation, 'e
   }
 }
 
+function settleAfterSend(
+  mutationId: string,
+  droppedMutations: readonly DroppedMutation[],
+): Promise<'cancelled' | 'replayed' | 'dropped' | 'uncertain'> {
+  const current = getById(mutationId)
+  if (current) return cancelUnsentMutation(current)
+  return Promise.resolve(droppedMutations.some((dropped) => dropped.id === mutationId) ? 'dropped' : 'replayed')
+}
+
 function cancelQueuedMutationForUndo(
   mutation: PersistedQueuedMutation,
 ): Promise<'cancelled' | 'replayed' | 'dropped' | 'uncertain'> {
   if (mutation.status !== 'syncing') return cancelUnsentMutation(mutation)
+  // WHY: a change that its tap sends has no flush to wait for, so the undo waits for the end of that request, https://github.com/orbit-habits/orbit-tickets/issues/3167
+  const tapSend = tapSendEnd(mutation.id)
+  if (tapSend) return tapSend.then(() => settleAfterSend(mutation.id, []))
+  // WHY: a row that a closed app left in flight may have reached the API, and no flush sends it now, so its undo goes out as uncertain: https://github.com/orbit-habits/orbit-tickets/issues/3167
+  if (replayControlState.status !== 'flushing') return cancelUnsentMutation(mutation)
 
   return new Promise((resolve) => {
     const unsubscribe = subscribeFlushResults((result) => {
-      const current = getById(mutation.id)
-      if (current?.status === 'syncing') return
       unsubscribe()
-      if (current) {
-        void cancelUnsentMutation(current).then(resolve)
-        return
-      }
-      if (result.droppedMutations.some((dropped) => dropped.id === mutation.id)) {
-        resolve('dropped')
-      } else {
-        resolve('replayed')
-      }
+      void settleAfterSend(mutation.id, result.droppedMutations).then(resolve)
     })
   })
 }
@@ -743,8 +752,8 @@ function persistQueuedChange(discardHabitSearches: boolean): Promise<void> {
   return waitingCacheWrite.done
 }
 
-async function markQueuedMutation(mutation: QueuedMutation): Promise<string> {
-  const { id: queuedMutationId, compactedCreate } = enqueueWithCompaction(mutation)
+async function markQueuedMutation(mutation: QueuedMutation, replacing?: string): Promise<string> {
+  const { id: queuedMutationId, compactedCreate } = enqueueWithCompaction(mutation, replacing)
   if (compactedCreate && (mutation.type === 'deleteHabit' || mutation.type === 'deleteGoal' || mutation.type === 'deleteTag')) {
     compactedCreatesByDeleteId.set(mutation.id, {
       mutation: compactedCreate,
@@ -811,13 +820,36 @@ export async function queueOrExecute<TOnlineResult, TQueuedResult>({
     return queuedResultFactory?.(queuedMutationId, false) ?? queuedResult as TQueuedResult
   }
 
+  return sendOnline({ resolvedMutation, execute, queuedResult, queuedResultFactory, isCurrent, manualRetry })
+}
+
+async function sendOnline<TOnlineResult, TQueuedResult>({
+  resolvedMutation,
+  execute,
+  queuedResult,
+  queuedResultFactory,
+  isCurrent,
+  manualRetry,
+}: {
+  resolvedMutation: QueuedMutation
+  execute: (resolvedMutation: QueuedMutation) => Promise<TOnlineResult>
+  queuedResult?: TQueuedResult
+  queuedResultFactory?: (mutationId: string, retained: boolean) => TQueuedResult
+  isCurrent?: () => boolean
+  manualRetry: boolean
+}): Promise<TOnlineResult | TQueuedResult> {
+  const storedFirst = !manualRetry && !isAutomaticReplayBlocked(resolvedMutation.type)
+  // WHY: the change is on the device before Orbit sends it, so closing the app at any moment after the tap loses nothing. It may reach the API, so it counts as sent once. https://developer.android.com/topic/architecture/data-layer/offline-first
+  if (storedFirst) storeBeforeSend({ ...resolvedMutation, status: 'syncing', retries: Math.max(resolvedMutation.retries, SENT_AT_LEAST_ONCE) })
   try {
     setPendingIdempotencyKey(resolvedMutation.id)
     const result = await execute(resolvedMutation)
+    if (storedFirst) remove(resolvedMutation.id)
     if (resolvedMutation.type === 'setTimeZone') releaseAccountTimezoneDependencies(resolvedMutation.id)
     return result
   } catch (error: unknown) {
     if (manualRetry || !isTransientNetworkError(error, resolvedMutation.endpoint) || isAutomaticReplayBlocked(resolvedMutation.type)) {
+      if (storedFirst) remove(resolvedMutation.id)
       throw error
     }
 
@@ -826,12 +858,13 @@ export async function queueOrExecute<TOnlineResult, TQueuedResult>({
       ...resolvedMutation,
       status: 'failed' as const,
       lastError: getErrorMessage(error),
+      retries: Math.max(resolvedMutation.retries, SENT_AT_LEAST_ONCE),
     }
-    if (resolvedMutation.type === 'skipHabit') attemptedMutation.retries += 1
-    const queuedMutationId = await markQueuedMutation(attemptedMutation)
+    const queuedMutationId = await markQueuedMutation(attemptedMutation, storedFirst ? resolvedMutation.id : undefined)
     return queuedResultFactory?.(queuedMutationId, false) ?? queuedResult as TQueuedResult
   } finally {
     setPendingIdempotencyKey(null)
+    if (storedFirst) endTapSend(resolvedMutation.id)
   }
 }
 
@@ -1476,7 +1509,7 @@ async function flushPendingFrom(
 async function runQueueFlush(): Promise<FlushOutcome> {
   const totals = emptyTotals()
   const touchedScopes = new Set<MutationScope>()
-  const mutations = getAll()
+  const mutations = getAll().filter((mutation) => !isTapSending(mutation.id))
   const pending = [...mutations]
   for (const mutation of mutations) {
     const dependencyIndex = pending.reduce((latest, entry, index) =>
@@ -1497,7 +1530,7 @@ async function runQueueFlush(): Promise<FlushOutcome> {
   await invalidateTouchedScopes(touchedScopes)
   await persistQueryCache()
 
-  return { succeeded: totals.succeeded, failed: totals.failed, remaining: count(), stopReason: totals.stopReason, droppedMutations }
+  return { succeeded: totals.succeeded, failed: totals.failed, remaining: queueCounts().replayable, stopReason: totals.stopReason, droppedMutations }
 }
 
 export async function flushQueuedMutations(): Promise<OfflineFlushResult> {
@@ -1505,7 +1538,7 @@ export async function flushQueuedMutations(): Promise<OfflineFlushResult> {
     return {
       succeeded: 0,
       failed: 0,
-      remaining: count(),
+      remaining: queueCounts().replayable,
       droppedMutations: [],
       replayState: 'flushing',
     }
@@ -1523,7 +1556,7 @@ export async function flushQueuedMutations(): Promise<OfflineFlushResult> {
   } catch (error: unknown) {
     if (wasFlushCancelled()) {
       setReplayControlState({ status: 'idle', backoffAttempt: 0 })
-    } else if (count() > 0) {
+    } else if (queueCounts().replayable > 0) {
       scheduleBackoffFlush()
     } else {
       setReplayControlState({ status: 'idle', backoffAttempt: 0 })

@@ -85,7 +85,7 @@ test('a new account saves its theme once, reuses server Today data, skips own-ev
   const beforeCheckCount = openRequests.length
   const checkSaved = page.waitForResponse((response) => {
     const request = response.request()
-    return request.method() === 'POST' && 'next-action' in request.headers()
+    return request.method() === 'POST' && /^\/api\/habits\/[^/]+\/log$/.test(new URL(request.url()).pathname)
   })
   await today.log('Drink water').click()
   expect((await checkSaved).ok()).toBe(true)
@@ -135,7 +135,7 @@ test('an account with 411 habits opens Today in at most 12 API requests and logs
   const beforeCheckCount = requests.length
   const checkSaved = page.waitForResponse((response) => {
     const request = response.request()
-    return request.method() === 'POST' && 'next-action' in request.headers()
+    return request.method() === 'POST' && /^\/api\/habits\/[^/]+\/log$/.test(new URL(request.url()).pathname)
   })
   await today.log('Habit 001').click()
   expect((await checkSaved).ok()).toBe(true)

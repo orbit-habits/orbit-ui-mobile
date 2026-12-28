@@ -90,7 +90,7 @@ describe('session refresh recovery', () => {
       expiresAt,
       sessionRefreshFailed: false,
     })
-    expect(mockFetch).toHaveBeenNthCalledWith(4, '/api/auth/session', { headers: expect.any(Headers) })
+    expect(mockFetch).toHaveBeenNthCalledWith(4, '/api/auth/session', { headers: expect.any(Headers), signal: expect.any(AbortSignal) })
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 

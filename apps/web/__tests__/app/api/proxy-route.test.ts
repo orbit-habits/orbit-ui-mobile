@@ -527,3 +527,50 @@ it('forwards one-use reminder actions without session cookies or auth retries', 
   expect(options.headers).not.toHaveProperty('Authorization')
   expect(options.body).toBe(JSON.stringify({ token: 'one-use' }))
 })
+
+describe('a change that the browser sends to the proxy route', () => {
+  const habitPath = ['habits', '00000000-0000-4000-8000-000000000003', 'log']
+  const change = (headers: Record<string, string>) => new NextRequest(`http://localhost:3000/api/${habitPath.join('/')}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ date: '2026-09-12' }),
+  })
+
+  beforeEach(() => {
+    mockFetch.mockReset()
+    vi.mocked(resolveServerSession).mockReset().mockResolvedValue({ token: tokenFor('account-a'), expiresAt: null, refreshed: false, refreshFailed: false })
+  })
+
+  it('forwards the idempotency key, so a repeated change is saved once', async () => {
+    mockFetch.mockResolvedValue(Response.json({ logId: 'log-1' }, { status: 201 }))
+    const response = await POST(change({ 'Idempotency-Key': 'create-key-1', 'x-orbit-held-account-id': 'account-a' }), { params: Promise.resolve({ path: habitPath }) })
+    expect(response.status).toBe(201)
+    expect(mockFetch.mock.calls[0]![1].headers).toMatchObject({ 'Idempotency-Key': 'create-key-1' })
+  })
+
+  it('refuses a change of another account and never sends it', async () => {
+    const response = await POST(change({ 'x-orbit-held-account-id': 'account-b' }), { params: Promise.resolve({ path: habitPath }) })
+    expect(response.status).toBe(409)
+    expect(await response.json()).toMatchObject({ errorCode: 'ACCOUNT_CHANGED' })
+    expect(mockFetch).not.toHaveBeenCalled()
+  })
+
+  it('ends a change that gets no answer at 15 seconds with a timeout answer', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    mockFetch.mockImplementation((_url: string, init: RequestInit) => new Promise((_resolve, reject) => {
+      init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+    }))
+    const answer = POST(change({ 'x-orbit-held-account-id': 'account-a' }), { params: Promise.resolve({ path: habitPath }) })
+    await vi.advanceTimersByTimeAsync(15_000)
+    const response = await answer
+    expect(response.status).toBe(504)
+    expect(await response.json()).toMatchObject({ errorCode: 'UPSTREAM_TIMEOUT' })
+  })
+})
+
+it('answers a change with 502 when the API cannot be reached, as a server action answered 500', async () => {
+  vi.mocked(resolveServerSession).mockReset().mockResolvedValue({ token: tokenFor('account-a'), expiresAt: null, refreshed: false, refreshFailed: false })
+  mockFetch.mockReset().mockRejectedValue(new TypeError('fetch failed'))
+  const path = ['habits', '00000000-0000-4000-8000-000000000003', 'log']
+  const response = await POST(new NextRequest(`http://localhost:3000/api/${path.join('/')}`, { method: 'POST' }), { params: Promise.resolve({ path }) })
+  expect(response.status).toBe(502)
+  expect(await response.json()).toMatchObject({ errorCode: 'UPSTREAM_UNREACHABLE' })
+})

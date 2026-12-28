@@ -419,8 +419,10 @@ describe('fetchJson', () => {
     let finish!: (response: Response) => void
     mockFetch.mockImplementation(() => new Promise<Response>((resolve) => { finish = resolve }))
     const request = fetchJson('/api/habits/h-1', undefined, undefined, controller.signal)
-    expect(mockFetch.mock.calls[0]?.[1]?.signal).toBe(controller.signal)
+    const sent = mockFetch.mock.calls[0]?.[1]?.signal as AbortSignal
+    expect(sent.aborted).toBe(false)
     controller.abort()
+    expect(sent.aborted).toBe(true)
     finish(Response.json({ error: 'Habit not found.', errorCode: 'HABIT_NOT_FOUND' }, { status: 404 }))
     await expect(request).rejects.toMatchObject({ name: 'AbortError' })
     expect(toastError).not.toHaveBeenCalled()

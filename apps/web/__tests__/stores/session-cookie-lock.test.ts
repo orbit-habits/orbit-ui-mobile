@@ -55,7 +55,7 @@ it('serializes logout and replacement login cookie writes across tabs', async ()
   })
   const oldLogout = firstTab.useAuthStore.getState().logout()
   cookieWrites.push(oldLogout)
-  await vi.waitFor(() => expect(mockFetch).toHaveBeenCalledWith('/api/auth/logout', { method: 'POST', headers: expect.any(Headers) }))
+  await vi.waitFor(() => expect(mockFetch).toHaveBeenCalledWith('/api/auth/logout', { method: 'POST', headers: expect.any(Headers), signal: expect.any(AbortSignal) }))
 
   const replacementLogin = secondTab.fetchAuthEndpoint('/api/auth/verify-code', {
     email: 'new@example.com', code: '123456',

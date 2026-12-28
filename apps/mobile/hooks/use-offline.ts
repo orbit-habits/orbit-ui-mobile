@@ -17,6 +17,7 @@ import type { QueuedMutation } from '@orbit/shared/types/sync'
 interface UseOfflineReturn {
   isOnline: boolean
   pendingCount: number
+  sendingCount: number
   hasFailed: boolean
   enqueue: (mutation: Omit<QueuedMutation, 'retries' | 'maxRetries'>) => void
   flush: () => Promise<void>
@@ -27,7 +28,8 @@ interface UseOfflineReturn {
 export function useOffline(manageQueue = false): UseOfflineReturn {
   const [isOnline, setIsOnline] = useState(true)
   const [connectivityReady, setConnectivityReady] = useState(false)
-  const [pendingCount, setPendingCount] = useState(0)
+  const [counts, setCounts] = useState({ notice: 0, sending: 0, replayable: 0 })
+  const pendingCount = counts.notice
   const [hasFailed, setHasFailed] = useState(false)
   const [replayState, setReplayState] = useState(getReplayState)
   const isFlushing = replayState === 'flushing'
@@ -50,8 +52,9 @@ export function useOffline(manageQueue = false): UseOfflineReturn {
   }, [manageQueue])
 
   useEffect(() => {
-    const unsubscribe = offlineQueue.subscribeQueueCount((nextCount) => {
-      setPendingCount(nextCount)
+    const unsubscribe = offlineQueue.subscribeQueueCount((all) => {
+      const { notice, sending, replayable } = offlineQueue.queueCounts(all)
+      setCounts((current) => current.notice === notice && current.sending === sending && current.replayable === replayable ? current : { notice, sending, replayable })
       setHasFailed(offlineQueue.getAll().some((mutation) => mutation.status === 'failed'))
     })
     return () => unsubscribe()
@@ -66,7 +69,8 @@ export function useOffline(manageQueue = false): UseOfflineReturn {
     } catch (error) {
       if (!isNetworkUnavailableError(error)) captureError(error)
     } finally {
-      setPendingCount(offlineQueue.count())
+      const { notice, sending, replayable } = offlineQueue.queueCounts(offlineQueue.count())
+      setCounts({ notice, sending, replayable })
     }
   }, [])
 
@@ -75,12 +79,12 @@ export function useOffline(manageQueue = false): UseOfflineReturn {
       manageQueue &&
       connectivityReady &&
       isOnline &&
-      pendingCount > 0 &&
+      counts.replayable > 0 &&
       replayState === 'idle'
     ) {
       void flush()
     }
-  }, [manageQueue, connectivityReady, isOnline, pendingCount, replayState, flush])
+  }, [manageQueue, connectivityReady, isOnline, counts.replayable, replayState, flush])
 
   useEffect(() => {
     const handleAppState = (nextState: AppStateStatus) => {
@@ -89,14 +93,14 @@ export function useOffline(manageQueue = false): UseOfflineReturn {
         connectivityReady &&
         nextState === 'active' &&
         isOnline &&
-        pendingCount > 0
+        counts.replayable > 0
       ) {
         void flush()
       }
     }
     const subscription = AppState.addEventListener('change', handleAppState)
     return () => subscription.remove()
-  }, [manageQueue, connectivityReady, isOnline, pendingCount, flush])
+  }, [manageQueue, connectivityReady, isOnline, counts.replayable, flush])
 
   const enqueue = useCallback(
     (mutation: Omit<QueuedMutation, 'retries' | 'maxRetries'>) => {
@@ -108,6 +112,7 @@ export function useOffline(manageQueue = false): UseOfflineReturn {
   return {
     isOnline,
     pendingCount,
+    sendingCount: counts.sending,
     hasFailed: hasFailed || replayState === 'waiting-on-backoff',
     enqueue,
     flush,

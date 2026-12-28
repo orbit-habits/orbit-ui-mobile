@@ -1,8 +1,9 @@
 import { API_VERSION_HEADERS } from '@/lib/api-version'
 import { NextResponse, type NextRequest } from 'next/server'
-import { APP_VERSION_HEADER } from '@orbit/shared/utils'
+import { APP_VERSION_HEADER, fetchWithTimeLimit, isRequestTimedOut, requestTimeLimitFor } from '@orbit/shared/utils'
 import { API } from '@orbit/shared/api'
-import { getAccountIdFromToken, resolveServerSession } from '@/lib/auth-api'
+import { cookies } from 'next/headers'
+import { AUTH_COOKIE, getAccountIdFromToken, resolveServerSession } from '@/lib/auth-api'
 import { ACCOUNT_CHANGED_ERROR_CODE } from '@/app/actions/action-result'
 import { buildForwardedClientHeaders } from '@/app/api/_utils/forwarded-client-context'
 import { normalizeUpstreamResponse } from '@/lib/upstream-starting-response'
@@ -141,9 +142,23 @@ async function proxyRequest(
   }
 
   if (body.isJson) headers['Content-Type'] = 'application/json'
+  const idempotencyKey = request.headers.get('idempotency-key')
+  if (idempotencyKey && BODY_METHODS.has(method) && IDEMPOTENCY_KEY.test(idempotencyKey)) headers['Idempotency-Key'] = idempotencyKey
 
-  return fetch(targetUrl, { method, headers, body: body.content, cache: 'no-store' })
+  const init: RequestInit = { method, headers, body: body.content, cache: 'no-store', signal: request.signal }
+  const limit = requestTimeLimitFor(`/api/${apiPath}`)
+  try {
+    if (limit === null || body.content instanceof FormData) return await fetch(targetUrl, init)
+    return await fetchWithTimeLimit(fetch, targetUrl, init, limit)
+  } catch (error) {
+    if (isRequestTimedOut(error)) return Response.json({ error: 'Network request timed out', errorCode: 'UPSTREAM_TIMEOUT' }, { status: 504 })
+    // WHY: the browser ended the request at its own limit, so nobody reads this answer, https://github.com/orbit-habits/orbit-tickets/issues/3167
+    if (request.signal.aborted) return new Response(null, { status: 499 })
+    return Response.json({ error: 'The API could not be reached', errorCode: 'UPSTREAM_UNREACHABLE' }, { status: 502 })
+  }
 }
+
+const IDEMPOTENCY_KEY = /^[\w-]{1,128}$/
 
 const SAFE_FORWARD_HEADERS = [
   'cache-control',
@@ -171,9 +186,15 @@ function buildResponseHeaders(source: Response): Headers {
 
 const NULL_BODY_STATUSES = new Set([204, 205, 304])
 const REFRESH_PATH = API.auth.refresh.replace(/^\/api\//, '')
-function requiresHeldAccount(request: NextRequest, path: string): boolean {
+function isChatWrite(request: NextRequest, path: string): boolean {
   const decodedPath = safeDecodePath(path)?.toLowerCase()
   return request.method === 'POST' && (decodedPath === 'chat' || decodedPath?.startsWith('chat/') === true)
+}
+
+// WHY: a chat write always names the account, and any other change that names one is refused for another account, as serverAuthMutate does for a server action, https://github.com/orbit-habits/orbit-tickets/issues/3167
+function requiresHeldAccount(request: NextRequest, path: string): boolean {
+  if (isChatWrite(request, path)) return true
+  return BODY_METHODS.has(request.method) && request.headers.has('x-orbit-held-account-id') && !path.toLowerCase().startsWith('auth/')
 }
 
 function accountChangedResponse(): NextResponse {
@@ -183,14 +204,22 @@ function accountChangedResponse(): NextResponse {
   )
 }
 
-function initialChatRefusal(
+// WHY: a cookie that the session could not resolve but that names another account gets the refusal of assertUnresolvedAccountCookie of a server action, https://github.com/orbit-habits/orbit-tickets/issues/3167
+async function cookieNamesAnotherAccount(heldAccountId: string | null): Promise<boolean> {
+  if (!heldAccountId) return false
+  const cookieToken = (await cookies()).get(AUTH_COOKIE)?.value
+  return Boolean(cookieToken) && getAccountIdFromToken(cookieToken!) !== heldAccountId
+}
+
+async function initialHeldAccountRefusal(
   request: NextRequest,
   path: string,
   token: string | null,
   refreshFailed: boolean,
-): NextResponse | null {
+): Promise<NextResponse | null> {
   if (!requiresHeldAccount(request, path)) return null
   if (!token) {
+    if (!refreshFailed && await cookieNamesAnotherAccount(request.headers.get('x-orbit-held-account-id'))) return accountChangedResponse()
     return NextResponse.json({ error: 'Unauthorized' }, {
       status: 401,
       headers: {
@@ -235,9 +264,9 @@ async function handleProxy(request: NextRequest, path: string) {
       },
     })
   }
-  const protectChatWrite = requiresHeldAccount(request, path)
+  const protectHeldAccount = requiresHeldAccount(request, path)
   const heldAccountId = request.headers.get('x-orbit-held-account-id')
-  const refusal = initialChatRefusal(request, path, session.token, session.refreshFailed)
+  const refusal = await initialHeldAccountRefusal(request, path, session.token, session.refreshFailed)
   if (refusal) return refusal
   const body = await readProxyBody(request)
   const response = await proxyRequest(request, path, session.token, body)
@@ -245,7 +274,7 @@ async function handleProxy(request: NextRequest, path: string) {
   if (response.status === 401 && path !== REFRESH_PATH) {
     const refreshedSession = await resolveServerSession({ forceRefresh: true })
     if (refreshedSession.token) {
-      if (protectChatWrite
+      if (protectHeldAccount
         && getAccountIdFromToken(refreshedSession.token) !== heldAccountId) {
         return accountChangedResponse()
       }

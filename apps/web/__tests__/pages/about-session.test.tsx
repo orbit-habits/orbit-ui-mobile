@@ -337,7 +337,7 @@ it.each(['auth_token', 'refresh_token'])('preserves the destination shell while 
   const shell = screen.queryByRole('main', { name: 'Destination shell' })
   expect.soft(shell).toContainElement(content)
   expect(useAuthStore.getState().isAuthenticated).toBe(false)
-  expect(mocks.fetch).toHaveBeenCalledWith('/api/auth/session', { headers: expect.any(Headers) })
+  expect(mocks.fetch).toHaveBeenCalledWith('/api/auth/session', { headers: expect.any(Headers), signal: expect.any(AbortSignal) })
   await act(async () => resolveSession())
   expect(screen.getByRole('main', { name: 'Destination shell' })).toHaveTextContent('About content')
   expect.soft(screen.getByRole('main', { name: 'Destination shell' })).toBe(shell)

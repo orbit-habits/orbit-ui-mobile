@@ -8,7 +8,9 @@ import { useThrottleStore } from '@/stores/throttle-store'
 import {
   buildClientTimeZoneHeaders,
   extractBackendError,
+  fetchWithTimeLimit,
   isPayGateError,
+  requestTimeLimitFor,
   validateApiResponse,
 } from '@orbit/shared/utils'
 import type { ZodType } from 'zod'
@@ -58,12 +60,21 @@ export async function applySessionRefreshFailure(response: Response): Promise<vo
   await useAuthStore.getState().recoverSessionRefreshFailure()
 }
 
+function requestPath(input: RequestInfo | URL): string {
+  if (typeof input === 'string') return input
+  return input instanceof URL ? input.pathname : new URL(input.url, 'https://orbit.invalid').pathname
+}
+
 export async function fetchWithUpgradeGuidance(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const headers = new Headers(init?.headers)
   const selected = typeof document === 'undefined' ? undefined : /(?:^|; )i18n_locale=([^;]*)/.exec(document.cookie)?.[1]
   for (const [name, value] of Object.entries(API_VERSION_HEADERS)) headers.set(name, value)
   headers.set('Accept-Language', resolveRequestLanguage(selected, headers.get('Accept-Language') ?? (typeof navigator === 'undefined' ? null : navigator.language)))
-  const response = await fetch(input, { ...init, headers })
+  const limit = requestTimeLimitFor(requestPath(input))
+  const requestInit = { ...init, headers }
+  const response = limit === null || init?.body instanceof FormData
+    ? await fetch(input, requestInit)
+    : await fetchWithTimeLimit(fetch, input, requestInit, limit)
   if (response.status === 503) {
     const payload: unknown = await response.clone().json().catch(() => null)
     const error = new ApiError(response.status, 'Upstream service is starting', payload, response.headers.get('retry-after'))
