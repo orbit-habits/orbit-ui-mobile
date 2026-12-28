@@ -22,5 +22,6 @@ for (const path of ['onboarding', 'tour', 'import-prompt/dismiss']) send('put', 
 send('put', 'profile/marketing-consent', { enabled: false }, token)
 send('put', 'profile/timezone', { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }, token)
 send('put', 'profile/language', { language: 'pt-BR' }, token)
+send('put', 'profile/mascot-motion', { enabled: true }, token)
 send('post', 'habits', { title: 'Habit 1', frequencyUnit: 'Day', frequencyQuantity: 1 }, token)
 output.link = `exp+orbit://expo-development-client/?url=${encodeURIComponent(`http://localhost:${Number(API.split(':').pop()) + 3100}`)}&disableOnboarding=1`
