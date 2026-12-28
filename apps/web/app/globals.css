@@ -426,6 +426,17 @@ html [data-flow-screen] [data-pointer-focus]:focus-visible {
   padding-inline: 0;
 }
 
+/* WHY: the fill of a row never touches its icon (DESIGN.md, Hover), so it reaches 12 past the words on each side while the words stay on the margin of the sheet. Two columns keep 8 between their fills. */
+.orbit-sheet-panel .orbit-menu-items:not([data-layout="words"]) .orbit-menu-item {
+  width: calc(100% + 24px);
+  margin-inline: -12px;
+  padding-inline: 12px;
+}
+
+.orbit-sheet-panel .orbit-menu-items[data-layout="grid"] {
+  column-gap: 32px;
+}
+
 .orbit-menu-items[data-layout="grid"] {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1142,6 +1153,10 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   }
 }
 
+.today-quiet-line {
+  transition: color var(--dur-hover-control) var(--ease-standard);
+}
+
 .today-quiet-line:focus-visible {
   outline: 2px solid var(--fg-1);
   outline-offset: -4px;
@@ -1273,6 +1288,25 @@ button[data-habit-row-control="check"]:focus-visible {
   .icon-btn-well:not(:disabled):hover {
     background: var(--bg-hover);
   }
+  }
+
+  /* Every IconButton is a quiet pill with no fill, so it fills its circle under the pointer. Unlayered, so it outranks the rest fill utilities of a variant. */
+  .orbit-icon-action:not(:disabled, [aria-disabled="true"]):hover {
+    background-color: var(--bg-hover);
+  }
+
+  /* WHY: the four icons of the rail foot are wider than the rail, so their fill is the circle 4 inside each, which keeps 8 from the page and from each icon. https://developer.mozilla.org/en-US/docs/Web/CSS/::before */
+  .k-rail footer .orbit-icon-action:not(:disabled, [aria-disabled="true"]):hover {
+    background-color: transparent;
+  }
+
+  .k-rail footer .orbit-icon-action:not(:disabled, [aria-disabled="true"]):hover::before {
+    background-color: var(--bg-hover);
+  }
+
+  .today-quiet-line:enabled:hover {
+    color: var(--fg-2);
+    text-decoration-line: var(--hover-word-line);
   }
 
   [data-habit-row-control="check"]:not(:disabled):not([aria-disabled="true"]):hover {
@@ -1472,6 +1506,16 @@ button.chip:not(:disabled):active { background: var(--bg-hover); }
 /* WHY: the rail footer buttons touch each other, so an extended hit area would take the press of the next button. */
 .k-rail footer .orbit-pill-action.touch-target::after {
   inset: 0;
+}
+
+.k-rail footer .orbit-icon-action::before {
+  inset: 4px;
+  border-radius: 50%;
+  transition: background-color var(--dur-hover-control) var(--ease-standard);
+}
+
+.k-rail footer .orbit-icon-action:focus-visible:active::before {
+  outline-offset: 2px;
 }
 
 /* ═══════════════════════════════════════════════════════

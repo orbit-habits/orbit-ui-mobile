@@ -40,7 +40,7 @@ describe('interaction motion', () => {
     expect(view.getByRole('button')).toHaveClass('k-check', 'k-on')
     expect(view.container.querySelector('[data-habit-check]')).toHaveAttribute('data-status', 'done')
     expect(view.container.querySelector('.animate-check-pop')).toBeNull()
-    expect(transitionLegs('.k-check i', 'app/kit.css')[0]).toBe('background .14s')
+    expect(transitionLegs('.k-check i', 'app/kit.css')[0]).toBe('background .2s')
   })
 
   it('keeps reduced-motion presses at unit scale and uses the shared duration', () => {

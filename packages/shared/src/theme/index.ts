@@ -10,6 +10,7 @@ export { resolvePaper, isSmallScreen, SCREEN_MARGIN, SMALL_SCREEN, DESK_RADIUS, 
 export {
   neutralColors,
   elevatedControlHoverFill,
+  elevatedPillHoverFill,
   statusConstants,
   selectionAlpha,
   type NeutralColors,

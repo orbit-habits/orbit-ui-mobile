@@ -25,6 +25,7 @@ export function actionClasses(variant: ButtonVariant, size: ButtonSize, element:
     face,
     text === undefined || iconOnly ? 'rounded-full' : 'rounded-[8px]',
     text !== undefined && !iconOnly && !loading ? TEXT_HOVER : undefined,
+    text !== undefined && iconOnly && !loading ? 'orbit-icon-action' : undefined,
     variant === 'primary' && !loading ? 'k-primary' : undefined,
     element === 'button' && !loading ? 'disabled:opacity-40' : undefined,
     size === 'sm' ? 'touch-target' : undefined,

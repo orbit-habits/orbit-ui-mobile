@@ -84,7 +84,7 @@ describe('FreezeBank rendered spacing', () => {
   })
   afterAll(async () => { await closeChrome(launch) }, 30_000)
 
-  it.each(['dark', 'light'] as const)('renders the legend as a 48px icon action with no ring or plate, and a press that dims it, in %s', async (mode) => {
+  it.each(['dark', 'light'] as const)('renders the legend as a 48px icon action with no ring, a hover fill in its circle, and a press that dims it, in %s', async (mode) => {
     const page = await browser.newPage({ viewport: { width: 1352, height: 706 } })
     try {
       const { container, unmount } = render(<FreezeBank {...baseProps} />)
@@ -104,7 +104,15 @@ describe('FreezeBank rendered spacing', () => {
       expect.soft(geometry.ring).toBe('none')
       await legend.hover()
       await legend.evaluate((element) => { for (const animation of element.getAnimations()) animation.finish() })
-      expect(await legend.evaluate((element) => getComputedStyle(element).backgroundColor), 'a hover paints no plate').toBe('rgba(0, 0, 0, 0)')
+      const hoverFill = await legend.evaluate((element) => {
+        const probe = document.createElement('span')
+        probe.style.backgroundColor = 'var(--bg-hover)'
+        element.append(probe)
+        const color = getComputedStyle(probe).backgroundColor
+        probe.remove()
+        return color
+      })
+      expect(await legend.evaluate((element) => getComputedStyle(element).backgroundColor), 'a hover fills the circle of the round control (DESIGN.md, Hover)').toBe(hoverFill)
       await page.mouse.down()
       await expect.poll(() => legend.evaluate((element) => Number.parseFloat(getComputedStyle(element).opacity)), { message: 'a press dims the icon' }).toBe(0.6)
       await page.mouse.up()

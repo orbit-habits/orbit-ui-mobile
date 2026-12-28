@@ -15,6 +15,8 @@ import { pageWidth } from '@/lib/page-width'
 
 const Portal = Primitive.Portal
 const SHEET_SIDES = 52
+// WHY: the fill of a row of a sheet reaches 12 past its words on each side, so two columns stand 32 apart and each has 8 less room for its label. https://developer.mozilla.org/en-US/docs/Web/CSS/column-gap
+const SHEET_FILL_ROOM = 16
 
 export type ContentProps = Omit<MenuProps, 'open' | 'onClose' | 'anchorRef'> & {
   header?: ReactNode
@@ -77,7 +79,7 @@ export function Content({ id, items = [], onSelect, title, shortTitle, titleMode
   if (items.length === 0) return null
   if (presentation === 'sheet' || (presentation === 'auto' && !wide)) {
     if (!open) return null
-    return <MenuSheet id={id} layout={menuLayout(items, { width: pageWidth() - SHEET_SIDES })} onItemPress={onItemPress} onSelect={activate} onClose={onClose} title={title} shortTitle={shortTitle} titleMode={titleMode} firstItemRef={firstItemRef} onSelectStart={onSelectStart} finalFocus={focusDestination} contentRef={contentRef} onContentFocus={focusInitialItem}>{children}</MenuSheet>
+    return <MenuSheet id={id} layout={menuLayout(items, { width: pageWidth() - SHEET_SIDES - SHEET_FILL_ROOM })} onItemPress={onItemPress} onSelect={activate} onClose={onClose} title={title} shortTitle={shortTitle} titleMode={titleMode} firstItemRef={firstItemRef} onSelectStart={onSelectStart} finalFocus={focusDestination} contentRef={contentRef} onContentFocus={focusInitialItem}>{children}</MenuSheet>
   }
   return <MenuItemsContext.Provider value={activate}><Portal>
     <Primitive.Content ref={contentRef} {...(id ? { id } : {})} aria-label={title} aria-labelledby={undefined} align={align} sideOffset={8} collisionPadding={8} loop data-paper="flip" className="orbit-menu-panel" data-positioned="" inert={!open} aria-hidden={!open || undefined} onFocus={focusInitialItem} onEscapeKeyDown={handleAnchoredEscape} onPointerDownOutside={(event) => {

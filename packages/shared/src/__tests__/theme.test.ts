@@ -6,6 +6,7 @@ import { contrastOnSurface, withAlpha } from './contrast'
 import { lightHoverTextSurfaces } from './light-hover-surfaces'
 import { schemes } from '../theme/color-schemes'
 import {
+  elevatedPillHoverFill,
   neutralColors,
   selectionAlpha,
   statusConstants,
@@ -843,6 +844,20 @@ describe('opaque control hover role', () => {
     expect(contrastOnSurface(neutral.bgElev, layers)).toBeGreaterThanOrEqual(1.25)
     expect(contrastOnSurface(neutral.fg2, layers)).toBeGreaterThanOrEqual(4.5)
     expect(contrastOnSurface(neutral.fg2, layers)).toBeGreaterThanOrEqual(3)
+  })
+})
+
+describe('pill hover role', () => {
+  it('mixes the ink of the paper at 10% over the pill', () => {
+    expect(elevatedPillHoverFill('light')).toBe('#CACACF')
+    expect(elevatedPillHoverFill('dark')).toBe('#3E3E43')
+  })
+
+  it.each(['dark', 'light', 'orange'] as const)('steps the fill of a pill by 1.2:1 and keeps its words at 4.5:1 on the %s paper', (mode) => {
+    const neutral = neutralColors[mode]
+    const hover = elevatedPillHoverFill(mode)
+    expect(contrastOnSurface(neutral.bgElev2, [neutral.bg, hover])).toBeGreaterThanOrEqual(1.2)
+    expect(contrastOnSurface(neutral.fg1, [neutral.bg, hover])).toBeGreaterThanOrEqual(4.5)
   })
 })
 
