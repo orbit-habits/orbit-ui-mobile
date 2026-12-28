@@ -19,7 +19,7 @@ export function TodayReturnOffer({ top, backlog, onAnswer }: Readonly<{ top: Rea
   const chat = useOptionalShellChat()
   const reorganize = () => {
     onAnswer()
-    useUIStore.getState().setAiConversationOpen(true)
+    useUIStore.getState().openAiConversationToRead()
     void chat?.sendMessage(t('today.return.prompt'))
   }
   return (

@@ -179,6 +179,9 @@ export interface UIStoreState {
   aiConversationOpen: boolean;
   aiEntryPointIntent: 'support' | undefined;
   setAiConversationOpen: (open: boolean, entryPointIntent?: 'support') => void;
+  /** The press that opened the conversation also asked the question. The answer keeps the whole screen, so no keyboard opens over it. */
+  aiConversationOpenedToRead: boolean;
+  openAiConversationToRead: () => void;
 
   searchQuery: string;
   setSearchQuery: (query: string) => void;
@@ -525,7 +528,10 @@ export function createUIStoreState(
     setAiConversationOpen: (open, entryPointIntent) => set({
       aiConversationOpen: open,
       aiEntryPointIntent: open ? entryPointIntent : undefined,
+      aiConversationOpenedToRead: false,
     }),
+    aiConversationOpenedToRead: false,
+    openAiConversationToRead: () => set({ aiConversationOpen: true, aiEntryPointIntent: undefined, aiConversationOpenedToRead: true }),
 
     searchQuery: "",
     setSearchQuery: (query) => set({ searchQuery: query }),

@@ -251,7 +251,7 @@ function TodayOrganizeTasks({ show, hasProAccess }: Readonly<{ show: boolean; ha
       router.push(buildUpgradeHref('/'))
       return
     }
-    useUIStore.getState().setAiConversationOpen(true)
+    useUIStore.getState().openAiConversationToRead()
     void chat?.sendMessage(t('today.organizeTasks.prompt'))
   }
   return (

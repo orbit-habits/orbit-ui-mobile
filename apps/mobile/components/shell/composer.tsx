@@ -226,6 +226,7 @@ function useVoiceAnnouncement(props: ComposerProps) {
 type MobileComposerProps = ComposerProps & {
   inputSelection?: { start: number; end: number }
   autoFocus?: boolean
+  keepsKeyboardClosed?: boolean
   onInputFocus?: () => void
   onInputBlur?: () => void
   suggestionLayout?: SuggestionLayout
@@ -587,7 +588,7 @@ export function Composer(props: Readonly<MobileComposerProps>) {
       autoFocusApplied.current = false
       return
     }
-    const initialFocus = !autoFocusApplied.current
+    const initialFocus = !autoFocusApplied.current && !props.keepsKeyboardClosed
     autoFocusApplied.current = true
     if (inputDisabled && (initialFocus || focusedTarget.current === 'input')) {
       composerRef.current?.setNativeProps({ hasTVPreferredFocus: true })
@@ -596,7 +597,7 @@ export function Composer(props: Readonly<MobileComposerProps>) {
       focusTarget.current?.focus()
       if (initialFocus) focusTarget.current?.setSelection(props.value.length, props.value.length)
     }
-  }, [inputDisabled, props.autoFocus, props.value])
+  }, [inputDisabled, props.autoFocus, props.keepsKeyboardClosed, props.value])
   const testID = [
     'composer',
     props.state,

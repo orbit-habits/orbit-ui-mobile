@@ -354,11 +354,12 @@ function ConversationDesk({ notice, composerProps, disabledReason, messageCount,
   setInputSelection: (selection: { start: number; end: number } | undefined) => void
   onSelectIdea: (id: string, label: string, prompt: string) => void
 }>) {
+  const [keepsKeyboardClosed] = useState(() => useUIStore.getState().aiConversationOpenedToRead && window.matchMedia('(pointer: coarse)').matches)
   return <section data-paper="flip" data-scene="desk" className="k-desk cv-desk" data-conversation-desk="">
     <div className="cv-desk-in">
       {notice !== undefined ? <div data-shell-notice="">{notice}</div> : null}
       <PendingPromptIdea hasDraft={!!composerProps.value} disabledReason={disabledReason} onSelect={onSelectIdea} />
-      <Composer {...(composerProps.state === 'offline' && messageCount === 0 ? { ...composerProps, limitReason: '' } : composerProps)} suggestions={(messageCount === 0 && composerProps.value) || awaitingAnswer ? [] : composerProps.suggestions} inputSelection={inputSelection} onChangeValue={value => { setInputSelection(undefined); composerProps.onChangeValue(value) }} autoFocus suggestionLayout={messageCount === 0 ? 'list' : 'line'} />
+      <Composer {...(composerProps.state === 'offline' && messageCount === 0 ? { ...composerProps, limitReason: '' } : composerProps)} suggestions={(messageCount === 0 && composerProps.value) || awaitingAnswer ? [] : composerProps.suggestions} inputSelection={inputSelection} onChangeValue={value => { setInputSelection(undefined); composerProps.onChangeValue(value) }} autoFocus keepsKeyboardClosed={keepsKeyboardClosed} suggestionLayout={messageCount === 0 ? 'list' : 'line'} />
     </div>
   </section>
 }
