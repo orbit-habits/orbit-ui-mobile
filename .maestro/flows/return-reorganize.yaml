@@ -2,8 +2,9 @@
 appId: org.useorbit.app
 ---
 - runScript:
-    file: parts/seed-return.js
+    file: parts/seed-tasks.js
     env:
+      SEED: return
       EMAIL: ${PRO_EMAIL}
 - runFlow:
     file: parts/sign-in.yaml
@@ -32,6 +33,14 @@ appId: org.useorbit.app
     visible: "Done|Concluído|Feito"
     timeout: 60000
 - tapOn: "Close conversation|Fechar conversa"
+- extendedWaitUntil:
+    visible: "Drink water|(Level|Nível) [0-9]+.*"
+    timeout: 60000
+- runFlow:
+    when:
+      visible: "(Level|Nível) [0-9]+.*"
+    commands:
+      - tapOn: "Close|Fechar"
 - extendedWaitUntil:
     visible: "Drink water"
     timeout: 60000
