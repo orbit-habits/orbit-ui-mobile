@@ -1295,6 +1295,15 @@ button[data-habit-row-control="check"]:focus-visible {
     background-color: var(--bg-hover);
   }
 
+  /* WHY: the four icons of the rail foot are wider than the rail, so their fill is the circle 4 inside each, which keeps 8 from the page and from each icon. https://developer.mozilla.org/en-US/docs/Web/CSS/::before */
+  .k-rail footer .orbit-icon-action:not(:disabled, [aria-disabled="true"]):hover {
+    background-color: transparent;
+  }
+
+  .k-rail footer .orbit-icon-action:not(:disabled, [aria-disabled="true"]):hover::before {
+    background-color: var(--bg-hover);
+  }
+
   .today-quiet-line:enabled:hover {
     color: var(--fg-2);
     text-decoration-line: var(--hover-word-line);
@@ -1497,6 +1506,16 @@ button.chip:not(:disabled):active { background: var(--bg-hover); }
 /* WHY: the rail footer buttons touch each other, so an extended hit area would take the press of the next button. */
 .k-rail footer .orbit-pill-action.touch-target::after {
   inset: 0;
+}
+
+.k-rail footer .orbit-icon-action::before {
+  inset: 4px;
+  border-radius: 50%;
+  transition: background-color var(--dur-hover-control) var(--ease-standard);
+}
+
+.k-rail footer .orbit-icon-action:focus-visible:active::before {
+  outline-offset: 2px;
 }
 
 /* ═══════════════════════════════════════════════════════
