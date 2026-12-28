@@ -139,7 +139,7 @@ export class Player {
 
   draw(began) {
     const { still } = this;
-    this.stage.frame(still ? this.stage.still : this.clock(began), { exact: still });
+    this.stage.frame(still ? this.stage.still : this.clock(began), { exact: still, top: this.view?.().top ?? 0 });
     const { width, height, crop = WHOLE } = this.pixels();
     if (width <= 1 || height <= 1) return;
     this.stage.render(this.renderer, width, height, crop);
