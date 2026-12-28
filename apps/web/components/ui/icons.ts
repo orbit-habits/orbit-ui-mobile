@@ -78,6 +78,7 @@ export {
   IconTrendingUp as TrendingUp,
   IconTrophy as Trophy,
   IconUser as User,
+  IconWifiOff as WifiOff,
   IconX as X,
   IconCircleX as XCircle,
   IconBolt as Zap,

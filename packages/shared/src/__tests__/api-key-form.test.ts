@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { apiKeyExpiryDay, apiKeyExpiryFirstDay, apiKeyExpiryFromDay, apiKeyFormSchema, getApiKeyNameError, API_KEY_EXPIRY_DEFAULT, parseApiKeyExpiryUtc, validateApiKeyExpiry } from '../validation/api-key-form'
+import { apiKeyExpiryDay, apiKeyExpiryFirstDay, apiKeyExpiryFromDay, apiKeyFormSchema, getApiKeyNameError, parseApiKeyExpiryUtc, validateApiKeyExpiry } from '../validation/api-key-form'
+import { API_KEY_EXPIRY_DEFAULT } from '../validation/constants'
 
 describe('getApiKeyNameError', () => {
   it.each(['', '   ', '\n\t'])('requires a name for %j', (name) => {

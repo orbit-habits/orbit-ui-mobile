@@ -157,7 +157,7 @@ describe.each(['en', 'pt-BR'] as const)('smoke persisted Today completion in %s'
     try {
       await waitFor(() => expect(statusOf()).toBe('empty'))
       await logSmokeHabit(page as unknown as Page, title)
-      expect(boundary.log).toHaveBeenCalledExactlyOnceWith('smoke-persisted-habit', { date: today }, 'smoke-unit-account')
+      expect(boundary.log).toHaveBeenCalledExactlyOnceWith('smoke-persisted-habit', { date: today }, 'smoke-unit-account', expect.any(String), expect.any(AbortSignal))
       expect(surface.reloads()).toBe(1)
       expect(statusOf()).toBe('done')
       expect(screen.queryByRole('menu')).toBeNull()

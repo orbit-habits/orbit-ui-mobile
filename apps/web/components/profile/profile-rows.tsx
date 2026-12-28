@@ -1,6 +1,6 @@
 'use client'
 
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import dynamic from 'next/dynamic'
 import { useLocale, useTranslations } from 'next-intl'
 import { ShareCardEntryButton } from '@/components/share/share-card-entry-button'
@@ -9,7 +9,9 @@ import { ListRow } from '@/components/ui/list-row'
 import { ProBadge } from '@/components/ui/pro-badge'
 import { useProfile } from '@/hooks/use-profile'
 import { observeResize } from '@/lib/shared-resize-observer'
-import { useAuthStore } from '@/stores/auth-store'
+import { useSignOutRequest } from '@/components/shell/kept-checks-notice'
+import { getLoadedKeptChecksUi, subscribeKeptChecks } from '@/lib/kept-checks'
+import { WorkingMark } from '@/components/ui/toast-marks'
 import { buildUpgradeHref } from '@orbit/shared/utils'
 import {
   PROFILE_NAV_ITEMS,
@@ -49,7 +51,8 @@ export function ProfileRows() {
   const t = useTranslations()
   const locale = useLocale()
   const { profile } = useProfile()
-  const logout = useAuthStore((state) => state.logout)
+  const requestSignOut = useSignOutRequest()
+  const signingOut = useSyncExternalStore(subscribeKeptChecks, () => getLoadedKeptChecksUi()?.isSigningOut() ?? false, () => false)
   const [showWidgetInfo, setShowWidgetInfo] = useState(false)
   const [showInvite, setShowInvite] = useState(false)
   const plan = profile ? getProfileProEntry(profile, (key, values) => t(key, values)) : null
@@ -81,7 +84,7 @@ export function ProfileRows() {
       <div ref={grid} data-testid="profile-settings-group-more" data-columns={oneColumn ? 1 : 2} className={oneColumn ? 'k-duo k-duo-one' : 'k-duo'}>
         {more}
         {/* eslint-disable-next-line local/max-button-words -- Canvas Orbit Perfil signOut controls this label under D42. */}
-        <ListRow textMode="label" compact chevron={false} title={t('profile.settingsRows.signOut')} onClick={() => void logout()} />
+        <ListRow textMode="label" compact chevron={false} title={t('profile.settingsRows.signOut')} disabled={signingOut} trailing={signingOut ? <WorkingMark /> : undefined} onClick={requestSignOut} />
       </div>
       {showInvite ? <ReferralDrawer open onOpenChange={setShowInvite} /> : null}
       {showWidgetInfo ? <WidgetInfoOverlay open onOpenChange={setShowWidgetInfo} t={t} /> : null}

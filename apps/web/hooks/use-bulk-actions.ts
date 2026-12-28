@@ -32,7 +32,7 @@ export function useBulkActions({
   onPartialFailure,
 }: BulkActionsOptions) {
   const t = useTranslations()
-  const { showToast, showQueued } = useAppToast()
+  const { showToast, showQueued, showError } = useAppToast()
   const bulkDelete = useBulkDeleteHabits()
   const bulkLog = useBulkLogHabits()
   const bulkSkip = useBulkSkipHabits()
@@ -105,6 +105,11 @@ export function useBulkActions({
   ) {
     if (!isBulkCompletionAllowed(currentPermission.current, selectedDateStr, accountTimeZone)) return
     if (ids.length === 0) return
+    // WHY: a bulk change shows its result before the answer, so with no connection it is refused at once and not shown done, https://github.com/orbit-habits/orbit-tickets/issues/3160
+    if (navigator.onLine === false) {
+      showError(t('errors.offlineChange'))
+      return
+    }
     const date = selectedDateStr
     const accountGeneration = getAccountGeneration()
     useUIStore.getState().beginBulkMotion()

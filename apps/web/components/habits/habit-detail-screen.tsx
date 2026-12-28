@@ -9,7 +9,7 @@ import dynamic from 'next/dynamic'
 import { OrbitMascot } from '@/components/ui/orbit-mascot'
 import { CapacityNotice } from '@/components/ui/capacity-notice'
 
-import { buildHabitKidMeta, computeHabitDayProgress, computeHabitRowNextDueHint, getHabitTypeLabelKey, hasHabitScheduleOnDate, splitDescriptionLinks, type HabitFlowStepKey, isMissingResourceError } from '@orbit/shared/utils'
+import { buildHabitKidMeta, computeHabitDayProgress, computeHabitRowNextDueHint, getHabitTypeLabelKey, hasHabitScheduleOnDate, splitDescriptionLinks, type HabitFlowStepKey, isMissingResourceError, OFFLINE_CHANGE_CODE } from '@orbit/shared/utils'
 import { dueTimeInstant } from '@orbit/shared/utils/repeat-reminders'
 
 import { DescriptionCopyButton } from './description-copy-button'
@@ -758,7 +758,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
   const writeLog = useHabitLogWriter({ habitId, habit, habitsQuery, cachedHabitsQuery, dateStr, timeZone: profile.timeZone, setInvalidLogDate, setConfirm, setPendingDateLog, pendingToggleKeysRef, runWrite, logHabit, t })
   const updateItems = (items: ChecklistItem[]) => runWrite(
     () => updateChecklist.mutateAsync({ habitId, items }),
-    t('habits.detail.checklistError'),
+    (error: unknown) => t(extractBackendErrorCode(error) === OFFLINE_CHANGE_CODE ? 'errors.offlineChange' : 'habits.detail.checklistError'),
   )
   const toggleChecklist = async (index: number) => {
     if (!habit) return

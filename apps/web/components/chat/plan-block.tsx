@@ -8,7 +8,7 @@ import { createUsePlanAnnouncement } from '@orbit/shared/hooks/plan-announcement
 import { BlockFrame } from './block-frame'
 import { ProgressBar } from '@/components/ui/progress-bar'
 import { Check, Minus, XCircle } from '@/components/ui/icons'
-import { WorkingMark } from '@/components/ui/toast'
+import { WorkingMark } from '@/components/ui/toast-marks'
 
 const usePlanAnnouncement = createUsePlanAnnouncement({ useEffect, useState })
 

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import { AuthRefreshNetworkError, isNetworkUnavailableError } from '../utils/network-error'
-import { createApiClientError } from '../utils/error-utils'
+import { AuthRefreshNetworkError, isNetworkUnavailableError, OfflineChangeError } from '../utils/network-error'
+import { createApiClientError, getFriendlyErrorKey } from '../utils/error-utils'
 
 it.each([
   new TypeError('Failed to fetch'),
@@ -43,4 +43,11 @@ it.each([
   { message: 'Failed to fetch' },
 ])('keeps server failures, programming errors and unknown values reportable: %s', (error) => {
   expect(isNetworkUnavailableError(error)).toBe(false)
+})
+
+it('reads a change refused with no connection as a lost connection that names the reason', () => {
+  const refused = new OfflineChangeError()
+  expect(isNetworkUnavailableError(refused)).toBe(true)
+  expect(getFriendlyErrorKey(refused, 'undo.skipFailed')).toBe('errors.offlineChange')
+  expect(getFriendlyErrorKey(new TypeError('Failed to fetch'), 'undo.skipFailed')).toBe('undo.skipFailed')
 })

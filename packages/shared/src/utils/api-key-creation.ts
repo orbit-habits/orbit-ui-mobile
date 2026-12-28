@@ -1,5 +1,5 @@
 import type { ApiKey, ApiKeyCreateRequest, ApiKeyCreateResponse } from '../types/api-key'
-import { API_KEY_EXPIRY_DEFAULT } from '../validation/api-key-form'
+import { API_KEY_EXPIRY_DEFAULT } from '../validation/constants'
 
 export interface ApiKeyCreationAdapter {
   getAccountGeneration: () => number
