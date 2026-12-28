@@ -487,6 +487,13 @@ describe('Composer', () => {
     expect(screen.getByRole('textbox')).toHaveFocus()
   })
 
+  it('keeps the field without focus while an answer that a button asked for comes in, so no keyboard covers it', () => {
+    const view = render(<Composer {...props({ state: 'sending' })} autoFocus keepsKeyboardClosed />)
+    expect(view.container.querySelector('fieldset')).toHaveFocus()
+    view.rerender(<Composer {...props()} autoFocus keepsKeyboardClosed />)
+    expect(screen.getByRole('textbox')).not.toHaveFocus()
+  })
+
   it('keeps input focus when a reply begins', () => {
     const view = render(<Composer {...props()} autoFocus />)
     expect(screen.getByRole('textbox')).toHaveFocus()

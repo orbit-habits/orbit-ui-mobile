@@ -304,6 +304,7 @@ function ConversationDesk({ composerProps, disabledReason, messageCount, awaitin
   onSelectIdea: (id: string, label: string, prompt: string) => void
   keyboardScroll: ReturnType<typeof useConversationKeyboardScroll>
 }>) {
+  const [keepsKeyboardClosed] = useState(() => useUIStore.getState().aiConversationOpenedToRead)
   return <Desk>
     <KeyboardAwareSheetScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }}><ShellContent><PendingPromptIdea hasDraft={!!composerProps.value} disabledReason={disabledReason} onSelect={onSelectIdea} /></ShellContent>
       <Composer
@@ -312,6 +313,7 @@ function ConversationDesk({ composerProps, disabledReason, messageCount, awaitin
         suggestions={hidesSuggestions(messageCount, composerProps.value, awaitingAnswer, squeezed) ? [] : composerProps.suggestions}
         onChangeValue={value => { setInputSelection(undefined); composerProps.onChangeValue(value) }}
         autoFocus
+        keepsKeyboardClosed={keepsKeyboardClosed}
         suggestionLayout={messageCount === 0 && !squeezed ? 'list' : 'line'}
         onInputFocus={keyboardScroll.onComposerFocus}
         onInputBlur={keyboardScroll.onComposerBlur}

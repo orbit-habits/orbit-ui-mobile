@@ -70,7 +70,7 @@ export function TodayOrganizeTasks({ view, hasProAccess }: Readonly<{ view: Toda
       router.push(buildUpgradeHref('/'))
       return
     }
-    useUIStore.getState().setAiConversationOpen(true)
+    useUIStore.getState().openAiConversationToRead()
     void chat?.sendMessage(t('today.organizeTasks.prompt'))
   }
   return (

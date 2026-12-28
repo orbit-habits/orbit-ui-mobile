@@ -34,6 +34,7 @@ type WebComposerProps = ComposerProps & {
   inputId?: string
   inputSelection?: { start: number; end: number }
   autoFocus?: boolean
+  keepsKeyboardClosed?: boolean
   suggestionLayout?: 'list' | 'line'
 }
 
@@ -432,17 +433,18 @@ export function Composer(props: Readonly<WebComposerProps>) {
   useEffect(() => {
     if (!props.autoFocus) return
     const composer = composerRef.current
+    if (props.keepsKeyboardClosed) { composer?.focus(); return }
     const input = composer?.querySelector<HTMLTextAreaElement>('[data-composer-input]:not([disabled])')
     ;(input ?? composer)?.focus()
     input?.setSelectionRange(input.value.length, input.value.length)
-  }, [props.autoFocus])
+  }, [props.autoFocus, props.keepsKeyboardClosed])
   useEffect(() => {
-    if (!props.autoFocus) return
+    if (!props.autoFocus || props.keepsKeyboardClosed) return
     const composer = composerRef.current
     const input = composer?.querySelector<HTMLTextAreaElement>('[data-composer-input]')
     if (inputDisabled && input?.isSameNode(document.activeElement)) composer?.focus()
     else if (!inputDisabled && composer?.isSameNode(document.activeElement)) input?.focus()
-  }, [inputDisabled, props.autoFocus])
+  }, [inputDisabled, props.autoFocus, props.keepsKeyboardClosed])
   const attachments = props.attachments ?? []
   const hasAttachments = attachments.length > 0
   const canRetry = props.onRetry !== undefined

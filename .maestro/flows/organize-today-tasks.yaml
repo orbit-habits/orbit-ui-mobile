@@ -4,8 +4,9 @@
 appId: org.useorbit.app
 ---
 - runScript:
-    file: parts/seed-today-tasks.js
+    file: parts/seed-tasks.js
     env:
+      SEED: today
       EMAIL: ${PRO_EMAIL}
 - runFlow:
     file: parts/sign-in.yaml

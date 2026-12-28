@@ -10,7 +10,7 @@ import { buildReferralUrl } from '@orbit/shared/utils'
 import { MilestoneShareCard, type MilestoneShareVariant } from '@/components/milestone-share/milestone-share-card'
 import { MilestoneCardPreview } from '@/components/milestone-share/milestone-card-preview'
 import type { ShareCardQrHandle } from '@/components/share/share-card-qr'
-import { PromptMoment } from '@/components/pro/prompt-moment'
+import { PromptMomentPage } from '@/components/pro/prompt-moment-page'
 import { useSheetHost } from '@/hooks/use-sheet-host'
 import { useShareCard } from '@/hooks/use-share-card'
 import { getPublicOrigin } from '@/lib/public-origin'
@@ -65,7 +65,7 @@ export function MilestoneShareView({ variant, celebrationInFlight, renderActions
   if (celebrationInFlight) return null
 
   return (
-    <PromptMoment
+    <PromptMomentPage
       ref={sheetRef}
       scene={{ act: 'hello', options: { target: 'sky', size: 1.2, fy: 0.96 } }}
       onAttemptDismiss={dismiss}
@@ -75,6 +75,6 @@ export function MilestoneShareView({ variant, celebrationInFlight, renderActions
       {...actions}
     >
       <MilestoneCardPreview>{card}</MilestoneCardPreview>
-    </PromptMoment>
+    </PromptMomentPage>
   )
 }

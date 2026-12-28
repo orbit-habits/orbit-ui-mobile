@@ -39,7 +39,6 @@ function Stays({ item }: Readonly<{ item: FrameItem }>) {
 }
 
 function Change({ item, frame, outcome }: Readonly<{ item: FrameItem; frame: Frame; outcome: BandOutcome }>) {
-  const tf = useTranslations('blockFrame')
   const irreversibleLabel = frame.irreversibleLabel
   return <fieldset role={item.proposed ? undefined : 'presentation'} aria-label={item.proposed ? frame.proposedLabel : undefined} data-proposed={item.proposed ? '' : undefined} data-depth={item.depth} className="cv-change m-0 grid min-w-0 gap-1 border-0 p-0">
     {item.groupHeading ? <h4 className="cv-group">{item.groupHeading}</h4> : null}
@@ -48,7 +47,6 @@ function Change({ item, frame, outcome }: Readonly<{ item: FrameItem; frame: Fra
     {outcome === 'large' ? <Outcome item={item} /> : null}
     {item.irreversible && irreversibleLabel ? <small className="flex items-center gap-1"><ShieldAlert aria-hidden="true" size={16} strokeWidth={2} />{irreversibleLabel}</small> : null}
     {item.body ? <div>{item.body}</div> : null}
-    {frame.state === 'acting' ? <small role="status">{tf('status.acting')}</small> : null}
   </fieldset>
 }
 
@@ -60,6 +58,7 @@ function Title({ frame }: Readonly<{ frame: Frame }>) {
 
 /** A change that waits for a yes crosses the screen as a band: the old value struck out, the new one large, and the two answers below. */
 export function PendingBand({ frame, framed }: Readonly<{ frame: Frame; framed: ReactNode }>) {
+  const tf = useTranslations('blockFrame')
   const waiting = (frame.state === 'resting' || frame.state === 'acting') && frame.items.length > 0 && frame.items.every((item) => item.status === undefined)
   if (!waiting) return framed
   const irreversible = frame.items.some((item) => item.irreversible)
@@ -69,6 +68,7 @@ export function PendingBand({ frame, framed }: Readonly<{ frame: Frame; framed: 
       {frame.items.map((item, index) => item.stays ? <Stays key={item.id} item={item} /> : <Change key={item.id} item={item} frame={frame} outcome={outcomes[index]!} />)}
       {irreversible && frame.confirmNote ? <small>{frame.confirmNote}</small> : null}
       {frame.body}
+      {frame.state === 'acting' ? <small role="status">{tf('status.acting')}</small> : null}
     </div>
   </Band></div>
 }

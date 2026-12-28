@@ -13,6 +13,7 @@ import { Toast } from '@/components/ui/app-toast'
 import { NotificationDeleteNotice } from '@/components/navigation/notification-delete-notice'
 import { clearPendingNotificationDeletes, queuePendingNotificationDelete } from '@orbit/shared/utils/pending-notification-deletes'
 import { createTokensV2 } from '@/lib/theme'
+import { useUIStore } from '@/stores/ui-store'
 import { measureSafeArea, type GeometryTree } from '@/__tests__/support/safe-area-geometry'
 import { SCREEN_MARGIN } from '@orbit/shared/theme'
 import en from '@orbit/shared/i18n/en.json'
@@ -667,7 +668,18 @@ describe('Shell412 mobile', () => {
       'no-hide-descendants',
     )
     expect(background?.findAll((node) => node.props.testID === 'tab-bar-content')).toHaveLength(1)
-    expect(background?.findAll((node) => node.props.testID === 'sheets-content')).toHaveLength(1)
+    expect(findByTestId(tree, 'sheets-content')).toHaveLength(1)
+    expect(background?.findAll((node) => node.props.testID === 'sheets-content')).toHaveLength(0)
     expect(findByTestId(tree, 'shell-scroller')[0]?.props.importantForAccessibility).toBeUndefined()
+  })
+
+  it('gives a screen reader only the level page while it covers the conversation', async () => {
+    useUIStore.getState().enqueueCelebration('level-up', { level: 2 })
+    let tree!: ReactTestRenderer
+    await TestRenderer.act(() => { tree = TestRenderer.create(<Shell412 tabBar={React.createElement('View')} conversation={React.createElement('Conversation')} conversationLabel="Orbit" sheets={React.createElement('View', { testID: 'sheets-content' })}>{React.createElement('Screen')}</Shell412>) })
+    expect(findByTestId(tree, 'shell-conversation')[0]?.props).toMatchObject({ accessibilityViewIsModal: false, accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' })
+    expect(findByTestId(tree, 'shell-background')[0]?.props.accessibilityElementsHidden).toBe(true)
+    await TestRenderer.act(() => { useUIStore.getState().completeActiveCelebration() })
+    expect(findByTestId(tree, 'shell-conversation')[0]?.props).toMatchObject({ accessibilityViewIsModal: true, accessibilityElementsHidden: false })
   })
 })

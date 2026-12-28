@@ -1,0 +1,47 @@
+# Ticket 3228: a person on Pro comes back after 5 days with 3 late tasks. Hoje offers a plan, one press makes it, and the plan changes the days only after the yes.
+appId: org.useorbit.app
+---
+- runScript:
+    file: parts/seed-tasks.js
+    env:
+      SEED: return
+      EMAIL: ${PRO_EMAIL}
+- runFlow:
+    file: parts/sign-in.yaml
+    env:
+      EMAIL: ${PRO_EMAIL}
+- extendedWaitUntil:
+    visible: "Reorganize|Reorganizar"
+    timeout: 60000
+- assertVisible: "(Overdue tasks|Tarefas atrasadas): 3"
+- takeScreenshot: return-offer
+- tapOn: "Reorganize|Reorganizar"
+- extendedWaitUntil:
+    visible:
+      id: "pending-band"
+    timeout: 120000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "button-primary-sm"
+    direction: DOWN
+    speed: 30
+- takeScreenshot: return-plan
+- tapOn:
+    id: "button-primary-sm"
+- extendedWaitUntil:
+    visible: "Done|Concluído|Feito"
+    timeout: 60000
+# The checks of the account can end in a new level. Its pages stand over the conversation or over the day.
+- repeat:
+    times: 8
+    while:
+      notVisible: ".*Drink water.*"
+    commands:
+      - waitForAnimationToEnd:
+          timeout: 4000
+      - tapOn:
+          text: "Close|Maybe later|Close conversation"
+          optional: true
+- assertVisible: ".*Drink water.*"
+- assertNotVisible: "Reorganize|Reorganizar"

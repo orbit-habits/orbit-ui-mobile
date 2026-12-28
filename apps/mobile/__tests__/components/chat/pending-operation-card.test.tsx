@@ -389,7 +389,7 @@ describe('PendingOperationCard (mobile)', () => {
     operation.items![1] = { ...existing, habitType: 'Habit' }
     const revise = vi.fn().mockResolvedValue({ ok: true, result: { cancelled: false, preview: operation } })
     const { tree } = renderCard(operation, revise)
-    expect(renderedText(tree.toJSON())).toContain('Nov 4, 2026')
+    expect(renderedText(tree.toJSON())).toContain('Wed, Nov 4')
     TestRenderer.act(() => press(tree, en.chat.preview.edit).props.onPress())
     const reused = tree.root.findAllByType(Pressable).find((node: ReactTestInstance) => node.props.accessibilityRole === 'radio' && node.props.accessibilityLabel === 'Dentista')!
     TestRenderer.act(() => reused.props.onPress())
@@ -428,7 +428,7 @@ describe('PendingOperationCard (mobile)', () => {
     visibleLocale.language = locale
     const messages = locale === 'en' ? en : ptBR
     const operation = makeSuggestionBatchPreview(update)
-    const expected = locale === 'en' ? 'Every day · Oct 27, 2026 · at 8:15 AM · Until 8:30 AM' : 'Todo dia · 27 de out. de 2026 · às 8:15 AM · Até 8:30 AM'
+    const expected = locale === 'en' ? 'Every day · Tue, Oct 27 · at 8:15 AM · Until 8:30 AM' : 'Todo dia · ter., 27 de out. · às 8:15 AM · Até 8:30 AM'
     const { tree } = renderCard(operation)
     const first = tree.root.findByProps({ testID: 'block-frame-item-0-pending-proposed' })
     expect(first.findAllByType(Text).map((node: ReactTestInstance) => renderedText(node))).toContain(expected)
@@ -486,7 +486,7 @@ describe('PendingOperationCard (mobile)', () => {
     const { tree } = renderCard(makeChildSchedulePreview(scenario.child))
     const row = tree.root.findByProps({ testID: 'block-frame-item-0-child-0-pending-proposed' })
     expect(renderedText(row)).toContain(scenario.child.title)
-    expect(row.findAllByType(Text).map((node: ReactTestInstance) => renderedText(node))).toContain((locale === 'en' ? scenario.english.replace(/ · (\d{2}:\d{2})/g, ' · at $1') : scenario.portuguese.replace(/ · (\d{2}:\d{2})/g, ' · às $1')).replace('21:30', '9:30 PM').replace('23:00', '11:00 PM'))
+    expect(row.findAllByType(Text).map((node: ReactTestInstance) => renderedText(node))).toContain((locale === 'en' ? scenario.english.replace(/ · (\d{2}:\d{2})/g, ' · at $1') : scenario.portuguese.replace(/ · (\d{2}:\d{2})/g, ' · às $1')).replace('21:30', '9:30 PM').replace('23:00', '11:00 PM').replace('Oct 25, 2026 · at', 'Sun, Oct 25 · at').replace('25 de out. de 2026 · às', 'Dom., 25 de out. · às'))
   })
 
   it.each(['en', 'pt-BR'])('shows every level of a group and only a quiet line for what stays in %s', (locale) => {
@@ -597,7 +597,7 @@ describe('PendingOperationCard (mobile)', () => {
     handlers.onConfirmExecute.mockReturnValue(new Promise(() => {}))
     TestRenderer.act(() => press(tree, 'chat.operation.approveCount.deleteHabits').props.onPress())
     TestRenderer.act(() => tree.root.findByType('ConfirmSheet').props.onConfirm())
-    expect(tree.root.findAllByType(Text).filter((node: ReactTestInstance) => node.props.children === 'blockFrame.status.acting')).toHaveLength(10)
+    expect(tree.root.findAllByType(Text).filter((node: ReactTestInstance) => node.props.children === 'blockFrame.status.acting')).toHaveLength(1)
     const actions = tree.root.findAllByType(Pressable).filter((node: ReactTestInstance) => (typeof node.props.accessibilityLabel === 'string' && node.props.accessibilityLabel.startsWith('chat.operation.remove')) || controlName(node).includes('chat.operation.reject') || controlName(node).includes('chat.operation.approveCount'))
     for (const action of actions) expect(action.props.disabled).toBe(true)
     expect(tree.root.findByProps({ testID: 'block-frame-body' }).props.accessibilityState).toEqual({ busy: true })
@@ -1932,7 +1932,7 @@ describe('restart plan preview', () => {
     const onRevise = vi.fn().mockResolvedValue({ ok: true, result: { cancelled: false, preview: { ...operation, items: [revised], previewFingerprint: 'edited' } } })
     const { tree } = renderCard(operation, onRevise)
     const struck = () => tree.root.findAllByType(Text).filter((node: ReactTestInstance) => (StyleSheet.flatten(node.props.style as TextStyle) as TextStyle | undefined)?.textDecorationLine === 'line-through').map((node: ReactTestInstance) => renderedText(node))
-    const old = locale === 'en' ? '10/26' : '26/10'
+    const old = locale === 'en' ? 'Mon, Oct 26' : 'Seg., 26 de out.'
     expect(renderedText(tree.toJSON())).toContain(item!.entityName)
     expect(struck()).toEqual([old])
     TestRenderer.act(() => press(tree, messages.chat.operation.edit).props.onPress())
@@ -1952,12 +1952,12 @@ describe('restart plan preview', () => {
     const onRevise = vi.fn().mockResolvedValue({ ok: true, result: { cancelled: false, preview: { ...operation, items: revised, previewFingerprint: 'restart-edited' } } })
     const { tree, handlers } = renderCard(operation, onRevise)
     handlers.onConfirmExecute.mockResolvedValue({ ok: true, response: { operation: { status: 'Succeeded' } } })
-    const expected = locale === 'en' ? ['Today', 'Today', '10/26 → Today', '10/27 → Tomorrow', 'Today → 11/4/26'] : ['Hoje', 'Hoje', '26/10 → Hoje', '27/10 → Amanhã', 'Hoje → 04/11/26']
+    const expected = locale === 'en' ? ['Today', 'Today', 'Mon, Oct 26 → Today', 'Tue, Oct 27 → Tomorrow', 'Today → Wed, Nov 4'] : ['Hoje', 'Hoje', 'Seg., 26 de out. → Hoje', 'Ter., 27 de out. → Amanhã', 'Hoje → Qua., 4 de nov.']
     const summaries = () => items.map(item => tree.root.find((node: ReactTestInstance) => typeof node.props.testID === 'string' && node.props.testID.startsWith(`block-frame-item-${item.itemId}-`))).map(row => row.findAllByType(Text).map((node: ReactTestInstance) => renderedText(node)))
     const [first, second] = summaries()
     expect(first).toContain(expected[0])
     expect(second).not.toContain(expected[1])
-    summaries().slice(2).forEach((texts, index) => expect(texts).toContain(expected[index + 2]))
+    summaries().slice(2).forEach((texts, index) => expect(texts).toEqual(expect.arrayContaining(expected[index + 2]!.split(' → '))))
     TestRenderer.act(() => press(tree, messages.chat.operation.edit).props.onPress())
     selectPreviewDate(tree, messages.chat.operation.field.due_date, '2026-10-30')
     await TestRenderer.act(async () => { press(tree, messages.common.save).props.onPress(); await Promise.resolve() })
@@ -1965,7 +1965,7 @@ describe('restart plan preview', () => {
       previewFingerprint: operation.previewFingerprint,
       items: items.map((item, index) => ({ itemId: item.itemId, ...(index === 0 ? { edits: { due_date: '2026-10-30' } } : {}) })),
     })
-    const editedExpected = [`${messages.chat.operation.edited} · ${locale === 'en' ? 'Today → 10/30/26' : 'Hoje → 30/10/26'}`, ...expected.slice(1)]
+    const editedExpected = [`${messages.chat.operation.edited} · ${locale === 'en' ? 'Today → Fri, Oct 30' : 'Hoje → Sex., 30 de out.'}`, ...expected.slice(1)]
     summaries().forEach((texts, index) => expect(texts).toContain(editedExpected[index]))
     expect(handlers.onConfirmExecute).not.toHaveBeenCalled()
     await TestRenderer.act(async () => { press(tree, translateVisible('chat.operation.approveCount.rescheduleHabits', { count: 5 })).props.onPress(); await Promise.resolve() })
@@ -2048,7 +2048,7 @@ describe('offered preview fields on Android', () => {
     expect(summaries).toHaveLength(1)
     expect(renderedText(tree.toJSON())).toContain(messages.habits.form.newTask)
     expect(renderedText(tree.toJSON())).not.toMatch(/True|False|\[\{|reminder_enabled|scheduled_reminders/)
-    expect(renderedText(summaries[0])).toContain(locale === 'en' ? 'Dec 31, 2026' : '31 de dez. de 2026')
+    expect(renderedText(summaries[0])).toContain(locale === 'en' ? 'Thu, Dec 31' : 'Qui., 31 de dez.')
     expect(renderedText(summaries[0])).toContain('8:30 PM')
     expect(renderedText(summaries[0])).toContain(locale === 'en' ? 'Remind me the same day at 7:30 PM' : 'Lembrar no mesmo dia às 7:30 PM')
     await TestRenderer.act(() => press(tree, messages.chat.operation.edit).props.onPress())

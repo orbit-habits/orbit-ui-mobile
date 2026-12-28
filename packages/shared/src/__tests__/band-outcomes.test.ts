@@ -8,7 +8,7 @@ describe('bandOutcomes', () => {
     { name: 'one change alone is large', changes: of('Tomorrow, 7:00'), seen: ['large'] },
     { name: 'the changes of one day share one line over them', changes: of('Today', 'Today', 'Tomorrow', 'Tomorrow', 'Tomorrow'), seen: ['lead', 'none', 'lead', 'none', 'none'] },
     { name: 'changes with different outcomes keep a small line each', changes: of('Every day', 'Monday'), seen: ['small', 'small'] },
-    { name: 'one change of its own beside a shared day', changes: of('Today', 'Tomorrow', 'Tomorrow'), seen: ['small', 'lead', 'none'] },
+    { name: 'one change of its own beside a shared day leads too', changes: of('Today', 'Tomorrow', 'Tomorrow'), seen: ['lead', 'lead', 'none'] },
     { name: 'a change with no outcome shows none', changes: of('', ''), seen: ['none', 'none'] },
   ])('$name', ({ changes, seen }) => { expect(bandOutcomes(changes)).toEqual(seen) })
 

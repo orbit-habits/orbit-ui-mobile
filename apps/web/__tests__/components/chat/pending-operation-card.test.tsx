@@ -333,7 +333,7 @@ describe('PendingOperationCard', () => {
     operation.items![1] = { ...existing, habitType: 'Habit' }
     revise.mockResolvedValue({ ok: true, result: { cancelled: false, preview: operation } })
     render(<PendingOperationCard pendingOperation={operation} onRevise={revise} onConfirmExecute={confirm} onPrepareStepUp={prepareStepUp} onVerifyStepUp={verifyStepUp} />)
-    expect(screen.getByText('Nov 4, 2026')).toBeInTheDocument()
+    expect(screen.getByText('Wed, Nov 4')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: en.chat.preview.edit }))
     fireEvent.click(screen.getByRole('radio', { name: 'Dentista' }))
     fireEvent.click(screen.getByRole('button', { name: `${en.chat.operation.field.due_date}, Date 11/04/2026` }))
@@ -369,7 +369,7 @@ describe('PendingOperationCard', () => {
     visibleLocale.language = locale
     const messages = locale === 'en' ? en : ptBR
     const operation = makeSuggestionBatchPreview(update)
-    const expected = locale === 'en' ? 'Every day · Oct 27, 2026 · at 8:15 AM · Until 8:30 AM' : 'Todo dia · 27 de out. de 2026 · às 8:15 AM · Até 8:30 AM'
+    const expected = locale === 'en' ? 'Every day · Tue, Oct 27 · at 8:15 AM · Until 8:30 AM' : 'Todo dia · ter., 27 de out. · às 8:15 AM · Até 8:30 AM'
     render(<PendingOperationCard pendingOperation={operation} onConfirmExecute={confirm} onPrepareStepUp={prepareStepUp} onVerifyStepUp={verifyStepUp} />)
     expect(screen.getAllByText(expected)).toHaveLength(1)
     if (update === 'none') expect(screen.getByText(expected).tagName).toBe('STRONG')
@@ -424,7 +424,7 @@ describe('PendingOperationCard', () => {
     const { container } = render(<PendingOperationCard pendingOperation={makeChildSchedulePreview(scenario.child)} onConfirmExecute={confirm} onPrepareStepUp={prepareStepUp} onVerifyStepUp={verifyStepUp} />)
     const row = container.querySelector('[data-depth]')!
     expect(row.textContent).toContain(scenario.child.title)
-    expect(within(row as HTMLElement).getByText((locale === 'en' ? scenario.english.replace(/ · (\d{2}:\d{2})/g, ' · at $1') : scenario.portuguese.replace(/ · (\d{2}:\d{2})/g, ' · às $1')).replace('21:30', '9:30 PM').replace('23:00', '11:00 PM'))).toBeInTheDocument()
+    expect(within(row as HTMLElement).getByText((locale === 'en' ? scenario.english.replace(/ · (\d{2}:\d{2})/g, ' · at $1') : scenario.portuguese.replace(/ · (\d{2}:\d{2})/g, ' · às $1')).replace('21:30', '9:30 PM').replace('23:00', '11:00 PM').replace('Oct 25, 2026 · at', 'Sun, Oct 25 · at').replace('25 de out. de 2026 · às', 'Dom., 25 de out. · às'))).toBeInTheDocument()
   })
 
   it.each(['en', 'pt-BR'])('shows every level of a group and only a quiet line for what stays in %s', (locale) => {
@@ -520,7 +520,7 @@ describe('PendingOperationCard', () => {
     const { container } = render(<PendingOperationCard pendingOperation={makeDeleteHabitsPreview(10)} onRevise={revise} onConfirmExecute={confirm} onPrepareStepUp={prepareStepUp} onVerifyStepUp={verifyStepUp} />)
     fireEvent.click(container.querySelector('button[data-variant="primary"]')!)
     fireEvent.click(screen.getByRole('button', { name: 'confirm-sheet' }))
-    await waitFor(() => expect(screen.getAllByText('status.acting')).toHaveLength(10))
+    await waitFor(() => expect(screen.getAllByText('status.acting')).toHaveLength(1))
     for (const button of container.querySelectorAll('[data-action-row] button, button[aria-label^="chat.operation.remove"]')) expect(button).toBeDisabled()
     expect(container.querySelector('[data-state="acting"]')).toHaveAttribute('aria-busy', 'true')
     expect(confirm).toHaveBeenCalledOnce()
@@ -1807,15 +1807,15 @@ describe('restart plan preview', () => {
     const revised = { ...item!, fields: item!.fields.map(field => ({ ...field, newValue: '2026-10-30', proposedValue: '2026-10-30' })) }
     const onRevise = vi.fn().mockResolvedValue({ ok: true, result: { cancelled: false, preview: { ...operation, items: [revised], previewFingerprint: 'edited' } } })
     const { container } = render(<PendingOperationCard pendingOperation={operation} onRevise={onRevise} onConfirmExecute={vi.fn()} onPrepareStepUp={prepareStepUp} onVerifyStepUp={verifyStepUp} />)
-    const old = locale === 'en' ? '10/26' : '26/10'
+    const old = locale === 'en' ? 'Mon, Oct 26' : 'Seg., 26 de out.'
     expect(screen.getByRole('button', { name: item!.entityName })).toBeInTheDocument()
-    expect(container.querySelector('s')!.textContent).toBe(old)
+    expect(container.querySelector('s')!.textContent.replace(/\u00a0/g, ' ')).toBe(old)
     fireEvent.click(screen.getByRole('button', { name: messages.chat.operation.edit }))
     selectPreviewDate(messages.chat.operation.field.due_date, '2026-10-30')
     fireEvent.click(screen.getByRole('button', { name: messages.common.save }))
     expect(await screen.findByText(messages.chat.operation.edited, { exact: true })).toBeInTheDocument()
-    expect(container.querySelector('s')!.textContent).toBe(old)
-    expect(container.querySelector('strong')!.textContent).toBe(locale === 'en' ? '10/30/26' : '30/10/26')
+    expect(container.querySelector('s')!.textContent.replace(/\u00a0/g, ' ')).toBe(old)
+    expect(container.querySelector('strong')!.textContent.replace(/\u00a0/g, ' ')).toBe(locale === 'en' ? 'Fri, Oct 30' : 'Sex., 30 de out.')
   })
 
   it.each(['en', 'pt-BR'])('renders each proposed date and preserves the batch when editing in %s', async locale => {
@@ -1827,7 +1827,7 @@ describe('restart plan preview', () => {
     const onRevise = vi.fn().mockResolvedValue({ ok: true, result: { cancelled: false, preview: { ...operation, items: revised, previewFingerprint: 'restart-edited' } } })
     const onConfirmExecute = vi.fn().mockResolvedValue({ ok: true, response: { operation: { status: 'Succeeded' } } })
     const { container } = render(<PendingOperationCard pendingOperation={operation} onRevise={onRevise} onConfirmExecute={onConfirmExecute} onPrepareStepUp={prepareStepUp} onVerifyStepUp={verifyStepUp} />)
-    const expected = locale === 'en' ? ['Today', 'Today', '10/26 → Today', '10/27 → Tomorrow', 'Today → 11/4/26'] : ['Hoje', 'Hoje', '26/10 → Hoje', '27/10 → Amanhã', 'Hoje → 04/11/26']
+    const expected = locale === 'en' ? ['Today', 'Today', 'Mon, Oct 26 → Today', 'Tue, Oct 27 → Tomorrow', 'Today → Wed, Nov 4'] : ['Hoje', 'Hoje', 'Seg., 26 de out. → Hoje', 'Ter., 27 de out. → Amanhã', 'Hoje → Qua., 4 de nov.']
     expect(Array.from(container.querySelectorAll('[data-preview-item-meta]'), row => row.textContent.replace(/\u00a0/g, ' '))).toEqual(expected.slice(1))
     fireEvent.click(screen.getByRole('button', { name: messages.chat.operation.edit }))
     selectPreviewDate(messages.chat.operation.field.due_date, '2026-10-30')
@@ -1837,7 +1837,7 @@ describe('restart plan preview', () => {
       items: items.map((item, index) => ({ itemId: item.itemId, ...(index === 0 ? { edits: { due_date: '2026-10-30' } } : {}) })),
     }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(Array.from(container.querySelectorAll('[data-preview-item-meta]'), row => row.textContent.replace(/\u00a0/g, ' '))).toEqual([`${messages.chat.operation.edited} · ${locale === 'en' ? 'Today → 10/30/26' : 'Hoje → 30/10/26'}`, ...expected.slice(1)])
+    expect(Array.from(container.querySelectorAll('[data-preview-item-meta]'), row => row.textContent.replace(/\u00a0/g, ' '))).toEqual([`${messages.chat.operation.edited} · ${locale === 'en' ? 'Today → Fri, Oct 30' : 'Hoje → Sex., 30 de out.'}`, ...expected.slice(1)])
     expect(onConfirmExecute).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: translateVisible('chat.operation.approveCount.rescheduleHabits', { count: 5 }) }))
     await waitFor(() => expect(onConfirmExecute).toHaveBeenCalledExactlyOnceWith(operation.id))
@@ -1918,7 +1918,7 @@ describe('offered preview fields', () => {
     expect(screen.getByText(messages.habits.form.newTask)).toBeVisible()
     expect(screen.getByText('🎆')).toBeVisible()
     const summary = document.querySelector('[data-preview-item-meta]')!.textContent!.replace(/\u00a0/g, ' ')
-    expect(summary).toContain(locale === 'en' ? 'Dec 31, 2026' : '31 de dez. de 2026')
+    expect(summary).toContain(locale === 'en' ? 'Thu, Dec 31' : 'Qui., 31 de dez.')
     expect(summary).toContain('8:30 PM')
     expect(summary).toContain(locale === 'en' ? 'Remind me the same day at 7:30 PM' : 'Lembrar no mesmo dia às 7:30 PM')
     expect(document.body.textContent).not.toMatch(/True|False|\[\{|reminder_enabled|scheduled_reminders/)

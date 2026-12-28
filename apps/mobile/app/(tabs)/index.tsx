@@ -9,10 +9,11 @@ import { useFocusEffect, useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { useShellScrollToTopSlot } from '@/components/shell/shell-scroll-to-top-slot'
 import { ScrollToTopButton } from '@/components/ui/scroll-to-top-button'
-import { getAllDoneOnDate, getReturningInterval, getTodayBoundary, hasOpenHabitOnDate, isHabitDoneForRange, shouldShowOrganizeTodayTasks, showsCompletedHabits, showsCompletedOnView, updateScrollToTopState, EMPTY_HABITS_BY_ID, type HabitFlowStepKey } from '@orbit/shared/utils'
+import { getAllDoneOnDate, getOpenReturn, getReturnBacklog, getTodayBoundary, hasOpenHabitOnDate, isHabitDoneForRange, shouldShowOrganizeTodayTasks, showsCompletedHabits, showsCompletedOnView, updateScrollToTopState, EMPTY_HABITS_BY_ID, type HabitFlowStepKey, type ReturningInterval } from '@orbit/shared/utils'
+import { getOrbitRest } from '@orbit/shared/chat'
 import type { HabitsFilter, NormalizedHabit } from '@orbit/shared/types/habit'
 import { useHabitCountLoaded, useHabits } from '@/hooks/use-habit-queries'
-import { useUIStore } from '@/stores/ui-store'
+import { useUIPreferencesReadiness, useUIStore } from '@/stores/ui-store'
 import { useResetOnTodayReset } from '@/hooks/use-reset-on-today-reset'
 import { HabitList, type HabitListHandle } from '@/components/habit-list'
 import { useOpenHabit } from '@/hooks/use-open-habit'
@@ -40,6 +41,7 @@ import { useShellComposerSlot } from '@/components/shell/shell-composer-slot'
 import { FirstSteps } from '@/components/today/first-steps'
 import { TodayAi } from '@/components/today/today-ai'
 import { TodayReturn } from '@/components/today/today-return'
+import { TodayReturnOffer } from '@/components/today/today-return-offer'
 import { useTodayMotion } from './use-today-motion'
 import { useFirstUseNotifications } from '@/hooks/use-first-use-notifications'
 import { useProfile } from '@/hooks/use-profile'
@@ -135,33 +137,45 @@ function useDoneSeen(completedDay: boolean) {
   return [seen, () => setSeen(true)] as const
 }
 
-function todayStateScreen({ t, top, view, isToday, isSelectMode, topLevel, completedDay, doneSeen, empty, toNextDay, returningAllowed, profile, loading, onOpen, onProgress, onDay, onDone, onCreate, onLog }: Readonly<{
+function TodayReturning({ returning, today, habits, topLevel, top }: Readonly<{ returning: ReturningInterval; today: string; habits: Iterable<NormalizedHabit>; topLevel: NormalizedHabit[]; top: ReactNode }>) {
+  const { t } = useTranslation()
+  const router = useRouter()
+  const openHabit = useOpenHabit()
+  const { isOnline } = useOffline()
+  const { profile } = useProfile()
+  const ready = useUIPreferencesReadiness((state) => state.ready)
+  if (!ready) return <TodayWaiting view="today" dayRow select={false} label={t('common.loading')} top={top} />
+  const answer = () => useUIStore.getState().setReturnAnsweredOn(today)
+  const backlog = getReturnBacklog(habits, { hasProAccess: profile?.hasProAccess === true, resting: Boolean(getOrbitRest({ isOnline, profile })) })
+  if (backlog) return <TodayReturnOffer top={top} backlog={backlog} onAnswer={answer} />
+  const line = returning.kind === 'elapsed' ? t('todayAi.returningElapsed', { days: returning.days }) : t('todayAi.returningBounded')
+  return <TodayReturn top={top} line={line} habits={topLevel} onOpen={(id) => openHabit(id, today, true)} onProgress={() => router.navigate('/progress')} onDay={answer} />
+}
+
+function todayStateScreen({ t, top, view, isToday, isSelectMode, today, habits, topLevel, completedDay, doneSeen, empty, toNextDay, returningAllowed, answeredOn, profile, loading, onDone, onCreate, onLog }: Readonly<{
   t: TFunction
   top: ReactNode
   view: ActiveView
   isToday: boolean
   isSelectMode: boolean
+  today: string
+  habits: Iterable<NormalizedHabit>
   topLevel: NormalizedHabit[]
   completedDay: boolean
   doneSeen: boolean
   empty: Readonly<{ title: string; line: string }> | null
   toNextDay: (() => void) | undefined
   returningAllowed: boolean
+  answeredOn: string
   profile: { lastCompletionDate?: string | null; timeZone?: string | null } | undefined | null
   loading: boolean
-  onOpen: (habitId: string) => void
-  onProgress: () => void
-  onDay: () => void
   onDone: () => void
   onCreate: () => void
   onLog: () => void
 }>): ReactNode {
   const returning = isToday && returningAllowed && !completedDay && !isSelectMode && topLevel.length > 0
-    ? getReturningInterval(profile?.lastCompletionDate, profile?.timeZone) : null
-  if (returning) {
-    const line = returningLine(t, returning)
-    return <TodayReturn top={top} line={line} habits={topLevel} onOpen={onOpen} onProgress={onProgress} onDay={onDay} />
-  }
+    ? getOpenReturn(profile, answeredOn) : null
+  if (returning) return <TodayReturning returning={returning} today={today} habits={habits} topLevel={topLevel} top={top} />
   if (loading) return <TodayWaiting view={view} dayRow={isToday && !isSelectMode} select={isSelectMode} label={t('common.loading')} top={top} />
   if (completedDay && !doneSeen && !isSelectMode) {
     return <MomentScreen paper="moment" top={top} title={t('today.done.title')} max={46} line={t('habits.allDoneHint')} scene={{ act: 'system', options: { party: true, size: 1.4 } }} talk
@@ -172,10 +186,6 @@ function todayStateScreen({ t, top, view, isToday, isSelectMode, topLevel, compl
       ways={<><PillButton variant="primary" onClick={onCreate}>{t('habits.createHabit')}</PillButton><PillButton variant="ghost" onClick={() => useUIStore.getState().setAiConversationOpen(true)}>{t('habits.askAi')}</PillButton></>}><FirstSteps onCreate={onCreate} onLog={onLog} /></MomentScreen>
   }
   return null
-}
-
-function returningLine(t: TFunction, returning: { kind: string; days?: number }) {
-  return returning.kind === 'elapsed' ? t('todayAi.returningElapsed', { days: returning.days }) : t('todayAi.returningBounded')
 }
 
 function isDayCompleted(view: ActiveView, frequencyUnit: unknown, date: { dateStr: string; today: string }, data: { habitsById: Map<string, NormalizedHabit>; childrenByParent: Map<string, string[]> } | undefined) {
@@ -241,7 +251,7 @@ function TodayOrganizeTasks({ show, hasProAccess }: Readonly<{ show: boolean; ha
       router.push(buildUpgradeHref('/'))
       return
     }
-    useUIStore.getState().setAiConversationOpen(true)
+    useUIStore.getState().openAiConversationToRead()
     void chat?.sendMessage(t('today.organizeTasks.prompt'))
   }
   return (
@@ -306,7 +316,7 @@ function TodayScreenContent() {
   useEffect(() => { if (date.pinnedDateStr) setActiveView('today') }, [date.pinnedDateStr, setActiveView])
   const accountId = useAccountId()
   const { profile } = useProfile()
-  const [daySeen, setDaySeen] = useState(false)
+  const answeredOn = useUIStore((state) => state.returnAnsweredOn)
   const actionDate = activeView === 'today' ? date.dateStr : date.today
   const showGeneralOnToday = useShowGeneralOnToday()
   const [editHabit, setEditHabit] = useState<NormalizedHabit | null>(null)
@@ -540,11 +550,12 @@ function TodayScreenContent() {
   )
 
   const stateScreen = todayStateScreen({
-    t, top, view: activeView, isToday, isSelectMode, topLevel, completedDay, doneSeen, empty, toNextDay,
-    returningAllowed: date.dateStr === date.today && !frequencyUnit && !daySeen && !filtering,
+    t, top, view: activeView, isToday, isSelectMode, today: date.today, habits: habitsById.values(), topLevel, completedDay, doneSeen, empty, toNextDay,
+    returningAllowed: date.dateStr === date.today && !frequencyUnit && !filtering,
+    answeredOn,
     profile,
     loading: waitsForFirstHabits(habitsQuery, { filtering, size: habitsById.size, countPending: accountHabitCount.isPending, createdFirst: profile?.hasCreatedFirstHabit === true, select: isSelectMode }),
-    onOpen: (id) => openHabit(id, date.dateStr, true), onProgress: () => router.navigate('/progress'), onDay: () => setDaySeen(true), onDone: () => { setCompletedDaySeen(true); seeDone() }, onCreate: create, onLog: accountHabitCount.count > 0 ? showToday : create,
+    onDone: () => { setCompletedDaySeen(true); seeDone() }, onCreate: create, onLog: accountHabitCount.count > 0 ? showToday : create,
   })
   if (stateScreen) return stateScreen
   const dock = (

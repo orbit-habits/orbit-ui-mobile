@@ -44,7 +44,6 @@ function Stays({ item, follows }: Readonly<{ item: FrameItem; follows: boolean }
 
 function Change({ item, frame, outcome }: Readonly<{ item: FrameItem; frame: Frame; outcome: BandOutcome }>) {
   const tokens = usePaperTokens()
-  const { t } = useTranslation()
   return <View testID={`block-frame-item-${item.id}-pending${item.proposed ? '-proposed' : ''}`} accessibilityLabel={item.proposed ? frame.proposedLabel : undefined} style={[styles.item, item.depth ? { paddingStart: 24 * item.depth, marginTop: -8 } : null]}>
     {item.groupHeading ? <Text accessibilityRole="header" style={[kitType.note, { color: tokens.fg1 }]}>{item.groupHeading}</Text> : null}
     {outcome === 'lead' ? <Outcome item={item} /> : null}
@@ -52,13 +51,17 @@ function Change({ item, frame, outcome }: Readonly<{ item: FrameItem; frame: Fra
     {outcome === 'large' ? <Outcome item={item} /> : null}
     {item.irreversible && frame.irreversibleLabel ? <View style={styles.mark}><ShieldAlert size={16} strokeWidth={2} color={tokens.fg1} /><Text style={[kitType.note, { color: tokens.fg1 }]}>{frame.irreversibleLabel}</Text></View> : null}
     {item.body ? <View>{item.body}</View> : null}
-    {frame.state === 'acting' ? <Text accessibilityLiveRegion="polite" style={[kitType.note, { color: tokens.fg1 }]}>{t('blockFrame.status.acting')}</Text> : null}
   </View>
+}
+
+function Note({ children, live }: Readonly<{ children: string; live?: boolean }>) {
+  const tokens = usePaperTokens()
+  return <Text accessibilityLiveRegion={live ? 'polite' : undefined} style={[kitType.note, { color: tokens.fg1 }]}>{children}</Text>
 }
 
 /** A change that waits for a yes crosses the screen as a band: the old value struck out, the new one large, and the two answers below. The row of answers is the action of the fields, so both rise together above the keyboard. */
 export function PendingBand({ frame, framed }: Readonly<{ frame: Frame; framed: ReactNode }>) {
-  const tokens = usePaperTokens()
+  const { t } = useTranslation()
   const waysRef = useRef<View>(null)
   const waiting = (frame.state === 'resting' || frame.state === 'acting') && frame.items.length > 0 && frame.items.every((item) => item.status === undefined)
   if (!waiting) return framed
@@ -67,8 +70,9 @@ export function PendingBand({ frame, framed }: Readonly<{ frame: Frame; framed: 
   return <KeyboardRevealActionContext.Provider value={waysRef}><Band testID="pending-band" note={frame.title} ways={frame.actions} waysRef={waysRef} waysTestID="block-frame-action-row">
     <View testID="block-frame-body" accessibilityState={frame.state === 'acting' ? { busy: true } : undefined} accessibilityLiveRegion={frame.state === 'acting' ? 'polite' : undefined} style={styles.items}>
       {frame.items.map((item, index) => item.stays ? <Stays key={item.id} item={item} follows={frame.items[index - 1]?.stays === true} /> : <Change key={item.id} item={item} frame={frame} outcome={outcomes[index]!} />)}
-      {irreversible && frame.confirmNote ? <Text style={[kitType.note, { color: tokens.fg1 }]}>{frame.confirmNote}</Text> : null}
+      {irreversible && frame.confirmNote ? <Note>{frame.confirmNote}</Note> : null}
       {frame.body}
+      {frame.state === 'acting' ? <Note live>{t('blockFrame.status.acting')}</Note> : null}
     </View>
   </Band></KeyboardRevealActionContext.Provider>
 }

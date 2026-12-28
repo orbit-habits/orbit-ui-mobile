@@ -2,9 +2,8 @@
 
 import type { ReactNode } from 'react'
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
-import { getAllDoneOnDate, getReturningInterval, getTodayBoundary, hasOpenHabitOnDate, isHabitDoneForRange } from '@orbit/shared/utils'
+import { getAllDoneOnDate, getOpenReturn, getTodayBoundary, hasOpenHabitOnDate, isHabitDoneForRange, type ReturningInterval } from '@orbit/shared/utils'
 import type { SceneSpec } from '@orbit/shared/contracts/kit'
 import type { TodayDateControlProps } from '@orbit/shared/utils/today-header-menu'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
@@ -13,23 +12,24 @@ import { profileKeys } from '@orbit/shared/query'
 import { PillButton } from '@/components/ui/pill-button'
 import { MomentScreen, PageScreen } from '@/components/kit/screens'
 import { useHabitCountLoaded } from '@/hooks/use-habit-queries'
-import { useUIStore } from '@/stores/ui-store'
+import { useUIPreferencesReadiness, useUIStore } from '@/stores/ui-store'
 import type { ActiveView, TodayLayout } from '@orbit/shared/stores'
 import { PageSkeleton, PICK_SKY_HEIGHT } from '@/components/kit/page-skeleton'
 import { createDayScene, DayScene } from '@/components/today/day-scene'
 import { TodayAi } from '@/components/today/today-ai'
 import { FirstSteps } from '@/components/today/first-steps'
 import { TodayDone } from '@/components/today/today-done'
-import { TodayReturn } from '@/components/today/today-return'
-import { useOpenHabit } from '@/hooks/use-open-habit'
 import { ListFilter, ListFilterLoading, SelectTop, TodayDayRow, TodayDayRowLoading, TodayTop } from '@/components/today/today-top'
 import { PreloadedProfileContext, useProfile } from '@/hooks/use-profile'
 import { useHeldAccountSeed, useRevalidateRouterSeed } from '@/hooks/use-router-seed'
 import { RetryWay } from '@/components/kit/ways'
 import { useOffline } from '@/hooks/use-offline'
+import { onDemand } from '@/lib/on-demand'
 import type { TodayInitialHabits } from './today-initial-data'
 import { useTodayPage, type TodayView } from './use-today-page'
 import { boundaryKey, TodayHabitsPanel, TodayOrganizeTasks, TodayOverlays } from './today-page-view'
+
+const { useModule: useReturnModule } = onDemand(() => import('@/components/today/today-returning'))
 
 interface TodayPageClientProps {
   initialToday: string
@@ -112,14 +112,17 @@ export function TodayPageClient({
   return <TodayPageContent initialToday={initialToday} initialHabits={accountHeldInitialHabits} preloadedProfile={preloadedProfile} />
 }
 
-function findReturning(view: TodayView, profile: Profile | undefined, state: Readonly<{ completedDay: boolean; daySeen: boolean; hasHabits: boolean }>) {
+function findReturning(view: TodayView, profile: Profile | undefined, state: Readonly<{ completedDay: boolean; answeredOn: string; hasHabits: boolean }>) {
   const onToday = view.activeView === 'today' && view.nav.dateStr === view.nav.today && !view.data.filters.frequencyUnit
-  if (!onToday || view.isSelectMode || view.search.filtering || state.completedDay || state.daySeen || !state.hasHabits) return null
-  return getReturningInterval(profile?.lastCompletionDate, profile?.timeZone)
+  if (!onToday || view.isSelectMode || view.search.filtering || state.completedDay || !state.hasHabits) return null
+  return getOpenReturn(profile, state.answeredOn)
 }
 
-function returnLine(returning: NonNullable<ReturnType<typeof getReturningInterval>>, t: ReturnType<typeof useTranslations>): string {
-  return returning.kind === 'elapsed' ? t('todayAi.returningElapsed', { days: returning.days }) : t('todayAi.returningBounded')
+function TodayReturning({ view, returning, profile, roots, top }: Readonly<{ view: TodayView; returning: ReturningInterval; profile: Profile | undefined; roots: readonly NormalizedHabit[]; top: ReactNode }>) {
+  const ready = useUIPreferencesReadiness((state) => state.ready)
+  const { module } = useReturnModule(true)
+  if (!ready || !module) return <TodayWaiting view={view.activeView} dayRow={showsDayRow(view)} select={false} top={top} />
+  return <module.TodayReturning nav={view.nav} habits={view.data.habitsById} returning={returning} profile={profile} roots={roots} top={top} />
 }
 
 /** The body of the page. The list keeps its place in the tree when a selection opens, so its rows are not built again. A selection and the list of Today have Orbit above the rows, in the same room. The room keeps one height, so the rows stay in place when the bar below changes to the tray of a selection. */
@@ -212,12 +215,10 @@ function TodayPageContent({ initialToday, initialHabits, preloadedProfile }: Rea
   const view = useTodayPage(initialToday, initialHabits)
   const layout = useUIStore((state) => state.todayLayout)
   const pick = view.isSelectMode || showsTodayList(view, layout)
-  const router = useRouter()
-  const openHabit = useOpenHabit()
   const { profile: loadedProfile } = useProfile()
   const profile = loadedProfile ?? preloadedProfile
   const accountCount = useHabitCountLoaded()
-  const [daySeen, setDaySeen] = useState(false)
+  const answeredOn = useUIStore((state) => state.returnAnsweredOn)
   const [dayScene] = useState(createDayScene)
   const [showDayScene] = useState(() => (scene: SceneSpec | null) => { dayScene.setState({ scene }) })
   const filtering = view.search.filtering
@@ -236,10 +237,8 @@ function TodayPageContent({ initialToday, initialHabits, preloadedProfile }: Rea
       <TodayOverlays view={view} />
     </>
   )
-  const returning = findReturning(view, profile, { completedDay, daySeen, hasHabits: roots.length > 0 })
-  if (returning) {
-    return <TodayReturn top={top} line={returnLine(returning, t)} habits={roots} onOpen={(id) => openHabit(id, view.nav.dateStr, true)} onProgress={() => router.push('/progress')} onDay={() => setDaySeen(true)} />
-  }
+  const returning = findReturning(view, profile, { completedDay, answeredOn, hasHabits: roots.length > 0 })
+  if (returning) return <TodayReturning view={view} returning={returning} profile={profile} roots={roots} top={top} />
   if (empty) return <TodayEmpty view={view} hasHabits={accountCount.count > 0} top={top} words={empty}>{body}</TodayEmpty>
   if (completedDay && !doneSeen && !view.isSelectMode) {
     return <TodayDone top={top} onTomorrow={view.nav.dateNav.nextDisabled ? undefined : view.nav.goToNextDay} onDay={() => { view.seeDay(); seeDone() }}>{body}</TodayDone>

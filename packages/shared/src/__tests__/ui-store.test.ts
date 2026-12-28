@@ -341,7 +341,15 @@ describe("shared ui store", () => {
       dailyStreakMomentDate: "",
       setupChecklistDismissed: false,
       progressFiguresSeen: null,
+      returnAnsweredOn: "",
     });
+  });
+
+  it("keeps the day when the person answered the page of a return and drops a malformed value", () => {
+    const store = createStoreHarness();
+    store.getState().setReturnAnsweredOn("2026-08-29");
+    expect(migratePersistedUIState(getPersistedUIState(store.getState())).returnAnsweredOn).toBe("2026-08-29");
+    expect(migratePersistedUIState({ returnAnsweredOn: 7 }).returnAnsweredOn).toBe("");
   });
 
   it("keeps the Progresso figures the person last saw and drops a malformed value", () => {

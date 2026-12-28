@@ -8,7 +8,7 @@ import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import en from '@orbit/shared/i18n/en.json'
 import { testI18n } from '@/__tests__/support/i18n'
 import TodayScreen from '@/app/(tabs)/index'
-import { useUIStore } from '@/stores/ui-store'
+import { useUIPreferencesReadiness, useUIStore } from '@/stores/ui-store'
 import { PageSkeleton } from '@/components/kit/page-skeleton'
 import { MomentScreen } from '@/components/kit/screens'
 vi.mock('expo-crypto', () => ({ randomUUID: () => '11111111-1111-4111-8111-111111111111' }))
@@ -419,6 +419,8 @@ describe('mobile Today Orbit owned surfaces', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-08-29T12:00:00Z'))
     mocks.lastCompletionDate = lastCompletionDate
+    useUIPreferencesReadiness.setState({ ready: true })
+    useUIStore.setState({ returnAnsweredOn: '' })
 
     let tree!: ReturnType<typeof TestRenderer.create>
     await TestRenderer.act(async () => {

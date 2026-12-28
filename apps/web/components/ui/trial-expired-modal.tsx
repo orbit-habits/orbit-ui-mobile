@@ -3,7 +3,7 @@
 import { useEffect, useId } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
-import { buildAccountScopedStorageKey, buildUpgradeHref, readAccountScopedFlag, TRIAL_EXPIRED_SEEN_KEY, TRIAL_PAUSED_FEATURE_KEYS } from '@orbit/shared/utils'
+import { buildAccountScopedStorageKey, buildUpgradeHref, readAccountScopedFlag, TRIAL_EXPIRED_SEEN_KEY } from '@orbit/shared/utils'
 import { createUsePromptOverlayReservation } from '@orbit/shared/hooks'
 import { useIsClient } from '@/hooks/use-is-client'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
@@ -11,12 +11,12 @@ import { useHeldAccountId } from '@/stores/auth-store'
 import { useTrialExpired } from '@/hooks/use-profile'
 import { useSubscriptionPlans } from '@/hooks/use-subscription-plans'
 import { PromptMoment } from '@/components/pro/prompt-moment'
-import { HasList } from '@/components/upgrade/has-list'
-import { Caption } from '@/components/kit/words'
 import { useSheetHost } from '@/hooks/use-sheet-host'
 import { useUIStore } from '@/stores/ui-store'
+import { onDemand } from '@/lib/on-demand'
 
 const STORAGE_KEY = TRIAL_EXPIRED_SEEN_KEY
+const { useModule: usePausedModule } = onDemand(() => import('./trial-paused'))
 
 const usePromptOverlayReservation = createUsePromptOverlayReservation({ useId, useEffect, useUIStore })
 
@@ -49,6 +49,7 @@ export function TrialExpiredModal() {
     !readAccountScopedFlag(localStorage.getItem(scopedKey), localStorage.getItem(STORAGE_KEY)).seen
   const presented = usePromptOverlayReservation(scopedKey, isOpen)
   const { plans } = useSubscriptionPlans({ enabled: presented })
+  const { module: paused } = usePausedModule(presented)
 
   function hide() {
     setDismissed(true)
@@ -75,8 +76,7 @@ export function TrialExpiredModal() {
       secondaryLabel={t('trial.expired.continueFree')}
       onSecondary={() => closeSheet(hide)}
     >
-      <HasList off label={t('trial.expired.heading')} items={TRIAL_PAUSED_FEATURE_KEYS.map((key) => `${t(key)} · ${t('trial.expired.paused')}`)} />
-      {plans ? <Caption>{t('trial.expired.savings', { percent: plans.savingsPercent })}</Caption> : null}
+      {paused ? <paused.TrialPaused savingsPercent={plans?.savingsPercent} /> : null}
     </PromptMoment>
   )
 }
