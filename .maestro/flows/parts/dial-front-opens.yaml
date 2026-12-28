@@ -1,0 +1,22 @@
+# Taps the dial of Today where Orbit stands, and expects the page of FRONT. Then it goes back to Today.
+# `dial-middle` ends at the hub of Orbit, so the point is a little above the middle of the habit in front, right of its mark.
+# A tap on a habit that is not in front only brings it to the front, so a dial that stopped at the wrong place opens no page.
+appId: org.useorbit.app
+---
+- tapOn:
+    id: "dial-middle"
+    point: "90%,30%"
+    retryTapIfNoChange: false
+# A loaded API can take long to answer, and the page then waits for it.
+- extendedWaitUntil:
+    visible: "Back to Today|Voltar para Hoje"
+    timeout: 60000
+- extendedWaitUntil:
+    visible: "${FRONT}"
+    timeout: 60000
+- runFlow: go-back.yaml
+- extendedWaitUntil:
+    visible:
+      id: "day-dial"
+    timeout: 15000
+- waitForAnimationToEnd

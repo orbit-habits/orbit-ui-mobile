@@ -1,0 +1,55 @@
+# A person checks habits on the dial of Today: the habit in front, a habit two places below it, and two habits one second apart.
+# Each check brings the next open habit to the front while the checked one leaves the dial, and that change comes while the dial still turns.
+# After each check the habit in front stands in the middle of the dial next to Orbit, so a tap there opens its page.
+# The list changes at a moment that the speed of the phone decides, so the flow checks in both ways several times.
+appId: org.useorbit.app
+---
+- runScript:
+    file: parts/seed-habits.js
+    env:
+      COUNT: 14
+- runFlow: parts/sign-in.yaml
+- extendedWaitUntil:
+    visible: "((Not done|Não feito), )?(Log habit|Registrar hábito): Habit 3"
+    timeout: 60000
+- waitForAnimationToEnd
+- tapOn: "Habit 3"
+- waitForAnimationToEnd
+- runFlow:
+    file: parts/dial-front-opens.yaml
+    env:
+      FRONT: Habit 3
+- runFlow:
+    file: parts/dial-check.yaml
+    env:
+      TITLE: Habit 3
+- runFlow:
+    file: parts/dial-front-opens.yaml
+    env:
+      FRONT: Habit 4
+- runFlow:
+    file: parts/dial-check.yaml
+    env:
+      TITLE: Habit 6
+- runFlow:
+    file: parts/dial-front-opens.yaml
+    env:
+      FRONT: Habit 7
+- runFlow:
+    file: parts/dial-check.yaml
+    env:
+      TITLE: Habit 7
+- runFlow:
+    file: parts/dial-front-opens.yaml
+    env:
+      FRONT: Habit 8
+- tapOn: "((Not done|Não feito), )?(Log habit|Registrar hábito): Habit 9"
+- runFlow:
+    file: parts/dial-check.yaml
+    env:
+      TITLE: Habit 10
+- takeScreenshot: after-two-checks
+- runFlow:
+    file: parts/dial-front-opens.yaml
+    env:
+      FRONT: Habit 11
