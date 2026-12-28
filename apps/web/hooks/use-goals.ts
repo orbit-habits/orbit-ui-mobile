@@ -51,8 +51,13 @@ export function useUpdateGoal() {
     mutationFn: ({ goalId, data }: { goalId: string; data: UpdateGoalRequest }, intendedAccountId) =>
       updateGoalAction(goalId, data, intendedAccountId),
 
-    onSettled: (_data, _err, { goalId }) => {
-      void invalidateGoalQueries(queryClient, { goalId, includeHabits: true })
+    onMutate: ({ goalId, data }) => updateGoalCache(queryClient, goalId, { type: 'update', request: data }, true),
+
+    onError: goalDetailRollback(queryClient),
+
+    onSettled: (result, error, variables) => {
+      goalDetailSettled(queryClient)(result, error, variables)
+      void invalidateGoalQueries(queryClient, { includeHabits: true })
     },
   })
 }
@@ -146,6 +151,10 @@ export function useUpdateGoalStatus() {
       const celebration = getGoalStatusCelebration(input)
       if (celebration) setGoalCompletedCelebration(celebration)
     },
+
+    onMutate: ({ goalId, data }) => updateGoalCache(queryClient, goalId, { type: 'status', status: data.status }, true),
+
+    onError: goalDetailRollback(queryClient),
 
     onSettled: (result, error, variables) => {
       goalDetailSettled(queryClient)(result, error, variables)

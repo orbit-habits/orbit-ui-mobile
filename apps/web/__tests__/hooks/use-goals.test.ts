@@ -50,6 +50,34 @@ function answerWrites(status = 204, body: unknown = null) {
   ))
 }
 
+function holdWrites() {
+  const answers: ((response: Response) => void)[] = []
+  mockFetch.mockImplementation(() => new Promise<Response>((resolve) => answers.push(resolve)))
+  return {
+    async answer(response: Response) {
+      await waitFor(() => expect(answers.length).toBeGreaterThan(0))
+      answers.shift()!(response)
+    },
+  }
+}
+
+function seededGoalCache(overrides: Partial<Goal> = {}) {
+  const goal = createMockGoal({ id: 'g-1', title: 'Read 12 Books', targetValue: 12, unit: 'books', status: 'Active', ...overrides })
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  queryClient.setQueryData(goalKeys.lists(), [goal])
+  queryClient.setQueryData<GoalDetailWithMetrics>(goalKeys.detail('g-1'), {
+    goal: { ...goal, progressHistory: [] },
+    metrics: { progressPercentage: goal.progressPercentage, velocityPerDay: 0, projectedCompletionDate: null, daysToDeadline: null, trackingStatus: 'on_track', habitAdherence: [] },
+  })
+  const wrapper = ({ children }: { children: React.ReactNode }) => React.createElement(QueryClientProvider, { client: queryClient }, children)
+  return {
+    queryClient,
+    wrapper,
+    listed: () => queryClient.getQueryData<Goal[]>(goalKeys.lists())?.[0],
+    detailed: () => queryClient.getQueryData<GoalDetailWithMetrics>(goalKeys.detail('g-1'))?.goal,
+  }
+}
+
 function toastMessage() {
   return useAppToastStore.getState().currentToast?.toast.message
 }
@@ -266,6 +294,40 @@ describe('useUpdateGoal', () => {
     expect(apiCalls('PUT', '/api/goals/g-1')).toHaveLength(1)
     expect(sentBody('PUT', '/api/goals/g-1')).toEqual({ title: 'Updated', targetValue: 20, unit: 'books' })
   })
+
+  it('shows the new name, target, unit and deadline in the list and the page before the server answers', async () => {
+    const server = holdWrites()
+    const cache = seededGoalCache()
+    const { result } = renderHook(() => useUpdateGoal(), { wrapper: cache.wrapper })
+
+    let saved: Promise<unknown> = Promise.resolve()
+    act(() => {
+      saved = result.current.mutateAsync({ goalId: 'g-1', data: { title: 'Read 20 Novels', targetValue: 20, unit: 'novels', deadline: '2027-06-30' } })
+    })
+
+    await waitFor(() => expect(cache.listed()).toMatchObject({ title: 'Read 20 Novels', targetValue: 20, unit: 'novels', deadline: '2027-06-30' }))
+    expect(cache.detailed()).toMatchObject({ title: 'Read 20 Novels', targetValue: 20, unit: 'novels', deadline: '2027-06-30' })
+    expect(result.current.isPending).toBe(true)
+
+    await server.answer(new Response(null, { status: 204 }))
+    await act(async () => { await saved })
+  })
+
+  it('puts the goal back as it was when the server refuses the save', async () => {
+    const server = holdWrites()
+    const cache = seededGoalCache()
+    const { result } = renderHook(() => useUpdateGoal(), { wrapper: cache.wrapper })
+
+    act(() => {
+      result.current.mutate({ goalId: 'g-1', data: { title: 'Read 20 Novels', targetValue: 20, unit: 'novels' } })
+    })
+    await waitFor(() => expect(cache.listed()?.title).toBe('Read 20 Novels'))
+
+    await server.answer(Response.json({ error: 'Server error' }, { status: 500 }))
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect(cache.listed()).toMatchObject({ title: 'Read 12 Books', targetValue: 12, unit: 'books' })
+    expect(cache.detailed()).toMatchObject({ title: 'Read 12 Books', targetValue: 12, unit: 'books' })
+  })
 })
 
 describe('useDeleteGoal', () => {
@@ -461,6 +523,56 @@ describe('useUpdateGoalStatus', () => {
       count: 12,
       unit: 'releases',
     })
+  })
+
+  it.each(['Abandoned', 'Completed'] as const)('shows the goal as %s in the list and the page before the server answers, and celebrates only after', async (status) => {
+    const server = holdWrites()
+    const cache = seededGoalCache()
+    const { result } = renderHook(() => useUpdateGoalStatus(), { wrapper: cache.wrapper })
+
+    let saved: Promise<unknown> = Promise.resolve()
+    act(() => {
+      saved = result.current.mutateAsync({ goalId: 'g-1', data: { status }, goalName: 'Read 12 Books', goalCount: 12, goalUnit: 'books' })
+    })
+
+    await waitFor(() => expect(cache.listed()?.status).toBe(status))
+    expect(cache.detailed()?.status).toBe(status)
+    expect(useUIStore.getState().goalCompletedCelebration).toBeNull()
+
+    await server.answer(new Response(null, { status: 204 }))
+    await act(async () => { await saved })
+    expect(useUIStore.getState().goalCompletedCelebration).toEqual(status === 'Completed' ? { name: 'Read 12 Books', count: 12, unit: 'books' } : null)
+  })
+
+  it('shows a reopened goal as active before the server answers', async () => {
+    const server = holdWrites()
+    const cache = seededGoalCache({ status: 'Abandoned' })
+    const { result } = renderHook(() => useUpdateGoalStatus(), { wrapper: cache.wrapper })
+
+    act(() => {
+      result.current.mutate({ goalId: 'g-1', data: { status: 'Active' }, goalName: 'Read 12 Books' })
+    })
+
+    await waitFor(() => expect(cache.listed()?.status).toBe('Active'))
+    expect(cache.detailed()?.status).toBe('Active')
+    await server.answer(new Response(null, { status: 204 }))
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+  })
+
+  it('puts the goal back to active when the server refuses the new status', async () => {
+    const server = holdWrites()
+    const cache = seededGoalCache()
+    const { result } = renderHook(() => useUpdateGoalStatus(), { wrapper: cache.wrapper })
+
+    act(() => {
+      result.current.mutate({ goalId: 'g-1', data: { status: 'Abandoned' }, goalName: 'Read 12 Books' })
+    })
+    await waitFor(() => expect(cache.listed()?.status).toBe('Abandoned'))
+
+    await server.answer(Response.json({ error: 'Server error' }, { status: 500 }))
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect(cache.listed()?.status).toBe('Active')
+    expect(cache.detailed()?.status).toBe('Active')
   })
 })
 
