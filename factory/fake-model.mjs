@@ -8,7 +8,7 @@
  * - "Change <habit> to <weekdays>", alone or with "with the description <text>" or "at <HH:mm> until <date>", and "Rename <habit> to <title>" call update_habit.
  * - "Rename a habit that is gone" calls bulk_update_habits on a habit that the account does not hold, which the server refuses: the failed turn of the failed turn record.
  * - "Ask me a choice" writes one question with options, and "Ask me a form" writes two.
- * - json_object requests answer a "Musculacao" setup read with fixed weekdays at 07:30 and a "Daily facts (JSON):" sheet with the daily summary and next step.
+ * - json_object requests answer a "Musculacao" setup read with fixed weekdays at 07:30 and a "Daily facts (JSON):" sheet with the daily summary and the open step that it names.
  * - A message that holds "Plan my week" gets a provider error, the failed turn of chat-failed-turn.spec.ts.
  * - Anything else gets one short text answer.
  *
@@ -100,7 +100,7 @@ export function proposal(input) {
   return { habit_id: id, frequency_unit: "Day", frequency_quantity: 1, is_flexible: false, days, ...(description ? { description } : { due_time: dueTime, end_date: endDate }) }
 }
 
-/** The JSON object of a request with text.format json_object: the daily summary gets its sentence and the id of the next step from the fact sheet, a schedule read for "Musculacao" proposes fixed weekdays and 07:30, and any other client gets an empty object. */
+/** The JSON object of a request with text.format json_object: the daily summary gets its sentence and the open step that it names from the fact sheet, a schedule read for "Musculacao" proposes fixed weekdays and 07:30, and any other client gets an empty object. */
 export function jsonAnswer(request) {
   const user = (request.input ?? []).filter((item) => item.type === "message").findLast((item) => item.role === "user")
   const prompt = user ? textOf(user).trim() : ""
@@ -118,9 +118,9 @@ export function jsonAnswer(request) {
   const portuguese = sheet.profileLanguage === "Brazilian Portuguese"
   const step = sheet.nextStep
   const summary = step
-    ? portuguese ? `Quando estiver pronto, o próximo passo é ${step.title}.` : `When you are ready, your next step is ${step.title}.`
+    ? portuguese ? `Hoje, lembre-se de ${step.title}.` : `Remember today: ${step.title}.`
     : portuguese ? "Por hoje, não há mais nada na sua lista." : "There is nothing left on your list for today."
-  return { summary, nextStepHabitId: step?.id ?? null }
+  return { summary, stepIds: step ? [step.id] : [] }
 }
 
 /** True when the last user message holds "Plan my week", also as the question of a card that it answers: the flows of a failed turn need a provider that is down. */

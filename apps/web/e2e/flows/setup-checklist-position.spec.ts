@@ -57,16 +57,15 @@ test('the Get started card does not move the habit row after Today shows it', as
     expect((await page.request.put('/api/profile/language', { data: { language: 'pt-BR' } })).ok()).toBe(true)
     expect((await page.request.post('/api/habits', { data: { title: 'Drink water', frequencyUnit: 'Day', frequencyQuantity: 1 } })).ok()).toBe(true)
     const today = new Date().toLocaleDateString('en-CA', { timeZone })
+    const written = 'Hoje, lembre-se de se hidratar, ler com calma e enviar os documentos.'
     sql(`DELETE FROM "ProactiveItems" WHERE "UserId" = '${userId}'`)
-    sql(`INSERT INTO "ProactiveItems" ("Id","UserId","Trigger","LocalDate","FactsJson","Text","ActionLabel","ActionPrompt","CreatedAtUtc") VALUES (gen_random_uuid(),'${userId}',6,'${today}','{"trigger":"MorningPlan"}','x','Ver meu dia','Mostre meus hábitos.',now())`)
+    sql(`INSERT INTO "ProactiveItems" ("Id","UserId","Trigger","LocalDate","FactsJson","Text","ActionLabel","ActionPrompt","CreatedAtUtc") VALUES (gen_random_uuid(),'${userId}',6,'${today}','{"NamedHabits":["Drink water","Read ten pages"]}','${written}','Ver meu dia','Mostre meus hábitos.',now())`)
 
     await page.goto('/', { waitUntil: 'domcontentloaded' })
 
     const sentence = page.locator('.today-quiet-sentence').first()
-    await expect(sentence).toContainText('e mais 1')
-    const text = (await sentence.textContent()) ?? ''
-    expect(text.length).toBeLessThanOrEqual(57)
-    expect(await sentence.evaluate((element) => element.scrollHeight > element.clientHeight + 1), text).toBe(false)
+    await expect(sentence).toHaveText(written)
+    expect(await sentence.evaluate((element) => element.scrollHeight > element.clientHeight + 1)).toBe(false)
   })
 
   await test.step('the daily summary sentence on Hoje shows the habit name whole in Portuguese at 360 wide', async () => {

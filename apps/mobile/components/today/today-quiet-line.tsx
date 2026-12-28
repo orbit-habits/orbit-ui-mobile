@@ -60,7 +60,7 @@ export function TodayQuietLine({ text, destination, role = 'button', onPress, di
         {loading ? <View testID="summary-skeleton" accessible={false} importantForAccessibility="no-hide-descendants" style={styles.skeleton}>
           <View style={styles.placeholder}><Skeleton variant="fill" grouped /></View>
         </View> : <Animated.View testID="today-ai-sentence" style={[styles.sentence, sentenceStyle]}>
-          <Text data-fit="prose" numberOfLines={2} ellipsizeMode="tail" maxFontSizeMultiplier={1.3} style={[styles.text, { color: tokens.fg3 }]}>{text}</Text>
+          <Text data-fit="prose" numberOfLines={fontScale > 1 ? 3 : 2} ellipsizeMode="tail" maxFontSizeMultiplier={1.3} style={[styles.text, { color: tokens.fg3 }]}>{text}</Text>
         </Animated.View>}
       </Press>
     </View>
