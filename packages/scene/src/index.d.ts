@@ -90,8 +90,8 @@ export class Stage {
   settle(t?: number): Seat | null
   listen(name: 'orbitPlace', fn: (rect: Rect) => void): this
   listen(name: 'home', fn: (on: boolean) => void): this
-  /** Moves the scene to the second `t`. `exact`: nothing is on its way. */
-  frame(t: number, options?: { exact?: boolean }): void
+  /** Moves the scene to the second `t`. `exact`: nothing is on its way. `top`: the line of the window in points above which nothing of the scene shows, so a ground shadow goes with the thing above it. */
+  frame(t: number, options?: { exact?: boolean; top?: number }): void
   /** Draws the last frame in a buffer of `width` by `height` pixels. */
   render(renderer: Renderer, width: number, height: number, crop?: Rect): void
   /** Draws the last frame of the objects alone, with no Orbit and no shadow under it. Gives what they cover in points of the window, and null with nothing drawn. */

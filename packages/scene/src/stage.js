@@ -176,10 +176,12 @@ export class Stage {
   }
 
   /**
-   * One picture at the second t. `exact` says that nothing is on its way: a picture of one still second, or the first one.
+   * One picture at the second t. `exact` says that nothing is on its way: a picture of one still second, or the first one. `top` is
+   * the line of the window, in points, above which a person sees nothing of the scene: the header that the page scrolls under.
    */
-  frame(t, { exact = false } = {}) {
+  frame(t, { exact = false, top = 0 } = {}) {
     this.exact = exact;
+    this.top = top;
     this.size();
     const passed = exact ? 0 : t - (this.last ?? t);
     this.passed = passed;
@@ -421,18 +423,22 @@ export class Stage {
     thing.traverse((part) => part.make?.());
     return thing;
   }
-  /** A soft shadow under a thing that stands. lay(x, y, high, k): `high` is how far the thing is above it. */
+  /**
+   * A soft shadow under a thing that stands. lay(x, y, high, k): `high` is how far the thing is above it. The thing stands above its
+   * ground, so when the ground reaches the `top` of the frame the thing is cut away, and the shadow goes with it.
+   */
   ground(width = 1) {
     const shadow = this.add(groundShadow(width));
     shadow.lay = (x, y, high = 0, k = 1) => {
       const g = this.grow?.k ?? 1;
       const [a, b] = this.far([x, y]);
       const lift = high * g;
-      const scale = k * g;
-      shadow.visible = lift < 4;
+      const scale = k * g * (1 + lift * 0.12);
+      const under = clamp((this.high / 2 - b * this.unit - (this.top ?? 0)) / (shadow.ink.reach[1] * scale * this.unit), 0, 1);
+      shadow.visible = lift < 4 && under > 0;
       shadow.position.set(a, b, -0.5);
-      shadow.scale.setScalar(scale * (1 + lift * 0.12));
-      shadow.ink.opacity = this.world.shadow * Math.max(0, 1 - lift / 3.5);
+      shadow.scale.setScalar(scale);
+      shadow.ink.opacity = this.world.shadow * Math.max(0, 1 - lift / 3.5) * under;
     };
     shadow.shade = true;
     return shadow;
