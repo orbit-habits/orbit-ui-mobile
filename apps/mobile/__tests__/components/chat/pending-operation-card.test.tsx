@@ -260,7 +260,7 @@ describe('PendingOperationCard (mobile)', () => {
     TestRenderer.act(() => tree.unmount())
   })
 
-  it.each([['en', 'Update 3 habits', 'Only 2 of 3 changes were saved. Ask Orbit to try the rest.'], ['pt-BR', 'Alterar 3 hábitos', 'Só 2 de 3 alterações foram salvas. Peça ao Orbit para tentar as que faltam.']])('does not show a live partial bulk update as done in %s', async (locale, approve, notice) => {
+  it.each([['en', 'Save', 'Only 2 of 3 changes were saved. Ask Orbit to try the rest.'], ['pt-BR', 'Salvar', 'Só 2 de 3 alterações foram salvas. Peça ao Orbit para tentar as que faltam.']])('does not show a live partial bulk update as done in %s', async (locale, approve, notice) => {
     visibleLocale.actual = true
     visibleLocale.language = locale
     const messages = locale === 'en' ? en : ptBR
@@ -289,7 +289,7 @@ describe('PendingOperationCard (mobile)', () => {
     visibleLocale.actual = true
     const { tree, handlers } = renderCard(makeBulkUpdateHabitsPreview())
     handlers.onConfirmExecute.mockResolvedValue({ ok: true, response: makeBulkUpdateExecutionResponse(3, 3) })
-    await TestRenderer.act(async () => { press(tree, 'Update 3 habits').props.onPress(); await Promise.resolve() })
+    await TestRenderer.act(async () => { press(tree, 'Save').props.onPress(); await Promise.resolve() })
     expect(Object.values(rowStatuses(tree))).toEqual(['done', 'done', 'done'])
     const restored = renderRestored('completeUpdate').tree
     expect(Object.values(rowStatuses(restored))).toEqual(['done', 'done', 'done'])

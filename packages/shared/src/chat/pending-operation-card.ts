@@ -175,6 +175,15 @@ export function buildPendingOperationCardLabels(
     : translate(actionKey && PREVIEW_ACTION_KEYS.includes(actionKey)
       ? `chat.operation.source.${actionKey}`
       : getAgentCapabilityActionLabelKey(pendingOperation.capabilityId) ?? 'chat.pendingOp.action.applyChanges')
+  const approve = (count: number) => createsHabits ? translate('chat.operation.create')
+    : isHabitUpdate(actionKey) ? translate(changesKnownValue(pendingOperation) ? 'chat.operation.approve' : 'common.save')
+    : hasMixedDeletion ? translate('chat.pendingOp.action.applyChanges')
+    : actionKey && COUNTED_ACTIONS.includes(actionKey)
+      ? translate(`chat.operation.approveCount.${actionKey}`, { count }) : actionLabel
+  // A habit update shows the plain word Approve or Save, so its spoken name is that word too: https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html
+  const approveName = (count: number) => isHabitUpdate(actionKey) ? approve(count)
+    : hasMixedDeletion ? translate('chat.pendingOp.action.applyChanges')
+    : actionKey && COUNTED_ACTIONS.includes(actionKey) ? translate(`chat.operation.approveCount.${actionKey}`, { count }) : actionLabel
   const outcome: PendingOperationCardLabels['outcome'] = (fields, summaryActionKey = actionKey ?? undefined) => {
     const toggle = getToggleOutcome(actionKey, fields)
     return toggle ? [{ after: translate(`chat.operation.toggleSource.${actionKey}.${toggle}`) }]
@@ -190,12 +199,8 @@ export function buildPendingOperationCardLabels(
     })} ${placement.reason[locale.startsWith('pt') ? 'pt-BR' : 'en']}`,
     placementChecklistNote: translate('chat.placement.checklistNote'),
     formatTime,
-    approve: (count) => createsHabits ? translate('chat.operation.create')
-      : isHabitUpdate(actionKey) ? translate(changesKnownValue(pendingOperation) ? 'chat.operation.approve' : 'common.save')
-      : hasMixedDeletion ? translate('chat.pendingOp.action.applyChanges')
-      : actionKey && COUNTED_ACTIONS.includes(actionKey)
-        ? translate(`chat.operation.approveCount.${actionKey}`, { count }) : actionLabel,
-    approveName: (count) => hasMixedDeletion ? translate('chat.pendingOp.action.applyChanges') : actionKey && COUNTED_ACTIONS.includes(actionKey) ? translate(`chat.operation.approveCount.${actionKey}`, { count }) : actionLabel,
+    approve,
+    approveName,
     parentChoiceRequired: translate('chat.operation.parentChoiceRequired'),
     noParent: translate('habits.moveParent.toRoot'),
     acting: translate('blockFrame.status.acting'),
