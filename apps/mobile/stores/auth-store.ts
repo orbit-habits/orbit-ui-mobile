@@ -330,7 +330,6 @@ async function rotateSessionToken(
   let data: RefreshResponse
   let receivedAt: number
   const controller = new AbortController()
-  // WHY: https://github.com/orbit-habits/orbit-tickets/issues/1525 accepts a server-committed rotation whose response exceeds the ceiling.
   const transportTimeout = setTimeout(() => controller.abort(), 60_000)
   try {
     const response = await fetch(`${MOBILE_API_BASE}${API.auth.refresh}`, {
