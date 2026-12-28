@@ -16,7 +16,7 @@ import {
   type PendingOperationVerificationProps,
 } from '../chat/pending-operation-card-view'
 import { buildPendingOperationCardLabels, formatPreviewMeta, type PendingOperationCardLabels } from '../chat/pending-operation-card'
-import { HABIT_CREATE_ACTION_KEYS } from '../chat/pending-operation-item-summary'
+import { HABIT_CREATE_ACTION_KEYS, PREVIEW_ACTION_KEYS } from '../chat/pending-operation-item-summary'
 import { pendingOperationSubRows } from '../chat/pending-operation-sub-habits'
 import { pendingOperationExecutionPatch } from '../chat/pending-operation-message-state'
 import { agentExecuteOperationResponseSchema, agentOperationResultSchema, pendingAgentOperationSchema } from '../types/ai'
@@ -1258,6 +1258,24 @@ describe.each([{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR
     expect(record.frame?.items.map((item) => item.irreversible)).toEqual([false, false])
     expect(record.confirm).toMatchObject({ open: false, destructive: false })
     expect(localized.approve(2)).toBe(messages.chat.operation.approve)
+  })
+
+  it('gives the approve button a spoken name that starts with its visible word, for every action and change', () => {
+    const rename = (oldValue: string | null) => makePendingAgentOperation({ capabilityId: 'habits.write', actionKey: 'updateHabit', changeTargetCount: 1, changes: [],
+      items: [{ itemId: '0', entityId: 'walk', entityName: 'Habit 1', stateFingerprint: 'a',
+        fields: [{ entityId: 'walk', entityName: 'Habit 1', field: 'title', oldValue, newValue: 'Evening walk', valueType: 'string' }] }] })
+    const operations = [rename('Habit 1'), rename(null), makeBulkUpdateHabitsPreview(), makeCreateHabitsPreview(2), makeDeleteHabitsPreview(3), makeMixedHabitsPreview(),
+      ...PREVIEW_ACTION_KEYS.map((actionKey) => ({ ...makeCreateHabitsPreview(1), actionKey }))]
+    for (const operation of operations) {
+      const localized = buildPendingOperationCardLabels(operation, (key, values) => translateMessages(messages, key, values), (time) => time, locale)
+      const { record, render } = createRenderers()
+      renderPendingOperationCard({ card: createCard(), labels: localized, render, onVerifyStepUp: vi.fn(), pendingOperation: operation })
+      const approve = record.buttons.find((button) => button.variant === 'primary')!
+      const spoken = approve.accessibleName ?? approve.label
+      expect.soft(spoken.toLocaleLowerCase(locale).startsWith(approve.label.toLocaleLowerCase(locale)), `${operation.actionKey}: "${spoken}" for "${approve.label}"`).toBe(true)
+    }
+    const renamed = buildPendingOperationCardLabels(rename('Habit 1'), (key, values) => translateMessages(messages, key, values), (time) => time, locale)
+    expect(renamed.approveName?.(1)).toBe(messages.chat.operation.approve)
   })
 })
 

@@ -1,0 +1,64 @@
+# A person asks Orbit for a new title, and VoiceOver and Voice Control name the Approve button of the card with the word on the screen.
+# Maestro reads the accessibility label of the button on both phones, which VoiceOver and TalkBack speak.
+# https://github.com/orbit-habits/orbit-tickets/issues/3210
+appId: org.useorbit.app
+tags:
+  - regression-android
+  - regression-ios
+---
+- runScript:
+    file: parts/seed-habits.js
+    env:
+      COUNT: 1
+- runFlow: parts/sign-in.yaml
+- assertVisible: "Habit 1"
+- tapOn: "Talk to Orbit|Falar com o Orbit"
+- extendedWaitUntil:
+    visible: "What would you like to do.|O que você quer fazer."
+    timeout: 60000
+- tapOn: "What would you like to do.|O que você quer fazer."
+# Only Android reads the focus of a field to Maestro; iOS exposes the keyboard view.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          text: "What would you like to do.|O que você quer fazer."
+          focused: true
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible:
+          id: "inputView"
+- inputText: Rename Habit 1 to Morning walk
+- tapOn: "Send|Enviar"
+- extendedWaitUntil:
+    visible:
+      id: "pending-band"
+    timeout: 120000
+- waitForAnimationToEnd
+# Dragging the conversation closes the keyboard, so the whole row of answers shows.
+- swipe:
+    start: 50%, 35%
+    end: 50%, 20%
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element: "Edit|Editar"
+    direction: DOWN
+# Each answer of the card carries its visible word as its name.
+- assertVisible:
+    text: "Approve|Aprovar"
+    id: "button-primary-sm"
+- assertVisible: "Reject|Rejeitar"
+- assertVisible: "Edit|Editar"
+- assertNotVisible:
+    text: "Update habit|Atualizar hábito"
+    id: "button-primary-sm"
+- tapOn:
+    text: "Approve|Aprovar"
+    id: "button-primary-sm"
+- extendedWaitUntil:
+    visible: "Done|Concluído|Feito"
+    timeout: 60000
+- assertVisible: ".*Morning walk.*"
