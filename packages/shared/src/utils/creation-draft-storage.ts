@@ -4,11 +4,11 @@ import { goalCreationDraftStorageKey, habitCreationDraftStorageKey, type Creatio
 import { isGoalDeadlinePast } from './goal-form'
 import type { HabitFlowAnswers } from './habit-flow'
 import { normalizeHabitFormData, type HabitPhraseFormOwnership } from './habit-form-helpers'
+import { readDraftEnvelope, serializeCreationDraft } from './draft-envelope'
 import { isRecord } from './is-record'
 
-export const CREATION_DRAFT_TTL_MS = 24 * 60 * 60 * 1000
+export { CREATION_DRAFT_TTL_MS, serializeCreationDraft } from './draft-envelope'
 
-const DRAFT_STORAGE_VERSION = 1
 const DEFAULT_REMINDER_SNAPSHOT = '[0,15]'
 
 export interface HabitCreationDraft {
@@ -64,12 +64,6 @@ export function buildHabitCreationDraft(source: HabitCreationDraftSource): Habit
   }
 }
 
-interface StoredDraftEnvelope<Draft> {
-  version: number
-  updatedAt: number
-  draft: Draft
-}
-
 export type ParsedCreationDraft<Draft> =
   | { status: 'valid'; draft: Draft }
   | { status: 'empty' }
@@ -106,32 +100,6 @@ export function hasGoalCreationDraftContent(draft: GoalCreationDraft): boolean {
     draft.deadline.length > 0 ||
     draft.habitIds.length > 0
   )
-}
-
-export function serializeCreationDraft<Draft>(draft: Draft, now = Date.now()): string {
-  const envelope: StoredDraftEnvelope<Draft> = {
-    version: DRAFT_STORAGE_VERSION,
-    updatedAt: now,
-    draft,
-  }
-  return JSON.stringify(envelope)
-}
-
-function readEnvelope(raw: string | null, now: number): { status: 'ok'; draft: Record<string, unknown> } | { status: 'empty' | 'expired' | 'invalid' } {
-  if (raw === null) return { status: 'empty' }
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(raw)
-  } catch {
-    return { status: 'invalid' }
-  }
-  if (!isRecord(parsed) || parsed.version !== DRAFT_STORAGE_VERSION || typeof parsed.updatedAt !== 'number' || !Number.isFinite(parsed.updatedAt) || !isRecord(parsed.draft)) {
-    return { status: 'invalid' }
-  }
-  if (now - parsed.updatedAt >= CREATION_DRAFT_TTL_MS) {
-    return { status: 'expired' }
-  }
-  return { status: 'ok', draft: parsed.draft }
 }
 
 function readStringArray(value: unknown): string[] {
@@ -198,7 +166,7 @@ export function parseHabitCreationDraft(
   raw: string | null,
   options: { today: string; now?: number },
 ): ParsedCreationDraft<HabitCreationDraft> {
-  const envelope = readEnvelope(raw, options.now ?? Date.now())
+  const envelope = readDraftEnvelope(raw, options.now ?? Date.now())
   if (envelope.status !== 'ok') return { status: envelope.status }
 
   const record = envelope.draft
@@ -231,7 +199,7 @@ export function parseGoalCreationDraft(
   raw: string | null,
   options: { today: string; now?: number },
 ): ParsedCreationDraft<GoalCreationDraft> {
-  const envelope = readEnvelope(raw, options.now ?? Date.now())
+  const envelope = readDraftEnvelope(raw, options.now ?? Date.now())
   if (envelope.status !== 'ok') return { status: envelope.status }
 
   const record = envelope.draft

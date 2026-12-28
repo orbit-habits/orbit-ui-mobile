@@ -140,7 +140,7 @@ interface AuthState {
   recoverSessionRefreshFailure: () => Promise<void>
   checkSession: () => Promise<void>
   startExpiryMonitor: () => () => void
-  logout: () => Promise<void>
+  logout: (options?: { returnUrl?: string }) => Promise<void>
 }
 
 type SessionSnapshot =
@@ -149,10 +149,10 @@ type SessionSnapshot =
   | { kind: 'rejected' }
   | { kind: 'retryable' }
 
-async function readCurrentSession(): Promise<SessionSnapshot> {
+async function readCurrentSession(askApi = false): Promise<SessionSnapshot> {
   let response: Response
   try {
-    response = await fetchWithUpgradeGuidance('/api/auth/session')
+    response = await fetchWithUpgradeGuidance(askApi ? '/api/auth/session/refresh' : '/api/auth/session')
   } catch {
     return { kind: 'retryable' }
   }
@@ -200,6 +200,11 @@ function adoptActiveSession(session: Extract<SessionSnapshot, { kind: 'active' }
   }
 }
 
+/** The sign-in page after an ended session: it says why, and the sign-in opens the same page again. */
+export function buildSignedOutLoginHref(returnUrl: string): string {
+  return `/login?${new URLSearchParams({ returnUrl, signedOut: '1' }).toString()}`
+}
+
 export const useAuthStore = create<AuthState>((set, get) => ({
   isAuthenticated: false,
   sessionInactive: false,
@@ -240,7 +245,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   confirmSessionRefreshFailure: () => queueSessionRevalidation(async (requestVersion) => {
     if (sessionReadVersion !== requestVersion) return
     if (get().sessionRefreshFailed) return
-    const session = await readCurrentSession()
+    // WHY: the API refused a save, so the local expiry of the token says nothing; only a renewal tells an ended session from an active one: https://github.com/orbit-habits/orbit-tickets/issues/3162
+    const session = await readCurrentSession(true)
     if (sessionReadVersion !== requestVersion) return
     if (session.kind === 'active') {
       set(adoptActiveSession(session, () => get().user))
@@ -327,7 +333,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
-  logout: async () => {
+  logout: async (options) => {
     const logoutEpoch = getSessionEpoch()
     const logoutAccountId = getHeldAccountId()
     const explicitSignOut = !get().sessionRefreshFailed
@@ -361,7 +367,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (teardownEpoch === null || teardownEpoch !== getSessionEpoch()) return
 
     if (loginsWaitingForLogout === 0 && 'location' in globalThis) {
-      globalThis.location.href = '/login'
+      globalThis.location.href = options?.returnUrl ? buildSignedOutLoginHref(options.returnUrl) : '/login'
     }
   },
 }))

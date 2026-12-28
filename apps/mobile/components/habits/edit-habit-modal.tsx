@@ -1,4 +1,8 @@
 import { useAiAllowanceCopy } from '@/hooks/use-ai-allowance-copy'
+import { useAccountId } from '@/lib/account-scope'
+import { useEditDraft } from '@/lib/edit-draft'
+import { DraftBackLine } from '@/components/ui/draft-back-line'
+import type { HabitFormData } from '@orbit/shared/validation'
 import { useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { isQueuedResult } from '@/lib/queued-api-mutation'
 import { useWatch } from 'react-hook-form'
@@ -30,6 +34,7 @@ import {
   coalesceFormText, createHabitFormSuggestionRevision, extractBackendErrorCode, extractBackendStatus,
   getFriendlyErrorMessage, getHabitDisplayStartDate, describeEditDetailsError, resolveEditDetails, createHabitSetupApplication,
   type HabitFlowStepKey, type HabitPhraseFormOwnership,
+  buildHabitEditDraftValues, buildStoredHabitEditValues, restoreHabitEditDraft, type HabitEditDraftValues,
 } from '@orbit/shared/utils'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import { MAX_GOALS_PER_HABIT } from '@orbit/shared/validation'
@@ -85,9 +90,11 @@ function visibleEmojiFailure(
 
 export function EditHabitModal(props: Readonly<EditHabitModalProps>) {
   const generation = useAccountGeneration()
+  const [discardRound, setDiscardRound] = useState(0)
   if (!props.open) return null
-  return <EditHabitDraft key={`${generation}:${props.habit?.id}`} {...props} />
+  return <EditHabitDraft key={`${generation}:${props.habit?.id}:${discardRound}`} {...props} onDraftDiscarded={() => setDiscardRound((round) => round + 1)} />
 }
+
 
 function EditHabitDraft({
   open,
@@ -98,7 +105,8 @@ function EditHabitDraft({
   relationshipFieldsLoaded = true,
   parentIsGeneral = null,
   startStep,
-}: Readonly<EditHabitModalProps>) {
+  onDraftDiscarded,
+}: Readonly<EditHabitModalProps & { onDraftDiscarded: () => void }>) {
   const { t, i18n } = useTranslation()
   const allowanceText = useAiAllowanceCopy()
   const translate = allowanceText
@@ -174,9 +182,28 @@ function EditHabitDraft({
   const { closeSheet } = useSheetHost()
   const pendingNavigation = useRef<(() => void) | null>(null)
   const stepBack = useRef<(() => void) | null>(null)
+  const accountId = useAccountId()
+  const [storedForm, setStoredForm] = useState<HabitFormData | null>(null)
+  const storedReady = Boolean(habitDetail) && relationshipFieldsLoaded && !initialSuggestion
+  const draft = useEditDraft<HabitEditDraftValues>({
+    accountId,
+    flow: 'habit-edit',
+    entityId: sessionHabitId,
+    stored: storedReady ? buildStoredHabitEditValues(storedForm, { slipAlertEnabled: formHelpers.form.formState.defaultValues?.slipAlertEnabled, tagIdsJson: initialTagIds, goalIdsJson: initialGoalIds, reminderTimesJson: initialReminderTimes }) : null,
+    current: buildHabitEditDraftValues(formHelpers.form.watch() as HabitFormData, { tagIds: tags.selectedTagIds, goalIds: selectedGoalIds, reminderTimes, pendingChecklistItem, newTagName: tags.newTagName }),
+    restore: (fields) => restoreHabitEditDraft(fields, {
+      setFormValue: (name, value) => formHelpers.form.setValue(name, value as never, { shouldDirty: true }),
+      touched: relationshipFieldsTouchedRef.current,
+      replaceTags: tags.replaceSelectedTags,
+      setGoalIds: setSelectedGoalIds,
+      setReminderTimes,
+      setPendingChecklistItem,
+      setNewTagName: tags.setNewTagName,
+    }),
+  })
   const dismissGuard = useDismissGuard({
     isDirty: fieldsDirty || parent.dirty || uncertain,
-    onDismiss: () => closeSheet(() => { onClose(); pendingNavigation.current?.() }),
+    onDismiss: () => { draft.forget(); closeSheet(() => { onClose(); pendingNavigation.current?.() }) },
   })
   const router = useRouter()
   const navigateToUpgrade = useCallback(() => {
@@ -226,7 +253,7 @@ function EditHabitDraft({
     onHabitChanged: () => { setPendingChecklistItem(''); setEmojiFailure(null); formHelpers.clearBackendErrors() },
     resetModeDrafts: formHelpers.resetModeDrafts, resetForm: (values) => form.reset(values),
     resetSlipAlertField: (defaultValue) => form.resetField('slipAlertEnabled', { defaultValue }),
-    applyMode: (mode) => applyHabitFormMode(mode, formHelpers),
+    applyMode: (mode) => { applyHabitFormMode(mode, formHelpers); setStoredForm(formHelpers.form.getValues() as HabitFormData) },
     setOriginalEndDate, setReminderTimes, setSelectedGoalIds, setInitialTagIds, setInitialGoalIds, setInitialReminderTimes,
     triggerValidation: () => form.trigger(undefined, { shouldFocus: true }), openInvalidText: formHelpers.openInvalidText,
     validateAll: formHelpers.validateAll, getRawValues: () => form.getValues(), prepareParent: parent.prepare, setSaveError,
@@ -255,6 +282,7 @@ function EditHabitDraft({
     try {
       const outcome = await updateHabit.mutateAsync({ habitId: habit.id, data: request })
       if (!isCurrent()) return 'stay'
+      draft.forget()
       setUncertain(false)
       const leave = () => { releaseSubmission(); onClose() }
       if (isQueuedResult(outcome)) {
@@ -395,6 +423,7 @@ function EditHabitDraft({
             <HabitFormInteractionProvider disabled={saving}>
               <GuidedHabitFlow mode="edit" startStep={startStep} formHelpers={formHelpers} fields={{ ...fieldProps, parentValue: parent.selected ? parent.value : undefined, linkedGoals: habitDetail?.linkedGoals ?? habit.linkedGoals }} lockedGeneral={parent.lockedGeneral} fromConversation={Boolean(initialSuggestion)}
                 pending={saving} detailsLoading={details.loading} detailsError={detailsFailure} saveError={saveError} createLabel={t('common.save')}
+                notice={draft.restored ? <DraftBackLine onDiscard={() => { draft.discard(); onDraftDiscarded() }} /> : undefined}
                 onSubmit={handleSubmit} onClose={requestDismiss} stepBack={stepBack} />
             </HabitFormInteractionProvider>
             {discardDialog}

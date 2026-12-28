@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import type { MenuItem } from '@orbit/shared/contracts/overlay'
 import { afterToastNavigation } from '@orbit/shared/hooks'
@@ -32,6 +32,8 @@ import { useUndoToast } from '@/hooks/use-undo-toast'
 import { useToday } from '@/app/(app)/today-provider'
 import { useChatStore } from '@/stores/chat-store'
 import { useUIStore } from '@/stores/ui-store'
+import { useHeldAccountId } from '@/stores/auth-store'
+import { takeDraftResume } from '@/lib/draft-resume'
 import { RetryWay } from '@/components/kit/ways'
 import { GuidedGoalEditFlow } from './guided/guided-goal-edit-flow'
 import { GoalProgressSentence } from './goal-progress-sentence'
@@ -146,6 +148,13 @@ export function GoalPage({ goalId, onBack }: Readonly<{ goalId: string; onBack: 
   const metrics = detail.data?.metrics
   const [mode, setMode] = useAccountScopedState<'page' | 'add' | 'edit'>('page')
   const [deleting, setDeleting] = useAccountScopedState(false)
+  const heldAccountId = useHeldAccountId()
+  const hasGoal = goal !== null
+  useEffect(() => {
+    if (!hasGoal) return
+    if (takeDraftResume('goal-edit', goalId, heldAccountId)) setMode('edit')
+    else if (takeDraftResume('goal-progress', goalId, heldAccountId)) setMode('add')
+  }, [goalId, hasGoal, heldAccountId, setMode])
   const [later, setLater] = useState(false)
   const actions = useGoalStatusActions({ goalId, goalName: goal?.title, goalCount: goal?.targetValue, goalUnit: goal?.unit, refetchDetail: detail.refetch, onStatusSaved: (status) => showSuccess(t(status === 'Active' ? 'result.goal.reactivated' : 'result.goal.abandoned', { title: goal?.title ?? '' })) })
   const taps = useGoalProgressTaps(goalId, goal, detail.refetch)

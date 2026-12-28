@@ -9,7 +9,9 @@ import { FreshStartModal } from './fresh-start-modal'
 import { ExportDone } from './export-done'
 import { useDataExport } from './use-data-export'
 
-import { useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { takeDraftResume } from '@/lib/draft-resume'
+import { useHeldAccountId } from '@/stores/auth-store'
 import { Pencil } from '@/components/ui/icons'
 import { SettingsGroup } from '@/components/ui/settings-group'
 import type { Profile } from '@orbit/shared/types/profile'
@@ -31,6 +33,10 @@ export function ProfileAccountContent({ profile }: Readonly<ProfileContentProps>
     clearExportDone,
   } = useDataExport()
   const [showEditName, setShowEditName] = useAccountScopedState(false)
+  const heldAccountId = useHeldAccountId()
+  useEffect(() => {
+    if (takeDraftResume('profile-name', heldAccountId, heldAccountId)) setShowEditName(true)
+  }, [heldAccountId, setShowEditName])
   const [showFreshStart, setShowFreshStart] = useAccountScopedState(false)
   const [showDeleteAccount, setShowDeleteAccount] = useAccountScopedState(false)
   const optedOut = useSyncExternalStore(subscribeAnalyticsOptOut, getAnalyticsOptOut, getServerAnalyticsOptOut)

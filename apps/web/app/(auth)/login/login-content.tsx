@@ -65,7 +65,7 @@ export function EmailScreen({ flow, callback, onDismissCallback, turnstileWidget
     if (flow.email.trim()) void flow.sendCode()
     else flow.refuseEmptyEmail()
   }
-  const line = flow.fromOnboarding ? t('auth.line.plan', { count: flow.pendingHabitCount }) : flow.referralCode ? t('referral.loginBanner') : null
+  const line = flow.signedOut ? t('auth.sessionSignedOut') : flow.fromOnboarding ? t('auth.line.plan', { count: flow.pendingHabitCount }) : flow.referralCode ? t('referral.loginBanner') : null
   const form = (
     <form id="login-email-form" noValidate className={wide ? 'flex flex-col gap-3' : 'k-body flex flex-col gap-3'} onSubmit={(event) => { event.preventDefault(); submit() }}>
       <Input label={t('auth.email')} hideLabel value={flow.email} onChange={(email) => { onDismissCallback(); flow.setEmail(email) }} kind="email" name="email"

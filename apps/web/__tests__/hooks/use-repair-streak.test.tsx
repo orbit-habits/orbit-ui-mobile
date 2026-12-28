@@ -74,7 +74,7 @@ describe('useRepairStreak', () => {
       isAuthenticated: false,
       sessionRefreshFailed: true,
     }))
-    expect(mockFetch).toHaveBeenCalledWith('/api/auth/session', { headers: expect.any(Headers) })
+    expect(mockFetch).toHaveBeenCalledWith('/api/auth/session/refresh', { headers: expect.any(Headers) })
   })
 
   it('clears a stale refresh failure and caches the streak when the repair succeeds', async () => {

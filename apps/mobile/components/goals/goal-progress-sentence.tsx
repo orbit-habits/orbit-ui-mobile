@@ -1,6 +1,9 @@
+import { DraftBackLine } from '@/components/ui/draft-back-line'
+import { useAccountId } from '@/lib/account-scope'
+import { useEditDraft } from '@/lib/edit-draft'
 import { useTranslation } from 'react-i18next'
 import type { Goal } from '@orbit/shared/types/goal'
-import { getFriendlyErrorMessage, goalAmountFromStepper, goalNumber, readTypedNumber } from '@orbit/shared/utils'
+import { getFriendlyErrorMessage, goalAmountFromStepper, goalAmountText, goalNumber, readTypedNumber } from '@orbit/shared/utils'
 import { NumberStepper } from '@/components/kit/number-stepper'
 import { Desk } from '@/components/kit/desk'
 import { SentenceScreen } from '@/components/kit/screens'
@@ -21,10 +24,15 @@ export function GoalProgressSentence({ goal, refetch, onClose }: Readonly<{ goal
   const locale = i18n.language
   const update = useUpdateGoalProgress()
   const entry = useGoalProgressEntry(goal.currentValue, goal.targetValue, (request) => update.mutateAsync({ goalId: goal.id, data: request, goalName: goal.title, goalCount: goal.targetValue, goalUnit: goal.unit }), refetch, locale)
+  const stored = { value: goalAmountText(goal.currentValue, locale), note: '' }
+  const kept = useEditDraft({ accountId: useAccountId(), flow: 'goal-progress', entityId: goal.id, stored, current: { value: entry.value, note: entry.note }, restore: (fields) => {
+    if (fields.value !== undefined) entry.setValue(fields.value)
+    if (fields.note !== undefined) entry.setNote(fields.note)
+  } })
   const error = entry.failure ? getFriendlyErrorMessage(entry.failure, t, 'goals.errors.progress', 'goalProgress') : ''
-  const discard = useDismissGuard({ isDirty: entry.isDirty, onDismiss: onClose })
+  const discard = useDismissGuard({ isDirty: entry.isDirty, onDismiss: () => { kept.forget(); onClose() } })
   const requestClose = () => { if (!entry.busy) discard.requestDismiss() }
-  const save = async () => { if (!entry.busy && await entry.submit()) onClose() }
+  const save = async () => { if (!entry.busy && await entry.submit()) { kept.forget(); onClose() } }
   return (
     <FlowScreen label={t('goals.updateProgress')} onDismiss={requestClose}>
     <SentenceScreen
@@ -33,6 +41,7 @@ export function GoalProgressSentence({ goal, refetch, onClose }: Readonly<{ goal
       sentence={<Sentence>{t('goalSentence.done')} <SentenceWord active label={t('goals.form.progressQuestion')} onPress={() => undefined}>{entry.value || '0'}</SentenceWord> {t('goalSentence.of', { target: goalNumber(goal.targetValue, locale), unit: goal.unit })}</Sentence>}
       desk={(
         <Desk ways={<PillButton loading={entry.busy} onPress={() => void save()}>{t('common.save')}</PillButton>}>
+          {kept.restored ? <DraftBackLine onDiscard={() => { kept.discard(); entry.setValue(stored.value); entry.setNote('') }} /> : null}
           <NumberStepper value={readTypedNumber(entry.value, locale) ?? 0} min={0} unit={t('goalSentence.ofTarget', { target: goalNumber(goal.targetValue, locale) })} lessLabel={t('goals.form.targetLess')} moreLabel={t('goals.form.targetMore')} onChange={(next) => entry.setValue(goalAmountFromStepper(next, locale))} typing={{ text: entry.value, label: t('goals.form.progressQuestion'), onText: entry.setValue, onSubmit: () => void save() }} />
           {entry.errorKey ? <ErrorText>{t(entry.errorKey)}</ErrorText> : null}
           {entry.exceedsTarget ? <Caption>{t('goals.form.progressExceedsTarget')}</Caption> : null}

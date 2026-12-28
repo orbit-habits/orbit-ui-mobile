@@ -1,3 +1,6 @@
+import { DraftBackLine } from '@/components/ui/draft-back-line'
+import { useAccountId } from '@/lib/account-scope'
+import { useEditDraft } from '@/lib/edit-draft'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { buildGoalUpdateRequest, createGoalEditDraft, getGoalEditError, isGoalEditDirty, type GoalEditSource } from '@orbit/shared/hooks'
@@ -28,10 +31,12 @@ function GoalEditRun({ goal, onClose, onSaved, dismissRef }: Readonly<GuidedGoal
   const flow = useGuidedGoalFlow({ mode: 'edit', fromHabit: false })
   const [formError, setFormError] = useState('')
   const [draft, setDraft] = useState(() => createGoalEditDraft(goal, locale))
+  const stored = createGoalEditDraft(goal, locale)
+  const kept = useEditDraft({ accountId: useAccountId(), flow: 'goal-edit', entityId: goal.id, stored, current: draft, restore: (fields) => setDraft((current) => ({ ...current, ...fields })) })
   const hints = useStepHints(draft, flow, 'edit')
   const backendErrors = useBackendFieldErrors({ description: draft.description, targetValue: draft.targetValue, unit: draft.unit }, { description: 'Title', targetValue: 'TargetValue', unit: 'Unit' })
   const port = createGoalEditPort(goal, draft, (change) => { hints.clear(); setDraft((current) => ({ ...current, ...change })) })
-  const discard = useDismissGuard({ isDirty: isGoalEditDirty(draft, goal, locale), onDismiss: onClose })
+  const discard = useDismissGuard({ isDirty: isGoalEditDirty(draft, goal, locale), onDismiss: () => { kept.forget(); onClose() } })
   const save = () => submission.run(async (startRequest) => {
     const error = getGoalEditError(draft, locale)
     const request = buildGoalUpdateRequest(draft, locale)
@@ -40,6 +45,7 @@ function GoalEditRun({ goal, onClose, onSaved, dismissRef }: Readonly<GuidedGoal
     startRequest()
     try {
       await updateGoal.mutateAsync({ goalId: goal.id, data: request })
+      kept.forget()
       captureGuidedFlowCompleted('goal_edit', flow.steps.length, false)
       onSaved({ goalId: goal.id, title: request.title, deadline: draft.deadline })
       return 'leave'
@@ -53,7 +59,7 @@ function GoalEditRun({ goal, onClose, onSaved, dismissRef }: Readonly<GuidedGoal
   useEffect(() => { dismissRef.current = dismiss })
   return (
     <>
-      <GoalSentence mode="edit" draft={port} flow={flow} hint={hints.hint} submit={hints.submit} requestClose={requestClose} save={{ label: t('common.save'), onPress: () => void save(), loading: submission.waiting, error: formError || Object.values(backendErrors.fieldErrors)[0] }} />
+      <GoalSentence mode="edit" draft={port} flow={flow} hint={hints.hint} submit={hints.submit} requestClose={requestClose} notice={kept.restored ? <DraftBackLine onDiscard={() => { kept.discard(); setDraft(stored) }} /> : null} save={{ label: t('common.save'), onPress: () => void save(), loading: submission.waiting, error: formError || Object.values(backendErrors.fieldErrors)[0] }} />
       <DiscardChangesSheet open={discard.showDiscardDialog} onKeepEditing={discard.cancelDismiss} onDiscard={discard.confirmDismiss} />
     </>
   )

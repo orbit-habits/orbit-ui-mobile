@@ -1,6 +1,6 @@
 'use client'
 
-import { createApiClientError } from '@orbit/shared/utils/error-utils'
+import { createApiClientError, extractBackendStatus } from '@orbit/shared/utils/error-utils'
 import { unstable_isUnrecognizedActionError } from 'next/navigation'
 import { useAppToastStore } from '@/stores/app-toast-store'
 import { reportsAccountChanged, type ServerActionResult } from '@/app/actions/action-result'
@@ -45,6 +45,11 @@ export function accountIntentWithOrigin(accountId: string | null): string | null
   if (accountId?.startsWith('{')) return accountId
   const eventOrigin = getAccountEventOrigin()
   return eventOrigin ? JSON.stringify({ accountId, eventOrigin }) : accountId
+}
+
+/** A save that the server refused because the session ended. The sign-in notice of the app layout then owns the screen. */
+export function isSignedOutFailure(error: unknown): boolean {
+  return extractBackendStatus(error) === 401 && useAuthStore.getState().sessionRefreshFailed
 }
 
 export async function applyServerActionFailure<T>(result: ServerActionResult<T>): Promise<void> {

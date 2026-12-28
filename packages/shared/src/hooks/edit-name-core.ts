@@ -24,12 +24,16 @@ export function createUseEditNameController({
     patchProfile,
     onClose,
     t,
+    onForget,
+    isSignedOutFailure,
   }: {
     open: boolean
     profile: Profile | undefined
     patchProfile: (patch: Partial<Profile>) => void
     onClose: () => void
     t: (key: string, values?: Record<string, string | number | Date>) => string
+    onForget?: () => void
+    isSignedOutFailure?: (err: Error) => boolean
   }) {
     const [name, setName] = useEditState(() => profile?.name ?? '')
     const [initialName, setInitialName] = useEditState(() => profile?.name ?? '')
@@ -44,7 +48,7 @@ export function createUseEditNameController({
       }
     }
 
-    const dismiss = useDismissGuard({ isDirty: name !== initialName, onDismiss: onClose })
+    const dismiss = useDismissGuard({ isDirty: name !== initialName, onDismiss: () => { onForget?.(); onClose() } })
 
     function handleNameChange(value: string) {
       setName(value)
@@ -62,6 +66,7 @@ export function createUseEditNameController({
 
     return {
       name,
+      initialName,
       error,
       word: name.trim() || t('profile.editName.title'),
       dismiss,
@@ -77,12 +82,14 @@ export function createUseEditNameController({
           return { previous }
         },
         onSuccess: () => {
+          onForget?.()
           onClose()
         },
         onError: (err: Error, _nextName: string, context: { previous: string | undefined } | undefined) => {
           if (context?.previous !== undefined) {
             patchProfile({ name: context.previous })
           }
+          if (isSignedOutFailure?.(err)) return
           setError(getFriendlyErrorMessage(err, t, 'profile.editName.errorGeneric', 'generic'))
         },
       },

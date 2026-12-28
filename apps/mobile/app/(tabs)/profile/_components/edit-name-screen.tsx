@@ -1,3 +1,6 @@
+import { DraftBackLine } from '@/components/ui/draft-back-line'
+import { useAccountId } from '@/lib/account-scope'
+import { useEditDraft } from '@/lib/edit-draft'
 import { PROFILE_SCENES } from '@orbit/shared/utils/profile-scenes'
 import { createUseEditNameController } from '@orbit/shared/hooks'
 import { Desk } from '@/components/kit/desk'
@@ -8,7 +11,7 @@ import { ErrorText } from '@/components/kit/words'
 import { FlowScreen } from '@/components/ui/flow-screen'
 import { Input } from '@/components/ui/input'
 import { PersonalText } from '@/components/ui/personal-text'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { API } from '@orbit/shared/api'
 import { useDismissGuard } from '@/hooks/use-dismiss-guard'
@@ -31,13 +34,25 @@ interface EditNameScreenProps {
 export function EditNameScreen({ open, onClose }: Readonly<EditNameScreenProps>) {
   const { t } = useTranslation()
   const { profile, patchProfile } = useProfile()
+  const accountId = useAccountId()
+  const forget = useRef(() => {})
   const controller = useEditNameController({
     open,
     profile,
     patchProfile,
     onClose,
     t,
+    onForget: () => forget.current(),
   })
+  const kept = useEditDraft({
+    accountId,
+    flow: 'profile-name',
+    entityId: open ? accountId : null,
+    stored: open && profile ? { name: controller.initialName } : null,
+    current: { name: controller.name },
+    restore: (fields) => { if (fields.name !== undefined) controller.handleNameChange(fields.name) },
+  })
+  useEffect(() => { forget.current = kept.forget })
 
   // react-doctor-disable-next-line query-mutation-missing-invalidation -- Deliberate optimistic update: patchProfile() in onMutate writes the exact submitted name to the profile cache and rolls back on error; the server stores it verbatim, so no post-success refetch is needed. https://github.com/orbit-habits/orbit-ui-mobile/issues/243
   const mutation = useAccountScopedMutation<unknown, Error, string, { previous: string | undefined }>({
@@ -73,6 +88,7 @@ export function EditNameScreen({ open, onClose }: Readonly<EditNameScreenProps>)
                 </>
               )}
             >
+              {kept.restored ? <DraftBackLine onDiscard={() => { kept.discard(); controller.handleNameChange(controller.initialName) }} /> : null}
               <Input label={t('profile.editName.label')} hideLabel value={controller.name} onChange={controller.handleNameChange} autoComplete="name" autoFocus onSubmit={handleSave} />
               {profile?.email ? <PersonalText expanded selectable size="sm" weight={500} tone="fg2">{profile.email}</PersonalText> : null}
               {controller.error ? <ErrorText>{controller.error}</ErrorText> : null}

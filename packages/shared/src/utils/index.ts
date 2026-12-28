@@ -966,4 +966,6 @@ export { GOAL_HISTORY_PREVIEW, goalAmounts, goalClimb, goalDeadlineWords, goalFi
 export { buildHabitDetailMenuItems, type HabitDetailMenuInput } from './habit-detail-menu'
 export * from './creation-draft-storage'
 export * from './creation-draft-keys'
+export * from './edit-draft-storage'
+export * from './habit-edit-draft'
 export type { GuidedHabitFlowInitialDraftState } from './habit-form-helpers'

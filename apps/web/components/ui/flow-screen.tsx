@@ -1,5 +1,6 @@
 'use client'
 
+import { useSessionNoticeHost } from '@/components/ui/session-notice-host'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Dialog } from '@base-ui/react/dialog'
 import { motionPresets } from '@orbit/shared/theme'
@@ -77,6 +78,7 @@ function FlowScreenOverlay({ label, onDismiss, initialFocus, children }: Readonl
     return opener?.isConnected ? opener : true
   }
   useKeyboardViewportOn(popup)
+  useSessionNoticeHost(popup)
   useLayoutEffect(() => {
     useUIStore.getState().registerOpenOverlay(overlayId)
     return () => useUIStore.getState().unregisterOpenOverlay(overlayId)

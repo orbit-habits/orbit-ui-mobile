@@ -1,5 +1,6 @@
 'use client'
 
+import { isSignedOutFailure } from '@/lib/client-action'
 import { useAiAllowanceCopy } from '@/hooks/use-ai-allowance-copy'
 import { captureGuidedFlowCompleted } from '@/lib/posthog'
 import { GuidedHabitFlow, type GuidedHabitCompletion, type GuidedHabitFields } from '@/components/habits/guided/guided-habit-flow'
@@ -452,7 +453,7 @@ export function CreateHabitModal({
         })
         return 'leave'
       } catch (error: unknown) {
-        if (getAccountGeneration() === submittingAccount) reportCreateFailure(error)
+        if (getAccountGeneration() === submittingAccount && !isSignedOutFailure(error)) reportCreateFailure(error)
         return 'stay'
       }
     },
