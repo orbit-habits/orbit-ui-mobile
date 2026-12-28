@@ -17,6 +17,20 @@ tags:
     visible: "What would you like to do.|O que você quer fazer."
     timeout: 60000
 - tapOn: "What would you like to do.|O que você quer fazer."
+# Only Android reads the focus of a field to Maestro; iOS exposes the keyboard view.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          text: "What would you like to do.|O que você quer fazer."
+          focused: true
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible:
+          id: "inputView"
 - inputText: Rename Habit 1 to Morning walk
 - tapOn: "Send|Enviar"
 - extendedWaitUntil:
