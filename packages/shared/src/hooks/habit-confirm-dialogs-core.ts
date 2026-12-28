@@ -50,8 +50,9 @@ function parentPromptCopy(t: HabitListConfirmDialogsProps['t'], prompt: ParentPr
   const ask = parentPromptMessage(t, mode, prompt?.habit.isBadHabit === true, prompt?.habit.title ?? '')
   const answer = skip ? t('habits.autoSkipParentConfirm') : slip ? t('habits.autoSlipParentConfirm') : t('habits.autoLogParentConfirm')
   const title = skip ? t('habits.autoSkipParentTitle') : slip ? t('habits.autoSlipParentTitle') : t('habits.autoLogParentTitle')
-  if (severalAncestors) return { question: true, severalAncestors, title, message: '', confirmLabel: t('chat.pendingOp.action.applyChanges') }
-  return { question: false, severalAncestors, title, message: ask, confirmLabel: answer }
+  const scene = HABIT_SHEET_SCENES[skip ? 'skip' : slip ? 'slip' : 'allDone']
+  if (severalAncestors) return { question: true, scene, severalAncestors, title, message: '', confirmLabel: t('chat.pendingOp.action.applyChanges') }
+  return { question: false, scene, severalAncestors, title, message: ask, confirmLabel: answer }
 }
 
 export function deleteHabitConfirmMessage(
@@ -88,7 +89,7 @@ export function createUseParentPromptSheet(useState: StateHook) {
       sheetKey: sheetPrompt?.habit.id ?? 'parent-prompt',
       showAncestors: Boolean(sheetPrompt && copy.severalAncestors),
       sheetProps: {
-        scene: HABIT_SHEET_SCENES.allDone,
+        scene: copy.scene,
         open,
         quickOptions: copy.question,
         title: copy.title,

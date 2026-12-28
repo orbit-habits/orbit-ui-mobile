@@ -24,6 +24,10 @@ const FAST = 30;
 /** How long the quick rate stays after the last quick step, in seconds, so a move that slows down for one picture keeps its rate. */
 const FAST_AFTER = 0.1;
 const CHEER = 1.5;
+/** The ring of a sad Orbit hangs to the other side, in radians. */
+const DROOP = -0.5;
+/** The seconds of a sad moment: Orbit sinks, looks down and comes back. */
+const SIGH = 2.6;
 const POINTER = 2200;
 const straight = new Vector3();
 const seen = new Vector3();
@@ -156,6 +160,13 @@ export class Stage {
   /** A person did something good: Orbit jumps, turns its ring and smiles. */
   cheer() {
     this.glad = this.t;
+    this.sorry = undefined;
+  }
+
+  /** A person logged a slip: Orbit sinks and its eyes and its ring go down for a moment. */
+  sigh() {
+    this.sorry = this.t;
+    this.glad = undefined;
   }
 
   /** The pointer, in points from the top left of the screen. `null` when it leaves. */
@@ -194,7 +205,8 @@ export class Stage {
    */
   get quick() {
     const glad = this.t - (this.glad ?? -Infinity);
-    return this.t < (this.hot ?? 0) || this.near || (glad >= 0 && glad < CHEER) || this.t < this.racing;
+    const sorry = this.t - (this.sorry ?? -Infinity);
+    return this.t < (this.hot ?? 0) || this.near || (glad >= 0 && glad < CHEER) || (sorry >= 0 && sorry < SIGH) || this.t < this.racing;
   }
 
   /** Keeps the quick rate while a part of the scene, or the ring of Orbit, goes faster than FAST. */
@@ -432,7 +444,7 @@ export class Stage {
    * A new target never moves the eyes at once: they start slowly, travel and stop slowly, and the body turns after them.
    * `pace` is the speed of that travel: 6.5 needs about 0.7 seconds from side to side.
    */
-  act(o, { at, happy = 0, squash = 1, turn = 0, size: own = 1, seat = false, glance = [0, 0], curious = 0.8, pace = PACE, ...rest }) {
+  act(o, { at, happy = 0, sad = 0, tilt = 0, squash = 1, turn = 0, size: own = 1, seat = false, glance = [0, 0], curious = 0.8, pace = PACE, ...rest }) {
     const p = this.t - (this.glad ?? -9);
     if (p >= 0 && p < 1.5) {
       const up = Math.max(0, Math.sin(Math.PI * span(p, 0.06, 0.48)));
@@ -440,6 +452,14 @@ export class Stage {
       happy = Math.max(happy, ease.inOut(span(p, 0, 0.12)) * (1 - ease.inOut(span(p, 1.2, 1.4))));
       squash *= 1 - 0.2 * Math.exp(-(((p - 0.5) / 0.06) ** 2)) + 0.05 * up;
       turn += ease.inOut(span(p, 0.06, 0.6));
+    }
+    const low = this.t - (this.sorry ?? -9);
+    if (low >= 0 && low < SIGH) sad = Math.max(sad, ease.inOut(span(low, 0, 0.35)) * (1 - ease.inOut(span(low, SIGH - 0.6, SIGH))));
+    if (sad > 0) {
+      happy *= 1 - sad;
+      squash *= 1 - 0.07 * sad;
+      tilt = mix(tilt, DROOP, sad);
+      glance = [glance[0] * (1 - 0.8 * sad), mix(glance[1], -0.6, sad)];
     }
     const size = own * (this.grow?.k ?? 1);
     const [x, y, z = 0] = this.far(at);
@@ -451,7 +471,7 @@ export class Stage {
     const goal = glance.map((v, i) => mix(v, reach[i] / far, k));
     o.eyesAt = this.travel(o.eyesAt, goal, pace);
     o.bodyAt = this.travel(o.bodyAt, goal, pace * 0.62);
-    o.pose({ at: [x, middle, z], size, squash, happy, turn, glance: o.eyesAt.at, look: o.bodyAt.at.map((v) => v * 0.55), moon: 0.3 * Math.sin(this.t * 1.1), ...rest });
+    o.pose({ at: [x, middle, z], size, squash, happy, sad, tilt, turn, glance: o.eyesAt.at, look: o.bodyAt.at.map((v) => v * 0.55), moon: 0.3 * Math.sin(this.t * 1.1), ...rest });
     this.report(this.where.rect);
   }
 

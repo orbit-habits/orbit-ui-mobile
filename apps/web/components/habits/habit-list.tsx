@@ -327,7 +327,7 @@ function createRowActions(latest: RowLatest, { canReorder, canSkip, canReschedul
     onReorder: canReorder ? (direction) => latest().onReorder?.(direction) : undefined,
     onLog: () => latest().context.handleDirectToggle(latest().habit, 'log'),
     onUnlog: () => latest().context.handleDirectToggle(latest().habit, 'unlog'),
-    onSkip: canSkip ? () => latest().context.skipFromRow(latest().habit) : undefined,
+    onSkip: canSkip ? (onStart) => latest().context.skipFromRow(latest().habit, onStart) : undefined,
     onDuplicate: () => latest().context.confirmations.promptDuplicate(latest().habit),
     onEdit: () => openEdit(latest(), isDrillCard, null),
     onMoveParent: () => latest().context.openMoveParentPicker(latest().habit.id),
@@ -399,7 +399,7 @@ function HabitCard({ context, habit, depth, hasChildren, hasSubHabits, options }
         completionReadOnly={completionReadOnly}
         completionStatusUnavailable={completionStatusUnavailable}
         fillsCheckAtPress
-        leavesAtSkip
+        leavesAtSkip={!hasChildren}
         completionReason={completionReasonKey ? t(completionReasonKey) : undefined}
         child={depth > 0}
         depth={depth}

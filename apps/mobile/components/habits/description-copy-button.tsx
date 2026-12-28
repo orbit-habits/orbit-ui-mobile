@@ -57,7 +57,7 @@ function DescriptionCopyAction({ description }: Readonly<{ description: string }
 }
 
 const styles = StyleSheet.create({
-  copyRow: { minWidth: 0, alignItems: 'flex-end', gap: 8 },
+  copyRow: { flexShrink: 1, minWidth: 0, flexDirection: 'row-reverse', flexWrap: 'wrap', alignItems: 'center', columnGap: 12 },
   copyButton: { width: TOUCH_TARGET_MIN, height: TOUCH_TARGET_MIN, borderRadius: 999, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   feedback: { maxWidth: '100%', fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 20 },
   announcement: { position: 'absolute', width: 1, height: 1, overflow: 'hidden', color: 'transparent' },

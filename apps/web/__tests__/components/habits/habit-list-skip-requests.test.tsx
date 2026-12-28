@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import type { QueryClient } from '@tanstack/react-query'
 import { API, habitKeys, skipHabitRequestSchema, type HabitScheduleChild, type HabitScheduleItem } from '@orbit/shared'
@@ -19,6 +19,7 @@ const skipCalls = (id: string) => apiCalls('POST', API.habits.skip(id))
 const parentWrites = (id: string) => [...skipCalls(id), ...apiCalls('POST', API.habits.log(id))]
 const afterFirstFrame = () => act(() => new Promise<void>((resolve) => { requestAnimationFrame(() => setTimeout(resolve, 0)) }))
 const skipRow = async (id: string) => { await clickRowMenuAction(id, 'habits.actions.skip'); await afterFirstFrame() }
+const answerSkip = async (words: string) => { fireEvent.click(await screen.findByText((text) => text.startsWith(words))); await afterFirstFrame() }
 const drillInto = async (client: QueryClient, id: string) => { await clickRowMenuAction(id, 'habits.actions.openSubHabits'); await settle(client) }
 const confirmAllAncestors = async (title: string) => { await findPromptDialog(title); fireEvent.click(screen.getAllByRole('checkbox')[1]!); await confirmSheet(title, 'chat.pendingOp.action.applyChanges') }
 const noDialog = (name: string) => expect(queryPromptDialog(name)).toBeNull()
@@ -60,9 +61,44 @@ it.each([uuid(12), uuid(15), uuid(16)])('keeps current-day Skip or postponement 
   server.habits = todosRows()
   const { client } = await renderHabitList({ view: 'all', filters: {} })
   await skipRow(id)
+  if (id === uuid(12)) await answerSkip('habits.skipQuestion.only(')
   await settle(client)
   expect(skipCalls(id).map((req) => ({ date: (req.body as { date: string }).date }))).toEqual([{ date: TODAY }])
   expect(skipHabitRequestSchema.safeParse(skipCalls(id)[0]!.body).success).toBe(true)
+})
+describe('the skip of a habit with open sub-habits', () => {
+  const skippedIds = () => bulkSkipItems().flat().map((item) => item.habitId)
+  it('writes nothing before the answer and nothing after a close', async () => {
+    seedChain()
+    const { client } = await renderHabitList({ view: 'all', filters: {} })
+    await skipRow(ROOT)
+    expect(await screen.findByText('habits.skipQuestion.title')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'common.close' }))
+    await settle(client)
+    expect(requests.filter((req) => req.method !== 'GET')).toEqual([])
+    expect(screen.queryByText('habits.skipQuestion.title')).toBeNull()
+  })
+  it('skips the habit and the sub-habits of all levels as one request', async () => {
+    seedChain()
+    const { client } = await renderHabitList({ view: 'all', filters: {} })
+    await skipRow(ROOT)
+    await answerSkip('habits.skipQuestion.allHint(')
+    await settle(client)
+    expect(skippedIds()).toEqual([ROOT, PARENT, CHILD])
+    expect(skipCalls(ROOT)).toEqual([])
+  })
+  it('skips only the sub-habits that the person chooses, and a group takes what is inside it', async () => {
+    seedChain()
+    const { client } = await renderHabitList({ view: 'all', filters: {} })
+    await skipRow(ROOT)
+    await answerSkip('habits.skipQuestion.pick')
+    expect(screen.getAllByRole('checkbox').map((box) => box.getAttribute('aria-checked'))).toEqual(['false', 'false', 'false'])
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Parent' }))
+    expect(screen.getAllByRole('checkbox').map((box) => box.getAttribute('aria-checked'))).toEqual(['false', 'true', 'true'])
+    await answerSkip('habits.skipQuestion.confirm')
+    await settle(client)
+    expect(skippedIds()).toEqual([PARENT, CHILD])
+  })
 })
 it('keeps the skip of a Todos row that has a today child available inside the drill', async () => {
   server.habits = todosRows()

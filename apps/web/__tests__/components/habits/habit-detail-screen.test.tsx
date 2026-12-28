@@ -1448,7 +1448,7 @@ describe('HabitDetailScreen', () => {
     const { container } = render(<HabitDetailScreen habitId="habit-1" />)
     const ring = container.querySelector('.k-round30')!
     expect(ring).toHaveAttribute('aria-label', expect.stringMatching(/^ring\./))
-    expect(ring.querySelectorAll('circle')).toHaveLength(points)
+    expect(ring.querySelectorAll('circle:not(.k-line)')).toHaveLength(points)
     expect(ring.closest('button')).toHaveAccessibleName(/^history, ring\./)
     expect(ring.closest('[class*="overflow-x-auto"]')).toBeNull()
   })
@@ -1512,6 +1512,7 @@ describe('HabitDetailScreen', () => {
 
   it('leaves a refused skip to the skip hook, which shows its reason', async () => {
     mocks.skip.mockReset()
+    mocks.detail = { ...makeDetail(), children: [] }
     render(<HabitDetailScreen habitId="habit-1" date="2026-08-28" />)
     fireEvent.pointerDown(screen.getByRole('button', { name: 'habits.actions.more' }), { button: 0, ctrlKey: false })
     await act(async () => { await vi.dynamicImportSettled() })

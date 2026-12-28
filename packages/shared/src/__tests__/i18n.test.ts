@@ -113,6 +113,7 @@ describe('Portuguese ICU zero plurals', () => {
     ['chat.toolResult.restoredHabits', 'Restaurei 0 de 0 hábitos. Nenhum ficou de fora.'],
     ['chat.toolResult.restoredHabitsPartial', 'Restaurei 0 de 0 hábitos. Nenhum ficou de fora.'],
     ['profile.orbit.keysWord', 'nenhuma chave de API'],
+    ['habits.skipQuestion.confirm', 'Pular'],
     ['habits.detail.ring.day', 'Nenhum dia ainda'],
     ['habits.detail.ring.scheduledDay', 'Nenhum dia agendado ainda'],
     ['habits.detail.ring.week', 'Nenhuma semana ainda'],

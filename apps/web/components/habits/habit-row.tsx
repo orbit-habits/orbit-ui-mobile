@@ -8,6 +8,7 @@ import { PersonalTextAction } from '@/components/ui/personal-text-action'
 import { useTimeFormat } from '@/hooks/use-time-format'
 import { useTranslations } from 'next-intl'
 import type { HabitRowBase, HabitStatus } from '@orbit/shared/contracts/lists'
+import type { SkipChoice } from '@orbit/shared/hooks'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import type { MenuItem } from '@orbit/shared/contracts/overlay'
 import { ChevronDown } from '@/components/ui/icons'
@@ -29,7 +30,8 @@ const EMPTY_ACTIONS: HabitRowActions = {}
 export interface HabitRowActions {
   onLog?: () => unknown
   onUnlog?: () => unknown
-  onSkip?: () => unknown
+  /** `onStart` runs when the skip begins: at once, or after the person answered what to skip. */
+  onSkip?: (onStart?: (choice: SkipChoice) => void) => unknown
   onReschedule?: () => void
   onDelete?: () => void
   onDuplicate?: () => void
@@ -187,7 +189,7 @@ function useRowMenuPress(habit: NormalizedHabit, actions: HabitRowActions, leave
   function handleMenuSelect(id: string) {
     const { onSkip } = actions
     if (id === MOVE_MENU.earlier || id === MOVE_MENU.later) actions.onReorder?.(id === MOVE_MENU.earlier ? -1 : 1)
-    else if (id === 'skip' && leavesAtSkip && onSkip) skipPress.write(onSkip)
+    else if (id === 'skip' && leavesAtSkip && onSkip) skipPress.write(() => onSkip())
     else runHabitRowMenuAction(actions, id)
   }
   return { skipPress, handleMenuPress, handleMenuClose, handleMenuSelect }

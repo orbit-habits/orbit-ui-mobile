@@ -11,3 +11,8 @@ export function publishSceneControls(next: SceneControls | null) {
 export function cheerOrbit() {
   current?.cheer()
 }
+
+/** Orbit is sad with a person who logs a slip. It does nothing when no scene runs. */
+export function sighOrbit() {
+  current?.sigh()
+}

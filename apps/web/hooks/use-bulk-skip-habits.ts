@@ -42,6 +42,7 @@ import { useUIStore } from '@/stores/ui-store'
 import { invalidateHabitStructureQueries } from './use-habit-mutation-shared'
 
 interface BulkUndoSkipVariables {
+  onUndo?: () => void
   items: BulkUndoSkipItemRequest[]
   confirmed: BulkSkipItemRequest[]
   previousLists: HabitListSnapshots
@@ -73,6 +74,7 @@ export function useBulkSkipHabits() {
       const restored = input.confirmed.filter((item) => restoredIds.has(item.habitId))
       restoreConfirmedSkips(queryClient, input.previousLists, restored, input.occurrenceDate)
       if (restored.length === 0 && input.items.length > 0) showError(t('undo.restoreFailed'))
+      else input.onUndo?.()
       invalidateHabitStructureQueries(queryClient)
       void queryClient.invalidateQueries({ queryKey: goalKeys.lists() })
       void queryClient.invalidateQueries({ queryKey: gamificationKeys.all })
@@ -153,7 +155,7 @@ export function useBulkSkipHabits() {
       if (context?.previousLists) restoreCachedHabitLists(queryClient, context.previousLists)
     },
 
-    onSuccess: (result, _input, context) => {
+    onSuccess: (result, input, context) => {
       const items = result.sentItems
       const acceptedIds = new Set(result.results.filter((entry) => entry.status === 'Success').map((entry) => entry.habitId))
       const rejectedIds = new Set([
@@ -196,6 +198,7 @@ export function useBulkSkipHabits() {
             previousLists: context.previousLists,
             occurrenceDate: context.occurrenceDate,
             intent,
+            onUndo: normalizeBulkCompletionInput(input).onUndo,
           })
         })
       }

@@ -3,12 +3,12 @@
 import type { FlowTopProps, TopBarProps } from '@orbit/shared/contracts/kit'
 import { ArrowLeft, X } from '@/components/ui/icons'
 
-export function TopBar({ onBack, backLabel, onClose, closeLabel, views, title, tools }: Readonly<TopBarProps>) {
+export function TopBar({ onBack, backLabel, onClose, closeLabel, views, title, name, tools }: Readonly<TopBarProps>) {
   return (
     <header className="k-top" data-back={onBack || onClose ? true : undefined}>
       {onBack ? <button type="button" className="k-ib" aria-label={backLabel} onClick={onBack}><ArrowLeft size={20} strokeWidth={2} aria-hidden="true" /></button> : null}
       {onClose ? <button type="button" className="k-ib" aria-label={closeLabel} onClick={onClose}><X size={20} strokeWidth={2} aria-hidden="true" /></button> : null}
-      {views ? <div className="k-top-views">{views}</div> : title ? <b className="k-top-title" data-fit="label" aria-live="polite">{title}</b> : <span className="k-gap" />}
+      {views ? <div className="k-top-views">{views}</div> : title ? <b className="k-top-title" data-fit="label" aria-live="polite">{title}</b> : name ?? <span className="k-gap" />}
       {tools}
     </header>
   )

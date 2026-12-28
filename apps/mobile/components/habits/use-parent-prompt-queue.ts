@@ -18,6 +18,7 @@ export function useParentPromptQueue(inputs: ParentPromptQueueInputs) {
     logHabit: inputs.logMutateAsync, skipHabit: inputs.skipMutation.mutateAsync,
     bulkLog: (items, parentPromptContinuation) => inputs.bulkLog.mutateAsync(parentPromptContinuation.length > 0 ? { items, parentPromptContinuation } : items),
     bulkSkip: (items, parentPromptContinuation) => inputs.bulkSkip.mutateAsync(parentPromptContinuation.length > 0 ? { items, parentPromptContinuation } : items),
+    bulkSkipGroup: inputs.bulkSkip.mutateAsync,
   })
   const { settleBulkHabitResolutions } = queue
   useEffect(() => subscribeBulkReplaySuccesses((success) => {

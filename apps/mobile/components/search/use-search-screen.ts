@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react'
 import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { buildHabitCreateHref, buildSearchEntries, buildSearchSections, searchCommands, type SearchCommandId, type SearchCommandPage } from '@orbit/shared/utils'
-import { useLogHabit, useSkipHabit } from '@/hooks/use-habit-logging'
+import { useLogHabit } from '@/hooks/use-habit-logging'
+import { useSkipWithQuestion } from '@/hooks/use-skip-with-question'
 import { useHabitSearch } from '@/hooks/use-habit-search'
 import { useOverlayBack } from '@/hooks/use-overlay-back'
 
@@ -14,7 +15,7 @@ export function useSearchScreen() {
   const [commandPage, setCommandPage] = useState<SearchCommandPage>(null)
   const createHabit = (title = '') => router.push(buildHabitCreateHref({ title, from: '/search' }))
   const logHabit = useLogHabit()
-  const skipHabit = useSkipHabit()
+  const skipHabit = useSkipWithQuestion()
   const { data, query, today } = search
   const entries = useMemo(() => buildSearchEntries(data, query, commandPage, today), [data, query, commandPage, today])
   const sections = useMemo(() => buildSearchSections(entries), [entries])
@@ -31,10 +32,14 @@ export function useSearchScreen() {
     else if (id === 'log' || id === 'skip') { setCommandPage(id); search.changeText('') }
     else router.push(id === 'today' ? '/' : `/${id}`)
   }
+  async function skipFound(id: string) {
+    const habit = data?.habitsById.get(id)
+    if (habit && await skipHabit.skip({ habit, date: today, today })) back()
+  }
   function selectHabit(id: string) {
     if (logHabit.isPending || skipHabit.isPending) return
     if (commandPage === 'log') logHabit.mutate({ habitId: id, intent: 'log' }, { onSuccess: back })
-    else if (commandPage === 'skip') skipHabit.mutate({ habitId: id }, { onSuccess: back })
+    else if (commandPage === 'skip') void skipFound(id)
     else router.push(`/habits/${id}`)
   }
   return {

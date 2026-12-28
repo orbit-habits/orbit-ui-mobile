@@ -28,7 +28,7 @@ function DescriptionCopyAction({ description }: Readonly<{ description: string }
   }
 
   return (
-    <div className="flex min-w-0 flex-col items-end gap-2">
+    <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-3">
       <button
         type="button"
         aria-label={t('habits.detail.copyDescription')}

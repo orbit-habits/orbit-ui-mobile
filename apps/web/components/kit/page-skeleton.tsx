@@ -44,7 +44,7 @@ function Day() {
   return <div className="k-load-sky"><span className="k-load-hub" data-scene="hub" aria-hidden="true" />{DIALS.map(({ layout, top, front, moon }) => (
     <div key={layout} className="k-load-day" data-for={layout}>
       {layout === 'wide' ? <i className="k-load-ring" aria-hidden="true" /> : <svg className="k-way" width="1" height="1" aria-hidden="true" style={{ top }}><path d={dialRingPath(layout)} /></svg>}
-      {dialPlaces(() => false, 2, layout, dialSpan(DAY.length, 2)).map((place, index) => (
+      {dialPlaces(() => 0, 2, layout, dialSpan(DAY.length, 2)).map((place, index) => (
         <div key={place.y} className="k-load-moon" style={layout === 'wide' ? { '--y': place.y } as CSSProperties : { left: place.x, top: `calc(${top} + ${place.y}px)` }}>
           <i data-round="" style={bone(index === 2 ? front : moon, Math.abs(index - 2))} />
           <i style={bone(`${DAY[index]}px`, Math.abs(index - 2), { height: index === 2 ? 20 : 12 })} />

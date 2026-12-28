@@ -24,6 +24,7 @@ const SCENES = [
   ["frost", { act: "frost", options: {} }],
   ["chain", { act: "chain", options: {} }],
   ["nap", { act: "nap", options: {} }],
+  ["sorry", { act: "sorry", options: {} }],
   ["busy", { act: "busy", options: {} }],
   ["tumble", { act: "tumble", options: {} }],
   ["search", { act: "search", options: {} }],

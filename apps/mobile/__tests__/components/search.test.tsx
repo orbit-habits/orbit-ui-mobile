@@ -23,7 +23,7 @@ import { applyBorderWidths } from '@/__tests__/support/yoga-borders'
 
 vi.unmock('react-i18next')
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
-const mocks = vi.hoisted(() => ({ timeZone: 'UTC', theme: 'dark', online: true, query: vi.fn(), showError: vi.fn(), pending: false, push: vi.fn(), back: vi.fn(), log: vi.fn(), skip: vi.fn(), retry: vi.fn() }))
+const mocks = vi.hoisted(() => ({ timeZone: 'UTC', theme: 'dark', online: true, query: vi.fn(), showError: vi.fn(), pending: false, push: vi.fn(), back: vi.fn(), log: vi.fn(), skip: vi.fn((_input: { habitId: string; date: string }) => Promise.resolve()), retry: vi.fn() }))
 vi.mock('@/lib/use-app-theme', async (importOriginal) => {
   const original = await importOriginal<typeof import('@/lib/use-app-theme')>()
   return { useAppTheme: () => ({ ...original.useAppTheme(), currentTheme: mocks.theme }) }
@@ -37,7 +37,7 @@ vi.mock('@/hooks/use-offline', () => ({ useOffline: () => ({ isOnline: mocks.onl
 vi.mock('@/hooks/use-habit-logging', () => {
 
 return { useLogHabit: () => ({ mutate: mocks.log, isPending: mocks.pending }),
-  useSkipHabit: () => ({ mutate: mocks.skip, isPending: mocks.pending }) }
+  useSkipHabit: () => ({ mutateAsync: mocks.skip, isPending: mocks.pending }) }
 })
 vi.mock('@/lib/motion', async (importOriginal) => ({ ...await importOriginal<typeof import('@/lib/motion')>(), usePrefersReducedMotion: () => true }))
 
@@ -177,7 +177,7 @@ it('excludes General habits only from the Skip page', async () => {
   expect(text()).toContain(en.command.page.skip)
   expect(text()).not.toContain('Undated routine')
   await pressLabel('Daily walk')
-  expect(mocks.skip).toHaveBeenCalledWith({ habitId: 'daily' }, expect.any(Object))
+  expect(mocks.skip).toHaveBeenCalledWith({ habitId: 'daily', date: expect.any(String) })
 })
 
 beforeEach(() => {
@@ -463,7 +463,7 @@ describe('mobile search', () => {
 
   it('leaves the reason of a rejected skip to the skip hook and lets the person retry', async () => {
     mocks.query.mockReturnValue(result([createMockHabit({ id: 'habit', title: 'Walk' })]))
-    mocks.skip.mockImplementation((_input, options: { onError?: (error: Error) => void }) => options.onError?.(new Error('Rejected')))
+    mocks.skip.mockImplementation(() => Promise.reject(new Error('Rejected')))
     await mount()
     await pressText('Skip a habit')
     await pressLabel('Walk')
@@ -492,13 +492,15 @@ describe('mobile search', () => {
   })
 
   it.each(['log', 'skip'] as const)('opens the %s page, performs the selected action, and backs out first', async (page) => {
+    mocks.skip.mockImplementation(() => new Promise<void>(() => {}))
     mocks.query.mockReturnValue(result([createMockHabit({ id: 'habit', title: 'Walk', isOverdue: true, searchMatches: [{ field: 'title', value: null }] })]))
     await mount()
     await pressText(page === 'log' ? 'Log a habit' : 'Skip a habit')
     expect(mocks[page]).not.toHaveBeenCalled()
     expect(text()).not.toContain('Create habit')
     await pressLabel('Walk')
-    expect(mocks[page]).toHaveBeenCalledWith(page === 'log' ? { habitId: 'habit', intent: 'log' } : { habitId: 'habit' }, expect.objectContaining({ onSuccess: expect.any(Function) }))
+    if (page === 'skip') expect(mocks.skip).toHaveBeenCalledWith({ habitId: 'habit', date: expect.any(String) })
+    else expect(mocks.log).toHaveBeenCalledWith({ habitId: 'habit', intent: 'log' }, expect.objectContaining({ onSuccess: expect.any(Function) }))
     mocks.pending = true
     await type('walk')
     await pressLabel('Walk in the name')
@@ -518,7 +520,8 @@ describe('mobile search', () => {
     const choices = tree.root.findAll((node) => String(node.type) === 'Pressable' && node.props.role === 'button' && node.props.accessibilityLabel === name)
     const onPress = choices[0]!.props.onPress as () => void
     await TestRenderer.act(() => { onPress() })
-    expect(mocks[page]).toHaveBeenCalledWith(page === 'log' ? { habitId: 'child', intent: 'log' } : { habitId: 'child' }, expect.objectContaining({ onSuccess: expect.any(Function) }))
+    if (page === 'skip') expect(mocks.skip).toHaveBeenCalledWith({ habitId: 'child', date: expect.any(String) })
+    else expect(mocks.log).toHaveBeenCalledWith({ habitId: 'child', intent: 'log' }, expect.objectContaining({ onSuccess: expect.any(Function) }))
     expect(choices).toHaveLength(1)
     expect(mocks.push).not.toHaveBeenCalled()
   })

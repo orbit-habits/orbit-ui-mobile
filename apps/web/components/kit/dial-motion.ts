@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react'
 import { flushSync } from 'react-dom'
-import { DIAL_INNER, dialAcross, dialEdges, dialFit, dialLift, dialPlaces, dialSeen, dialTight, type DialLayout, type DialPlace, type DialRing, type DialSpan } from '@orbit/shared/utils'
+import { dialAcross, dialEdges, dialFit, dialInset, dialLift, dialPlaces, dialSeen, dialTight, type DialDepths, type DialLayout, type DialPlace, type DialRing, type DialSpan } from '@orbit/shared/utils'
 import { observeResize } from '@/lib/shared-resize-observer'
 
 const DRAG_STEP = 46
@@ -21,7 +21,7 @@ export interface DialView {
   layout: DialLayout
   ring: DialRing
   span: DialSpan
-  isPart: (index: number) => boolean
+  depthOf: DialDepths
   isStep: (index: number) => boolean
   onTurn: (index: number) => void
 }
@@ -51,7 +51,7 @@ const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matche
 function seatAt(view: DialView, { seats, height }: Motion, front: number): Seat {
   let seat = seats.get(front)
   if (!seat) {
-    const places = dialPlaces(view.isPart, front, view.layout, view.span, view.ring)
+    const places = dialPlaces(view.depthOf, front, view.layout, view.span, view.ring)
     seat = { places, lift: dialLift(places, view.layout, view.isStep, front, view.span.from, height || undefined) }
     seats.set(front, seat)
   }
@@ -74,7 +74,7 @@ function paint(motion: Motion, view: DialView) {
     const end = b.places[k]
     if (!start || !end) continue
     const y = start.y + (end.y - start.y) * part
-    const across = dialAcross(y, view.layout, view.ring) + (view.isPart(view.span.from + k) ? DIAL_INNER : 0)
+    const across = dialAcross(y, view.layout, view.ring) + dialInset(view.depthOf(view.span.from + k), view.layout)
     moon.style.transform = `translateY(${(y - lift).toFixed(2)}px)`
     moon.style.opacity = dialSeen(y, edges, view.layout).toFixed(3)
     ;(moon.firstElementChild as HTMLElement).style.transform = `translateX(${across.toFixed(2)}px)`
@@ -132,7 +132,7 @@ export function useDialMotion(view: DialView) {
     latest.current = view
     const m = motion.current
     m.seats.clear()
-    m.edges = dialEdges(view.layout, dialTight(view.isPart, view.layout, view.span), view.ring)
+    m.edges = dialEdges(view.layout, dialTight(view.depthOf, view.layout, view.span), view.ring)
     m.moons = root.current?.querySelector<HTMLElement>('.k-moons') ?? null
     m.rings = Array.from(root.current?.querySelectorAll<HTMLElement>('.k-way, .k-hub') ?? [])
     draw()

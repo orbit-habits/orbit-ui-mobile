@@ -17,13 +17,13 @@ import { ChevronUp, ChevronDown, X, Copy, MoreVertical, Plus, RotateCcw, Trash2 
 import { useTranslation } from 'react-i18next'
 import type { ChecklistItem } from '@orbit/shared/types/habit'
 import { addChecklistItem, duplicateChecklistItem, removeChecklistItem, singleLineText, updateChecklistItemText } from '@orbit/shared/utils'
+import { HABIT_CHECK_SIZE } from '@orbit/shared/utils/habit-row-status'
 import { MAX_CHECKLIST_ITEMS } from '@orbit/shared/validation'
 import { useChecklistItemKeys } from '@/hooks/use-checklist-item-keys'
 import { createTokensV2 } from '@/lib/theme'
 import { BottomSheetAppTextInput } from '@/components/ui/bottom-sheet-app-text-input'
 import { ProgressBar } from '@/components/ui/progress-bar'
 import { useAppTheme } from '@/lib/use-app-theme'
-import { insetHairlineRing } from '@/components/ui/inset-hairline-ring'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Proposed } from '@/components/ui/proposed'
@@ -226,9 +226,9 @@ const InteractiveChecklistItem = memo(function InteractiveChecklistItem({
   const itemColor = StyleSheet.flatten([styles.itemText, item.isChecked && styles.itemTextChecked]).color
   const tint = usePressColor(press.pressed, String(itemColor), tokens.fg2)
   const content = <AnimatedText style={[styles.itemText, { lineHeight: 22.4 }, item.isChecked && styles.itemTextChecked, interactive ? tint : undefined]}>{item.text}</AnimatedText>
-  return <View style={[index < itemsLength - 1 ? styles.interactiveItemDivider : null, { flexDirection: 'row', minWidth: 0, alignItems: 'flex-start', padding: SPACING.s4 }]}>
-    {interactive ? <Pressable onPressIn={press.onPressIn} onPressOut={press.onPressOut} accessibilityRole="button" accessibilityLabel={item.text} onPress={() => onToggle(index)} style={({ pressed }) => [styles.interactiveItem, { flex: 1, minWidth: 0, minHeight: TOUCH_TARGET_MIN, paddingHorizontal: SPACING.s8, paddingVertical: SPACING.s4, borderRadius: 12, overflow: 'hidden', backgroundColor: pressed ? tokens.bgHover : 'transparent' }]}>{content}</Pressable> : <View style={{ flex: 1, minWidth: 0 }}>{content}</View>}
-    {interactive ? <Checkbox label={item.text} checked={item.isChecked} onChange={() => onToggle(index)} /> : null}
+  return <View style={[index < itemsLength - 1 ? styles.interactiveItemDivider : null, { flexDirection: 'row', minWidth: 0, alignItems: 'flex-start', gap: SPACING.s8, paddingVertical: SPACING.s4 }]}>
+    {interactive ? <Pressable onPressIn={press.onPressIn} onPressOut={press.onPressOut} accessibilityRole="button" accessibilityLabel={item.text} onPress={() => onToggle(index)} style={({ pressed }) => [styles.interactiveItem, { flex: 1, minWidth: 0, minHeight: TOUCH_TARGET_MIN, marginLeft: -SPACING.s8, paddingHorizontal: SPACING.s8, paddingVertical: SPACING.s4, borderRadius: 12, overflow: 'hidden', backgroundColor: pressed ? tokens.bgHover : 'transparent' }]}>{content}</Pressable> : <View style={{ flex: 1, minWidth: 0 }}>{content}</View>}
+    {interactive ? <View style={{ marginRight: -(TOUCH_TARGET_MIN - HABIT_CHECK_SIZE) / 2 }}><Checkbox label={item.text} checked={item.isChecked} onChange={() => onToggle(index)} /></View> : null}
   </View>
 })
 
@@ -356,11 +356,7 @@ export function HabitChecklist({
     <View style={styles.container}>
       {items.length > 0 && !editable && (
         <View style={styles.progressRow}>
-          <ProgressBar
-            value={items.length > 0 ? checkedCount / items.length : 0} max={1}
-            label={`${checkedCount}/${items.length}`}
-
-          />
+          <View style={styles.progressTrack}><ProgressBar value={checkedCount / items.length} max={1} label={`${checkedCount}/${items.length}`} /></View>
           <Text style={styles.progressText}>
             {checkedCount}/{items.length}
           </Text>
@@ -412,7 +408,7 @@ export function HabitChecklist({
         </View>
       ) : (
         items.length > 0 && (
-          <View testID="habit-checklist-items" style={styles.itemsCard}>
+          <View testID="habit-checklist-items">
             {items.map((item, index) => (
               // react-doctor-disable-next-line no-array-index-as-key -- ChecklistItem is a value object with no stable id; the interactive list is toggle-only and never reorders, so the positional key is stable https://github.com/orbit-habits/orbit-ui-mobile/issues/243
               <InteractiveChecklistItem
@@ -511,13 +507,7 @@ function createStyles(tokens: AppTokens) {
   itemsList: {
     gap: 4,
   },
-  itemsCard: {
-    borderRadius: 18,
-    backgroundColor: tokens.bgCard,
-    ...insetHairlineRing,
-    outlineColor: tokens.hairline,
-    overflow: 'hidden',
-  },
+  progressTrack: { flex: 1, minWidth: 0 },
   editableItem: {
     flexDirection: 'row',
     alignItems: 'center',

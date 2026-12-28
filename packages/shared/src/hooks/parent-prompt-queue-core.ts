@@ -4,6 +4,7 @@ import { getPersistedHabitResolution } from '../utils/habit-list-progress'
 import { canLogHabitOnDate,getFriendlyErrorMessage,computeParentPromptChain,selectParentPromptAncestor,settleParentPromptChain,type ParentPromptChain,computeParentPromptDecision,computeParentResolutionProgress,formatAPIDateInTimeZone,getTodayBoundary,hasAncestorInSet,type HabitResolution,type HabitResolutionMode,type ParentPromptProgressOptions } from '../utils'
 import type { NormalizedHabit } from '../types/habit'
 import type { Profile } from '../types/profile'
+import { skipWithQuestion, writeSkipGroup, type SkipChoice, type SkipGroupInput } from './skip-question-core'
 import type { StateHook,StateSetter } from './state-adapter'
 
 interface Current<Value> { current: Value }
@@ -27,6 +28,7 @@ export interface ParentPromptInputs {
   skipHabit: (input: { habitId: string; date?: string; onUndo?: () => void }) => Promise<unknown>
   bulkLog: Parameters<typeof settleParentPromptChain>[1]['log']
   bulkSkip: Parameters<typeof settleParentPromptChain>[1]['skip']
+  bulkSkipGroup: (input: { items: { habitId: string; date: string }[]; onUndo: () => void }) => ReturnType<SkipGroupInput['write']>
   /** Marks one habit or a group. A group is one change of the list, and its marks end together. */
   markRecentlyCompleted: (habitIds: string | readonly string[], date?: string) => void
   clearRecentlyCompleted: (habitId: string, date?: string) => void
@@ -285,32 +287,58 @@ function settleBulkHabitResolutions(context: ParentPromptContext, resolutions: r
 
 }
 
-async function skipFromRow(context: ParentPromptContext, habit: NormalizedHabit) {
-const releaseOptimisticResolution = releaseParentResolution.bind(null, context)
-
-  const { profile, selectedDateStr, confirmedResolutionsRef, skipHabit } = context
+async function skipFromRow(latest: Current<ParentPromptContext>, habit: NormalizedHabit, onStart?: (choice: SkipChoice) => void) {
+  const { profile, selectedDateStr: date, confirmedResolutionsRef, promptDataRef, getChildren } = latest.current
 
   if (!profile) return
-  const accountToday = formatAPIDateInTimeZone(new Date(), profile.timeZone)
-  const boundary = getTodayBoundary(selectedDateStr, accountToday)
-  if (boundary === 'read-only' || !canLogHabitOnDate(habit, selectedDateStr, accountToday)) return
+  const today = formatAPIDateInTimeZone(new Date(), profile.timeZone)
+  if (getTodayBoundary(date, today) === 'read-only' || !canLogHabitOnDate(habit, date, today)) return
+  if (confirmedResolutionsRef.current.pending.has(habit.id)) return
+  const sameDay = () => latest.current.selectedDateStr === date
+  await skipWithQuestion({
+    habit, date, today, getChildren: promptDataRef.current?.getChildren ?? getChildren,
+    isSettled: (id) => confirmedResolutionsRef.current.modes.has(id),
+    onStart: (choice) => { if (sameDay()) onStart?.(choice) },
+    skipOne: async (habitId) => { if (sameDay()) await skipOne(latest.current, habitOf(latest.current, habitId) ?? habit, habitId === habit.id) },
+    skipGroup: async (habitIds) => { if (sameDay()) await skipGroup(latest.current, habit.id, habitIds) },
+  })
+}
+
+function habitOf({ promptDataRef, habitsById }: ParentPromptContext, habitId: string) {
+  return promptDataRef.current?.habitsById.get(habitId) ?? habitsById.get(habitId)
+}
+
+async function skipOne(context: ParentPromptContext, habit: NormalizedHabit, asksParent: boolean) {
+  const { confirmedResolutionsRef, skipHabit } = context
   const habitId = habit.id
   const record = confirmedResolutionsRef.current
-  if (record.pending.has(habitId)) return
+  const release = () => releaseParentResolution(context, habitId, record, habit.parentId)
   recordHabitResolution(context, record, habitId, 'skip')
-  checkAndSettleParent(context, habitId, record)
+  if (asksParent) checkAndSettleParent(context, habitId, record)
   try {
-    const mutation = skipHabit({
-      habitId, date: record.date,
-      onUndo: () => releaseOptimisticResolution(habitId, record, habit.parentId),
-    })
+    const mutation = skipHabit({ habitId, date: record.date, onUndo: release })
     record.pending.set(habitId, Promise.resolve(mutation).then(() => true, () => false))
     await mutation
   } catch {
-    releaseOptimisticResolution(habitId, record, habit.parentId)
+    release()
   } finally {
     record.pending.delete(habitId)
   }
+}
+
+async function skipGroup(context: ParentPromptContext, askedId: string, habitIds: readonly string[]) {
+  const { confirmedResolutionsRef, bulkSkipGroup, showError, t } = context
+  const record = confirmedResolutionsRef.current
+  const release = (ids: readonly string[]) => { for (const id of ids) releaseParentResolution(context, id, record) }
+  for (const id of habitIds) recordHabitResolution(context, record, id, 'skip')
+  if (habitIds.includes(askedId)) checkAndSettleParent(context, askedId, record)
+  const written = writeSkipGroup({
+    items: habitIds.map((habitId) => ({ habitId, date: record.date })), showError, t,
+    write: (items) => bulkSkipGroup({ items, onUndo: () => release(habitIds) }),
+  })
+  for (const id of habitIds) record.pending.set(id, written.then((failed) => !failed.includes(id)))
+  release(await written)
+  for (const id of habitIds) record.pending.delete(id)
 }
 
 function afterChainSettled(context: ParentPromptContext, prompt: ParentSettlementPrompt, record: ConfirmedResolutionRecord, highestId: string | undefined, failedIds: string[], isCurrent: () => boolean) {
@@ -461,7 +489,7 @@ function createParentPromptController(context: Current<ParentPromptContext>) {
     (...arguments_: Arguments) => action(context.current, ...arguments_)
   return {
     cancelParentPrompt: bind(cancelParentPrompt), checkAndPromptParentLog: bind(checkAndPromptParentLog),
-    settleBulkHabitResolutions: bind(settleBulkHabitResolutions), skipFromRow: bind(skipFromRow),
+    settleBulkHabitResolutions: bind(settleBulkHabitResolutions), skipFromRow: skipFromRow.bind(null, context),
     confirmParentSettlement: bind(confirmParentSettlement), selectParentAncestor: bind(selectParentAncestor),
     handleDirectToggle: bind(handleDirectToggle), dismissParentPrompts: bind(dismissParentPrompts),
   }

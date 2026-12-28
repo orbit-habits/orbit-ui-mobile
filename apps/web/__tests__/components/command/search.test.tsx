@@ -14,18 +14,18 @@ import SearchPage from '@/app/(app)/search/page'
 import { holdAccount, replaceAccountWith } from '@/__tests__/support/account-change'
 import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 
-const mocks = vi.hoisted(() => ({ timeZone: 'UTC', showError: vi.fn(), pending: false, back: vi.fn(), push: vi.fn(), log: vi.fn(), skip: vi.fn(), query: vi.fn(), retry: vi.fn(), wide: false }))
+const mocks = vi.hoisted(() => ({ timeZone: 'UTC', showError: vi.fn(), pending: false, back: vi.fn(), push: vi.fn(), log: vi.fn(), skip: vi.fn((_input: { habitId: string; date: string }) => Promise.resolve()), query: vi.fn(), retry: vi.fn(), wide: false }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push, back: mocks.back }) }))
 vi.mock('@/hooks/use-is-desktop', () => ({ useIsWideDesktop: () => mocks.wide }))
 vi.mock('@/hooks/use-habit-queries', () => ({ useSearchHabits: (filters: HabitsFilter) => mocks.query(filters) }))
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: { timeZone: mocks.timeZone } }) }))
 vi.mock('@/hooks/use-app-toast', () => ({ useAppToast: () => ({ showError: mocks.showError }) }))
-vi.mock('@/hooks/use-habits', () => ({ useLogHabit: () => ({ mutate: mocks.log, isPending: mocks.pending }), useSkipHabit: () => ({ mutate: mocks.skip, isPending: mocks.pending }) }))
+vi.mock('@/hooks/use-habits', () => ({ useLogHabit: () => ({ mutate: mocks.log, isPending: mocks.pending }), useSkipHabit: () => ({ mutateAsync: mocks.skip, isPending: mocks.pending }) }))
 
 vi.mock('@/hooks/use-habit-logging', () => {
 
 return { useLogHabit: () => ({ mutate: mocks.log, isPending: mocks.pending }),
-  useSkipHabit: () => ({ mutate: mocks.skip, isPending: mocks.pending }) }
+  useSkipHabit: () => ({ mutateAsync: mocks.skip, isPending: mocks.pending }) }
 })
 
 function result(habits: NormalizedHabit[], pending = false, error = false) {
@@ -588,7 +588,7 @@ describe('habit search', () => {
 
   it('leaves the reason of a rejected skip to the skip hook and lets the person retry', async () => {
     mocks.query.mockReturnValue(result([createMockHabit({ id: 'habit', title: 'Walk' })]))
-    mocks.skip.mockImplementation((_input, options: { onError?: (error: Error) => void }) => options.onError?.(new Error('Rejected')))
+    mocks.skip.mockImplementation(() => Promise.reject(new Error('Rejected')))
     mount()
     fireEvent.click(screen.getByRole('option', { name: 'Skip a habit' }))
     fireEvent.click(screen.getByRole('option', { name: /^Walk/ }))
@@ -637,10 +637,8 @@ describe('habit search', () => {
     expect(mocks[page]).not.toHaveBeenCalled()
     expect(screen.queryByText('Create habit')).toBeNull()
     fireEvent.click(screen.getByRole('option', { name: /^Walk/ }))
-    expect(mocks[page]).toHaveBeenCalledWith(
-      page === 'log' ? { habitId: 'habit', intent: 'log' } : { habitId: 'habit' },
-      expect.objectContaining({ onSuccess: expect.any(Function) }),
-    )
+    if (page === 'skip') expect(mocks.skip).toHaveBeenCalledWith({ habitId: 'habit', date: expect.any(String) })
+    else expect(mocks.log).toHaveBeenCalledWith({ habitId: 'habit', intent: 'log' }, expect.objectContaining({ onSuccess: expect.any(Function) }))
     mocks.pending = true
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'walk' } })
     const pendingOption = await screen.findByRole('option', { name: /^Walk/ })
@@ -657,10 +655,8 @@ describe('habit search', () => {
     await waitFor(() => expect(mocks.query).toHaveBeenLastCalledWith({ search: 'walk', page: 1, pageSize: 20 }))
     await waitFor(() => expect(screen.getByRole('listbox')).toHaveAttribute('aria-busy', 'false'))
     fireEvent.click(screen.getAllByRole('option')[0]!)
-    expect(mocks[page]).toHaveBeenCalledWith(
-      page === 'log' ? { habitId: 'child', intent: 'log' } : { habitId: 'child' },
-      expect.objectContaining({ onSuccess: expect.any(Function) }),
-    )
+    if (page === 'skip') expect(mocks.skip).toHaveBeenCalledWith({ habitId: 'child', date: expect.any(String) })
+    else expect(mocks.log).toHaveBeenCalledWith({ habitId: 'child', intent: 'log' }, expect.objectContaining({ onSuccess: expect.any(Function) }))
     expect(screen.getAllByRole('option')).toHaveLength(1)
     expect(screen.getByRole('option')).toHaveTextContent('Walk to the shop')
     expect(mocks.push).not.toHaveBeenCalled()

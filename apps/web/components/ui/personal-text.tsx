@@ -70,6 +70,10 @@ function drawnLeading(typography: PersonalTextTypography, readable: boolean): Pe
   return readable && (roleLeading === undefined || roleLeading < 1.4) ? 'readable' : undefined
 }
 
+function readsLines(singleToken: boolean, leading: PersonalTextTypography['leading']) {
+  return !singleToken && leading !== 'title'
+}
+
 function isSingleLine({ singleToken, lineLimit, expanded, wrapLongWords }: Readonly<{ singleToken: boolean; lineLimit: 1 | 2; expanded: boolean; wrapLongWords: boolean }>) {
   if (wrapLongWords) return false
   return singleToken || lineLimit === 1 && !expanded
@@ -82,7 +86,7 @@ export function PersonalText({ children, lines: lineLimit = 2, expanded = false,
   const declared = [role, size, weight, leading].some((value) => value !== undefined)
   const textRef = useRef<HTMLSpanElement>(null)
   useClampedText(textRef, children, lineLimit, expanded, onClampedChange)
-  const readableLineHeight = useReadableLineHeight(textRef, children, undefined, !singleToken)
+  const readableLineHeight = useReadableLineHeight(textRef, children, undefined, readsLines(singleToken, leading))
   const typography = { role, size, weight, tone, leading: declared ? drawnLeading({ role, leading }, readableLineHeight !== undefined) : undefined }
   const lineHeight = declared ? undefined : readableLineHeight ?? (expanded ? 1.4 : undefined)
   const legacyStyle = { whiteSpace: singleLine ? 'nowrap' : 'normal', overflowWrap: wrapLongWords ? 'anywhere' : 'normal', wordBreak: 'normal', hyphens: 'none', ...(lineHeight === undefined ? {} : { lineHeight }) } as const

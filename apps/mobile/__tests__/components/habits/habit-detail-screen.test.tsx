@@ -1706,6 +1706,7 @@ describe('HabitDetailScreen', () => {
   it('leaves the reason of a refused skip on the screen', async () => {
     useAppToastStore.setState({ currentToast: null, queue: [] })
     mocks.skip.mockReset().mockImplementation(() => { useAppToastStore.getState().showError('This habit has ended.') })
+    mocks.detail = { ...makeDetail(), children: [] }
     let tree!: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => { tree = TestRenderer.create(<HabitDetailScreen habitId="habit-1" date="2026-08-28" />) })
     const menu = tree.root.findAll((node: TestNode) => typeof node.props.onSelect === 'function' && Array.isArray(node.props.items))[0]!

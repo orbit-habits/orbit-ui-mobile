@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { dialEdges, dialFit, dialInnerPath, dialLift, dialMiddle, dialPlaces, dialRing, dialSeats, dialSeen, dialSpan, nextInDial } from '../utils/day-dial'
+import { dialEdges, dialFit, dialGroups, dialInnerPath, dialInset, dialLift, dialTitleSize, dialMiddle, dialPlaces, dialRing, dialSeats, dialSeen, dialSpan, nextInDial } from '../utils/day-dial'
 import { fitTitle, splitTitle, titleLineRatio } from '../utils/title-fit'
 import { minutesAtRuler, visibleHourMarks, clockValue } from '../utils/hour-ruler'
-import { dayCirclePoints } from '../utils/day-circle'
+import { dayCircleLine, dayCirclePoints } from '../utils/day-circle'
 
-const none = [false, false, false, false, false]
-const partsOf = (list: readonly boolean[]) => (index: number) => list[index] ?? false
+const none = [0, 0, 0, 0, 0]
+const depthsOf = (list: readonly number[]) => (index: number) => list[index] ?? 0
 const dialEnd = (edges: readonly [number, number]) => edges[1]
-const placesOf = (list: readonly boolean[], front: number, layout: 'phone' | 'small' | 'wide') => dialPlaces(partsOf(list), front, layout, dialSpan(list.length, front))
+const placesOf = (list: readonly number[], front: number, layout: 'phone' | 'small' | 'wide') => dialPlaces(depthsOf(list), front, layout, dialSpan(list.length, front))
 
 describe('the places of the day', () => {
   it('puts the habit in front at the height of Orbit and the others above and below it', () => {
@@ -16,26 +16,26 @@ describe('the places of the day', () => {
   })
 
   it('puts open sub-habits closer together', () => {
-    expect(placesOf([false, true, true, true, false], 0, 'phone').map((place) => place.y)).toEqual([0, 96, 150, 204, 270])
+    expect(placesOf([0, 1, 1, 1, 0], 0, 'phone').map((place) => place.y)).toEqual([0, 96, 150, 204, 270])
   })
 
   it('hides a habit that is past the side of a phone or past the ring of a window', () => {
-    const many = Array.from({ length: 14 }, () => false)
+    const many = Array.from({ length: 14 }, () => 0)
     expect(placesOf(many, 0, 'phone').at(-1)!.hidden).toBe(true)
     expect(placesOf(many, 0, 'wide').filter((place) => !place.hidden)).toHaveLength(4)
   })
 
   it('gives each habit its own seat for the first paint, before the screen is measured', () => {
     for (const layout of ['phone', 'small', 'wide'] as const) {
-      const seats = dialSeats(partsOf(none), () => false, 1, layout, dialSpan(none.length, 1))
+      const seats = dialSeats(depthsOf(none), () => false, 1, layout, dialSpan(none.length, 1))
       expect(new Set(seats.map((seat) => seat.y)).size).toBe(none.length)
       expect(seats[1]!.seen).toBe(1)
     }
-    expect(dialSeats(partsOf(none), () => false, 1, 'wide', dialSpan(none.length, 1))[1]).toEqual({ y: 0, across: 634, seen: 1 })
+    expect(dialSeats(depthsOf(none), () => false, 1, 'wide', dialSpan(none.length, 1))[1]).toEqual({ y: 0, across: 634, seen: 1 })
   })
 
   it('draws only the habits near the one in front, however long the day is', () => {
-    const day = partsOf([])
+    const day = depthsOf([])
     expect(dialSpan(2000, 1000)).toEqual({ from: 991, to: 1009 })
     expect(dialSpan(2000, 3)).toEqual({ from: 0, to: 12 })
     expect(dialPlaces(day, 1000, 'phone', dialSpan(2000, 1000))).toHaveLength(19)
@@ -71,7 +71,7 @@ describe('the places of the day', () => {
   it.each([401, 423, 483, 529, 562, 690])('shows each habit whole or not at all at rest in a window with a dial of %i', (height) => {
     const ring = dialRing('wide', height)
     const [above, below] = dialFit(dialEdges('wide', false, ring), 'wide', height, 0)
-    const seen = dialPlaces(partsOf([]), 9, 'wide', dialSpan(19, 9), ring).filter((place) => !place.hidden)
+    const seen = dialPlaces(depthsOf([]), 9, 'wide', dialSpan(19, 9), ring).filter((place) => !place.hidden)
     expect(seen.length).toBeGreaterThanOrEqual(5)
     for (const { y } of seen) {
       expect(dialSeen(y, [above, below], 'wide')).toBe(1)
@@ -92,7 +92,7 @@ describe('the places of the day', () => {
   })
 
   it.each([360, 380, 400, 460])('keeps the habit above the one in front in full light in a short dial of %i', (height) => {
-    const day = Array.from({ length: 20 }, () => false)
+    const day = Array.from({ length: 20 }, () => 0)
     for (const front of [1, 2, 3, 10]) {
       const { from } = dialSpan(day.length, front)
       const places = placesOf(day, front, 'small')
@@ -102,22 +102,59 @@ describe('the places of the day', () => {
   })
 
   it('keeps the habits where they were when the first steps come after them', () => {
-    const habits = placesOf([false, false], 0, 'phone')
-    const withSteps = placesOf([false, false, false, false, false], 0, 'phone')
+    const habits = placesOf([0, 0], 0, 'phone')
+    const withSteps = placesOf(none, 0, 'phone')
     const steps = (index: number) => index >= 2
     expect(dialLift(withSteps, 'phone', steps, 0)).toBe(dialLift(habits, 'phone'))
     expect(dialLift(withSteps, 'phone', steps, 3)).toBe(dialLift(withSteps, 'phone', () => false, 3))
   })
 
   it('draws one inner orbit for each habit with open sub-habits', () => {
-    const parts = [false, true, true, false, true]
-    expect(dialInnerPath(partsOf(parts), placesOf(parts, 3, 'phone'), 3, 'phone').match(/M/g)).toHaveLength(2)
-    expect(dialInnerPath(partsOf(none), placesOf(none, 0, 'phone'), 0, 'phone')).toBe('')
+    const parts = [0, 1, 1, 0, 1]
+    expect(dialInnerPath(depthsOf(parts), parts.length, placesOf(parts, 3, 'phone'), 3, 'phone', dialSpan(parts.length, 3)).match(/M/g)).toHaveLength(2)
+    expect(dialInnerPath(depthsOf(none), none.length, placesOf(none, 0, 'phone'), 0, 'phone', dialSpan(none.length, 0))).toBe('')
+  })
+})
+
+describe('the levels of a habit with sub-habits inside sub-habits', () => {
+  const day = [0, 0, 1, 2, 2, 1, 1, 0]
+  const depthOf = depthsOf(day)
+  const span = dialSpan(day.length, 3)
+
+  it.each(['phone', 'small', 'wide'] as const)('gives each level its own orbit on a %s dial, and the deepest one never goes back', (layout) => {
+    const insets = [0, 1, 2, 3, 4].map((depth) => dialInset(depth, layout))
+    for (let depth = 1; depth < insets.length; depth += 1) expect(insets[depth]! - insets[depth - 1]!).toBeGreaterThanOrEqual(12)
+    expect(dialInset(9, layout)).toBe(insets.at(-1))
+  })
+
+  it('groups the sub-habits of one habit, also past the ones that stand deeper', () => {
+    expect(dialGroups(depthOf, day.length, span)).toEqual([
+      { home: 1, first: 2, last: 6, depth: 1 },
+      { home: 2, first: 3, last: 4, depth: 2 },
+    ])
+  })
+
+  it('finds the habit of a group that starts before the drawn habits', () => {
+    const long = [0, ...Array.from({ length: 30 }, () => 1), 0]
+    expect(dialGroups(depthsOf(long), long.length, dialSpan(long.length, 20))).toEqual([{ home: 0, first: 1, last: 30, depth: 1 }])
+  })
+
+  it('draws one line for each group', () => {
+    const line = dialInnerPath(depthOf, day.length, placesOf(day, 3, 'wide'), 3, 'wide', span)
+    expect(line.match(/M/g)).toHaveLength(2)
+    expect(line.match(/A/g)).toHaveLength(2)
+  })
+
+  it('leaves more room where a deeper group ends than between its sub-habits', () => {
+    const y = placesOf(day, 0, 'phone').map((place) => place.y)
+    const steps = y.slice(1).map((value, index) => value - y[index]!)
+    expect(steps[3]).toBeLessThan(steps[4]!)
+    expect(steps[5]).toBe(steps[3])
   })
 })
 
 describe('the habit that comes to the front after a check', () => {
-  const day = (done: string, children = '') => [...'abcde'].map((id) => ({ id, done: done.includes(id), child: children.includes(id) }))
+  const day = (done: string, children = '') => [...'abcde'].map((id) => ({ id, done: done.includes(id), depth: children.includes(id) ? 1 : 0 }))
 
   it.each([
     ['the next open one', day('b'), 1, 'c'],
@@ -127,7 +164,7 @@ describe('the habit that comes to the front after a check', () => {
     ['the habit after its last sub-habit', day('bcd', 'bcd'), 3, 'a'],
     ['past the open sub-habits of a done habit', day('ab', 'cd'), 0, 'e'],
   ] as const)('is %s', (_, items, checked, next) => {
-    const list = items[1]!.child || !items[2]!.child ? items : items.map((item) => (item.id === 'b' ? { ...item, done: true } : item))
+    const list = items[1]!.depth || !items[2]!.depth ? items : items.map((item) => (item.id === 'b' ? { ...item, done: true } : item))
     expect(nextInDial(list, checked)).toBe(next)
   })
 })
@@ -169,4 +206,26 @@ it.each([170, 230, 420])('keeps each dot of the circle inside its box of %i poin
     expect(Math.min(point.x, point.y) - point.r).toBeGreaterThanOrEqual(0)
     expect(Math.max(point.x, point.y) + point.r).toBeLessThanOrEqual(size)
   }
+})
+
+it('closes the circle with a line only while a turn has no point, and the line goes through the points', () => {
+  const room = { size: 200 }
+  expect(dayCircleLine(['done', 'open'], room)).toBeNull()
+  const radius = dayCircleLine(['none', 'none', 'none', 'done'], room)!
+  const [today] = dayCirclePoints(['none', 'none', 'none', 'done'], room)
+  expect(100 - today!.y).toBeCloseTo(radius, 0)
+})
+
+describe('the size of the name in front', () => {
+  it.each([
+    ['Walk', 24, 141, 24],
+    ['Conferências', 24, 111, 18],
+    ['Cliente azul', 21, 85, 21],
+    ['Extraordinariamente', 24, 85, 16],
+  ])('%s at %i in a room of %i is %i', (title, size, room, expected) => {
+    expect(dialTitleSize(title, size, room)).toBe(expected)
+  })
+  it('counts only the longest word', () => {
+    expect(dialTitleSize('One two three four five', 24, 141)).toBe(24)
+  })
 })

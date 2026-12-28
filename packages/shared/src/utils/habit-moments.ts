@@ -3,6 +3,8 @@ import type { SceneSpec } from '../contracts/kit'
 /** What Orbit does inside the sheet of a question of a habit. Each other question keeps Orbit on the edge of its sheet. */
 export const HABIT_SHEET_SCENES = {
   allDone: { act: 'done', options: { target: 'room', size: 1.15 }, flip: true },
+  slip: { act: 'sorry', options: { target: 'room', size: 1.15 }, flip: true },
+  skip: { act: 'nap', options: { target: 'room', size: 1.15 }, flip: true },
   takenAt: { act: 'perch', options: { target: 'ruler-now', x: 0.5, size: 0.5 }, flip: true },
 } as const satisfies Record<string, SceneSpec>
 

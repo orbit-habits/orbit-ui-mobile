@@ -17,7 +17,8 @@ import { useAccountScopedState } from '@/hooks/use-session-reset'
 import { Searching } from '@/components/search/search-states'
 
 import { useOffline } from '@/hooks/use-offline'
-import { useLogHabit, useSkipHabit } from '@/hooks/use-habit-logging'
+import { useLogHabit } from '@/hooks/use-habit-logging'
+import { useSkipWithQuestion } from '@/hooks/use-skip-with-question'
 import { CommandHabitSections, commandHabitValue } from './command-habit-items'
 import { CommandGroups } from './command-groups'
 import { CommandHabitSkeleton, CommandKeyHint, CommandSearchField } from './command-menu-chrome'
@@ -53,7 +54,7 @@ export function CommandMenu({ navItems, onCreateHabit, onClose }: Readonly<Comma
   const [page, setPage] = useAccountScopedState<SearchCommandPage>(null)
   const { createRefusal, createHabit } = useCreateRefusal(onCreateHabit, onClose)
   const logHabit = useLogHabit()
-  const skipHabit = useSkipHabit()
+  const skipHabit = useSkipWithQuestion()
   const { data, query, today } = search
   const entries = useMemo(() => buildSearchEntries(data, query, page, today), [data, query, page, today])
   const sections = useMemo(() => buildSearchSections(entries), [entries])
@@ -77,10 +78,14 @@ export function CommandMenu({ navItems, onCreateHabit, onClose }: Readonly<Comma
     if (id === 'create') createHabit()
     else if (id === 'log' || id === 'skip') { setPage(id); search.changeText('') }
   }
+  async function skipFound(id: string) {
+    const habit = data?.habitsById.get(id)
+    if (habit && await skipHabit.skip({ habit, date: today, today, onAsk: onClose })) { back(); onClose() }
+  }
   function chooseHabit(id: string) {
     if (logHabit.isPending || skipHabit.isPending) return
     if (page === 'log') logHabit.mutate({ habitId: id, intent: 'log' }, { onSuccess: () => { back(); onClose() } })
-    else if (page === 'skip') skipHabit.mutate({ habitId: id }, { onSuccess: () => { back(); onClose() } })
+    else if (page === 'skip') void skipFound(id)
     else run(() => router.push(`/habits/${id}`))
   }
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {

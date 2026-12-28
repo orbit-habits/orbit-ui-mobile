@@ -117,6 +117,8 @@ export class Stage {
   setFront(index: number): void
   setObjects(names: readonly (HabitName | null)[]): void
   cheer(): void
+  /** A person logged a slip: Orbit is sad for a moment. */
+  sigh(): void
   pointer(point: { x: number; y: number } | null): void
 }
 export class Player {
@@ -171,6 +173,7 @@ export function nap(sky: string, options?: { fy?: number; size?: number }): Act
 export function busy(sky: string, options?: { fy?: number; size?: number; looks?: Look[] }): Act
 export function tumble(sky: string, options?: { fy?: number; size?: number }): Act
 export function search(sky: string, options?: { fy?: number; size?: number }): Act
+export function sorry(sky: string, options?: { fy?: number; size?: number }): Act
 export function split(sky: string, options?: { fy?: number; size?: number; scale?: number }): Act
 export function flag(seat: string, options?: { x?: number; size?: number; n?: number; high?: number; side?: number }): Act
 export function stairs(query: string, options?: { now?: number; size?: number; high?: number }): Act
@@ -206,6 +209,7 @@ export const acts: {
   busy: typeof busy
   tumble: typeof tumble
   search: typeof search
+  sorry: typeof sorry
   split: typeof split
   flag: typeof flag
   stairs: typeof stairs

@@ -639,6 +639,7 @@ export { pickReturnHabit } from './habit-visibility'
 export {
   createHabitVisibilityHelpers,
   filterMoveTargetsBySearch,
+  childrenReader,
   getChildrenFromIndex,
   isHabitDoneForRange,
   isCompletedOneTimeHabit,
@@ -837,6 +838,7 @@ export {
 } from './month-days'
 
 export { resolveHabitAccessibleStatus, buildHabitRowDateModel, canSkipHabitOnDate } from './habit-row-status'
+export { chooseSkipItem, habitsThatLeave, isSkipItemChosen, skipQuestionItems, type SkipQuestionItem } from './skip-question'
 export { getHabitCheckLabelKeys, getHabitRowCleanDays, getHabitsToAvoid, resolveDetailCleanDays } from './habit-clean-days'
 
 export { proactiveActionLabelKey, getProactiveActionReason, getTodayAiLine, getTodayAiSlot } from './proactive'
@@ -951,10 +953,10 @@ export { isShortValue } from './short-value'
 export { keepNumbersWhole, lineParts, noticeNote } from './whole-numbers'
 export { fitTitle, labelRatio, plainTitle, splitTitle, titleLineRatio, TITLE_SIZE } from './title-fit'
 export { clockValue, hourMark, minutesAtRuler, minutesOfClock, rulerPart, visibleHourMarks } from './hour-ruler'
-export { dayCirclePoints, type DayCirclePoint, type DayCircleState } from './day-circle'
-export { dialAcross, dialEdges, dialFit, DIAL_CENTER, DIAL_MARGIN, dialInnerPath, dialLift, dialMiddle, dialPlaces, dialRing, dialRingPath, dialSeats, dialSeen, dialSpan, dialTight, DIAL_INNER, DIAL_REACH, nextInDial, type DialItem, type DialLayout, type DialPlace, type DialRing, type DialSeat, type DialSpan } from './day-dial'
+export { dayCircleLine, dayCirclePoints, type DayCirclePoint, type DayCircleState } from './day-circle'
+export { dialAcross, dialEdges, dialFit, DIAL_CENTER, DIAL_LEAVE_FRONT, DIAL_MARGIN, dialGroups, dialInnerPath, dialInset, dialTitleSize, dialWordRatio, dialLeave, dialLift, dialMiddle, dialPlaces, dialRing, dialRingPath, dialSeats, dialSeen, dialSpan, dialTight, DIAL_REACH, nextInDial, type DialDepths, type DialGroup, type DialItem, type DialLayout, type DialPlace, type DialRing, type DialSeat, type DialSpan } from './day-dial'
 export { buildDialFacts } from './dial-facts'
-export { dialFrontAfterCheck, firstOpenInDial, flattenDialRows, keepById, keepDialFront, type DialRow } from './today-dial-model'
+export { dialFrontAfterCheck, dialFrontAfterSkip, firstOpenInDial, flattenDialRows, keepById, keepDialFront, type DialRow } from './today-dial-model'
 export { deskScene } from './desk-scene'
 export { sceneObjectOf, sceneObjectOfPhrase } from './scene-object'
 export * from './sun-rays'

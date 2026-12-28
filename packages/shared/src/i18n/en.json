@@ -826,6 +826,17 @@
     "bulkDeleteConfirm": "Delete habits",
     "bulkLogConfirm": "Log",
     "bulkSkipConfirm": "Skip",
+    "skipQuestion": {
+      "title": "What do you want to skip?",
+      "all": "Skip all",
+      "allHint": "{name} and {count, plural, one {# sub-habit} other {# sub-habits}}",
+      "only": "Only {name}",
+      "onlyHint": "The sub-habits stay open.",
+      "pick": "Choose sub-habits",
+      "pickTitle": "Choose what to skip",
+      "confirm": "{count, plural, =0 {Skip} one {Skip # habit} other {Skip # habits}}",
+      "failed": "{count, plural, one {# habit was not skipped. Try again.} other {# habits were not skipped. Try again.}}"
+    },
     "bulkSkip": {
       "title": "Skip to when?",
       "nextOccurrence": "Next occurrence",

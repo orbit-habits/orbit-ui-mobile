@@ -13,12 +13,15 @@ export type BulkCompletionInput<T> = T[] | {
   items: T[]
   retryChunks?: BulkRetryChunk<T>[]
   parentPromptContinuation?: ParentPromptContinuation
+  /** Runs after the person took the whole group back. */
+  onUndo?: () => void
 }
 
 export function normalizeBulkCompletionInput<T>(input: BulkCompletionInput<T>): {
   items: T[]
   retryChunks?: BulkRetryChunk<T>[]
   parentPromptContinuation?: ParentPromptContinuation
+  onUndo?: () => void
 } {
   return Array.isArray(input) ? { items: input } : input
 }

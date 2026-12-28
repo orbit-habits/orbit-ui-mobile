@@ -2,7 +2,7 @@
 // stands on (the seat, the sky or the query), `options.names` and `options.name` are the objects. `options.with` holds more specs that play at the same time.
 import { acts } from "./acts.js";
 
-const SKY = new Set(["guide", "prize", "system", "hello", "line", "lift", "beside", "alarm", "mail", "present", "cup", "frost", "chain", "nap", "busy", "tumble", "search", "split", "done", "device", "goalFlag"]);
+const SKY = new Set(["guide", "prize", "system", "hello", "line", "lift", "beside", "alarm", "mail", "present", "cup", "frost", "chain", "nap", "busy", "tumble", "search", "split", "done", "sorry", "device", "goalFlag"]);
 
 /** `spec` is an act already, or `{ act: "perch", options: { target: "title", looks: [...] } }`. */
 export function actOf(spec) {

@@ -226,7 +226,7 @@ export function mountScene(host: HTMLElement, screen: Element, run: SceneRun) {
     stopMotion = subscribeOrbitLoop(() => player?.setCalm(still()))
     document.addEventListener('visibilitychange', () => player?.setPaused(document.hidden), passive)
     window.addEventListener('pointermove', (event) => { stage.pointer({ x: event.clientX, y: event.clientY }) }, passive)
-    publishSceneControls({ cheer: () => { stage.cheer() } })
+    publishSceneControls({ cheer: () => { stage.cheer() }, sigh: () => { stage.sigh() } })
   }
 
   return {

@@ -20,13 +20,13 @@ export function TopTool({ label, onPress, children, ...rest }: Readonly<Omit<Com
 }
 
 /** The top of a page that opens from another one, or of a tab: its views at the left and its tools at the right. */
-export function TopBar({ onBack, backLabel, onClose, closeLabel, views, title, tools }: Readonly<TopBarProps>) {
+export function TopBar({ onBack, backLabel, onClose, closeLabel, views, title, name, tools }: Readonly<TopBarProps>) {
   const tokens = usePaperTokens()
   return (
     <TopLine>
       {onBack ? <TopTool label={backLabel ?? ''} onPress={onBack}><ArrowLeft size={24} strokeWidth={2} color={tokens.fg1} /></TopTool> : null}
       {onClose ? <TopTool label={closeLabel ?? ''} onPress={onClose}><X size={24} strokeWidth={2} color={tokens.fg1} /></TopTool> : null}
-      {views || title ? <View style={styles.views}>{views ?? <Text data-fit="label" accessibilityLiveRegion="polite" maxFontSizeMultiplier={KIT_FONT_SCALE} style={[kitType.section, { color: tokens.fg1 }]}>{title}</Text>}</View> : <View style={styles.gap} />}
+      {views || title ? <View style={styles.views}>{views ?? <Text data-fit="label" accessibilityLiveRegion="polite" maxFontSizeMultiplier={KIT_FONT_SCALE} style={[kitType.section, { color: tokens.fg1 }]}>{title}</Text>}</View> : name ?? <View style={styles.gap} />}
       {tools}
     </TopLine>
   )

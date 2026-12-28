@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { ScrollView, StyleSheet, Text, View, type FlatList } from 'react-native'
+import { ScrollView, StyleSheet, Text, View, type FlatList, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { MomentScreenProps, PageScreenProps, SceneSpec, SentenceScreenProps } from '@orbit/shared/contracts/kit'
 import type { PaperTone } from '@orbit/shared/theme'
@@ -147,8 +147,14 @@ export function SentenceScreen({ title, sentence, desk, top, scene, talk, bar }:
   )
 }
 
+function useScrolled(onScrollTo: ((y: number) => void) | undefined) {
+  const moved = useSceneMoved()
+  if (!onScrollTo) return moved
+  return (event: NativeSyntheticEvent<NativeScrollEvent>) => { moved?.(); onScrollTo(event.nativeEvent.contentOffset.y) }
+}
+
 /** A page that scrolls. `side` comes after the page, because a phone has one column. A `long` page holds `LongRows`. */
-export function PageScreen({ name, title, head, children, side, dock, top, scene, talk, fill, rootId, paper, scrollKey, long }: Readonly<PageScreenProps & { rootId?: string; paper?: PaperTone; long?: boolean }>) {
+export function PageScreen({ name, title, head, children, side, dock, top, scene, talk, fill, rootId, paper, scrollKey, long, onScrollTo }: Readonly<PageScreenProps & { rootId?: string; paper?: PaperTone; long?: boolean; onScrollTo?: (y: number) => void }>) {
   const scroller = useRef<ScrollView>(null)
   const longScroller = useRef<FlatList<string>>(null)
   useRootScrollToTop(rootId ?? '', useCallback(() => {
@@ -160,7 +166,7 @@ export function PageScreen({ name, title, head, children, side, dock, top, scene
   const { bottom } = useSafeAreaInsets()
   const clearance = useShellScrollerClearance()
   const below = useSpaceBelow(clearance === 0)
-  const moved = useSceneMoved()
+  const moved = useScrolled(onScrollTo)
   const end = clearance === 0 ? bottom + SIZES.scroll.bottom : clearance
   const place = { paddingLeft: left, paddingRight: right, paddingTop: title || head ? 0 : SIZES.scroll.top, paddingBottom: dock ? SIZES.scroll.bottom : end }
   return (

@@ -305,6 +305,7 @@ function reverseSkippedOccurrence<T extends HabitTreeNode>(
     scheduledDates,
     instances: instances.sort((first, second) => first.date.localeCompare(second.date)),
     isOverdue: dueDate === previous.dueDate && dueDate <= date ? previous.isOverdue : current.isOverdue,
+    ...(current.isSkippedOnDate ? { isSkippedOnDate: previous.isSkippedOnDate } : {}),
     ...(!toDate && current.isFlexible && current.flexibleTarget != null && !occurrencePresent
       ? { flexibleTarget: current.flexibleTarget + 1 } : {}),
   }

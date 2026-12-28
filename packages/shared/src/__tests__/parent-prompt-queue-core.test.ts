@@ -3,6 +3,7 @@ import { createMockHabit, createMockProfile } from './factories'
 import { createConfirmedResolutionRecord, refreshConfirmedResolutions, createUseParentPromptQueue, type ParentPromptInputs } from '../hooks/parent-prompt-queue-core'
 import { createHookStateHarness } from '../test-support/hook-state'
 import { describeParentPromptTransitions } from '../test-support/parent-prompt-transitions'
+import { skipQuestionStore } from '../stores/skip-question-store'
 
 function parentPromptHarness() {
   const state = createHookStateHarness()
@@ -25,11 +26,12 @@ function parentPromptHarness() {
   const logHabit = vi.fn<ParentPromptInputs['logHabit']>().mockResolvedValue(undefined)
   const skipHabit = vi.fn<ParentPromptInputs['skipHabit']>().mockResolvedValue(undefined)
   const bulkLog = vi.fn<ParentPromptInputs['bulkLog']>(async items => ({ results: items.map(({ habitId }) => ({ habitId, status: 'Success' })) }))
+  const bulkSkipGroup = vi.fn<ParentPromptInputs['bulkSkipGroup']>(async ({ items }) => ({ results: items.map(({ habitId }) => ({ habitId, status: 'Success' })) }))
   const inputs: ParentPromptInputs = { selectedDateStr: '2026-09-12', selectedDate: new Date(2026, 8, 12),
     profile: createMockProfile({ timeZone: 'UTC' }), habitsById: new Map(habits.map(habit => [habit.id, habit])),
     getChildren: id => habits.filter(habit => habit.parentId === id), view: 'today', updatedAt: 1,
     visibility: { isRelevantToday: () => true, isDueOnSelectedDate: () => true }, logHabit, skipHabit,
-    bulkLog, bulkSkip: bulkLog, markRecentlyCompleted: vi.fn(), clearRecentlyCompleted: vi.fn(),
+    bulkLog, bulkSkip: bulkLog, bulkSkipGroup, markRecentlyCompleted: vi.fn(), clearRecentlyCompleted: vi.fn(),
     showError: vi.fn(), t: key => key, showToggle: vi.fn<ParentPromptInputs['showToggle']>() }
   const render = () => {
     const queue = state.render(() => useQueue(inputs))
@@ -42,7 +44,7 @@ function parentPromptHarness() {
     logHabit.mockReturnValueOnce(new Promise(resolve => { settle = () => resolve(undefined) }))
     return () => settle()
   }
-  return { render, inputs, parent, child, logHabit, skipHabit, bulkLog, holdLog, resetAccount: () => reset() }
+  return { render, inputs, parent, child, logHabit, skipHabit, bulkLog, bulkSkipGroup, holdLog, resetAccount: () => reset() }
 }
 
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-09-12T12:00:00Z')) })
@@ -309,4 +311,30 @@ describe('a bulk action changes only the marked habits', () => {
     await queue.render().skipFromRow(sibling)
     expect(queue.render().parentPrompt).toMatchObject({ habit: { id: queue.parent.id }, mode: 'skip' })
   })
+})
+
+it('asks before the skip of a habit with open sub-habits, writes the answer as one group and takes all of it back', async () => {
+  const queue = parentPromptHarness()
+  const onStart = vi.fn()
+  const skipped = queue.render().skipFromRow(queue.parent, onStart)
+  expect(skipQuestionStore.get()?.items.map(({ id }) => id)).toEqual(['parent', 'child'])
+  expect(queue.skipHabit).not.toHaveBeenCalled()
+  skipQuestionStore.get()?.answer(['parent', 'child'])
+  await skipped
+  expect(onStart).toHaveBeenCalledWith({ ids: ['parent', 'child'], leaving: ['parent', 'child'] })
+  expect(queue.bulkSkipGroup).toHaveBeenCalledOnce()
+  expect(queue.bulkSkipGroup.mock.calls[0]?.[0].items).toEqual([{ habitId: 'parent', date: '2026-09-12' }, { habitId: 'child', date: '2026-09-12' }])
+  queue.bulkSkipGroup.mock.calls[0]?.[0].onUndo()
+  await queue.render().handleDirectToggle(queue.child, 'log')
+  expect(queue.render().parentPrompt?.habit.id).toBe(queue.parent.id)
+})
+
+it('writes nothing when the day changed while the question was open', async () => {
+  const queue = parentPromptHarness()
+  const skipped = queue.render().skipFromRow(queue.parent)
+  queue.inputs.selectedDateStr = '2026-09-13'
+  queue.render()
+  skipQuestionStore.get()?.answer(['parent'])
+  await skipped
+  expect(queue.skipHabit).not.toHaveBeenCalled()
 })

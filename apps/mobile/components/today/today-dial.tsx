@@ -4,11 +4,11 @@ import { useTranslation } from 'react-i18next'
 import type { DialAction, DialHabit, DialMoon, SceneSpec } from '@orbit/shared/contracts/kit'
 import type { MenuItem } from '@orbit/shared/contracts/overlay'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
-import { buildDialFacts, buildHabitRowDateModel, canSkipHabitOnDate, dialFrontAfterCheck, flattenDialRows, getHabitCheckLabelKeys, isHabitDoneForRange, isRescheduleReadOnly, keepById, keepDialFront, rescheduleWay, sceneObjectOf } from '@orbit/shared/utils'
+import { buildDialFacts, buildHabitRowDateModel, canSkipHabitOnDate, dialFrontAfterCheck, dialFrontAfterSkip, flattenDialRows, getHabitCheckLabelKeys, isHabitDoneForRange, isRescheduleReadOnly, keepById, keepDialFront, rescheduleWay, sceneObjectOf } from '@orbit/shared/utils'
 import * as Menu from '@/components/ui/dropdown-menu'
 import { DayDial } from '@/components/kit/day-dial'
 import { SceneSlot } from '@/components/kit/scene-slot'
-import { cheerOrbit } from '@/components/scene'
+import { cheerOrbit, sighOrbit } from '@/components/scene'
 import { useTimeFormat } from '@/hooks/use-time-format'
 import { useUIStore } from '@/stores/ui-store'
 import { useSetupSteps } from './use-setup-steps'
@@ -72,7 +72,7 @@ export function TodayDial({ roots, getVisibleChildren, getChildrenProgress, open
   const rows = useMemo(() => flattenDialRows(roots, getVisibleChildren, openIds).filter(({ habit }) => !skipping.has(habit.id)), [roots, getVisibleChildren, openIds, skipping])
   const rowOf = useMemo(() => new Map(rows.map((row) => [row.habit.id, row])), [rows])
   const items = useMemo<(DialMoon & { done: boolean })[]>(() => [
-    ...rows.map(({ habit, depth }) => ({ id: habit.id, done: isHabitDoneForRange(habit) || recentlyCompletedIds.has(habit.id), child: depth > 0 })),
+    ...rows.map(({ habit, depth }) => ({ id: habit.id, done: isHabitDoneForRange(habit) || recentlyCompletedIds.has(habit.id), depth })),
     ...(steps ?? []).map((item) => ({ id: STEP + item.key, done: item.done, step: true })),
   ], [rows, recentlyCompletedIds, steps])
   const build = useCallback((id: string): Entry | undefined => {
@@ -94,7 +94,7 @@ export function TodayDial({ roots, getVisibleChildren, getChildrenProgress, open
         object: sceneObjectOf(habit.emoji),
         done,
         parts,
-        child: depth > 0,
+        depth,
         slip: habit.isBadHabit,
         expanded: hasChildren ? openIds.has(id) : undefined,
         loggable: model.canLog || done,
@@ -117,9 +117,12 @@ export function TodayDial({ roots, getVisibleChildren, getChildrenProgress, open
   const scene = useMemo<SceneSpec>(() => ({ act: 'dial', front: frontIndex, objects }), [objects, frontIndex])
 
   const skip = (habit: NormalizedHabit) => {
-    setChosen(dialFrontAfterCheck(items, habit.id, true))
-    setSkipping((now) => new Set(now).add(habit.id))
-    void handlers.current.skip(habit).finally(() => setSkipping((now) => { const next = new Set(now); next.delete(habit.id); return next }))
+    let leaving: readonly string[] = []
+    void handlers.current.skip(habit, (choice) => {
+      leaving = choice.leaving
+      setChosen(dialFrontAfterSkip(items, habit.id, choice.ids))
+      setSkipping((now) => new Set([...now, ...leaving]))
+    }).finally(() => setSkipping((now) => new Set([...now].filter((id) => !leaving.includes(id)))))
   }
   const check = (id: string) => {
     if (id.startsWith(STEP)) {
@@ -133,7 +136,7 @@ export function TodayDial({ roots, getVisibleChildren, getChildrenProgress, open
     const next = !entry.dial.done
     void handlers.current.toggle(entry.habit, next ? 'log' : 'unlog')
     setChosen(dialFrontAfterCheck(items, id, next))
-    if (next && !entry.habit.isBadHabit) cheerOrbit()
+    if (next) (entry.habit.isBadHabit ? sighOrbit : cheerOrbit)()
   }
   const run = (entry: Entry, id: string) => {
     const act = handlers.current
