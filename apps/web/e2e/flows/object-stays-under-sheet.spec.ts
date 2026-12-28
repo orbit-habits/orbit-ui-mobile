@@ -15,9 +15,24 @@ const NEXT_FRAME_SECONDS = 0.06
 interface Box { x: number; y: number; width: number; height: number }
 interface Picture { ink: number; x: number; y: number; paper: number; at: number }
 
-async function waitForDrawnScene(page: Page) {
+// WHY: a browser with no graphics chip, as on a CI machine, shows the flat Orbit and the emoji of each object, so the flow asks the browser the question of the scene. https://chromium.googlesource.com/chromium/src/+/HEAD/docs/gpu/swiftshader.md
+const drawsIn3D = (page: Page) => page.evaluate(() => {
+  const gl = document.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: true })
+  if (!gl) return false
+  const info = gl.getExtension('WEBGL_debug_renderer_info')
+  const chip = !/swiftshader|llvmpipe|softpipe|software|basic render/i.test(String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)))
+  gl.getExtension('WEBGL_lose_context')?.loseContext()
+  return chip
+})
+
+async function waitForOrbit(page: Page) {
+  if (!(await drawsIn3D(page))) {
+    await expect(page.locator('[data-scene-layer] .k-scene-flat').first()).toBeVisible({ timeout: 60_000 })
+    return false
+  }
   await expect.poll(() => page.locator('[data-scene-layer] canvas').evaluateAll((all) => all.some((canvas) => canvas.style.opacity === '1')), { timeout: 60_000 }).toBe(true)
   await expect(page.locator('[data-scene-live]')).toHaveCount(1)
+  return true
 }
 
 async function pictureOf(frame: { png: Buffer; at: number }, place: Box): Promise<Picture> {
@@ -110,10 +125,11 @@ test('the object of a habit stays at its place while a menu is open, on the page
   const { id } = (await run.json()) as { id: string }
 
   await page.goto(`/habits/${id}`)
-  await waitForDrawnScene(page)
+  const drawn = await waitForOrbit(page)
   const more = page.getByRole('button', { name: words.habits.actions.more, exact: true })
   await expect(more).toBeVisible()
-  await expectObjectStays(page, { open: more, place: await placeOf(page.locator('[data-scene="hub"]').first(), 90, 90), emoji: null, name: 'page of the habit' })
+  // WHY: with no graphics chip the page of a habit draws no object, so it has no place to keep under the sheet. https://chromium.googlesource.com/chromium/src/+/HEAD/docs/gpu/swiftshader.md
+  if (drawn) await expectObjectStays(page, { open: more, place: await placeOf(page.locator('[data-scene="hub"]').first(), 90, 90), emoji: null, name: 'page of the habit' })
   await more.click()
   await expect(page.getByRole('dialog', { name: 'Morning run', exact: true }), 'the menu of the page has the name of the habit').toBeVisible()
   await page.keyboard.press('Escape')
@@ -122,14 +138,14 @@ test('the object of a habit stays at its place while a menu is open, on the page
   expect([200, 204, 404]).toContain((await page.request.delete(`/api/habits/${id}`)).status())
   expect((await page.request.post('/api/habits', { data: { title: 'Take a vitamin', emoji: '💊', frequencyUnit: 'Day', frequencyQuantity: 1 } })).ok()).toBe(true)
   await page.goto('/')
-  await waitForDrawnScene(page)
+  await waitForOrbit(page)
   const front = page.locator('[data-front]').first()
   await expect(front).toContainText('Take a vitamin')
   const moon = front.locator('[data-scene="moon"]')
   await expectObjectStays(page, {
     open: front.getByRole('button', { name: words.habits.actions.more, exact: true }),
     place: await placeOf(moon, 40, 40),
-    emoji: '[data-front] .k-emo[data-prop] span',
+    emoji: drawn ? '[data-front] .k-emo[data-prop] span' : null,
     name: 'front habit of Today',
   })
 })
@@ -189,7 +205,7 @@ for (const width of [360, 390, 1280] as const) {
       await page.getByRole('radio', { name: words.calendar.view.agenda, exact: true }).or(page.getByRole('tab', { name: words.calendar.view.agenda, exact: true })).first().click()
       await expect(page.locator('[data-scene="nowline"]')).toBeVisible({ timeout: 60_000 })
       await expect(page.locator('[data-scene="hour"]').filter({ hasText: title }).first()).toBeVisible()
-      await waitForDrawnScene(page)
+      await waitForOrbit(page)
       await expect(page.locator('.k-orbit-touch')).toBeVisible()
       const { frames, lines, crossed } = await crossingsInOneRound(page)
       if (kind === 'two lines') expect(lines, 'the name above the line has two lines').toBe(2)

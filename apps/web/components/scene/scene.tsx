@@ -16,7 +16,7 @@ import type { SceneRun } from './scene-types'
 
 interface Flat extends Seat { paper: string }
 interface Layer { index: number; overPage: boolean }
-type Mounted = { update: (run: SceneRun) => void; dispose: () => void; freeze: () => HTMLCanvasElement | null; clock: () => number }
+type Mounted = { update: (run: SceneRun) => void; dispose: (keep: boolean) => { still: HTMLCanvasElement; t: number } | false | undefined }
 
 const OVER_ITS_LAYER = 50
 const FLAT = 128
@@ -60,9 +60,7 @@ export function Scene({ spec, talk }: Readonly<{ spec: SceneSpec; talk?: boolean
   const layer = useRef<HTMLDivElement>(null)
   const touch = useRef<HTMLButtonElement>(null)
   const live = useRef<Mounted | null>(null)
-  const still = useRef<HTMLCanvasElement | null>(null)
-  const yields = useRef(false)
-  const resume = useRef<{ key: string; t: number } | null>(null)
+  const kept = useRef<{ still: HTMLCanvasElement; key: string; t: number } | null>(null)
   const [place, setPlace] = useState<Layer | null>(null)
   const [flat, setFlat] = useState<Flat | null>(null)
   const [owner] = useState(() => ({}))
@@ -83,7 +81,7 @@ export function Scene({ spec, talk }: Readonly<{ spec: SceneSpec; talk?: boolean
     },
     onFlat: (at) => { if (seat.current) setFlat(at && { ...at, paper: PAPERS[modeOf(spec, seat.current, theme)] }) },
     onDrawn: () => {
-      dropStill(still)
+      kept.current?.still.remove()
       seat.current?.closest('[data-screen]')?.setAttribute('data-scene-live', '')
     },
   })
@@ -99,7 +97,6 @@ export function Scene({ spec, talk }: Readonly<{ spec: SceneSpec; talk?: boolean
 
   useLayoutEffect(() => {
     latest.current = runOf
-    yields.current = !front && !away
     if (seat.current) live.current?.update(runOf())
   })
 
@@ -116,24 +113,21 @@ export function Scene({ spec, talk }: Readonly<{ spec: SceneSpec; talk?: boolean
       // WHY: a scene reads the place of each of its parts, so it starts after the picture that brings them. https://web.dev/articles/avoid-large-complex-layouts-and-layout-thrashing
       await new Promise<void>((drawn) => { stop = afterPaint(drawn) })
       if (gone) return
-      live.current = mountScene(host, screen, latest.current(), resume.current?.key === key ? resume.current.t : 0)
-      resume.current = null
+      live.current = mountScene(host, screen, latest.current(), kept.current?.key === key ? kept.current.t : 0)
     }).catch(() => null)
     return () => {
       gone = true
       stop()
       // WHY: a sheet takes Orbit, and the object of the page stays at its place below the shade, as the words of the page do. https://developer.apple.com/design/human-interface-guidelines/modality
-      const kept = yields.current ? live.current?.freeze() ?? null : null
-      dropStill(still)
-      if (kept) host.append(still.current = kept)
-      resume.current = kept && live.current ? { key, t: live.current.clock() } : null
-      live.current?.dispose()
+      kept.current?.still.remove()
+      const still = live.current?.dispose(host.isConnected && !isFront(owner))
+      kept.current = still ? { ...still, key } : null
       live.current = null
       if (button) button.hidden = true
-      if (!kept) screen.removeAttribute('data-scene-live')
+      if (!still) screen.removeAttribute('data-scene-live')
       delete document.documentElement.dataset.orbitSeat
     }
-  }, [key, hidden, onClient, place])
+  }, [key, hidden, onClient, place, owner])
 
   return (
     <>
@@ -142,11 +136,6 @@ export function Scene({ spec, talk }: Readonly<{ spec: SceneSpec; talk?: boolean
       {onClient ? createPortal(<div ref={layer} aria-hidden="true" data-scene-layer="" className="k-scene">{flat ? <FlatOrbit {...flat} /> : null}</div>, document.body) : null}
     </>
   )
-}
-
-function dropStill(still: { current: HTMLCanvasElement | null }) {
-  still.current?.remove()
-  still.current = null
 }
 
 function FlatOrbit({ x, y, radius, paper }: Readonly<Flat>) {

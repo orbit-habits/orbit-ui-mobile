@@ -95,7 +95,7 @@ export class Stage {
   /** Draws the last frame in a buffer of `width` by `height` pixels. */
   render(renderer: Renderer, width: number, height: number, crop?: Rect): void
   /** Draws the last frame of the objects alone, with no Orbit and no shadow under it. Gives what they cover in points of the window, and null with nothing drawn. */
-  renderObjects(renderer: Renderer, width: number, height: number, crop?: Rect): Extent | null
+  renderObjects(): Extent | null
   readonly still: number
   /** The eye of the last frame: the field of view, the place of the eye and the point that it looks at. */
   readonly lens: { readonly fov: number; readonly from: readonly number[]; readonly to: readonly number[] }

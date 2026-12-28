@@ -41,7 +41,7 @@ describe('the still picture that a page keeps under a sheet', () => {
     const stage = await staged(spec as SceneSpec)
     const { renderer, pictures } = watchingSurface(stage)
     stage.render(renderer, 390, 780)
-    const seen = stage.renderObjects(renderer, 390, 780)
+    const seen = stage.renderObjects()
     expect(seen).not.toBeNull()
     expect(pictures[1]).toMatchObject({ orbit: false, shadows: objectShadows })
     expect(pictures[1]!.objects).toBeGreaterThan(0)
@@ -52,7 +52,7 @@ describe('the still picture that a page keeps under a sheet', () => {
   it('draws nothing for a page with Orbit alone', async () => {
     const stage = await staged({ act: 'perch', options: { target: 'title' } })
     const { renderer, pictures } = watchingSurface(stage)
-    expect(stage.renderObjects(renderer, 390, 780)).toBeNull()
+    expect(stage.renderObjects()).toBeNull()
     expect(pictures).toEqual([])
   })
 })

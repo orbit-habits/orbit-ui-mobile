@@ -276,26 +276,18 @@ export class Stage {
 
   /** Draws the last frame. `width` and `height` are the pixels of the drawing buffer. `crop`: the part of the window that it holds. */
   render(renderer, width, height, crop) {
+    this.last = [renderer, width, height, crop];
     renderer.render(this.scene, this.lens, width, height, { window: this.wide / this.high, crop });
   }
 
-  /** Orbit and the shadow under it: the parts that leave a page for a sheet, while the objects of the page stay. */
-  orbitParts() {
-    const parts = [];
+  /** Draws the last picture again with the objects alone, with no Orbit and no shadow of Orbit, for the still picture that a page keeps under a sheet. Null when nothing is left to draw. */
+  renderObjects() {
     const { star, where } = this;
-    if (!star || !where) return parts;
-    parts.push(star.group);
-    const near = Math.max(where.size, 0.5);
-    for (const thing of this.scene.children) if (thing.shade && Math.abs(thing.position.x - where.at[0]) < near && Math.abs(thing.position.y - where.at[1]) < near * 3) parts.push(thing);
-    return parts;
-  }
-
-  /** Draws the last frame of the objects alone, with no Orbit, for the still picture that a page keeps under a sheet. False when nothing is left to draw. */
-  renderObjects(renderer, width, height, crop) {
-    const gone = this.orbitParts().filter((part) => part.visible);
+    const near = star && where && Math.max(where.size, 0.5);
+    const gone = this.scene.children.filter((thing) => near && thing.visible && (thing === star.group || (thing.shade && Math.abs(thing.position.x - where.at[0]) < near && Math.abs(thing.position.y - where.at[1]) < near * 3)));
     for (const part of gone) part.visible = false;
     const left = this.seen();
-    if (left) this.render(renderer, width, height, crop);
+    if (left) this.render(...this.last);
     for (const part of gone) part.visible = true;
     return left;
   }

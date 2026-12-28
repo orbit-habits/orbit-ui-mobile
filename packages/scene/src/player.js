@@ -16,7 +16,7 @@ const AWAY = 0.5;
  */
 export class Player {
   constructor({ stage, renderer, pixels, frame, cancel, flush = () => {}, behind = null, pace = devicePace, now = () => performance.now(), view = null, from = 0 }) {
-    Object.assign(this, { stage, renderer, pixels, request: frame, abort: cancel, flush, behind, pace, now, view, from });
+    Object.assign(this, { stage, renderer, pixels, request: frame, abort: cancel, flush, behind, pace, now, view });
     this.calm = false;
     this.paused = false;
     this.asleep = false;
@@ -25,7 +25,7 @@ export class Player {
     this.id = 0;
     this.began = null;
     this.stoppedAt = null;
-    this.stood = 0;
+    this.stood = -from * 1000;
     this.pictures = 0;
     this.last = -Infinity;
     this.pace.again();
@@ -52,7 +52,7 @@ export class Player {
   }
 
   start() {
-    this.began ??= this.now() - this.from * 1000;
+    this.began ??= this.now();
     this.wake();
     return this;
   }

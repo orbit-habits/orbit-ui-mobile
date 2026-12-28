@@ -92,7 +92,7 @@ const canFrame = (gl: object): gl is FrameGl => typeof (gl as Partial<FrameGl>).
  * Draws the objects of the last frame, with no Orbit, in a framebuffer of its own and reads them into a picture. The surface keeps
  * no last picture, and the one of the iPhone has many samples, which glReadPixels cannot read. https://docs.expo.dev/versions/latest/sdk/gl-view/#takesnapshotasyncoptions
  */
-async function stillOf(context: ExpoWebGLRenderingContext, renderer: Renderer, stage: Stage, box: Rect): Promise<StillPicture | null> {
+async function stillOf(context: ExpoWebGLRenderingContext, stage: Stage, box: Rect): Promise<StillPicture | null> {
   const gl: object = context
   if (!canFrame(gl)) return null
   const { width, height } = pixelsOf(gl)
@@ -108,7 +108,7 @@ async function stillOf(context: ExpoWebGLRenderingContext, renderer: Renderer, s
     gl.bindRenderbuffer(gl.RENDERBUFFER, depth)
     gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, width, height)
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth)
-    const seen = stage.renderObjects(renderer, width, height)
+    const seen = stage.renderObjects()
     if (!seen) return null
     const left = Math.max(0, Math.floor((seen.left - SOFT_SHADOW_POINTS) * scale))
     const top = Math.max(0, Math.floor((seen.top - SOFT_SHADOW_POINTS) * scale))
@@ -244,11 +244,11 @@ export function createDirector(view: SceneView): SceneDirector {
     now.standIn.moved()
   }
 
-  async function yieldTo(owner: object, run: SceneRun, page: Playing, gl: ExpoWebGLRenderingContext, renderer: Renderer) {
+  async function yieldTo(owner: object, run: SceneRun, page: Playing, gl: ExpoWebGLRenderingContext) {
     const mine = turn
     yielding = page
     page.player?.setPaused(true)
-    const picture = await stillOf(gl, renderer, page.stage, view.boxInWindow()).catch(() => null)
+    const picture = await stillOf(gl, page.stage, view.boxInWindow()).catch(() => null)
     if (mine !== turn) return
     if (picture && view.still) {
       kept = { owner: page.owner, key: page.key, layer: page.run.layer, t: page.stage.t }
@@ -272,7 +272,7 @@ export function createDirector(view: SceneView): SceneDirector {
     if (!top || covered) { end(); return }
     const [owner, run] = top
     if (playing?.owner === owner && playing.key === keyOf(run.spec)) follow(playing, run)
-    else if (playing && run.layer === 'over' && playing.run.layer !== 'over' && playing.player?.drawn && surface?.renderer) void yieldTo(owner, run, playing, surface.gl, surface.renderer)
+    else if (playing && run.layer === 'over' && playing.run.layer !== 'over' && playing.player?.drawn && surface?.renderer) void yieldTo(owner, run, playing, surface.gl)
     else { end(); start(owner, run) }
   }
 
