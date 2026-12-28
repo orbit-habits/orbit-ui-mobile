@@ -21,6 +21,7 @@ import {
   visibleHabitRowMetaTokens,
 } from '@orbit/shared/utils'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
+import type { MenuItem } from '@orbit/shared/contracts/overlay'
 import type { HabitRowBase } from '@orbit/shared/contracts/lists'
 import { useTimeFormat } from '@/hooks/use-time-format'
 import { toCssTransition, usePrefersReducedMotion } from '@/lib/motion'
@@ -31,7 +32,7 @@ import { ChevronDown } from '@/components/ui/icons'
 import { Checkbox } from '@/components/ui/checkbox'
 import { habitRowMetaPartKey, HabitRowContent, HabitRowMetaStrip, type HabitRowMetaFeedback, type HabitRowMetaPart } from './habit-row-content'
 import { HabitMark } from '@/components/kit/habit-mark'
-import { HabitRowTrailing } from './habit-row-trailing'
+import { HabitRowCompletion, HabitRowTrailing } from './habit-row-trailing'
 import {
   buildHabitRowAccessibilityLabel,
   buildHabitRowMetaParts,
@@ -62,6 +63,9 @@ export interface HabitRowActions {
   onToggleExpand?: () => void
   onEnterSelectMode?: () => void
   onLongPressCard?: () => void
+  onReorder?: (direction: -1 | 1) => void
+  /** Whether the habit has a sibling on that side. The row reads it when its menu opens, so the answer follows each new order. */
+  canReorder?: (direction: -1 | 1) => boolean
 }
 
 const AnimatedView = Animated.createAnimatedComponent(View)
@@ -83,6 +87,8 @@ export interface HabitRowProps {
   drillInsteadOfExpand?: boolean
   structuralColumn?: boolean
   isSelectMode?: boolean
+  /** The row of the list of Today: the check stands at the left, in the place of the selection control. */
+  leadCheck?: boolean
   isSelected?: boolean
   hasChildren?: boolean
   isExpanded?: boolean
@@ -161,6 +167,18 @@ function HabitRowSelection({ title, selected, onToggleSelection, tokens }: Reado
 }
 
 const ROW_MENU_ACTION = 'habitMenu'
+const MOVE_MENU = { earlier: 'move-earlier', later: 'move-later' } as const
+
+function withMoves(items: MenuItem[], offersMoves: boolean, actions: HabitRowActions, t: ReturnType<typeof useTranslation>['t']): MenuItem[] {
+  const { onReorder, canReorder } = actions
+  if (!offersMoves || !onReorder || !canReorder) return items
+  const extra: MenuItem[] = [
+    { id: MOVE_MENU.earlier, label: t('today.dial.moveEarlier'), icon: 'chevrons-up', disabled: !canReorder(-1) },
+    { id: MOVE_MENU.later, label: t('today.dial.moveLater'), icon: 'chevrons-down', disabled: !canReorder(1) },
+  ]
+  const at = items.findIndex((item) => item.id === 'delete')
+  return at < 0 ? [...items, ...extra] : [...items.slice(0, at), ...extra, ...items.slice(at)]
+}
 
 function menuActionProps(menuByLongPress: boolean, openMenu: () => void, label: string): Pick<InsetFocusPressableProps, 'accessibilityActions' | 'onAccessibilityAction'> {
   if (!menuByLongPress) return {}
@@ -308,7 +326,8 @@ function useHabitRowModel({ habit, selectedDate, today, hasChildren, childrenDon
   }
 }
 
-function useHabitRowMenu({ habit, actions, completionReadOnly, isSelectMode, leavesAtSkip, handlePress }: Readonly<{
+function useHabitRowMenu({ habit, actions, completionReadOnly, isSelectMode, leavesAtSkip, handlePress, offersMoves }: Readonly<{
+  offersMoves: boolean
   habit: NormalizedHabit
   actions: HabitRowActions
   completionReadOnly: boolean
@@ -318,7 +337,7 @@ function useHabitRowMenu({ habit, actions, completionReadOnly, isSelectMode, lea
 }>) {
   const { t } = useTranslation()
   const [menuVisible, setMenuVisible] = useState(false)
-  const menuItems = buildHabitRowMenuItems(t, { actions, completionReadOnly, isGeneral: habit.isGeneral, isDone: isHabitDoneForRange(habit), canDrillInto: Boolean(actions.onDrillInto) && habit.hasSubHabits })
+  const menuItems = withMoves(buildHabitRowMenuItems(t, { actions, completionReadOnly, isGeneral: habit.isGeneral, isDone: isHabitDoneForRange(habit), canDrillInto: Boolean(actions.onDrillInto) && habit.hasSubHabits }), offersMoves, actions, t)
   const hasMenuActions = menuItems.length > 0
 
   const activation = useHabitRowActivation(handlePress, isSelectMode ? undefined : actions.onLongPressCard ?? (hasMenuActions ? () => setMenuVisible(true) : undefined))
@@ -333,7 +352,8 @@ function useHabitRowMenu({ habit, actions, completionReadOnly, isSelectMode, lea
   }
   const handleMenuSelect = (id: string) => {
     const { onSkip } = actions
-    if (id === 'skip' && leavesAtSkip && onSkip) skipPress.write(onSkip)
+    if (id === MOVE_MENU.earlier || id === MOVE_MENU.later) actions.onReorder?.(id === MOVE_MENU.earlier ? -1 : 1)
+    else if (id === 'skip' && leavesAtSkip && onSkip) skipPress.write(onSkip)
     else runHabitRowMenuAction(actions, id)
   }
 
@@ -350,6 +370,7 @@ export const HabitRow = memo(function HabitRow({
   drillInsteadOfExpand = false,
   structuralColumn = false,
   isSelectMode = false,
+  leadCheck = false,
   isSelected = false,
   hasChildren = false,
   isExpanded = false,
@@ -383,7 +404,7 @@ export const HabitRow = memo(function HabitRow({
   })
 
   const handlePress = resolveBodyPressAction(isSelectMode, actions)
-  const { menuVisible, menuItems, hasMenuActions, menuByLongPress, openMenu, activation, skipPress, exitStyle, handleMenuPress, handleMenuOpenChange, handleMenuSelect } = useHabitRowMenu({ habit, actions, completionReadOnly, isSelectMode, leavesAtSkip, handlePress })
+  const { menuVisible, menuItems, hasMenuActions, menuByLongPress, openMenu, activation, skipPress, exitStyle, handleMenuPress, handleMenuOpenChange, handleMenuSelect } = useHabitRowMenu({ habit, actions, completionReadOnly, isSelectMode, leavesAtSkip, handlePress, offersMoves: leadCheck })
   const bodyPressFeedback = useBodyPressFeedback(tokens)
   const check = useCheckPress(habit, isDoneForRange)
   const handleToggleStatus = () => {
@@ -395,7 +416,8 @@ export const HabitRow = memo(function HabitRow({
   const struck = check.done && !habit.isBadHabit
   const quiet = struck || (loggedParent && habit.isBadHabit)
   const titleTone = resolveTitleTone(isChild, quiet)
-  const rowStyle = buildRowStyle(isChild, isSelectMode)
+  const compact = isSelectMode || leadCheck
+  const rowStyle = buildRowStyle(isChild, compact)
 
   const knownRowAccessibilityLabel = buildHabitRowAccessibilityLabel({
     title: habit.title,
@@ -442,10 +464,16 @@ export const HabitRow = memo(function HabitRow({
     bodyLayout,
     children: primaryContent,
   })
-  const leadControl = structuralColumn && isSelectMode ? (
-    <HabitRowSelection title={selectionLabel} selected={isSelected}
-      onToggleSelection={actions.onToggleSelection} tokens={tokens} />
-  ) : null
+  const trailing = {
+    habit, hasChildren, childrenDone, childrenTotal, canLog, hasMenuActions, actions, tokens, completionReadOnly, completionReason, completionStatusUnavailable,
+    isDoneForRange: check.done,
+    dotState: resolveHabitRowDotState(check.done, habit.isBadHabit, isOverdue),
+    onToggleStatus: handleToggleStatus,
+  }
+  const leadsWithCheck = structuralColumn && leadCheck && !isSelectMode
+  let leadControl: ReactNode = null
+  if (structuralColumn && isSelectMode) leadControl = <HabitRowSelection title={selectionLabel} selected={isSelected} onToggleSelection={actions.onToggleSelection} tokens={tokens} />
+  else if (leadsWithCheck) leadControl = <View testID="habit-row-lead" style={[styles.structuralColumn, styles.selection]}><HabitRowCompletion {...trailing} /></View>
   const rowContents = (
     <>
         {structuralColumn ? (
@@ -462,29 +490,14 @@ export const HabitRow = memo(function HabitRow({
         ) : null}
 
         {isSelectMode ? <SelectionSpacer width={getHabitRowSelectionSpacerWidth(hasMenuActions, structuralColumn)} /> : (
-          <HabitRowTrailing
-            habit={habit}
-            hasChildren={hasChildren}
-            childrenDone={childrenDone}
-            childrenTotal={childrenTotal}
-            isDoneForRange={check.done}
-            canLog={canLog}
-            dotState={resolveHabitRowDotState(check.done, habit.isBadHabit, isOverdue)}
-            hasMenuActions={hasMenuActions}
-            actions={actions}
-            tokens={tokens}
-            onToggleStatus={handleToggleStatus}
-            completionReadOnly={completionReadOnly}
-            completionReason={completionReason}
-            completionStatusUnavailable={completionStatusUnavailable}
-          />
+          <HabitRowTrailing {...trailing} completion={!leadsWithCheck} />
         )}
     </>
   )
 
   return (
     <Menu.Root open={menuVisible} onOpenChange={handleMenuOpenChange}><View onLayout={measureRow} style={habitRowSpacing(depth, panelEnd)}>
-      <Animated.View testID="habit-row-exit" pointerEvents={skipPress.leaving ? 'none' : 'auto'} style={exitStyle}><HabitRowLayout compact={isSelectMode} habitTitle={habit.title} depth={depth} description={description} isChild={isChild} supportingMeta={supportingMeta}
+      <Animated.View testID="habit-row-exit" pointerEvents={skipPress.leaving ? 'none' : 'auto'} style={exitStyle}><HabitRowLayout compact={compact} habitTitle={habit.title} depth={depth} description={description} isChild={isChild} supportingMeta={supportingMeta}
         rowStyle={[rowStyle, bodyPressFeedback.fillStyle, style]} outlineStyle={bodyPressFeedback.outlineStyle} primaryButton={primaryButton} leadControl={leadControl} primaryContent={primaryContent} visibleMetaParts={visibleMetaParts}
         metaFeedback={bodyPressFeedback.metaFeedback} largeText={largeText} onTokenWidth={onTokenWidth} tokens={tokens}>
         {rowContents}

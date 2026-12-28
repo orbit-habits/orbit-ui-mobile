@@ -151,9 +151,15 @@ function Range() {
   return <div className="k-load-range">{Array.from({ length: 14 }, (_, index) => <i key={index} data-round="" style={bone('24px', index)} />)}</div>
 }
 
+/** The room of Orbit above the list of Today and of a selection. */
+export const PICK_SKY_HEIGHT = 'clamp(96px, 22vh, 170px)'
+/** Orbit above that list. */
+export const PICK_SCENE: SceneSpec = { act: 'guide', options: { target: 'sky', size: 1.6 } }
+
 const SHAPES = {
   day: () => <Day />,
   list: (rows = 8) => <><Lines rows={rows} check /></>,
+  pick: (rows = 6) => <><div data-scene="sky" className="k-sky" style={{ height: PICK_SKY_HEIGHT }} /><Lines rows={rows} check /></>,
   month: (_rows, weekdays) => <Month weekdays={weekdays} />,
   sun: () => <Sun />,
   habit: () => <Habit />,
@@ -179,6 +185,7 @@ const WAITING_DAY = [null, null, null, null, null]
 
 function waitingScene(shape: PageSkeletonProps['shape'], size: ReturnType<typeof useDialSize>, scene: SceneSpec | null | undefined): SceneSpec | undefined {
   if (scene !== undefined) return scene ?? undefined
+  if (shape === 'pick') return PICK_SCENE
   return shape === 'day' ? { act: 'dial', options: size, front: 2, objects: WAITING_DAY } : undefined
 }
 

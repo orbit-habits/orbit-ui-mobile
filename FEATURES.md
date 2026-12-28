@@ -22,6 +22,7 @@ Web and phone have the same features, except where a line names a platform.
 ### Today
 
 - The day as a ring of habits round Orbit, with the day before and after, and the list of all habits and of the habits with no date.
+- One button that shows the day as a simple list or as the ring. The device keeps the choice.
 - A field that filters the list in place, and a filter by repeat.
 - The selection of many habits to log, move, skip or delete.
 - The first steps of a new account, the day with everything done, and the return after days away.

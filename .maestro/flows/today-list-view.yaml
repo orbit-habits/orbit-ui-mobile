@@ -1,0 +1,101 @@
+# A person changes Today from the orbit to the list with the button at the end of the search line, checks a habit and moves one in the list.
+# The list stays after a restart of the app, a change of day and a press on the Today tab, and the orbit then shows the same order.
+appId: org.useorbit.app
+tags:
+  - regression-android
+  - regression-ios
+---
+- runScript:
+    file: parts/seed-habits.js
+    env:
+      COUNT: 4
+- runFlow:
+    when:
+      visible: ".*isn.t responding.*"
+    commands:
+      - tapOn: "Wait"
+- runFlow: parts/sign-in.yaml
+- extendedWaitUntil:
+    visible: "Habit 1"
+    timeout: 60000
+- takeScreenshot: today-list-view-orbit
+- tapOn: "Show as list|Ver em lista"
+- extendedWaitUntil:
+    visible: "Show in orbit|Ver em órbita"
+    timeout: 20000
+- assertVisible:
+    text: "Habit 2.*"
+    below:
+      text: "Habit 1.*"
+- takeScreenshot: today-list-view-list
+- tapOn: "((Not done|Não feito), )?(Log habit|Registrar hábito): Habit 4"
+# The first log of the day opens the streak celebration, which can also leave by itself.
+- extendedWaitUntil:
+    visible: "Close|Fechar"
+    timeout: 20000
+    optional: true
+- tapOn:
+    text: "Close|Fechar"
+    optional: true
+- tapOn:
+    text: "Close|Fechar"
+    optional: true
+- extendedWaitUntil:
+    notVisible: "Habit 4.*"
+    timeout: 20000
+# A Maestro swipe moves at once and never holds, so it cannot lift a row. The row menu moves Habit 3 above Habit 2 through the same reorder as the drag.
+- tapOn:
+    text: "More actions|Mais ações"
+    index: 2
+- tapOn: "Move earlier|Mover para antes"
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      text: "Habit 2.*"
+      below:
+        text: "Habit 3.*"
+    timeout: 20000
+- takeScreenshot: today-list-view-dragged
+- stopApp
+- runScript:
+    file: parts/dev-client-link.js
+- retry:
+    maxRetries: 2
+    commands:
+      - openLink: ${output.link}
+      - extendedWaitUntil:
+          visible: "Show in orbit|Ver em órbita"
+          timeout: 120000
+- extendedWaitUntil:
+    visible:
+      text: "Habit 2.*"
+      below:
+        text: "Habit 3.*"
+    timeout: 30000
+- assertNotVisible: "Habit 4.*"
+- tapOn: "Next day|Próximo dia"
+- extendedWaitUntil:
+    visible: "Show in orbit|Ver em órbita"
+    timeout: 20000
+- tapOn:
+    id: "tab-hoje-.*"
+- extendedWaitUntil:
+    visible: "Show in orbit|Ver em órbita"
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      text: "Habit 2.*"
+      below:
+        text: "Habit 3.*"
+    timeout: 30000
+- tapOn: "Show in orbit|Ver em órbita"
+- extendedWaitUntil:
+    visible: "Show as list|Ver em lista"
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      text: "Habit 2.*"
+      below:
+        text: "Habit 3.*"
+    timeout: 20000
+- takeScreenshot: today-list-view-orbit-order

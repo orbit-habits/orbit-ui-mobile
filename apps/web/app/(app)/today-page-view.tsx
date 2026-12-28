@@ -18,6 +18,7 @@ import { useAccountScopedState } from '@/hooks/use-session-reset'
 import { useResetOnTodayReset } from '@/hooks/use-reset-on-today-reset'
 import { useUIStore } from '@/stores/ui-store'
 import type { SceneSpec } from '@orbit/shared/contracts/kit'
+import type { TodayLayout } from '@orbit/shared/stores'
 import type { TodayView } from './use-today-page'
 
 const SelectionTray = dynamic(
@@ -85,7 +86,7 @@ export function TodayOrganizeTasks({ view, hasProAccess }: Readonly<{ view: Toda
   )
 }
 
-export function TodayHabitsPanel({ view, steps = true, onDialScene }: Readonly<{ view: TodayView; steps?: boolean; onDialScene: (scene: SceneSpec | null) => void }>) {
+export function TodayHabitsPanel({ view, steps = true, layout = 'orbit', onDialScene }: Readonly<{ view: TodayView; steps?: boolean; layout?: TodayLayout; onDialScene: (scene: SceneSpec | null) => void }>) {
   'use memo'
   const { isOnline } = useOffline()
   const [showCreateRefusal, setShowCreateRefusal] = useAccountScopedState(false)
@@ -116,6 +117,7 @@ export function TodayHabitsPanel({ view, steps = true, onDialScene }: Readonly<{
     <HabitList
       ref={habitListRef}
       view={view.activeView}
+      todayLayout={layout}
       searchQuery={view.search.query}
       onClearSearch={view.search.clear}
       selectedDate={view.activeView === 'today' ? nav.selectedDate : undefined}

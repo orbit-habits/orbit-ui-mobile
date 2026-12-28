@@ -9,11 +9,12 @@ import { useTimeFormat } from '@/hooks/use-time-format'
 import { useTranslations } from 'next-intl'
 import type { HabitRowBase, HabitStatus } from '@orbit/shared/contracts/lists'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
+import type { MenuItem } from '@orbit/shared/contracts/overlay'
 import { ChevronDown } from '@/components/ui/icons'
 import { Checkbox } from '@/components/ui/checkbox'
 import { buildHabitRowMetaTokens, HabitRowContent, MetaStrip, type HabitRowDescription, type HabitRowMetaToken } from './habit-row-content'
 import { HabitMark } from '@/components/kit/habit-mark'
-import { HabitRowTrailing } from './habit-row-trailing'
+import { HabitRowCompletion, HabitRowTrailing } from './habit-row-trailing'
 import { useHabitRowSupportingMeta, useHabitRowMetadataFit } from './use-habit-row-large-text'
 import { useHabitRowActivation } from './use-habit-row-activation'
 import { useCheckPress, useSkipPress } from './use-check-press'
@@ -58,6 +59,8 @@ interface HabitRowProps {
   drillInsteadOfExpand?: boolean
   structuralColumn?: boolean
   selectMode?: boolean
+  leadCheck?: boolean
+  moves?: { earlier: boolean; later: boolean }
   selected?: boolean
   hasChildren?: boolean
   hasSubHabits?: boolean
@@ -81,10 +84,24 @@ function supportingControlsClass(leading: boolean) {
   return `pointer-events-none *:pointer-events-auto relative ${leading ? 'col-start-3' : 'col-start-2'} row-start-1 flex items-start`
 }
 
+const MOVE_MENU = { earlier: 'move-earlier', later: 'move-later' } as const
+
+function withMoves(items: MenuItem[], moves: { earlier: boolean; later: boolean } | undefined, canReorder: boolean, t: ReturnType<typeof useTranslations>): MenuItem[] {
+  if (!moves || !canReorder) return items
+  const extra: MenuItem[] = [
+    { id: MOVE_MENU.earlier, label: t('today.dial.moveEarlier'), icon: 'chevrons-up', disabled: !moves.earlier },
+    { id: MOVE_MENU.later, label: t('today.dial.moveLater'), icon: 'chevrons-down', disabled: !moves.later },
+  ]
+  const at = items.findIndex((item) => item.id === 'delete')
+  return at < 0 ? [...items, ...extra] : [...items.slice(0, at), ...extra, ...items.slice(at)]
+}
+
+const LEAD_CLASS = 'col-start-1 row-start-1 -ms-3 flex min-h-[48px] w-[48px] shrink-0 items-center justify-center'
+
 function HabitRowSelection({ label, selected, onToggle }: Readonly<{ label: string; selected: boolean; onToggle?: () => void }>) {
   return (
     <button type="button" data-habit-row-control="selection" aria-label={label} aria-pressed={selected} onClick={() => onToggle?.()}
-      className="press-hit-layer col-start-1 row-start-1 -ms-3 flex min-h-[48px] w-[48px] shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 transition-[background-color,scale] [transition-duration:var(--dur-hover-control),var(--dur-press)] [transition-timing-function:var(--ease-standard),var(--ease-out)] motion-safe:active:scale-[0.96]">
+      className={`press-hit-layer ${LEAD_CLASS} cursor-pointer justify-center rounded-full border-0 bg-transparent p-0 transition-[background-color,scale] [transition-duration:var(--dur-hover-control),var(--dur-press)] [transition-timing-function:var(--ease-standard),var(--ease-out)] motion-safe:active:scale-[0.96]`}>
       <Checkbox checked={selected} onChange={() => onToggle?.()} as="span" />
     </button>
   )
@@ -145,6 +162,37 @@ function rowTitleLook(isBadHabit: boolean, done: boolean, loggedParent: boolean,
   return { struck, titleTone: isChild ? 'fg2' : 'fg1' }
 }
 
+type RowLead = 'selection' | 'check' | 'none'
+
+function rowLead(structuralColumn: boolean, selectMode: boolean, leadCheck: boolean): RowLead {
+  if (!structuralColumn) return 'none'
+  if (selectMode) return 'selection'
+  return leadCheck ? 'check' : 'none'
+}
+
+function RowLeadControl({ lead, selection, check }: Readonly<{ lead: RowLead; selection: Parameters<typeof HabitRowSelection>[0]; check: Parameters<typeof HabitRowCompletion>[0] }>) {
+  if (lead === 'selection') return <HabitRowSelection {...selection} />
+  if (lead === 'check') return <span data-habit-row-lead="" className={`${LEAD_CLASS} [&>.k-check]:h-12`}><HabitRowCompletion {...check} /></span>
+  return null
+}
+
+function useRowMenuPress(habit: NormalizedHabit, actions: HabitRowActions, leavesAtSkip: boolean) {
+  const skipPress = useSkipPress(habit)
+  function handleMenuPress(id: string) {
+    if (id === 'skip' && leavesAtSkip) skipPress.show()
+  }
+  function handleMenuClose() {
+    skipPress.release()
+  }
+  function handleMenuSelect(id: string) {
+    const { onSkip } = actions
+    if (id === MOVE_MENU.earlier || id === MOVE_MENU.later) actions.onReorder?.(id === MOVE_MENU.earlier ? -1 : 1)
+    else if (id === 'skip' && leavesAtSkip && onSkip) skipPress.write(onSkip)
+    else runHabitRowMenuAction(actions, id)
+  }
+  return { skipPress, handleMenuPress, handleMenuClose, handleMenuSelect }
+}
+
 function HabitRowView({
   habit,
   state = 'empty',
@@ -160,6 +208,8 @@ function HabitRowView({
   drillInsteadOfExpand = false,
   structuralColumn = false,
   selectMode = false,
+  leadCheck = false,
+  moves,
   selected = false,
   hasChildren = false,
   hasSubHabits = false,
@@ -185,9 +235,10 @@ function HabitRowView({
   const loggedParent = isLoggedParentHabitRow(habit, hasChildren)
   const visibleMeta = visibleHabitRowMetaTokens(meta, loggedParent)
   const hiddenNextDue = loggedParent ? undefined : meta.find((token): token is Extract<HabitRowMetaToken, { kind: 'future' }> => typeof token !== 'string' && token.kind === 'future')
-  const menuItems = buildHabitRowMenuItems(t, { actions, completionReadOnly, isGeneral: habit.isGeneral, isDone: graphicState === 'done', canDrillInto })
-  const { rowRef, narrow } = useHabitRowMetadataFit(JSON.stringify([habit.id, meta, selectMode, selected, structuralColumn, hasChildren, menuItems.length > 0, child, depth, depthSupportingMeta]), largeText, measureRef, description !== undefined)
-  const supportingMeta = !selectMode && (depthSupportingMeta || narrow)
+  const menuItems = withMoves(buildHabitRowMenuItems(t, { actions, completionReadOnly, isGeneral: habit.isGeneral, isDone: graphicState === 'done', canDrillInto }), moves, Boolean(actions.onReorder), t)
+  const compact = selectMode || leadCheck
+  const { rowRef, narrow } = useHabitRowMetadataFit(JSON.stringify([habit.id, meta, compact, selected, structuralColumn, hasChildren, menuItems.length > 0, child, depth, depthSupportingMeta]), largeText, measureRef, description !== undefined)
+  const supportingMeta = !compact && (depthSupportingMeta || narrow)
   const isChild = child || depth > 0
   const titleSize = isChild ? 'sm' : 'md'
   const fullTitle = structuralColumn && hasChildren && !largeText
@@ -205,20 +256,20 @@ function HabitRowView({
     check.toggle(actions, fillsCheckAtPress)
   }
 
-  const skipPress = useSkipPress(habit)
-  function handleMenuPress(id: string) {
-    if (id === 'skip' && leavesAtSkip) skipPress.show()
-  }
-  function handleMenuClose() {
-    skipPress.release()
-  }
-  function handleMenuSelect(id: string) {
-    const { onSkip } = actions
-    if (id === 'skip' && leavesAtSkip && onSkip) skipPress.write(onSkip)
-    else runHabitRowMenuAction(actions, id)
-  }
+  const { skipPress, handleMenuPress, handleMenuClose, handleMenuSelect } = useRowMenuPress(habit, actions, leavesAtSkip)
 
   const { struck, titleTone } = rowTitleLook(habit.isBadHabit, check.done, loggedParent, isChild)
+
+  const trailing = {
+    habit, hasChildren, childProgress, canLog, menuItems, actions, completionReadOnly, completionReason, completionStatusUnavailable,
+    state: shownCheckState(graphicState, isDone, check.done),
+    isDone: check.done,
+    onMenuPress: handleMenuPress,
+    onMenuSelect: handleMenuSelect,
+    onMenuClose: handleMenuClose,
+    onToggleStatus: handleToggleStatus,
+  }
+  const lead = rowLead(structuralColumn, selectMode, leadCheck)
 
   const primaryContent = (
     <>
@@ -251,29 +302,11 @@ function HabitRowView({
         />
       ) : null}
 
-      {selectMode ? <SelectionSpacer width={getHabitRowSelectionSpacerWidth(false, structuralColumn)} /> : (
-        <HabitRowTrailing
-          habit={habit}
-          hasChildren={hasChildren}
-          childProgress={childProgress}
-          state={shownCheckState(graphicState, isDone, check.done)}
-          isDone={check.done}
-          canLog={canLog}
-          menuItems={menuItems}
-          onMenuPress={handleMenuPress}
-          onMenuSelect={handleMenuSelect}
-          onMenuClose={handleMenuClose}
-          actions={actions}
-          onToggleStatus={handleToggleStatus}
-          completionReadOnly={completionReadOnly}
-          completionReason={completionReason}
-          completionStatusUnavailable={completionStatusUnavailable}
-        />
-      )}
+      {selectMode ? <SelectionSpacer width={getHabitRowSelectionSpacerWidth(false, structuralColumn)} /> : <HabitRowTrailing {...trailing} completion={lead !== 'check'} />}
     </>
   )
   const selectionLabel = [`${habit.title}, ${t(getHabitRowTypeLabelKey(habit))}`, ...meta.flatMap((token) => typeof token !== 'string' && token.kind === 'checklist' ? [token.label] : [])].join(' ')
-  const leadControl = structuralColumn && selectMode ? <HabitRowSelection label={selectionLabel} selected={selected} onToggle={onToggleSelection} /> : null
+  const leadControl = lead === 'none' ? null : <RowLeadControl lead={lead} selection={{ label: selectionLabel, selected, onToggle: onToggleSelection }} check={trailing} />
   const rowContents = (
     <>
       {leadControl}
@@ -289,7 +322,7 @@ function HabitRowView({
 
   return (
     <HabitRowLayout measureRef={rowRef} habitId={habit.id} habitTitle={habit.title} depth={depth} state={graphicState}
-      isChild={isChild} done={struck} compact={selectMode} supportingMeta={supportingMeta} leading={Boolean(leadControl)} leaving={skipPress.leaving}>
+      isChild={isChild} done={struck} compact={compact} selecting={selectMode} supportingMeta={supportingMeta} leading={Boolean(leadControl)} leaving={skipPress.leaving}>
       {rowContents}
     </HabitRowLayout>
   )
@@ -368,8 +401,9 @@ function HabitRowSupportingFooter({ visibleMeta, largeText, description }: Reado
   )
 }
 
-function HabitRowLayout({ measureRef, habitId, habitTitle, depth, state, isChild, done, compact, supportingMeta, leading, leaving, children }: Readonly<{
+function HabitRowLayout({ measureRef, habitId, habitTitle, depth, state, isChild, done, compact, selecting, supportingMeta, leading, leaving, children }: Readonly<{
   compact: boolean
+  selecting: boolean
   done: boolean
   measureRef: RefCallback<HTMLDivElement>
   habitId: string
@@ -386,7 +420,7 @@ function HabitRowLayout({ measureRef, habitId, habitTitle, depth, state, isChild
   const contentLayoutClass = supportingMeta ? `${leading ? 'grid-cols-[auto_minmax(0,1fr)_auto]' : 'grid-cols-[minmax(0,1fr)_auto]'} gap-x-[4px]` : 'items-center gap-0'
   return (
     <div ref={measureRef} data-leaving={leaving || undefined} className={leaving ? 'pointer-events-none opacity-0 transition-[opacity,translate] duration-[var(--dur-fast)] ease-[var(--motion-ease-exit)] motion-safe:translate-y-[10px]' : undefined}>
-      <div data-testid="habit-row" data-habit-id={habitId} data-habit-title={habitTitle} data-depth={depth} data-status={state} data-done={done || undefined} data-selecting={compact || undefined} tabIndex={-1}
+      <div data-testid="habit-row" data-habit-id={habitId} data-habit-title={habitTitle} data-depth={depth} data-status={state} data-done={done || undefined} data-selecting={selecting || undefined} tabIndex={-1}
         role="group" aria-label={habitTitle}
         className={`habit-row relative rounded-[20px] ${supportingMeta ? 'grid' : 'flex'} ${contentLayoutClass}`}
         style={{ minHeight, '--habit-row-heading': compact ? `${HABIT_ROW_MIN_HEIGHT}px` : undefined, '--habit-row-indent': `${depth * SPACING.s16}px` } as CSSProperties}>

@@ -39,6 +39,8 @@ type UIStoreGet = () => UIStoreState;
 
 export type HabitFrequencyFilter = "Day" | "Week" | "Month" | "Year" | "none";
 export type ActiveView = "today" | "all" | "general";
+/** How Today shows its habits on this device: the orbit, or a plain list with Orbit above it. */
+export type TodayLayout = "orbit" | "list";
 
 function isActiveView(value: unknown): value is ActiveView {
   return (
@@ -54,6 +56,7 @@ export interface PersistedUIState {
   setupChecklistDismissed: boolean;
   activeFilters: HabitsFilter;
   activeView: ActiveView;
+  todayLayout: TodayLayout;
   calendarShowRecurring: boolean;
   progressFiguresSeen: ProgressFigureValues | null;
 }
@@ -73,6 +76,7 @@ export function migratePersistedUIState(
     activeFilters,
     calendarShowRecurring: typeof state.calendarShowRecurring === "boolean" ? state.calendarShowRecurring : true,
     activeView: isActiveView(state.activeView) ? state.activeView : "today",
+    todayLayout: state.todayLayout === "list" ? "list" : "orbit",
     progressFiguresSeen: parseProgressFigures(state.progressFiguresSeen),
   };
 }
@@ -89,6 +93,9 @@ export interface UIStoreState {
   setCalendarShowRecurring: (show: boolean) => void;
   activeView: ActiveView;
   setActiveView: (view: ActiveView) => void;
+  /** The view of Today that this device keeps. A reset of Today keeps it. */
+  todayLayout: TodayLayout;
+  setTodayLayout: (layout: TodayLayout) => void;
   /** The Progresso root figures as the person last saw them on this device. */
   progressFiguresSeen: ProgressFigureValues | null;
   setProgressFiguresSeen: (figures: ProgressFigureValues) => void;
@@ -190,6 +197,7 @@ export function getPersistedUIState(state: UIStoreState): PersistedUIState {
     dailyStreakMomentDate: state.dailyStreakMomentDate,
     activeFilters,
     activeView: state.activeView,
+    todayLayout: state.todayLayout,
     calendarShowRecurring: state.calendarShowRecurring,
     setupChecklistDismissed: state.setupChecklistDismissed,
     progressFiguresSeen: state.progressFiguresSeen,
@@ -265,6 +273,8 @@ export function createUIStoreState(
     setCalendarShowRecurring: (calendarShowRecurring) => set({ calendarShowRecurring }),
     activeView: "today",
     setActiveView: (view) => set({ activeView: view }),
+    todayLayout: "orbit",
+    setTodayLayout: (todayLayout) => set({ todayLayout }),
     progressFiguresSeen: null,
     setProgressFiguresSeen: (progressFiguresSeen) => set({ progressFiguresSeen }),
     todayResetVersion: 0,
