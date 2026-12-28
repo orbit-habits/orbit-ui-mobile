@@ -1,6 +1,6 @@
-import { askWhatToSkip, type SkipQuestion } from '../stores/skip-question-store'
-import type { NormalizedHabit } from '../types/habit'
-import { getFriendlyErrorMessage } from '../utils'
+import { askWhatToSkip, requestSkip, type SkipQuestion, type SkipRequest } from '../stores/skip-question-store'
+import type { HabitsFilter, NormalizedHabit } from '../types/habit'
+import { childrenReader, getFriendlyErrorMessage } from '../utils'
 import { chooseSkipItem, habitsThatLeave, isSkipItemChosen, skipQuestionItems } from '../utils/skip-question'
 import type { StateHook } from './state-adapter'
 
@@ -57,6 +57,36 @@ export async function writeSkipGroup({ items, write, showError, t }: SkipGroupIn
     showError(getFriendlyErrorMessage(error, t, 'undo.skipFailed'))
     return items.map(({ habitId }) => habitId)
   }
+}
+
+interface AnswerSkipRequestInput extends Pick<SkipGroupInput, 'write' | 'showError' | 't'> {
+  request: SkipRequest
+  day: Parameters<typeof childrenReader>[0]
+  skipOne: (item: SkipGroupItem) => Promise<unknown>
+}
+
+/** The day that holds each sub-habit that a skip on this date can touch. */
+export function skipDayFilter(date: string): HabitsFilter {
+  return { dateFrom: date, dateTo: date, includeOverdue: true, includeGeneral: true }
+}
+
+/** Asks for one request with the day that the host read, writes the answer, and closes the request. */
+export async function answerSkipRequest({ request, day, skipOne, write, showError, t }: AnswerSkipRequestInput): Promise<void> {
+  const { date } = request
+  let written = true
+  const answered = await skipWithQuestion({
+    ...request,
+    getChildren: childrenReader(day),
+    skipOne: (habitId) => skipOne({ habitId, date }).catch(() => { written = false }),
+    skipGroup: async (habitIds) => { written = (await writeSkipGroup({ items: habitIds.map((habitId) => ({ habitId, date })), write, showError, t })).length === 0 },
+  })
+  request.done(answered && written)
+}
+
+/** Skips a habit from outside of Today. A habit with sub-habits goes to the host, which asks first. Gives true when the skip is written. */
+export function skipFromOutside(input: Omit<SkipRequest, 'done'>, skipOne: (item: SkipGroupItem) => Promise<unknown>): Promise<boolean> {
+  if (input.habit.hasSubHabits) return requestSkip(input)
+  return skipOne({ habitId: input.habit.id, date: input.date }).then(() => true, () => false)
 }
 
 /** The state of the window. The first step holds three ways, and the second one lists all the levels to choose from. */

@@ -17,6 +17,7 @@ export const LAZY_COMPONENT_MODULES = [
   'habits/edit-habit-modal',
   'habits/reschedule-sheet',
   'habits/skip-to-day-sheet',
+  'habits/skip-question-sheet',
   'habits/habit-list/move-parent-controller',
   'habits/habit-list/confirm-dialogs',
   'onboarding/onboarding-flow',

@@ -10,7 +10,7 @@ import { publishSceneControls } from '@/components/scene/scene-controls'
 
 const NONE: ReadonlySet<string> = new Set()
 const onDetail = vi.fn()
-const cheer = vi.fn()
+const cheer = vi.fn(), sigh = vi.fn()
 const wheel = () => screen.getByRole('list', { name: en.today.dial.label })
 const inFront = () => document.querySelector('.k-moon[data-front]')!
 const openButton = () => inFront().querySelector<HTMLElement>('[data-dial-open]')!
@@ -30,7 +30,8 @@ function showDay(overrides: Partial<NormalizedHabit> = {}) {
 beforeEach(() => {
   onDetail.mockClear()
   cheer.mockClear()
-  publishSceneControls({ cheer } as never)
+  sigh.mockClear()
+  publishSceneControls({ cheer, sigh } as never)
   HTMLElement.prototype.setPointerCapture = vi.fn()
 })
 afterEach(() => {
@@ -71,11 +72,12 @@ it('keeps the hidden list of the day out of the Tab order', () => {
   for (const button of buttons) expect(button.tabIndex).toBe(-1)
 })
 
-it.each([[false, 1], [true, 0]])('cheers for a check, and not for the slip of a habit to avoid (%s)', async (isBadHabit, times) => {
+it.each([[false, 1], [true, 0]])('cheers for a check, and sighs for the slip of a habit to avoid (%s)', async (isBadHabit, times) => {
   showDay({ isBadHabit })
   const check = inFront().querySelector<HTMLElement>('.k-check')!
   expect(check.hasAttribute('data-slip')).toBe(isBadHabit)
   fireEvent.click(check)
   expect(cheer).toHaveBeenCalledTimes(times)
+  expect(sigh).toHaveBeenCalledTimes(1 - times)
   await checkEnds()
 })

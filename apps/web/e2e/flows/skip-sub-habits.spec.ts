@@ -14,12 +14,13 @@ async function create(page: Page, title: string, parentId?: string): Promise<str
   return ((await created.json()) as { id: string }).id
 }
 
-async function seedCleaning(page: Page) {
+async function seedCleaning(page: Page): Promise<string> {
   expect((await page.request.put('/api/calendar/dismiss')).ok()).toBe(true)
   const cleaning = await create(page, 'Cleaning')
   const kitchen = await create(page, 'Kitchen', cleaning)
   for (const title of ['Dishes', 'Stove']) await create(page, title, kitchen)
   await create(page, 'Bathroom', cleaning)
+  return cleaning
 }
 
 for (const language of ['en', 'pt-BR'] as const) {
@@ -83,4 +84,32 @@ test('skips only the habit and keeps its sub-habits, or skips the whole group', 
   expect((await one).ok()).toBe(true)
   await page.reload()
   await expect(cleaning.first()).toContainText('0 of 4')
+})
+
+test('asks the same from the search and from the page of a habit', async ({ page, today }) => {
+  const cleaning = await seedCleaning(page)
+  const { command, habits } = today.words
+  const question = page.getByRole('dialog').getByText(habits.skipQuestion.title, { exact: true })
+  const group = () => page.waitForResponse((response) => response.url().endsWith('/api/habits/bulk/skip') && response.request().method() === 'POST')
+  await page.goto('/')
+  await expect(page.locator('.k-moon.k-on')).toContainText('Cleaning')
+  await page.keyboard.press('ControlOrMeta+k')
+  await page.getByText(command.skipHabit, { exact: true }).click()
+  await page.getByRole('option', { name: 'Cleaning', exact: true }).click()
+  await expect(question).toBeVisible()
+  await page.getByText(habits.skipQuestion.pick, { exact: true }).click()
+  await page.getByRole('checkbox', { name: 'Bathroom', exact: true }).click()
+  const single = page.waitForResponse((response) => /\/skip$/.test(response.url()) && response.request().method() === 'POST')
+  await page.getByRole('dialog').getByRole('button').filter({ hasText: '1' }).click()
+  expect((await single).ok()).toBe(true)
+
+  await page.goto(`/habits/${cleaning}`)
+  await page.getByRole('button', { name: habits.actions.more, exact: true }).click()
+  await page.getByRole('menuitem', { name: habits.actions.skip, exact: true }).click()
+  await expect(question).toBeVisible()
+  const written = group()
+  await page.getByText(habits.skipQuestion.all, { exact: true }).click()
+  expect((await written).ok()).toBe(true)
+  await page.goto('/')
+  await expect(page.locator('.k-moon').filter({ hasText: 'Cleaning' })).toHaveCount(0)
 })

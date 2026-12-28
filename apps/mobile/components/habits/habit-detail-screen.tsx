@@ -40,7 +40,6 @@ import {
   getTodayBoundary,
   needsHabitDetailListFallback,
   hasAuthoritativeHabitRelationshipState,
-  childrenReader,
   hasHabitScheduleOnDate,
   isHabitHistoryMonthLoaded,
   isHabitSlipping,
@@ -52,6 +51,7 @@ import {
   getHabitTypeLabelKey,
   type HabitFlowStepKey,
   isMissingResourceError,
+  titleLineRatio,
 } from '@orbit/shared/utils'
 import type { ChecklistItem, HabitDetail, NormalizedHabit, RescheduleSuggestion } from '@orbit/shared/types/habit'
 import { useAccountGeneration, useAccountScopedState } from '@/hooks/use-session-reset'
@@ -200,6 +200,8 @@ function ringSize(width: number): number {
   return width < 390 ? 190 : 225
 }
 
+const DETAIL_COLUMN = 620
+
 function KidsSky({ size }: Readonly<{ size: number }>) {
   const sky = useSceneAnchor('sky')
   return <View ref={sky} collapsable={false} style={{ height: size }} />
@@ -214,7 +216,9 @@ function Header({ passedTitle, ring, emoji, hasObject, habit, cleanDays, line, l
   const { t } = useTranslation()
   const { width } = useWindowDimensions()
   const titleType = responsiveTypeStyle('habitTitle', width)
-  const titleLineHeight = Math.round(resolveResponsiveTypeRole('habitTitle', width).size * 1.12)
+  const titleSize = resolveResponsiveTypeRole('habitTitle', width).size
+  const takesThreeLines = titleLineRatio(habit.title) * titleSize > 2 * Math.min(width - 2 * SPACING.s16, DETAIL_COLUMN)
+  const titleLineHeight = takesThreeLines ? titleSize * 1.4 : Math.round(titleSize * 1.12)
   const size = ringSize(width)
   const ringLabel = ring ? t(`habits.detail.ring.${ring.unit}`, { count: ring.count, every: ring.every }) : ''
   return (
@@ -741,7 +745,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
   const menuItems = buildHabitDetailMenuItems(t, { canSkip: !completionDisabled && !habit.isGeneral && !logged, canReschedule: overdue && !completionDisabled, canAddSubHabit: true })
   const menuActions: Record<string, () => void> = {
     edit: () => openEdit(),
-    skip: () => { void skip({ habit, getChildren: childrenReader(habitsQuery.data), date: dateStr, today: todayStr }) },
+    skip: () => { void skip({ habit, date: dateStr, today: todayStr }) },
     reschedule: () => setRescheduleOpen(true),
     add: () => setCreateOpen(true),
     move: () => setMoving(true),
@@ -806,7 +810,7 @@ const styles = StyleSheet.create({
   stripSection: { gap: 8 },
   facts: { gap: 8 },
   descriptionHead: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  content: { alignSelf: 'center', width: '100%', maxWidth: 620, gap: 24 },
+  content: { alignSelf: 'center', width: '100%', maxWidth: DETAIL_COLUMN, gap: 24 },
   summary: { fontFamily: 'Geist_400Regular', fontSize: 12, lineHeight: 16, fontVariant: ['tabular-nums'] },
   surface: { gap: 8 },
   header: { gap: 16 },

@@ -1,9 +1,9 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
-import { createUseSkipQuestionSheet } from '@orbit/shared/hooks'
-import type { SkipQuestion } from '@orbit/shared/stores'
+import { answerSkipRequest, createUseSkipQuestionSheet, skipDayFilter } from '@orbit/shared/hooks'
+import type { SkipQuestion, SkipRequest } from '@orbit/shared/stores'
 import type { SkipQuestionItem } from '@orbit/shared/utils'
 import { HabitMark } from '@/components/kit/habit-mark'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -13,6 +13,10 @@ import { ListRow } from '@/components/ui/list-row'
 import { PersonalText } from '@/components/ui/personal-text'
 import { PillButton } from '@/components/ui/pill-button'
 import { Sheet } from '@/components/ui/sheet'
+import { useAppToast } from '@/hooks/use-app-toast'
+import { useBulkSkipHabits } from '@/hooks/use-bulk-skip-habits'
+import { useSkipHabit } from '@/hooks/use-habit-logging'
+import { useHabits } from '@/hooks/use-habit-queries'
 import { useSheetHost } from '@/hooks/use-sheet-host'
 
 const useSkipQuestionSheet = createUseSkipQuestionSheet(useState)
@@ -55,4 +59,22 @@ export function SkipQuestionSheet({ question }: Readonly<{ question: SkipQuestio
       )}
     </Sheet>
   )
+}
+
+/** Reads the day of a skip from outside of Today, then asks and writes. It closes when the skip is done. */
+export function SkipRequestRunner({ request }: Readonly<{ request: SkipRequest }>) {
+  const t = useTranslations()
+  const { showError } = useAppToast()
+  const one = useSkipHabit()
+  const group = useBulkSkipHabits()
+  const day = useHabits(skipDayFilter(request.date), undefined, { completeDay: true })
+  const isReady = day.data !== undefined || day.isError
+  const answered = useRef<SkipRequest | null>(null)
+  const answer = useEffectEvent(() => { void answerSkipRequest({ request, day: day.data, skipOne: one.mutateAsync, write: group.mutateAsync, showError, t }) })
+  useEffect(() => {
+    if (!isReady || answered.current === request) return
+    answered.current = request
+    answer()
+  }, [isReady, request])
+  return null
 }

@@ -20,6 +20,7 @@ for (const language of ['en', 'pt-BR'] as const) {
       await page.goto('/')
       await today.bringToFront('Charlie')
       await page.getByRole('button', { name: words.habits.actions.skip, exact: true }).click()
+      await page.getByRole('button', { name: words.habits.skipQuestion.all }).click()
       await expect(page.getByRole('status').filter({ hasText: words.today.dial.inFront.replace('{name}', 'Alpha') })).toBeAttached()
 
       await today.selectAll()

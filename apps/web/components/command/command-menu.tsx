@@ -11,14 +11,13 @@ import { useRouter } from 'next/navigation'
 import { setRouteTransitionIntent } from '@/lib/motion/route-intent'
 import { useTranslations } from 'next-intl'
 import { Command, CommandEmpty, CommandList } from 'cmdk'
-import { buildSearchEntries, buildSearchSections, childrenReader, searchCommands, type SearchCommandId, type SearchCommandPage } from '@orbit/shared/utils'
+import { buildSearchEntries, buildSearchSections, searchCommands, type SearchCommandId, type SearchCommandPage } from '@orbit/shared/utils'
 import { useHabitSearch } from '@/hooks/use-habit-search'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
 import { Searching } from '@/components/search/search-states'
 
 import { useOffline } from '@/hooks/use-offline'
 import { useLogHabit } from '@/hooks/use-habit-logging'
-import { useHabits } from '@/hooks/use-habit-queries'
 import { useSkipWithQuestion } from '@/hooks/use-skip-with-question'
 import { CommandHabitSections, commandHabitValue } from './command-habit-items'
 import { CommandGroups } from './command-groups'
@@ -57,7 +56,6 @@ export function CommandMenu({ navItems, onCreateHabit, onClose }: Readonly<Comma
   const logHabit = useLogHabit()
   const skipHabit = useSkipWithQuestion()
   const { data, query, today } = search
-  const dayQuery = useHabits({ dateFrom: today, dateTo: today, includeOverdue: true, includeGeneral: true }, undefined, { completeDay: true, enabled: page === 'skip' })
   const entries = useMemo(() => buildSearchEntries(data, query, page, today), [data, query, page, today])
   const sections = useMemo(() => buildSearchSections(entries), [entries])
   const pageLabel = page === 'log' ? t('command.page.log') : t('command.page.skip')
@@ -81,8 +79,8 @@ export function CommandMenu({ navItems, onCreateHabit, onClose }: Readonly<Comma
     else if (id === 'log' || id === 'skip') { setPage(id); search.changeText('') }
   }
   async function skipFound(id: string) {
-    const habit = dayQuery.data?.habitsById.get(id) ?? data?.habitsById.get(id)
-    if (habit && await skipHabit.skip({ habit, getChildren: childrenReader(dayQuery.data), date: today, today, onAsk: onClose })) { back(); onClose() }
+    const habit = data?.habitsById.get(id)
+    if (habit && await skipHabit.skip({ habit, date: today, today, onAsk: onClose })) { back(); onClose() }
   }
   function chooseHabit(id: string) {
     if (logHabit.isPending || skipHabit.isPending) return

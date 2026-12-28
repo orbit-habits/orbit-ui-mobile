@@ -3,6 +3,7 @@ import { withSpringCalls, withTimingCalls } from '@/test-mocks/react-native-rean
 import { testI18n } from '@/__tests__/support/i18n'
 import { advanceAccountGeneration } from '@/lib/session-epoch'
 import { resetAccountQueries } from '@orbit/shared/query'
+import { skipQuestionStore } from '@orbit/shared/stores'
 import { isSmallScreen, motionSprings, SCREEN_MARGIN } from '@orbit/shared/theme'
 import { getPrefersReducedMotion } from '@/lib/motion'
 import { createMoveInventoryFixture } from '@orbit/shared/__tests__/move-inventory-fixtures'
@@ -1245,6 +1246,7 @@ describe('HabitList', () => {
     let tree: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => { tree = createTestTree(<HabitList view="all" filters={{}} showCompleted={false} onCreatePress={vi.fn()} />) })
     await confirmRowSkip(tree, id)
+    await TestRenderer.act(() => { skipQuestionStore.get()?.answer([id]); return Promise.resolve() })
     expect(skipMutateAsync).toHaveBeenCalledWith({ habitId: id, date: TODAY, onUndo: expect.any(Function) })
   })
 

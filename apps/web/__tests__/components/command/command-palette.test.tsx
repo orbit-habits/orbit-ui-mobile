@@ -17,7 +17,7 @@ const mockPush = vi.fn()
 const mockSetPaletteOpen = vi.fn()
 const mockSetActiveView = vi.fn()
 const mockLogHabitMutate = vi.fn()
-const mockSkipHabitMutate = vi.fn()
+const mockSkipHabitMutate = vi.fn((_input: { habitId: string; date: string }): Promise<unknown> => Promise.resolve())
 
 interface NormalizedHabitQueryData {
   topLevelHabits: NormalizedHabit[]
@@ -67,13 +67,13 @@ vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: { timeZone
 vi.mock('@/hooks/use-habit-queries', () => ({ useSearchHabits: () => habitsQuery }))
 vi.mock('@/hooks/use-habits', () => ({
   useLogHabit: () => ({ mutate: mockLogHabitMutate }),
-  useSkipHabit: () => ({ mutate: mockSkipHabitMutate }),
+  useSkipHabit: () => ({ mutateAsync: mockSkipHabitMutate }),
 }))
 
 vi.mock('@/hooks/use-habit-logging', () => {
 
 return { useLogHabit: () => ({ mutate: mockLogHabitMutate }),
-  useSkipHabit: () => ({ mutate: mockSkipHabitMutate }) }
+  useSkipHabit: () => ({ mutateAsync: mockSkipHabitMutate }) }
 })
 
 import {
@@ -155,13 +155,13 @@ describe('CommandPalette', () => {
     const daily = await screen.findByRole('option', { name: 'Daily walk' })
     expect(screen.queryByRole('option', { name: 'Undated routine' })).toBeNull()
     fireEvent.click(daily)
-    expect(mockSkipHabitMutate).toHaveBeenCalledWith({ habitId: 'daily' }, expect.any(Object))
+    expect(mockSkipHabitMutate).toHaveBeenCalledWith({ habitId: 'daily', date: expect.any(String) })
   })
 
   it('announces a stale action once inside the active dialog', async () => {
     useVersionGateStore.setState(useVersionGateStore.getInitialState())
     setApiFetchTranslate((key) => key)
-    mockSkipHabitMutate.mockImplementation(() => { void runServerAction(Promise.reject(new UnrecognizedActionError('Unknown action'))) })
+    mockSkipHabitMutate.mockImplementation(() => runServerAction(Promise.reject(new UnrecognizedActionError('Unknown action'))))
     await renderPaletteContent(<CommandPaletteBackground><UpdateAvailableBanner /><AppToastHost /><CommandPalette navItems={navItems} onCreateHabit={vi.fn()} /></CommandPaletteBackground>)
     const dialog = screen.getByRole('dialog')
     const region = dialog.querySelector('[data-update-live-region]')
@@ -294,9 +294,9 @@ describe('CommandPalette', () => {
   })
 
   it('keeps the reason of a refused Skip inside the palette while its mutation settles', async () => {
-    mockSkipHabitMutate.mockImplementation((_input, callbacks: { onError?: (error: Error) => void }) => {
+    mockSkipHabitMutate.mockImplementation(() => {
       useAppToastStore.getState().showError('This habit has ended.')
-      callbacks.onError?.(new Error('Skip failed'))
+      return Promise.reject(new Error('Skip failed'))
     })
     await renderPaletteContent(
       <CommandPaletteBackground>
@@ -324,7 +324,7 @@ describe('CommandPalette', () => {
         throw Object.assign(new Error('Account changed'), { code: ACCOUNT_CHANGED_ERROR_CODE, status: 409 })
       },
     }), { wrapper })
-    mockSkipHabitMutate.mockImplementation((input, callbacks) => result.current.mutate(input, callbacks))
+    mockSkipHabitMutate.mockImplementation((input) => result.current.mutateAsync(input))
     await renderPaletteContent(
       <CommandPaletteBackground>
         <div data-shell-notice=""><AppToastHost /></div>
@@ -346,6 +346,7 @@ describe('CommandPalette', () => {
     const reload = vi.fn()
     mockSkipHabitMutate.mockImplementation(() => {
       useAppToastStore.getState().showError('Account changed', 'Reload', reload)
+      return Promise.reject(new Error('Account changed'))
     })
     await renderPaletteContent(
       <CommandPaletteBackground>
@@ -360,9 +361,7 @@ describe('CommandPalette', () => {
     const palette = screen.getByRole('dialog', { name: 'command.title' })
     const background = document.querySelector('[data-command-palette-background]')
     expect(background).toHaveAttribute('inert')
-    expect(mockSkipHabitMutate).toHaveBeenCalledWith(
-      { habitId: 'h1' }, { onSuccess: expect.any(Function) },
-    )
+    expect(mockSkipHabitMutate).toHaveBeenCalledWith({ habitId: 'h1', date: expect.any(String) })
     await waitFor(() => expect(palette.querySelector('[role="alert"]')).toHaveTextContent('Account changed'))
     const reloadButton = screen.getByRole('button', { name: 'Reload' })
     reloadButton.focus()
@@ -648,7 +647,7 @@ describe('the command palette', () => {
     fireEvent.click(screen.getByLabelText('common.back'))
     fireEvent.click(screen.getByText('command.skipHabit'))
     fireEvent.click(await screen.findByText('Run'))
-    expect(mockSkipHabitMutate).toHaveBeenCalledWith({ habitId: 'h1' }, expect.any(Object))
+    expect(mockSkipHabitMutate).toHaveBeenCalledWith({ habitId: 'h1', date: expect.any(String) })
     expect(document.querySelectorAll('[data-command-group] [data-asset="orbit-mascot"], [data-command-group] [data-orbit-state]')).toHaveLength(0)
     for (const orbit of document.querySelectorAll('[data-asset="orbit-mascot"]')) expect(orbit.closest('[data-scene-layer]')).not.toBeNull()
   })

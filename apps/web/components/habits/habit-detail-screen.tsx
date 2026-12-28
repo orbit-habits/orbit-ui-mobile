@@ -57,7 +57,6 @@ import {
   mergeHabitDetailWithScopedHabit,
   resolveDetailCleanDays,
   normalizeDrillDetailChild,
-  childrenReader,
   parseAPIDate,
   shouldShowHabitMetrics,
   titleLineRatio,
@@ -807,7 +806,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
   const menuItems = buildHabitDetailMenuItems(t, { canSkip: !completionDisabled && !habit.isGeneral && !logged, canReschedule: overdue && !completionDisabled, canAddSubHabit: true })
   const menuActions: Record<string, () => void> = {
     edit: () => openEdit(),
-    skip: () => { void skip({ habit, getChildren: childrenReader(habitsQuery.data), date: dateStr, today: todayStr }) },
+    skip: () => { void skip({ habit, date: dateStr, today: todayStr }) },
     reschedule: () => setRescheduleOpen(true),
     add: openSubHabitCreation,
     move: () => setMoveIntent({ key: Date.now(), accountGeneration: getAccountGeneration(), habitId, bulkIds: null, sourceHabits: new Map([[habit.id, habit]]) }),

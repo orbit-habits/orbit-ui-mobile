@@ -430,7 +430,7 @@ vi.mock('@/components/habits/habit-row', async (importOriginal) => {
       <button data-testid={`delete-${habit.id}`} onClick={actions?.onDelete}>
         delete
       </button>
-      <button data-testid={`skip-${habit.id}`} onClick={actions?.onSkip}>
+      <button data-testid={`skip-${habit.id}`} onClick={() => actions?.onSkip?.()}>
         skip
       </button>
       <button data-testid={`edit-${habit.id}`} onClick={actions?.onEdit}>

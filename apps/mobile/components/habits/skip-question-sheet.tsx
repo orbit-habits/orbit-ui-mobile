@@ -1,8 +1,8 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
-import { createUseSkipQuestionSheet } from '@orbit/shared/hooks'
-import { skipQuestionStore, type SkipQuestion } from '@orbit/shared/stores'
+import { answerSkipRequest, createUseSkipQuestionSheet, skipDayFilter } from '@orbit/shared/hooks'
+import { leaveSkipQuestion, skipQuestionStore, skipRequestStore, type SkipQuestion, type SkipRequest } from '@orbit/shared/stores'
 import type { SkipQuestionItem } from '@orbit/shared/utils'
 import { HabitMark } from '@/components/kit/habit-mark'
 import { Press } from '@/components/kit/press'
@@ -13,10 +13,13 @@ import { ListRow } from '@/components/ui/list-row'
 import { PersonalText } from '@/components/ui/personal-text'
 import { PillButton } from '@/components/ui/pill-button'
 import { Sheet, useSheetHost } from '@/components/ui/sheet'
+import { useAppToast } from '@/hooks/use-app-toast'
+import { useBulkSkipHabits } from '@/hooks/use-bulk-skip-habits'
+import { useSkipHabit } from '@/hooks/use-habit-logging'
+import { useHabits } from '@/hooks/use-habit-queries'
 import { useResetOnAccountChange } from '@/hooks/use-session-reset'
 
 const useSkipQuestionSheet = createUseSkipQuestionSheet(useState)
-const leaveOpenQuestion = () => { skipQuestionStore.get()?.answer(null) }
 
 function PickRow({ item, checked, onChange }: Readonly<{ item: SkipQuestionItem; checked: boolean; onChange: (checked: boolean) => void }>) {
   return (
@@ -62,12 +65,33 @@ export function SkipQuestionSheet({ question }: Readonly<{ question: SkipQuestio
   )
 }
 
+function SkipRequestRunner({ request }: Readonly<{ request: SkipRequest }>) {
+  const { t } = useTranslation()
+  const { showError } = useAppToast()
+  const one = useSkipHabit()
+  const group = useBulkSkipHabits()
+  const day = useHabits(skipDayFilter(request.date), { completeDay: true })
+  const isReady = day.data !== undefined || day.isError
+  const answered = useRef<SkipRequest | null>(null)
+  const answer = useEffectEvent(() => { void answerSkipRequest({ request, day: day.data, skipOne: one.mutateAsync, write: group.mutateAsync, showError, t }) })
+  useEffect(() => {
+    if (!isReady || answered.current === request) return
+    answered.current = request
+    answer()
+  }, [isReady, request])
+  return null
+}
+
 /** The one place that shows the question of a skip, for the wheel, the list, the page of a habit and the search. */
 export function SkipQuestionHost() {
   const question = useSyncExternalStore(skipQuestionStore.subscribe, skipQuestionStore.get, skipQuestionStore.getOnServer)
-  useResetOnAccountChange(leaveOpenQuestion)
-  useEffect(() => leaveOpenQuestion, [])
-  return question ? <SkipQuestionSheet question={question} /> : null
+  const request = useSyncExternalStore(skipRequestStore.subscribe, skipRequestStore.get, skipRequestStore.getOnServer)
+  useResetOnAccountChange(leaveSkipQuestion)
+  useEffect(() => leaveSkipQuestion, [])
+  return <>
+    {request ? <SkipRequestRunner request={request} /> : null}
+    {question ? <SkipQuestionSheet question={question} /> : null}
+  </>
 }
 
 const styles = StyleSheet.create({

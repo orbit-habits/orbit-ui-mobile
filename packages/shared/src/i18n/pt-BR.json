@@ -829,13 +829,13 @@
     "skipQuestion": {
       "title": "O que você quer pular?",
       "all": "Pular tudo",
-      "allHint": "{name} e {count, plural, one {# sub-hábito} other {# sub-hábitos}}",
+      "allHint": "{name} e {count, plural, =0 {# sub-hábitos} one {# sub-hábito} other {# sub-hábitos}}",
       "only": "Só {name}",
       "onlyHint": "Os sub-hábitos continuam abertos.",
       "pick": "Escolher sub-hábitos",
       "pickTitle": "Escolha o que pular",
       "confirm": "{count, plural, =0 {Pular} one {Pular # hábito} other {Pular # hábitos}}",
-      "failed": "{count, plural, one {# hábito não foi pulado. Tente de novo.} other {# hábitos não foram pulados. Tente de novo.}}"
+      "failed": "{count, plural, =0 {# hábitos não foram pulados. Tente de novo.} one {# hábito não foi pulado. Tente de novo.} other {# hábitos não foram pulados. Tente de novo.}}"
     },
     "bulkSkip": {
       "title": "Pular para quando?",
