@@ -10,6 +10,8 @@ import { TagSuggestions } from '@/components/habits/habit-form-fields/tag-sugges
 import { IconButton } from '@/components/ui/icon-button'
 import { Plus, Tag } from '@/components/ui/icons'
 import { Input } from '@/components/ui/input'
+import { InlineLoadError } from '@/components/ui/inline-load-error'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Answers } from '@/components/kit/answers'
 import { DiscardChangesSheet } from '@/components/ui/discard-changes-sheet'
 import { useAiAllowanceCopy } from '@/hooks/use-ai-allowance-copy'
@@ -80,6 +82,12 @@ function useTagEditorGuard(tags: TagSelectionState, actions: TagStepActions) {
   }
 }
 
+function TagAnswers({ actions, children }: Readonly<{ actions: TagStepActions; children: React.ReactNode }>) {
+  const { t } = useTranslation()
+  if (actions.tagsLoading) return <Skeleton variant="settings" rows={2} label={t('common.loading')} />
+  return <>{actions.tagsFailed ? <InlineLoadError message={t('habits.flow.tags.loadError')} onRetry={actions.retryTags} /> : null}{children}</>
+}
+
 /** The tag step: "Juntar com itens parecidos?". A press on a tag toggles it and shows what is already in it. The step continues on its own action. */
 export function useTagStepView({ tags, title, description, open, onContinue }: Readonly<TagStepProps>): FlowStepView {
   const { t } = useTranslation()
@@ -98,10 +106,10 @@ export function useTagStepView({ tags, title, description, open, onContinue }: R
   return {
     question: t('habits.flow.optional.tags'),
     line,
-    options: <Answers multiple label={t('habits.flow.optional.tags')} value={[...selected]} onChange={(value) => { if (value === NO_TAG) editor.leave(() => { actions.discardEditor(); tags.resetTags([]); onContinue() }); else pressTag(value) }} options={[
+    options: <TagAnswers actions={actions}><Answers multiple label={t('habits.flow.optional.tags')} value={[...selected]} onChange={(value) => { if (value === NO_TAG) editor.leave(() => { actions.discardEditor(); tags.resetTags([]); onContinue() }); else pressTag(value) }} options={[
       ...leadingQuickOptions(actions.availableTags, leading, QUICK_TAGS).map((tag) => ({ value: tag.id, label: tag.name, swatch: tag.color, disabled: !selected.has(tag.id) && tags.atTagLimit })),
       { value: NO_TAG, label: t('habits.flow.tags.none') },
-    ]} />,
+    ]} /></TagAnswers>,
     free: <><TagStepFree tags={tags} actions={actions} managing={managing} onPressTag={pressTag} />{editor.sheet}</>,
     leave: editor.leave,
     primary: { next: true, label: t('habits.flow.continue'), loading: actions.creating, onPress: continueStep },

@@ -35,7 +35,7 @@ export {
   type AccountDateTime,
 } from './dates'
 export {
-  buildHabitHistoryMonth, appendHabitDetailChild, buildHabitDetailChildDateModel, getHabitDetailChildUnavailableReasonKey, getHabitDetailChildCompletionReason, getAvailableHabitDetailScopedChild, buildHabitDetailUpdateRequest, isHabitDetailCompletionDisabled, buildHabitRing, habitRecentTurns, canNavigateHabitHistoryBack, canNavigateHabitHistoryForward, habitHistoryCutoff, isHabitHistoryMonthLoaded, isHabitSlipping, buildHabitDetailReminderRows, needsHabitDetailListFallback, hasAuthoritativeHabitRelationshipState, HABIT_DETAIL_WEEKDAYS, mergeHabitDetailWithScopedHabit, shouldShowHabitMetrics, type HabitHistoryDay, type HabitDetailChildDateModel, type HabitRing, type HabitRecentTurns,
+  buildHabitHistoryMonth, appendHabitDetailChild, buildHabitDetailChildDateModel, resolveHabitDetailDone, getHabitDetailChildUnavailableReasonKey, getHabitDetailChildCompletionReason, getAvailableHabitDetailScopedChild, buildHabitDetailUpdateRequest, isHabitDetailCompletionDisabled, buildHabitRing, habitRecentTurns, canNavigateHabitHistoryBack, canNavigateHabitHistoryForward, habitHistoryCutoff, isHabitHistoryMonthLoaded, isHabitSlipping, buildHabitDetailReminderRows, needsHabitDetailListFallback, hasAuthoritativeHabitRelationshipState, HABIT_DETAIL_WEEKDAYS, mergeHabitDetailWithScopedHabit, shouldShowHabitMetrics, type HabitHistoryDay, type HabitDetailChildDateModel, type HabitRing, type HabitRecentTurns,
 } from './habit-detail-flow'
 export { buildCalendarMonthModel, deriveCalendarStats, calendarMonthForDay } from './calendar-month'
 export * from './calendar-day-page'

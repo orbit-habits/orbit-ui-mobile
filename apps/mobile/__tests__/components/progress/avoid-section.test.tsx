@@ -26,6 +26,7 @@ const api = { items: [sugar], status: 200, window: 200, requests: [] as string[]
 const BODIES: Record<string, () => unknown> = {
   [API.profile.get]: () => createMockProfile(),
   [API.notifications.list]: () => ({ items: [], unreadCount: 0 }),
+  [API.goals.list]: () => ({ items: [], page: 1, pageSize: 100, totalCount: 0, totalPages: 1 }),
   [API.habits.retrospective]: () => ({ period: 'month', metrics: createMockRetrospectiveMetrics(), narrative: { highlights: '', missed: '', trends: '', suggestion: '' }, fromCache: false }),
 }
 let queryClient: QueryClient

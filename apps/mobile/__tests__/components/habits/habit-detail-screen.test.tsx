@@ -625,13 +625,14 @@ describe('HabitDetailScreen', () => {
       typeof node.type === 'string' && node.props.accessibilityRole === 'header' && node.props.children === mocks.detail!.title)
     expect(editingHeaders).toHaveLength(1)
   })
-  it.each(['valid', 'malformed'])('shows no data on a metrics error with %s cached values', (cached) => {
+  it.each(['valid', 'malformed'])('shows no figure, and says that the figures did not load, on a metrics error with %s cached values', (cached) => {
     if (cached === 'malformed') mocks.metrics = {} as HabitMetrics
     mocks.metricsError = true
     asLeaf()
     let tree!: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => { tree = TestRenderer.create(<HabitDetailScreen habitId="habit-1" />) })
-    expect(textsOf(tree.root)).toEqual(expect.arrayContaining(['-', '-', '-']))
+    expect(textsOf(tree.root)).toContain('habits.detail.metricsError')
+    expect(textsOf(tree.root)).not.toContain('habits.detail.currentStreak')
     expect(tree.root.findAllByType('StatTile')).toHaveLength(0)
     TestRenderer.act(() => tree.update(<></>))
   })
@@ -662,7 +663,8 @@ describe('HabitDetailScreen', () => {
     })
     await TestRenderer.act(async () => { await vi.advanceTimersByTimeAsync(10) })
     expect(queryClient.getQueryState(habitKeys.metrics('habit-1'))?.status).toBe('error')
-    expect(textsOf(tree.root)).toEqual(expect.arrayContaining(['-', '-', '-']))
+    expect(textsOf(tree.root)).toContain('habits.detail.metricsError')
+    expect(textsOf(tree.root)).not.toContain('habits.detail.currentStreak')
     expect(tree.root.findAllByType('StatTile')).toHaveLength(0)
     TestRenderer.act(() => tree.update(<></>))
   })

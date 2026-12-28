@@ -528,11 +528,12 @@ describe('HabitDetailScreen', () => {
     expect(screen.getByRole('dialog', { name: 'Create habit' })).toBeVisible()
   })
 
-  it.each(['valid', 'malformed'])('shows no data on a metrics error with %s cached values', (cached) => {
+  it.each(['valid', 'malformed'])('shows no figure, and says that the figures did not load, on a metrics error with %s cached values', (cached) => {
     if (cached === 'malformed') mocks.metrics = {} as HabitMetrics
     mocks.metricsError = true
     render(<HabitDetailScreen habitId="habit-1" />)
-    expect(screen.getAllByText('-')).toHaveLength(3)
+    expect(screen.getByText('metricsError')).toBeInTheDocument()
+    expect(screen.queryByText('currentStreak')).not.toBeInTheDocument()
     expect(screen.queryByText('NaN%')).not.toBeInTheDocument()
     expect(screen.queryByText('undefined')).not.toBeInTheDocument()
     expect(screen.queryByText('75%')).not.toBeInTheDocument()

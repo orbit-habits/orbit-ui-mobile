@@ -640,6 +640,7 @@
         "more": "{count, plural, =0 {mais # itens} one {mais # item} other {mais # itens}}",
         "none": "Sem tag",
         "searchMiss": "Nenhuma tag com esse nome.",
+        "loadError": "Não foi possível carregar suas tags. Tente de novo.",
         "manage": "Renomear ou apagar tags?"
       },
       "checklist": {
@@ -1172,6 +1173,7 @@
       "dayHabitsLoading": "Carregando os hábitos deste dia",
       "dayHabitsLoadError": "Não foi possível carregar os hábitos deste dia.",
       "logsError": "Não foi possível carregar a atividade.",
+      "metricsError": "Não foi possível carregar os números.",
       "retry": "Tentar de novo",
       "rename": "Renomear hábito",
       "log": "Registrar \"{title}\"",
@@ -4909,7 +4911,8 @@
     "notYet": "Ainda a conquistar",
     "seeStreak": "Ver sequência",
     "deleteGoalTitle": "Apagar esta meta?",
-    "lockTitle": "Um dia perdido|não zera nada"
+    "lockTitle": "Um dia perdido|não zera nada",
+    "someFailed": "Alguns números não carregaram. Tente de novo."
   },
   "goalSentence": {
     "my": "Minha meta é",

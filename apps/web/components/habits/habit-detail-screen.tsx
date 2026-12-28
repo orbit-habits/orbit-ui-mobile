@@ -30,6 +30,7 @@ import {
   buildHabitDetailMenuItems,
   isHabitDetailCompletionDisabled,
   buildHabitDetailChildDateModel,
+  resolveHabitDetailDone,
   buildHabitHistoryMonth,
   buildHabitRing,
   habitRecentTurns,
@@ -326,17 +327,18 @@ function MetricsSection({ visible, loading, error, metrics, isBadHabit, cleanDay
   const t = useTranslations('habits.detail')
   const common = useTranslations('common')
   if (!visible) return null
-  const none = error ? '-' : 0
-  const known = !error && metrics && (metrics.totalCompletions > 0 || isBadHabit) ? metrics : null
-  const values = [
-    { label: t(isBadHabit ? 'daysFree' : 'currentStreak'), value: String(cleanDays ?? known?.currentStreak ?? none) },
-    { label: t('longestStreak'), value: String(known?.longestStreak ?? none) },
-    { label: t('monthlyRate'), value: known && known.hasRate !== false ? `${Math.round(known.monthlyCompletionRate)}%` : '-' },
-  ]
+  const known = metrics && (metrics.totalCompletions > 0 || isBadHabit) ? metrics : null
+  const values = error
+    ? (cleanDays === null ? [] : [{ label: t('daysFree'), value: String(cleanDays) }])
+    : [
+        { label: t(isBadHabit ? 'daysFree' : 'currentStreak'), value: String(cleanDays ?? known?.currentStreak ?? 0) },
+        { label: t('longestStreak'), value: String(known?.longestStreak ?? 0) },
+        { label: t('monthlyRate'), value: known && known.hasRate !== false ? `${Math.round(known.monthlyCompletionRate)}%` : '-' },
+      ]
   return (
     <div data-habit-detail-stat-card="" role={loading ? 'status' : undefined} aria-busy={loading || undefined} aria-label={loading ? common('loading') : undefined}>
-      <button type="button" aria-label={t('history')} onClick={onOpen} className="block w-full text-start"><Facts>{values.map((item) => <Fact key={item.label} label={item.label} value={loading ? '...' : item.value} />)}</Facts></button>
-      {error ? <IconButton label={t('retry')} onClick={onRetry}><RefreshCw size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton> : null}
+      {values.length > 0 ? <button type="button" aria-label={t('history')} onClick={onOpen} className="block w-full text-start"><Facts>{values.map((item) => <Fact key={item.label} label={item.label} value={loading ? '...' : item.value} />)}</Facts></button> : null}
+      {error ? <RetryLine words={t('metricsError')} onRetry={onRetry} /> : null}
     </div>
   )
 }
@@ -734,7 +736,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
   const relationshipControlsAvailable = detailQuery.data ? hasAuthoritativeHabitRelationshipState(detailQuery.data, cachedHabitsQuery.data?.habitsById.get(habitId), habitsQuery.data?.habitsById.get(habitId)) : false
   const logs = logsQuery.data ?? []
   const logsKnown = logsQuery.data !== undefined
-  const logged = logs.some((entry) => entry.date === dateStr && entry.value > 0)
+  const { done: logged, known: doneKnown } = resolveHabitDetailDone(logsQuery.data, habitsQuery.data?.habitsById.get(habitId), dateStr)
   const { summary, ring, recent, slipping } = deriveHabitView(habit, { t, logs: logsQuery.data, metrics: metricsQuery.data, today, weekStartDay: profile.weekStartDay, timeZone: profile.timeZone })
   const overdue = todayHabitsQuery.data?.habitsById.get(habitId)?.isOverdue === true
   const cleanDays = resolveDetailCleanDays(habit, todayHabitsQuery.data?.habitsById.get(habitId), logs, todayStr)
@@ -744,7 +746,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
   const dueTime = displayTime(habit?.dueTime)
   const line = habitDetailLine(t, summary, dueTime, habit?.dueTime)
   const boundary = getTodayBoundary(dateStr, todayStr)
-  const completionDisabled = !logsKnown || isHabitDetailCompletionDisabled(habit, dateStr, todayStr)
+  const completionDisabled = !doneKnown || isHabitDetailCompletionDisabled(habit, dateStr, todayStr)
   const completionReason = completionReasonForBoundary(boundary, t)
 
   const goBack = useCallback(() => leaveHabitDetail(router, { parentId, fromToday, dateStr }), [dateStr, fromToday, parentId, router])

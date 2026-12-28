@@ -3,7 +3,7 @@ import type { HabitLog } from '../types/calendar'
 import { habitDetailSchema, normalizedHabitSchema, updateHabitRequestSchema, type HabitMetrics, type UpdateHabitRequest } from '../types/habit'
 import { normalizeHabitDetailForDrill } from '../utils/drill-navigation'
 import {
-  appendHabitDetailChild, buildHabitDetailUpdateRequest, buildHabitDetailChildDateModel, buildHabitHistoryMonth, buildHabitRing, habitRecentTurns, canNavigateHabitHistoryBack, canNavigateHabitHistoryForward, buildHabitDetailReminderRows, isHabitDetailCompletionDisabled, hasAuthoritativeHabitRelationshipState, isHabitHistoryMonthLoaded, isHabitSlipping, mergeHabitDetailWithScopedHabit, removeHabitDetailChild, shouldShowHabitMetrics,
+  appendHabitDetailChild, buildHabitDetailUpdateRequest, buildHabitDetailChildDateModel, buildHabitHistoryMonth, buildHabitRing, habitRecentTurns, canNavigateHabitHistoryBack, canNavigateHabitHistoryForward, buildHabitDetailReminderRows, isHabitDetailCompletionDisabled, hasAuthoritativeHabitRelationshipState, isHabitHistoryMonthLoaded, isHabitSlipping, mergeHabitDetailWithScopedHabit, removeHabitDetailChild, resolveHabitDetailDone, shouldShowHabitMetrics,
 } from '../utils/habit-detail-flow'
 import { createMockHabit } from './factories'
 import {
@@ -1172,5 +1172,23 @@ describe('detail response enrichment', () => {
     expect(mergeHabitDetailWithScopedHabit(detail, undefined, '2026-08-28')).toMatchObject({ linkedGoals: [], tags: [], slipAlertEnabled: false })
     const child = normalizeHabitDetailForDrill(detail, '2026-08-28').childrenByParent.get(detail.id)![0]!
     expect(buildHabitDetailChildDateModel(child, cached, '2026-08-28', '2026-08-28', detail.children[0]).habit.tags).toEqual(cached.tags)
+  })
+})
+
+describe('resolveHabitDetailDone', () => {
+  const date = '2026-08-28'
+  const log = (day: string, value = 1) => ({ id: `log-${day}`, date: day, value, createdAtUtc: `${day}T08:00:00Z` }) as HabitLog
+  const doneInList = createMockHabit({ id: 'habit-1', isLoggedInRange: true, scheduledDates: [date], instances: [{ date, status: 'Completed', logId: 'log-1' }] })
+  const openInList = createMockHabit({ id: 'habit-1', isLoggedInRange: false, scheduledDates: [date], instances: [] })
+
+  it.each([
+    ['the activity holds a check of the date', [log(date)], openInList, { done: true, known: true }],
+    ['the activity has no check of the date, whatever the day list says', [log('2026-08-27')], doneInList, { done: false, known: true }],
+    ['the activity did not load and the day list holds the habit done', undefined, doneInList, { done: true, known: true }],
+    ['the activity did not load and the day list holds the habit open', undefined, openInList, { done: false, known: true }],
+    ['a general habit that the day list holds done', undefined, createMockHabit({ id: 'habit-1', isGeneral: true, isCompleted: true }), { done: true, known: true }],
+    ['neither read holds the habit', undefined, undefined, { done: false, known: false }],
+  ] as const)('%s', (_case, logs, scoped, expected) => {
+    expect(resolveHabitDetailDone(logs, scoped, date)).toEqual(expected)
   })
 })

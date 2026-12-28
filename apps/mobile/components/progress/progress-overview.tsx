@@ -56,7 +56,16 @@ function SectionRows({ onOpen }: Readonly<{ onOpen: (route: string) => void }>) 
     goals: active === undefined ? undefined : t('progressSun.goalsValue', { count: active }),
     achievements: gamification.profile ? t('progressSun.levelValue', { level: gamification.profile.level }) : undefined,
   }
-  return <>{PROGRESS_SUBMENUS.map((entry, index) => <LeadRow key={entry.id} index={index} title={t(entry.labelKey)} value={values[entry.id]} onPress={() => onOpen(entry.route)} />)}</>
+  const goalsFailed = goals.isError && !goals.data
+  const achievementsFailed = canView && gamification.isError && !gamification.data
+  const retry = () => {
+    if (goalsFailed) void goals.refetch()
+    if (achievementsFailed) void gamification.refetch()
+  }
+  return <>
+    {PROGRESS_SUBMENUS.map((entry, index) => <LeadRow key={entry.id} index={index} title={t(entry.labelKey)} value={values[entry.id]} onPress={() => onOpen(entry.route)} />)}
+    {goalsFailed || achievementsFailed ? <InlineLoadError message={t('progressSun.someFailed')} onRetry={retry} /> : null}
+  </>
 }
 
 function SectionPills({ onOpen }: Readonly<{ onOpen: (route: string) => void }>) {

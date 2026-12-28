@@ -11,6 +11,7 @@ import { HabitDetailScreen } from '@/components/habits/habit-detail-screen'
 import { Fact } from '@/components/kit/facts'
 import { StatTile } from '@/components/ui/stat-tile'
 import { __setWindowDimensions } from '@/test-mocks/react-native'
+import { renderedText } from '@/__tests__/support/react-test-renderer'
 
 const TestRenderer = require('react-test-renderer')
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -121,10 +122,11 @@ describe('habit detail stat card (mobile)', () => {
     mocks.cleanDays = null
   })
 
-  it('shows no figure, and a way to try again, when the figures did not load', () => {
+  it('shows no figure, the words of the failure and a way to try again, when the figures did not load', () => {
     mocks.error = true
     const card = renderScreen()[0]!
-    expect(rowTexts(card).map(([, value]) => value)).toEqual(['-', '-', '-'])
+    expect(rowTexts(card)).toEqual([])
+    expect(renderedText(card)).toContain(en.habits.detail.metricsError)
     const retry = card.findAll((node) => node.props.label === en.habits.detail.retry && typeof node.props.onClick === 'function')[0]!
     TestRenderer.act(() => { (retry.props.onClick as () => void)() })
     expect(mocks.refetchMetrics).toHaveBeenCalledOnce()

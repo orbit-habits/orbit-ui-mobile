@@ -33,6 +33,9 @@ export function useTags() {
     tags: query.data ?? [],
     isLoading: query.isLoading,
     isFetching: query.isFetching,
+    isError: query.isError && query.data === undefined,
+    error: query.error,
+    retry: () => { void query.refetch() },
   }
 }
 

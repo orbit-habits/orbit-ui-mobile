@@ -17,7 +17,7 @@ import { useAuthStore } from '@/stores/auth-store'
 
 const extraReads = new Map<string, (url: URL) => Response | Promise<Response>>()
 
-/** Answers one more read path of the test server. */
+/** Answers one more read path of the test server, or answers a known path in another way. */
 export function stubRead(pathname: string, answer: (url: URL) => Response | Promise<Response>) {
   extraReads.set(pathname, answer)
 }
@@ -80,6 +80,7 @@ function initialServer() {
     dated: [makeHabitScheduleItem()],
     profile: createMockProfile({ timeZone: 'UTC', hasProAccess: true, weekStartDay: 1 }),
     logStatus: 200,
+    failing: new Set<string>(),
   }
 }
 
@@ -94,6 +95,9 @@ function respond(method: string, url: URL): Response | Promise<Response> | null 
       : Response.json({ error: 'Log failed' }, { status: server.logStatus })
   }
   if (method !== 'GET') return null
+  if (server.failing.has(url.pathname)) return Response.json({ error: 'Internal Server Error' }, { status: 500 })
+  const extra = extraReads.get(url.pathname)
+  if (extra) return extra(url)
   if (url.pathname === API.habits.list) return Response.json(page(url.searchParams.has('dateFrom') ? server.dated : [makeHabitScheduleItem()]))
   const reads: Record<string, () => unknown> = {
     [API.habits.get(id)]: () => server.detail,
@@ -105,7 +109,7 @@ function respond(method: string, url: URL): Response | Promise<Response> | null 
     [API.tags.list]: () => [],
   }
   const read = reads[url.pathname]
-  return read ? Response.json(read()) : extraReads.get(url.pathname)?.(url) ?? null
+  return read ? Response.json(read()) : null
 }
 
 function stubFetch(): void {
