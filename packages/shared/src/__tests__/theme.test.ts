@@ -37,7 +37,7 @@ const BAD_TEXT_SOURCE_SITES = [
   },
   {
     name: 'web milestone share error',
-    path: 'apps/web/components/pro/prompt-moment.tsx',
+    path: 'apps/web/components/pro/prompt-moment-page.tsx',
     pattern: /sentenceError \? [\s\S]*?<ErrorText>\{sentenceError\}/,
   },
   {
