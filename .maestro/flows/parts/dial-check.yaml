@@ -1,0 +1,29 @@
+# Checks the habit TITLE on the dial of Today with its round button, closes the celebrations that the check opens, and waits for the dial to stop.
+# The celebrations close as `log-habit.yaml` closes them, and a new level can open the invitation prompt after them.
+appId: org.useorbit.app
+---
+- tapOn: "((Not done|Não feito), )?(Log habit|Registrar hábito): ${TITLE}"
+- extendedWaitUntil:
+    visible: "Close|Fechar"
+    timeout: 3000
+    optional: true
+- repeat:
+    while:
+      visible: "Close|Fechar"
+    times: 12
+    commands:
+      - tapOn: "Close|Fechar"
+      - extendedWaitUntil:
+          visible: "Close|Fechar"
+          timeout: 3000
+          optional: true
+- runFlow:
+    when:
+      visible: "Maybe later|Agora não"
+    commands:
+      - tapOn: "Maybe later|Agora não"
+- extendedWaitUntil:
+    visible:
+      id: "day-dial"
+    timeout: 15000
+- waitForAnimationToEnd

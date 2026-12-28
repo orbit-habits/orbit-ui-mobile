@@ -35,6 +35,7 @@ const SEAT_REACH = 8
 const FRONT_SEAT = 64
 const FRONT_WORDS_END = 23
 const FRONT_ACTIONS_END = 69
+const MIDDLE_BAND = 40
 // WHY: a screen reader skips a view with no opacity, and each habit of the day stays in its list. https://developer.android.com/reference/android/view/View#setAlpha(float)
 const READER_ONLY = 0.01
 
@@ -247,6 +248,8 @@ function DialRings({ path, groups, from, seats, pos, layout, height, edges, colo
         {groups.map((group) => <InnerOrbit key={group.home} group={group} from={from} seats={seats} pos={pos} layout={layout} height={height} edges={edges} color={color} />)}
       </Svg>
       <View ref={hub} collapsable={false} style={[styles.hub, { top: radius }]} />
+      {/* WHY: a flow taps the habit in front where Orbit stands, and the hub is one point wide. https://github.com/orbit-habits/orbit-tickets/issues/3204 */}
+      <View testID="dial-middle" collapsable={false} style={[styles.middle, { top: radius - MIDDLE_BAND }]} />
     </Animated.View>
   )
 }
@@ -302,30 +305,36 @@ export function DayDial({ habits, habitOf, front, onFront, onOpen, onToggleParts
   const step = dialRing(layout).steps[1]
   // WHY: each worklet reads its own copy of a plain object, so the start of a drag must be a shared value. https://docs.swmansion.com/react-native-worklets/docs/fundamentals/closures/
   const from = useSharedValue(0)
+  const goal = useSharedValue(frontIndex)
   const drag = useMemo(() => {
     return Gesture.Pan().activeOffsetY([-DRAG_START, DRAG_START]).failOffsetX([-DRAG_SIDE, DRAG_SIDE])
       .onStart((event) => {
         cancelAnimation(pos)
         turning.value = true
         from.value = pos.value + event.translationY / step
+        goal.value = Math.round(pos.value)
       })
-      .onUpdate((event) => { pos.value = Math.max(0, Math.min(last, from.value - event.translationY / step)) })
+      .onUpdate((event) => {
+        pos.value = Math.max(0, Math.min(last, from.value - event.translationY / step))
+        goal.value = Math.round(pos.value)
+      })
       .onEnd((event) => {
         const speed = -event.velocityY / step
-        const goal = Math.max(0, Math.min(last, Math.round(pos.value + speed * COAST)))
-        if (still) { pos.value = goal; turning.value = false } else pos.value = withSpring(goal, { ...SETTLE, velocity: speed }, (done) => { if (done) turning.value = false })
+        goal.value = Math.max(0, Math.min(last, Math.round(pos.value + speed * COAST)))
+        if (still) { pos.value = goal.value; turning.value = false } else pos.value = withSpring(goal.value, { ...SETTLE, velocity: speed }, (done) => { if (done) turning.value = false })
       })
-  }, [pos, from, turning, step, last, still])
+  }, [pos, from, goal, turning, step, last, still])
+  // WHY: `goal` is where the dial stops, the target of its spring or the habit under the finger. A spring runs to its target until `cancelAnimation`, so a list that changes while the dial turns compares the front with `goal`, not with the place that the dial passes. https://docs.swmansion.com/react-native-reanimated/docs/core/cancelAnimation
   useLayoutEffect(() => {
-    const shown = Math.round(pos.value)
-    if (shown === frontIndex) { mine.current.clear(); return }
+    if (goal.value === frontIndex) { mine.current.clear(); return }
     if (mine.current.has(frontIndex)) return
     turning.value = false
     cancelAnimation(pos)
     const from = Math.abs(frontIndex - pos.value) > JUMP ? frontIndex - Math.sign(frontIndex - pos.value) * JUMP : pos.value
     pos.value = from
+    goal.value = frontIndex
     pos.value = still ? frontIndex : withSpring(frontIndex, SETTLE)
-  }, [frontIndex, pos, turning, still])
+  }, [frontIndex, pos, goal, turning, still])
   const sceneMoved = useSceneMoved()
   useEffect(() => {
     if (room.height === 0) return
@@ -372,6 +381,7 @@ const styles = StyleSheet.create({
   dial: { flex: 1, minHeight: 0, overflow: 'hidden' },
   rings: { position: 'absolute', left: 0, top: 0, width: RING_WIDTH },
   hub: { position: 'absolute', left: SIZES.dial.hub, width: 1, height: 1 },
+  middle: { position: 'absolute', left: 0, width: RING_WIDTH, height: MIDDLE_BAND },
   moon: { position: 'absolute', left: 0, top: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   group: { justifyContent: 'center' },
   groupBelow: { height: FRONT_ACTIONS_END * 2 },
