@@ -1,0 +1,43 @@
+# Ticket 3221: a person writes a day and a month after "todo dia". Orbit saves a habit that comes back on 30 January each year and keeps the date out of the name.
+appId: org.useorbit.app
+tags:
+  - regression-android
+  - regression-ios
+---
+- runFlow: parts/sign-in.yaml
+- runScript:
+    file: parts/year-day-habit.js
+    env:
+      STEP: before
+- runFlow: parts/open-create.yaml
+- tapOn:
+    id: "input-control"
+- runFlow:
+    when:
+      visible: "O que você quer fazer.*"
+    commands:
+      - inputText: todo dia 30 de janeiro pagar IPVA
+- runFlow:
+    when:
+      visible: "What do you want to do.*"
+    commands:
+      - inputText: every January 30 renew the car tax
+- extendedWaitUntil:
+    visible: "every January 30|todo dia 30 de janeiro"
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn: "Continue|Continuar"
+- runFlow: parts/finish-create.yaml
+- extendedWaitUntil:
+    visible: ".*(every year on January 30|todo ano em 30 de janeiro).*"
+    timeout: 10000
+- assertNotVisible: "(Change|Mudar): .*30 de janeiro pagar.*"
+- takeScreenshot: year-day-phrase-habit
+- tapOn: "Create habit|Criar hábito"
+- extendedWaitUntil:
+    visible: "View today's habits|Ver hábitos de hoje|View in the calendar|Ver no calendário"
+    timeout: 20000
+- runScript:
+    file: parts/year-day-habit.js
+    env:
+      STEP: after

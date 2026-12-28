@@ -3441,7 +3441,8 @@
       "day": "{count, plural, =0 {a cada # dias} one {todo dia} other {a cada # dias}}",
       "week": "{count, plural, =0 {a cada # semanas} one {toda semana} other {a cada # semanas}}",
       "month": "{count, plural, =0 {a cada # meses} one {todo mês} other {a cada # meses}}",
-      "year": "{count, plural, =0 {a cada # anos} one {todo ano} other {a cada # anos}}"
+      "year": "{count, plural, =0 {a cada # anos} one {todo ano} other {a cada # anos}}",
+      "yearOn": "todo ano em {date}"
     },
     "savedUnread": "Salvo. Abra Hoje para ver.",
     "seeToday": "Ver hábitos de hoje",

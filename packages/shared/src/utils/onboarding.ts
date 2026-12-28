@@ -152,8 +152,8 @@ export function isOnboardingHabitDueToday(schedule: OnboardingSchedule, today: D
   return schedule.days.includes(WEEKDAY_BY_INDEX[new Date(`${accountDate}T00:00:00Z`).getUTCDay()]!)
 }
 
-/** The first steps make a habit, so one weekday with no repeat word repeats there, as on the When step of a habit. */
-export const ONBOARDING_PHRASE_READ: HabitPhraseReadOptions = { loneWeekdayRepeats: true }
+/** The first steps make a habit, so one weekday with no repeat word repeats there, as on the When step of a habit. They send no start date, so a yearly date stays unread. */
+export const ONBOARDING_PHRASE_READ: HabitPhraseReadOptions = { loneWeekdayRepeats: true, noYearDay: true }
 
 /**
  * Reads a typed sentence into the schedule the when screen shows. A bare "every 2 weeks" becomes the week unit with

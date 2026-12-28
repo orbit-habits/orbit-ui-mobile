@@ -686,6 +686,14 @@ export function applyHabitPhraseRead(
     target.setField('monthDays', read.monthDays)
     return nextOwnership
   }
+  if (read.cadence === 'yearly') {
+    target.setRecurring()
+    target.setField('frequencyUnit', 'Year')
+    target.setField('frequencyQuantity', 1)
+    target.setField('days', [])
+    target.setField('monthDays', [])
+    return nextOwnership
+  }
 
   target.setRecurring()
   target.setField('frequencyUnit', 'Day')
