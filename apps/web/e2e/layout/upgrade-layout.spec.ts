@@ -155,4 +155,46 @@ for (const [locale, messages] of [['en', en], ['pt-BR', ptBr]] as const) {
       })
     }
   }
+
+  // WHY: a tablet held sideways or a small notebook window is 1024 to 1221 wide with the side column open. The words take at most 52% of the page there, so both prices stay whole. https://github.com/orbit-habits/orbit-tickets/issues/3174
+  for (const subscriptionState of ['free', 'trial'] as const) {
+    for (const [width, height] of [[1024, 768], [1180, 820]] as const) {
+      test.describe(`${locale} ${subscriptionState} at ${width}x${height}`, () => {
+        test.use({ appLocale: locale, subscriptionState, viewport: { width, height } })
+
+        test('shows both prices, the actions and the title whole inside the window', async ({ page }) => {
+          await page.goto('/upgrade')
+          const upgradeScreen = page.locator('[data-upgrade-screen]')
+          const deals = upgradeScreen.getByRole('radiogroup')
+          await expect(deals.getByRole('radio')).toHaveCount(2)
+          await page.evaluate(() => document.fonts.ready)
+          const plans = subscriptionPlansFixtures[locale === 'pt-BR' ? 'brl' : 'usd']
+          const subscribe = upgradeScreen.locator('.k-moment-side button').first()
+          const stay = upgradeScreen.getByRole('link', { name: messages.upgrade.convert.stayFree, exact: true })
+          await expect(deals.locator('strong').getByText(formatPrice(plans.monthly.unitAmount, plans.currency), { exact: true })).toBeVisible()
+          await expect(subscribe).toBeVisible()
+          await expect(stay).toBeVisible()
+
+          const cut = await upgradeScreen.locator('[role="radio"], [role="radio"] strong, .k-moment-side button, .k-moment-side a, [data-scene="title-line"]').evaluateAll((parts) => parts.map((part) => {
+            const box = part.getBoundingClientRect()
+            let clipped = box.left < 0 || box.top < 0 || box.right > innerWidth + 0.5 || box.bottom > innerHeight + 0.5
+            for (let parent = part.parentElement; parent && !clipped; parent = parent.parentElement) {
+              if (getComputedStyle(parent).overflowX === 'visible') continue
+              const room = parent.getBoundingClientRect()
+              clipped = box.left < room.left - 0.5 || box.right > room.right + 0.5
+            }
+            return clipped ? part.textContent.trim() : null
+          }).filter(Boolean))
+          expect(cut, `${locale} ${subscriptionState}: each price, action and title line is whole at ${width}x${height}`).toEqual([])
+
+          const back = (await page.locator('[data-screen="moment"] > .k-top button').first().boundingBox())!
+          const title = (await upgradeScreen.locator('.k-big').first().boundingBox())!
+          expect(title.y, 'the title starts under the back arrow').toBeGreaterThanOrEqual(back.y + back.height)
+          const overflows = await upgradeScreen.evaluate(measureTextOverflow, '.k-moment-side p,.k-moment-side span,.k-moment-side strong,h1')
+          expect(overflows, 'the words of the prices stay inside their boxes').toEqual([])
+          expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'no sideways scroll').toBe(0)
+        })
+      })
+    }
+  }
 }

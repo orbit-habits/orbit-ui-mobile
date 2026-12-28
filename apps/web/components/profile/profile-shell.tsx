@@ -13,7 +13,7 @@ export function ProfileShell({ children }: Readonly<{ children: ReactNode }>) {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
   if (!isAuthenticated) return <div data-testid="profile-shell" className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
   return (
-    <div data-testid="profile-shell" className="flex min-h-0 min-w-0 flex-1 flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_min(400px,42%)] lg:items-stretch lg:gap-12 lg:pe-16">
+    <div data-testid="profile-shell" className="flex min-h-0 min-w-0 flex-1 flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_min(400px,42%)] lg:items-stretch lg:gap-12 k-profile-shell">
       <aside className="hidden lg:col-start-2 lg:row-start-1 lg:block lg:max-h-full lg:self-center lg:overflow-y-auto"><Suspense fallback={null}><ProfileRows /></Suspense></aside>
       <div data-beside className="flex min-h-0 min-w-0 flex-1 flex-col lg:col-start-1 lg:row-start-1 lg:overflow-y-auto">{children}</div>
     </div>
