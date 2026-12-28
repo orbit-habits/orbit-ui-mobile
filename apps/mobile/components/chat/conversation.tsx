@@ -233,8 +233,12 @@ function conversationLayout({ askOpen, limited, peek, showSuggestions, messageCo
 function useFeedHandlers({ onEdge, beforeOrder, historyBusy, threadScroll, history, pendingVisible, pendingReplyRef, keyboardScroll, initialScrollPending, flatListRef }: FeedHandlerDeps) {
   // WHY: the list reports the offset 0 while it opens, before it is at its end. Without this, an account with more history read that as a scroll to the top and stayed there. https://reactnative.dev/docs/scrollview#onscroll
   const leftTop = useRef(false)
+  // WHY: the keyboard, a new layout and an animated scroll of the app move the offset up with no touch, and Android reports momentum for the scroll of the app too. Only a touch and its momentum stop the follow, so a turn of another device still comes into view at the end. https://reactnative.dev/docs/scrollview#onmomentumscrollend
+  const dragged = useRef(false)
   return {
-    onScrollBeginDrag: () => { leftTop.current = true },
+    onScrollBeginDrag: () => { leftTop.current = true; dragged.current = true },
+    onScrollEndDrag: (event: NativeSyntheticEvent<NativeScrollEvent>) => { if (!event.nativeEvent.velocity?.y) dragged.current = false },
+    onMomentumScrollEnd: () => { dragged.current = false },
     onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
       const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
       onEdge(contentOffset.y > 0)
@@ -243,7 +247,9 @@ function useFeedHandlers({ onEdge, beforeOrder, historyBusy, threadScroll, histo
         threadScroll.stopFollowing()
         void history.loadEarlier()
       }
+      const following = threadScroll.isFollowing();
       threadScroll.recordScroll(contentOffset.y, contentSize.height - layoutMeasurement.height);
+      if (following && !dragged.current && !threadScroll.isFollowing()) threadScroll.followLatest(contentOffset.y);
       const visible = contentSize.height - layoutMeasurement.height - contentOffset.y < 40;
       if (pendingVisible.current !== visible) {
         pendingVisible.current = visible;
@@ -685,6 +691,8 @@ export function AiConversation({ chat }: Readonly<{ chat: ChatController }>) {
               onContentSizeChange={onContentSizeChange}
               onScroll={feedHandlers.onScroll}
               onScrollBeginDrag={feedHandlers.onScrollBeginDrag}
+              onScrollEndDrag={feedHandlers.onScrollEndDrag}
+              onMomentumScrollEnd={feedHandlers.onMomentumScrollEnd}
               scrollEventThrottle={16}
               onLayout={(event) => { viewport.current = event.nativeEvent.layout.height; feedHandlers.onLayout(); }}
               ListFooterComponent={<ThreadFooter showPendingReply={showPendingReply} steps={traceSteps} lastRole={messages.at(-1)?.role} attachPendingReply={attachPendingReply} styles={styles} />}

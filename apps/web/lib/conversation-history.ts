@@ -16,6 +16,7 @@ export const conversationHistory = createConversationHistory({
   onModuleLoadError: reportModuleLoadError,
   getState: useChatStore.getState,
   setState: useChatStore.setState,
+  subscribe: listener => useChatStore.subscribe(listener),
   getAccountGeneration,
   read: cursor => getQueryClient().fetchQuery({
     queryKey: conversationKeys.page(getAccountGeneration(), cursor.conversationId, cursor.beforeOrder),

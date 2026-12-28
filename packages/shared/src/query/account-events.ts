@@ -6,6 +6,7 @@ import {
 } from './keys'
 import { QUERY_STALE_TIMES } from './options'
 import { refetchHabitLists, type HabitListClient } from './habit-cache'
+import type { ParsedAccountEvent } from './account-event-stream'
 
 type QueryKey = readonly unknown[]
 
@@ -55,6 +56,24 @@ export function invalidateAccountEvent(
     if (queryKey === habitKeys.all) void refetchHabitLists(queryClient, { queryKey: habitKeys.all })
     else void queryClient.invalidateQueries({ queryKey })
   }
+}
+
+/**
+ * Sends an event of the account stream where it belongs. A `conversation` event of another device, a `resync` and a new
+ * connection read the newest turns of the open conversation; the account data reads only what a `changes` event names.
+ */
+export function applyAccountEvent(
+  queryClient: HabitListClient,
+  event: ParsedAccountEvent,
+  connectionId: string | null,
+  syncConversation: () => void,
+): void {
+  if (event.type === 'ready') {
+    syncConversation()
+    return
+  }
+  if (event.type !== 'conversation') invalidateAccountEvent(queryClient, { type: event.type, payload: event.payload }, connectionId)
+  if (event.type === 'resync' || (event.type === 'conversation' && !(connectionId && event.payload.origin === connectionId))) syncConversation()
 }
 
 /**

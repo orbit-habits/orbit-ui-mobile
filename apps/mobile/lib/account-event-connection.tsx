@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import {
   consumeAccountEventStream,
   getAccountEventOrigin,
-  invalidateAccountEvent,
+  applyAccountEvent,
   invalidateAccountQueriesAtFailure,
   invalidateAccountQueriesBefore,
   setAccountEventOrigin,
@@ -17,6 +17,9 @@ import { readNativeStart } from './native-start'
 // WHY: the native start comes before the JavaScript, and the first account read leaves after this module runs: https://github.com/facebook/react-native/blob/main/packages/react-native/src/private/webapis/performance/ReactNativeStartupTiming.js
 const firstReadAt = Date.now()
 const APP_START = { startedAt: Math.min(readNativeStart() ?? firstReadAt, firstReadAt), firstReadAt }
+
+// WHY: the conversation code loads with the first event, so the event connection starts without it. https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/import
+const syncConversation = () => { void import('./conversation-history').then(({ conversationHistory }) => conversationHistory.sync()).catch(captureError) }
 
 export function AccountEventConnection(): null {
   const queryClient = useQueryClient()
@@ -51,7 +54,7 @@ export function AccountEventConnection(): null {
       onEvent: (event) => {
         if (event.id) lastEventId.current = event.id
         if (event.type === 'ready') setAccountEventOrigin(event.connectionId)
-        else invalidateAccountEvent(queryClient, event, getAccountEventOrigin())
+        applyAccountEvent(queryClient, event, getAccountEventOrigin(), syncConversation)
       },
     })
     resumed.current = true
