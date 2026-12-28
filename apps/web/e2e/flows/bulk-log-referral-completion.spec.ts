@@ -132,10 +132,10 @@ for (const [language, text] of [['en', en], ['pt-BR', ptBR]] as const) {
         await expect(today.log(text.onboarding.flow.what.starterLabels.read)).toBeVisible()
         await today.selectAll()
 
-        // WHY: the web write is a Server Action, which posts to the page itself https://nextjs.org/docs/app/getting-started/mutating-data
+        // WHY: the web sends a change to its API route, https://github.com/orbit-habits/orbit-tickets/issues/3167
         const bulkLogged = page.waitForResponse((response) => {
           const request = response.request()
-          return request.method() === 'POST' && 'next-action' in request.headers() && (request.postData() ?? '').includes(firstHabitId)
+          return request.method() === 'POST' && new URL(request.url()).pathname === '/api/habits/bulk/log' && (request.postData() ?? '').includes(firstHabitId)
         })
         await page.getByRole('button', { name: text.habits.bulkBar.log, exact: true }).click()
         expect((await bulkLogged).ok()).toBe(true)

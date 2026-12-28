@@ -11,7 +11,7 @@ import { optimisticInsertHabit } from '@/lib/habit-optimistic-helpers'
 import { snapshotHabitLists,buildOptimisticHabit,finalizeHabitMutation } from '@/lib/habit-mutation-helpers'
 import { useUIStore } from '@/stores/ui-store'
 
-type CreateHabitMutationInput = CreateHabitRequest & { __offlineTempId?: string; __offlineDependsOn?: string[] }
+type CreateHabitMutationInput = CreateHabitRequest & { __offlineTempId?: string; __offlineDependsOn?: string[]; __idempotencyKey?: string }
 
 export function useCreateHabit() {
   const queryClient = useQueryClient()
@@ -24,11 +24,12 @@ export function useCreateHabit() {
   >({
     mutationKey: habitListMutationKey,
     mutationFn: async (input) => {
-      const { __offlineTempId, __offlineDependsOn, ...data } = input
+      const { __offlineTempId, __offlineDependsOn, __idempotencyKey, ...data } = input
       const request = validateApiRequest(data, createHabitRequestSchema)
       const tempId = __offlineTempId ?? createTempEntityId('habit')
 
       return performQueuedApiMutation<{ id: string }, { id: string } & QueuedMarker>({
+        idempotencyKey: __idempotencyKey,
         type: 'createHabit',
         scope: 'habits',
         endpoint: API.habits.create,

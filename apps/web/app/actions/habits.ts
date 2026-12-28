@@ -13,13 +13,10 @@ import type {
   BulkCreateRequest,
   BulkCreateResponse,
   BulkDeleteResponse,
-  BulkRestoreResponse,
   BulkLogItemRequest,
   BulkLogResult,
   BulkSkipItemRequest,
   BulkSkipResult,
-  BulkUndoSkipItemRequest,
-  BulkUndoSkipResult,
   BulkMoveHabitParentRequest,
   BulkMoveHabitParentResult,
   ReorderHabitsRequest,
@@ -33,11 +30,8 @@ import {
   logHabitResponseSchema,
   bulkCreateResponseSchema,
   bulkDeleteResponseSchema,
-  bulkRestoreResponseSchema,
   bulkLogResultSchema,
   bulkSkipResultSchema,
-  bulkUndoSkipRequestSchema,
-  bulkUndoSkipResultSchema,
   bulkMoveHabitParentRequestSchema,
   bulkMoveHabitParentResultSchema,
   createHabitRequestSchema,
@@ -118,15 +112,6 @@ export async function deleteHabit(
   }, intendedAccountId))
 }
 
-export async function restoreHabit(
-  habitId: string,
-  intendedAccountId: string | null,
-): Promise<ServerActionResult<void>> {
-  return wrapServerAction(() => serverAuthMutate(API.habits.restore(habitId), {
-    method: 'POST',
-  }, intendedAccountId))
-}
-
 export async function logHabit(
   habitId: string,
   data: LogHabitRequest | undefined,
@@ -194,21 +179,6 @@ export async function bulkDeleteHabits(
   ))
 }
 
-export async function bulkRestoreHabits(
-  habitIds: string[],
-  intendedAccountId: string | null,
-): Promise<ServerActionResult<BulkRestoreResponse>> {
-  return wrapServerAction(() => serverAuthMutate(
-    API.habits.bulkRestore,
-    {
-      method: 'POST',
-      body: JSON.stringify({ habitIds }),
-    },
-    intendedAccountId,
-    bulkRestoreResponseSchema,
-  ))
-}
-
 export async function bulkLogHabits(
   items: BulkLogItemRequest[],
   intendedAccountId: string | null,
@@ -241,24 +211,6 @@ export async function bulkSkipHabits(
     intendedAccountId,
     bulkSkipResultSchema,
   ))
-}
-
-export async function bulkUndoSkipHabits(
-  items: BulkUndoSkipItemRequest[],
-  intendedAccountId: string | null,
-): Promise<ServerActionResult<BulkUndoSkipResult>> {
-  return wrapServerAction(() => {
-    const request = validateApiRequest({ items }, bulkUndoSkipRequestSchema)
-    return serverAuthMutate(
-      API.habits.bulkUndoSkip,
-      {
-        method: 'POST',
-        body: JSON.stringify(request),
-      },
-      intendedAccountId,
-      bulkUndoSkipResultSchema,
-    )
-  })
 }
 
 export async function reorderHabits(

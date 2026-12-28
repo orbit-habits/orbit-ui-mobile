@@ -1,6 +1,7 @@
 import { makeAccessToken } from '@/__tests__/helpers/auth-token'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { API } from '@orbit/shared/api'
+import { throughBffRoute } from '@/__tests__/support/bff-route-fetch'
 
 const { mockCookieStore } = vi.hoisted(() => ({
   mockCookieStore: {
@@ -15,7 +16,8 @@ vi.mock('next/headers', () => ({
 }))
 
 const mockFetch = vi.fn()
-vi.stubGlobal('fetch', mockFetch)
+// WHY: a habit and a goal change leaves the browser for the BFF route, which holds the account guard, https://github.com/orbit-habits/orbit-tickets/issues/3167
+vi.stubGlobal('fetch', throughBffRoute(mockFetch))
 
 const { confirmDeletion } = await import('@/lib/actions/auth')
 const { revokeApiKey } = await import('@/lib/actions/api-keys')
@@ -45,12 +47,7 @@ const destructiveWrites = [
 describe('a destructive write formed under a replaced account', () => {
   beforeEach(() => {
     mockFetch.mockReset()
-    mockFetch.mockResolvedValue({
-      ok: true,
-      status: 204,
-      json: () => Promise.reject(new Error('No body')),
-      text: () => Promise.resolve(''),
-    })
+    mockFetch.mockImplementation(() => Promise.resolve(new Response(null, { status: 204 })))
     mockCookieStore.get.mockReset()
   })
 

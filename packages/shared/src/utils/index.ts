@@ -877,6 +877,8 @@ export type { ParentPromptChain } from './parent-prompt-chain'
 
 export { SETTLE_DELAY_MS } from './engagement-prompt-timing'
 export { AuthRefreshNetworkError, isNetworkUnavailableError } from './network-error'
+export { createRepeatKey, isUnknownOutcome } from './repeat-key'
+export { REQUEST_TIME_LIMIT_MS, REQUEST_TIMED_OUT_MESSAGE, RequestTimedOutError, fetchWithTimeLimit, isRequestTimedOut, requestTimeLimitFor } from './request-time-limit'
 export { buildBulkCompletionChunks, chunkBulkItems, createHabitsInChunks, getBulkCompletionReplay, normalizeBulkCompletionInput, isBulkGatewayFailure } from './bulk-completion'
 export type { BulkCompletionInput, BulkRetryChunk } from './bulk-completion'
 export { subscribeOrbitLoop, setOrbitMotionEnabled, isOrbitMotionEnabled, pauseOrbitLoopForOverlay, claimOrbitLiveSlot, mayOrbitRunLoop, runOrbitLoopClock, runOrbitReadClock, turnOrbitPage } from './orbit-mascot-loop'

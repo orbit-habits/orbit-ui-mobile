@@ -14,6 +14,7 @@ type CreateSubHabitMutationInput = {
   parentId: string
   data: CreateSubHabitRequest
   __offlineTempId?: string
+  __idempotencyKey?: string
 }
 
 export function useCreateSubHabit() {
@@ -26,10 +27,11 @@ export function useCreateSubHabit() {
     { previousLists: HabitListSnapshots; previousDetail: HabitDetail | undefined }
   >({
     mutationKey: habitListMutationKey,
-    mutationFn: async ({ parentId, data, __offlineTempId }) => {
+    mutationFn: async ({ parentId, data, __offlineTempId, __idempotencyKey }) => {
       const tempId = __offlineTempId ?? createTempEntityId('habit')
 
       return performQueuedApiMutation<void>({
+        idempotencyKey: __idempotencyKey,
         type: 'createSubHabit',
         scope: 'habits',
         endpoint: API.habits.subHabits(parentId),

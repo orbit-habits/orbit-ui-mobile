@@ -229,6 +229,11 @@ vi.mock('@/lib/offline-queue', () => ({
   getById: mocks.getById,
   findUnfinalizedFirstWrite: mocks.findUnfinalizedFirstWrite,
   count: mocks.count,
+  queueCounts: (all: number = mocks.count()) => ({ all, notice: all, sending: 0, replayable: all }),
+  storeBeforeSend: () => {},
+  endTapSend: () => {},
+  isTapSending: () => false,
+  tapSendEnd: () => null,
   remove: mocks.remove,
   update: mocks.update,
   replaceEntityReferences: mocks.replaceEntityReferences,
@@ -2171,7 +2176,7 @@ describe('offline mutations', () => {
 
     expect(result).toBe(queuedAck)
     expect(mocks.enqueue).toHaveBeenCalledTimes(1)
-    expect(mocks.queued).toMatchObject([{ status: 'failed', lastError: error.message, retries: 0 }])
+    expect(mocks.queued).toMatchObject([{ status: 'failed', lastError: error.message, retries: 1 }])
   })
 
   it('does not persist a non-replayable mutation after an online network failure', async () => {

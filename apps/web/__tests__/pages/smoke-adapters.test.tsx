@@ -209,6 +209,11 @@ function HabitCreation({ empty = false }: { empty?: boolean }) {
   </DestinationShell>
 }
 
+/** The create request of the first press: the page sends it with the key that a second press reuses, https://github.com/orbit-habits/orbit-tickets/issues/3167 */
+function createdRequest(): unknown {
+  return (mocks.create.mock.calls[0]?.[0] as { request?: unknown } | undefined)?.request
+}
+
 function Logging({ page, success = true, completed = false, loggable = true }: {
   page: SmokeDomPage; success?: boolean; completed?: boolean; loggable?: boolean
 }) {
@@ -224,7 +229,7 @@ function Logging({ page, success = true, completed = false, loggable = true }: {
       onCheck={() => {
         setDone(true)
         page.respond?.({
-          request: () => ({ method: () => 'POST', headers: () => ({ 'next-action': '<action-id>' }), postData: () => JSON.stringify(['habit-1', { date: '2026-09-04' }, 'smoke-unit-account']) }),
+          request: () => ({ method: () => 'POST', url: () => 'http://localhost:3000/api/habits/habit-1/log', headers: () => ({}), postData: () => JSON.stringify({ date: '2026-09-04' }) }),
           ok: () => success,
         } as unknown as Response)
       }} />
@@ -466,7 +471,7 @@ describe.each(['en', 'pt-BR'] as const)('production smoke adapters in %s', (loca
     await createSmokeHabit(new SmokeDomPage(() => mocks.pathname) as unknown as Page, 'Smoke first habit')
 
     expect(mocks.create).toHaveBeenCalledTimes(1)
-    expect(mocks.create.mock.calls[0]?.[0]).toMatchObject({ title: 'Smoke first habit' })
+    expect(createdRequest()).toMatchObject({ title: 'Smoke first habit' })
     expect(screen.queryByRole('textbox')).toBeNull()
     expect(mocks.suggestion).not.toHaveBeenCalled()
   })
@@ -559,9 +564,9 @@ describe.each(['en', 'pt-BR'] as const)('production smoke adapters in %s', (loca
     mount(<HabitCreation />, locale)
     await createSmokeHabit(new SmokeDomPage(() => mocks.pathname) as unknown as Page, 'Smoke guided task')
     expect(mocks.create).toHaveBeenCalledTimes(1)
-    expect(mocks.create.mock.calls[0]?.[0]).toMatchObject({ title: 'Smoke guided task' })
-    expect(mocks.create.mock.calls[0]?.[0]).toHaveProperty('dueDate')
-    expect(mocks.create.mock.calls[0]?.[0]).not.toHaveProperty('frequencyUnit')
+    expect(createdRequest()).toMatchObject({ title: 'Smoke guided task' })
+    expect(createdRequest()).toHaveProperty('dueDate')
+    expect(createdRequest()).not.toHaveProperty('frequencyUnit')
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
@@ -569,15 +574,15 @@ describe.each(['en', 'pt-BR'] as const)('production smoke adapters in %s', (loca
     const saved = mocks.saved
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-26T02:00:00Z') })
     mocks.profile = createMockProfile({ hasCompletedOnboarding: true, hasImportedCalendar: true, hasSeenImportPrompt: true, timeZone: 'America/Sao_Paulo' })
-    mocks.create.mockImplementation(async (input: { dueDate: string }) => {
-      mocks.saved = { ...saved, dueDate: input.dueDate }
+    mocks.create.mockImplementation(async (input: { request: { dueDate: string } }) => {
+      mocks.saved = { ...saved, dueDate: input.request.dueDate }
       return { id: 'habit-9' }
     })
     mount(<HabitCreation />, locale)
     try {
       await createSmokeHabit(new SmokeDomPage(() => mocks.pathname) as unknown as Page, 'Smoke account day')
       expect(mocks.pathname).toBe('/')
-      expect(mocks.create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: 'Smoke account day', dueDate: '2026-11-25' }))
+      expect(mocks.create).toHaveBeenCalledExactlyOnceWith({ request: expect.objectContaining({ title: 'Smoke account day', dueDate: '2026-11-25' }), idempotencyKey: expect.any(String) })
       expect(mocks.router.replace).toHaveBeenCalledExactlyOnceWith('/')
     } finally {
       mocks.saved = saved
@@ -589,9 +594,9 @@ describe.each(['en', 'pt-BR'] as const)('production smoke adapters in %s', (loca
     mocks.saved = { ...mocks.saved, frequencyUnit: 'Day', frequencyQuantity: 1 }
     mount(<HabitCreation />, locale)
     await createSmokeHabit(new SmokeDomPage(() => mocks.pathname) as unknown as Page, 'Smoke guided habit', 'habit')
-    expect(mocks.create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    expect(mocks.create).toHaveBeenCalledExactlyOnceWith({ request: expect.objectContaining({
       title: 'Smoke guided habit', frequencyUnit: 'Day', frequencyQuantity: 1,
-    }))
+    }), idempotencyKey: expect.any(String) })
   })
 
   const phraseRead = (patch: Partial<HabitPhraseReadResponse>): HabitPhraseReadResponse => ({
@@ -613,9 +618,9 @@ describe.each(['en', 'pt-BR'] as const)('production smoke adapters in %s', (loca
     await createSmokeHabit(new SmokeDomPage(() => mocks.pathname) as unknown as Page, title, itemType)
     expect(mocks.phraseRead).toHaveBeenCalledTimes(1)
     expect(mocks.create).toHaveBeenCalledTimes(1)
-    expect(mocks.create.mock.calls[0]?.[0]).toMatchObject({ title })
-    if (itemType === 'task') expect(mocks.create.mock.calls[0]?.[0]).not.toHaveProperty('frequencyUnit')
-    else expect(mocks.create.mock.calls[0]?.[0]).toMatchObject({ frequencyUnit: 'Day', frequencyQuantity: 1 })
+    expect(createdRequest()).toMatchObject({ title })
+    if (itemType === 'task') expect(createdRequest()).not.toHaveProperty('frequencyUnit')
+    else expect(createdRequest()).toMatchObject({ frequencyUnit: 'Day', frequencyQuantity: 1 })
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 

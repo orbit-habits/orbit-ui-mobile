@@ -40,10 +40,10 @@ for (const language of ['en', 'pt-BR'] as const) {
       await expect(page.getByText(words.habits.rowProgress.replace('{done}', '0').replace('{total}', '2'), { exact: true })).toBeVisible()
 
       await expect(today.log('Water plants')).toBeVisible()
-      // WHY: the web write is a Server Action, which posts to the page itself. The skip waits for the log to land, as a person sees it land. https://nextjs.org/docs/app/getting-started/mutating-data
+      // WHY: the web sends a check to its API route, https://github.com/orbit-habits/orbit-tickets/issues/3167. The skip waits for the log to land, as a person sees it land.
       const logged = page.waitForResponse((response) => {
         const request = response.request()
-        return request.method() === 'POST' && 'next-action' in request.headers() && (request.postData() ?? '').includes(water)
+        return request.method() === 'POST' && new URL(request.url()).pathname === `/api/habits/${water}/log`
       })
       await today.log('Water plants').click()
       expect((await logged).ok()).toBe(true)

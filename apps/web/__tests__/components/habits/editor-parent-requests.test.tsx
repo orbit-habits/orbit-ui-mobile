@@ -52,7 +52,13 @@ it.each([false, true])('journals complete editor writes and retries against fres
     if (endpoint === API.goals.list) return []
     return []
   })
+  // WHY: the browser sends a habit change to the BFF route, so `transport.mutate` answers it as the API does, https://github.com/orbit-habits/orbit-tickets/issues/3167
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, options?: RequestInit) => {
+    const method = options?.method ?? 'GET'
+    if (typeof input === 'string' && input.startsWith('/api/habits/') && method !== 'GET') {
+      await transport.mutate(input, { method, body: options?.body })
+      return new Response(null, { status: 204 })
+    }
     transport.attempted.push({
       endpoint: input instanceof Request ? input.url : String(input),
       method: options?.method ?? (input instanceof Request ? input.method : 'GET'),

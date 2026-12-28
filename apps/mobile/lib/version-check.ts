@@ -1,3 +1,5 @@
+import { fetchWithTimeLimit } from '@orbit/shared/utils'
+
 export interface AppStoreLookup {
   version: string
   storeUrl: string | null
@@ -10,9 +12,7 @@ export interface AppStoreLookup {
 export async function getAppStoreLookup(bundleId: string): Promise<AppStoreLookup | null> {
   try {
     const url = `https://itunes.apple.com/lookup?bundleId=${encodeURIComponent(bundleId)}&_=${Date.now()}`
-    const response = await fetch(url, {
-      headers: { Accept: 'application/json' },
-    })
+    const response = await fetchWithTimeLimit(fetch, url, { headers: { Accept: 'application/json' } })
     if (!response.ok) return null
     const data = (await response.json()) as {
       resultCount?: number

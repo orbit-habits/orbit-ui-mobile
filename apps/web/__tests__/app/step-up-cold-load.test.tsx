@@ -77,7 +77,7 @@ it('starts the session monitor to verify the server account', async () => {
     render(<StepUpScreen serverAccountId="user-1" />)
   })
 
-  await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledWith('/api/auth/session', { headers: expect.any(Headers) }))
+  await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledWith('/api/auth/session', { headers: expect.any(Headers), signal: expect.any(AbortSignal) }))
 })
 
 it('returns to Profile when another account replaces the tab mid challenge', async () => {

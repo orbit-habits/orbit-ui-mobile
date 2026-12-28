@@ -1,7 +1,7 @@
 import i18n from 'i18next'
 import { useThrottleStore } from '@/stores/throttle-store'
 import { getToken } from './secure-store'
-import { AuthRefreshNetworkError } from '@orbit/shared/utils'
+import { AuthRefreshNetworkError, fetchWithTimeLimit, requestTimeLimitFor } from '@orbit/shared/utils'
 import { buildClientTimeZoneHeaders, createApiClientError, validateApiResponse } from '@orbit/shared'
 import { API } from '@orbit/shared/api'
 import { buildAppVersionHeaders } from './app-version'
@@ -119,10 +119,11 @@ async function executeRequest(
   delete requestOptions.skipAuthRecovery
   delete requestOptions.isCurrent
   delete requestOptions.onResponseHeaders
-  const send = () => fetch(`${API_BASE}${path}`, {
-    ...requestOptions,
-    headers: buildRequestHeaders(token, options),
-  })
+  const init = { ...requestOptions, headers: buildRequestHeaders(token, options) }
+  const limit = options.body instanceof FormData ? null : requestTimeLimitFor(path)
+  const send = () => limit === null
+    ? fetch(`${API_BASE}${path}`, init)
+    : fetchWithTimeLimit(fetch, `${API_BASE}${path}`, init, limit)
   let response = await send()
   if (options.idempotencyKey && (path === API.habits.bulkLog || path === API.habits.bulkSkip) &&
     [502, 503, 504].includes(response.status)) {

@@ -24,10 +24,12 @@ export function useCreateSubHabit() {
     mutationFn: ({
       parentId,
       data,
+      idempotencyKey,
     }: {
       parentId: string
       data: CreateSubHabitRequest
-    }, intendedAccountId) => createSubHabitAction(parentId, data, intendedAccountId),
+      idempotencyKey?: string
+    }, intendedAccountId) => createSubHabitAction(parentId, data, intendedAccountId, idempotencyKey),
 
     onMutate: async ({ parentId, data }) => {
       const account = captureAccountIntent()

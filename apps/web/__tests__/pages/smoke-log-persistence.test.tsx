@@ -72,16 +72,16 @@ function mountToday(page: SmokeDomPage, locale: 'en' | 'pt-BR', {
   boundary.log.mockImplementation(async (...arguments_: unknown[]) => {
     stored = true
     if (unrelatedResponse) {
-      for (const postData of ['[{"language":"en"}]', JSON.stringify(['other-habit', { date: today }, 'smoke-unit-account'])]) {
+      for (const [path, postData] of [['/api/profile/language', '{"language":"en"}'], ['/api/habits/other-habit/log', JSON.stringify({ date: today })]] as const) {
         page.respond?.({
-          request: () => ({ method: () => 'POST', headers: () => ({ 'next-action': '<other-action-id>' }), postData: () => postData }),
+          request: () => ({ method: () => 'POST', url: () => `http://localhost:3000${path}`, headers: () => ({}), postData: () => postData }),
           ok: () => false,
         } as unknown as Response)
       }
     }
     if (responseDelay) await new Promise<void>((resolve) => setTimeout(resolve, responseDelay))
     page.respond?.({
-      request: () => ({ method: () => 'POST', headers: () => ({ 'next-action': '<action-id>' }), postData: () => JSON.stringify(arguments_) }),
+      request: () => ({ method: () => 'POST', url: () => `http://localhost:3000/api/habits/${String(arguments_[0])}/log`, headers: () => ({}), postData: () => JSON.stringify(arguments_[1]) }),
       ok: () => true,
     } as unknown as Response)
     return logHabitResponseSchema.parse({ logId: 'persisted-log', isFirstCompletionToday: false, currentStreak: 0 })

@@ -60,7 +60,12 @@ import {
   createHabitSetupApplication,
   buildSubHabitRequest,
   buildCreateHabitRequest,
+  createRepeatKey,
+  extractBackendStatus,
+  isNetworkUnavailableError,
+  isUnknownOutcome,
 } from '@orbit/shared/utils'
+import { randomUUID } from 'expo-crypto'
 import type {
   GuidedHabitFlowInitialDraftState,
   HabitCreationDraft,
@@ -473,6 +478,11 @@ export function CreateHabitModal({
   )
 
   const reportCreateFailure = useCallback((error: unknown) => {
+    const status = extractBackendStatus(error)
+    if (status === undefined ? isNetworkUnavailableError(error) : isUnknownOutcome(status)) {
+      setSaveError(t('habits.form.saveUncertain'))
+      return
+    }
     reportCreateHabitModalFailure({
       error,
       isSubHabitMode,
@@ -481,13 +491,15 @@ export function CreateHabitModal({
       setCreateBoundary,
       setSaveError,
     })
-  }, [formHelpers, isSubHabitMode, translate])
+  }, [formHelpers, isSubHabitMode, t, translate])
 
   const clearSavedDraft = useCallback(() => {
     draftSave.stop()
     if (usesDraft) forgetStoredHabitCreationDraft(accountId)
   }, [accountId, draftSave, usesDraft])
 
+  // WHY: a second press with the same answers sends the same Idempotency-Key, so the API keeps one habit when the first request arrived and its answer was lost, https://github.com/orbit-habits/orbit-tickets/issues/3167
+  const [createKey] = useState(() => createRepeatKey(randomUUID))
   const submitCreate = useCallback(async (startRequest: () => void, completion?: GuidedHabitCompletion): Promise<SubmitOutcome> => {
     if (saved) return 'stay'
 
@@ -524,7 +536,9 @@ export function CreateHabitModal({
         await createSubHabit.mutateAsync({
           parentId: parentHabit.id,
           data: subRequest,
+          __idempotencyKey: createKey.keyFor({ parentId: parentHabit.id, subRequest }),
         })
+        createKey.forget()
       } else {
         const request = buildCreateHabitRequest(
           { ...data, title },
@@ -533,7 +547,8 @@ export function CreateHabitModal({
           selectedGoalIds,
           subHabitValues,
         )
-        const created = await createHabit.mutateAsync(request)
+        const created = await createHabit.mutateAsync({ ...request, __idempotencyKey: createKey.keyFor(request) })
+        createKey.forget()
         clearSavedDraft()
         captureGuidedFlowCompleted('habit_create', completion?.stepCount ?? 0, completion?.usedAiRead ?? false)
         setSaved({ id: created.id, optimistic: optimisticHabitResult(data) })
@@ -548,6 +563,7 @@ export function CreateHabitModal({
     }
   }, [
     clearSavedDraft,
+    createKey,
     saved,
     formHelpers,
     i18n.language,

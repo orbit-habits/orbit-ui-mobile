@@ -97,6 +97,7 @@ vi.mock('@/lib/offline-queue', () => ({
   enqueue: mocks.enqueue,
   subscribeQueueCount: mocks.subscribeQueueCount,
   count: mocks.count,
+  queueCounts: (all: number) => ({ all, notice: all, sending: 0, replayable: all }),
   getAll: () => [],
 }))
 

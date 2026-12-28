@@ -1,9 +1,12 @@
 import { AI_PROVIDER_QUOTA_EXHAUSTED } from '../types/api'
 import { extractBackendErrorCode, extractBackendStatus, isMissingResourceError, isPayGateError } from '../utils/error-utils'
+import { isRequestTimedOut } from '../utils/request-time-limit'
 
 const NO_HABITS_FOR_PERIOD = 'NO_HABITS_FOR_PERIOD'
 const RATE_LIMIT_RETRIES = 6
 const FAILURE_RETRIES = 2
+// WHY: a read with no answer waits 15 seconds, so one more try shows the error moment at about 31 seconds and not 46, https://github.com/orbit-habits/orbit-tickets/issues/3167
+const TIMED_OUT_RETRIES = 1
 const FAILURE_RETRY_DELAY = 500
 const MAX_RETRY_DELAY = 120_000
 
@@ -40,6 +43,7 @@ export function shouldRetryQuery(failureCount: number, error: unknown): boolean 
   if (isServerBusy(error)) {
     return failureCount < RATE_LIMIT_RETRIES && (errorRetryAfter(error) ?? 0) <= MAX_RETRY_DELAY
   }
+  if (isRequestTimedOut(error)) return failureCount < TIMED_OUT_RETRIES
   return failureCount < FAILURE_RETRIES
 }
 

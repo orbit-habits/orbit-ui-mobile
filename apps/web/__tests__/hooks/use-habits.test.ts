@@ -1341,7 +1341,7 @@ describe('useCreateSubHabit', () => {
       })
     })
 
-    expect(mockedCreateSubHabit).toHaveBeenCalledWith('h-1', { title: 'Warmup' }, 'account-a')
+    expect(mockedCreateSubHabit).toHaveBeenCalledWith('h-1', { title: 'Warmup' }, 'account-a', undefined)
     expect(queryClient.getQueryData<HabitDetail>(habitKeys.detail('h-1'))?.children[0])
       .toMatchObject({ id: 'sub-1', title: 'Warmup' })
   })

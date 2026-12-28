@@ -63,6 +63,11 @@ vi.mock('@/lib/offline-queue', () => ({
   getAll: () => [...mocks.queued],
   getById: (id: string) => mocks.queued.find((mutation) => mutation.id === id) ?? null,
   count: () => mocks.queued.length,
+  queueCounts: (all = mocks.queued.length) => ({ all, notice: all, sending: 0, replayable: all }),
+  storeBeforeSend: () => {},
+  endTapSend: () => {},
+  isTapSending: () => false,
+  tapSendEnd: () => null,
   remove: (id: string) => { mocks.queued.splice(mocks.queued.findIndex((mutation) => mutation.id === id), 1) },
   update: (id: string, patch: Partial<PersistedQueuedMutation>) => {
     const mutation = mocks.queued.find((entry) => entry.id === id)

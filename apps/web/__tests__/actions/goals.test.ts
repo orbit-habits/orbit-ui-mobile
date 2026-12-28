@@ -2,6 +2,7 @@ import { ACCOUNT_A_ACCESS_TOKEN } from '@/__tests__/helpers/auth-token'
 import en from '@orbit/shared/i18n/en.json'
 vi.mock('@/lib/request-language', () => ({ getServerRequestLanguage: vi.fn().mockResolvedValue('en') }))
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { throughBffRoute } from '@/__tests__/support/bff-route-fetch'
 
 vi.mock('@/lib/auth-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/auth-api')>()),
@@ -63,13 +64,19 @@ describe('goal server actions', () => {
       expect(body.targetValue).toBe(100)
     })
 
-    it('includes auth headers', async () => {
+    it('reaches the API through the BFF route with the session of the cookie and the held account', async () => {
       mockApiResponse({ id: 'goal-1' })
+      vi.stubGlobal('fetch', throughBffRoute(mockFetch))
+      try {
+        await createGoal({ title: 'Test Goal', targetValue: 100, unit: 'km' }, 'account-a', 'goal-key-1')
+      } finally {
+        vi.stubGlobal('fetch', mockFetch)
+      }
 
-      await createGoal({ title: 'Test Goal', targetValue: 100, unit: 'km' }, 'account-a')
-
-      const [, init] = mockFetch.mock.calls[0]!
+      const [url, init] = mockFetch.mock.calls[0]!
+      expect(url).toMatch(/^https?:\/\/[^/]+\/api\/goals$/)
       expect(init.headers).toHaveProperty('Authorization', `Bearer ${ACCOUNT_A_ACCESS_TOKEN}`)
+      expect(init.headers).toHaveProperty('Idempotency-Key', 'goal-key-1')
     })
 
     it('throws on non-OK response', async () => {

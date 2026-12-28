@@ -184,9 +184,8 @@ export async function logSmokeHabit(page: Page, title: string): Promise<void> {
   expect(habitId).toBeTruthy()
   const logged = page.waitForResponse(
     (response) => response.request().method() === 'POST' &&
-      'next-action' in response.request().headers() &&
-      response.request().postData()?.startsWith(`[${JSON.stringify(habitId)},`) === true &&
-      /^\["[^"]+",\{"date":"\d{4}-\d{2}-\d{2}"\},/.test(response.request().postData() ?? ''),
+      new URL(response.request().url()).pathname === `/api/habits/${habitId}/log` &&
+      /^\{"date":"\d{4}-\d{2}-\d{2}"/.test(response.request().postData() ?? ''),
     { timeout: 30_000 },
   )
   await check.click()

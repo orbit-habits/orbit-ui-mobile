@@ -5,12 +5,18 @@ import { ACCOUNT_CHANGED_ERROR_CODE } from '@/app/actions/action-result'
 import { AUTH_COOKIE, getAccountIdFromToken, resolveServerSession } from '@/lib/auth-api'
 import { createApiClientError } from '@orbit/shared'
 import { API } from '@orbit/shared/api'
-import { APP_VERSION_HEADER, validateApiResponse } from '@orbit/shared/utils'
+import { APP_VERSION_HEADER, fetchWithTimeLimit, requestTimeLimitFor, validateApiResponse } from '@orbit/shared/utils'
 import { z, type ZodType } from 'zod'
 import { observeProxyFailure, type RecordProxyUpstream } from './proxy-failure-log'
 import { normalizeUpstreamResponse } from './upstream-starting-response'
 
 const API_BASE = process.env.API_BASE ?? 'http://localhost:5000'
+
+/** A request from the web server to the API ends at the limit of its path, so a page or an action never waits for ever, https://github.com/orbit-habits/orbit-tickets/issues/3167 */
+function limitedFetch(path: string, init: RequestInit): Promise<Response> {
+  const limit = requestTimeLimitFor(path)
+  return limit === null ? fetch(`${API_BASE}${path}`, init) : fetchWithTimeLimit(fetch, `${API_BASE}${path}`, init, limit)
+}
 const accountIntentSchema = z.object({
   accountId: z.string().nullable(),
   eventOrigin: z.string().min(1).max(128),
@@ -96,7 +102,7 @@ async function fetchWithSession<T>(
   }
   assertIntendedAccountStillHolds(session.token, accountIntent.accountId)
 
-  let res = await fetch(`${API_BASE}${path}`, {
+  let res = await limitedFetch(path, {
     ...init,
     headers: buildHeaders(session.token),
   })
@@ -106,7 +112,7 @@ async function fetchWithSession<T>(
     session = await resolveServerSession({ forceRefresh: true })
     if (session.token) {
       assertIntendedAccountStillHolds(session.token, accountIntent.accountId)
-      res = await fetch(`${API_BASE}${path}`, {
+      res = await limitedFetch(path, {
         ...init,
         headers: buildHeaders(session.token),
       })
@@ -183,7 +189,7 @@ export async function serverPublicFetch<T = unknown>(
 ): Promise<T | null> {
   const language = await getServerRequestLanguage()
   const appVersion = process.env.APP_VERSION
-  let res = await fetch(`${API_BASE}${path}`, {
+  let res = await limitedFetch(path, {
     ...init,
     headers: {
       'Content-Type': 'application/json',

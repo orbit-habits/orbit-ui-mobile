@@ -2,7 +2,8 @@ import { useAuthStore } from '@/stores/auth-store'
 import { useAppToastStore } from '@/stores/app-toast-store'
 import { useUIStore } from '@/stores/ui-store'
 import { makeAccessToken } from '@/__tests__/helpers/auth-token'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { throughBffRoute } from '@/__tests__/support/bff-route-fetch'
 import { renderHook, waitFor, act } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import React from 'react'
@@ -548,6 +549,10 @@ describe('useReorderGoals', () => {
 describe('account guard on goal writes', () => {
   beforeEach(() => {
     mockFetch.mockReset()
+    vi.stubGlobal('fetch', throughBffRoute(mockFetch))
+  })
+  afterEach(() => {
+    vi.stubGlobal('fetch', mockFetch)
   })
 
   it.each<{
@@ -603,7 +608,7 @@ describe('account guard on goal writes', () => {
         return () => result.current.mutateAsync([{ id: 'g-1', position: 0 }])
       },
     },
-  ])('$name rejects and sends no request when the cookie holds another account', async ({ invoke }) => {
+  ])('$name is refused by the route and reaches no API when the cookie holds another account', async ({ invoke }) => {
     answerWrites(200, { id: 'new-goal' })
     mockCookieStore.get.mockImplementation((name: string) => (
       name === 'auth_token' ? { value: makeAccessToken('account-b') } : undefined
@@ -611,7 +616,7 @@ describe('account guard on goal writes', () => {
     const mutate = invoke(createWrapper())
 
     await act(async () => {
-      await expect(mutate()).rejects.toThrow('The signed in account changed before this request ran')
+      await expect(mutate()).rejects.toMatchObject({ status: 409, code: 'ACCOUNT_CHANGED' })
     })
 
     expect(mockFetch).not.toHaveBeenCalled()

@@ -103,9 +103,16 @@ async function renderTodayList(items: HabitScheduleItem[], locale: 'en' | 'pt-BR
   api.listReads = 0
   api.unexpectedReads = []
   const profile = { ...profileFixture, language: locale, timeZone: 'UTC' }
-  vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = input instanceof Request ? input.url : input.toString()
     const pathname = new URL(path, 'http://orbit.test').pathname
+    const method = init?.method ?? 'GET'
+    // WHY: the browser sends a habit change to the BFF route, https://github.com/orbit-habits/orbit-tickets/issues/3167
+    if (method !== 'GET') {
+      api.writes.push(`${method} ${pathname}`)
+      const answer = api.onWrite(pathname)
+      return answer === null || answer === undefined ? new Response(null, { status: 204 }) : Response.json(answer)
+    }
     if (pathname === API.habits.list) {
       api.listReads += 1
       return Response.json({ items: api.items, totalCount: api.items.length, totalPages: 1, page: 1, pageSize: 200 })

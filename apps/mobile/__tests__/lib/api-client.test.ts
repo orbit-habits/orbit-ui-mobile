@@ -78,7 +78,8 @@ describe('mobile apiClient', () => {
     fetchMock.mockResolvedValueOnce(new Response(null, { status })).mockResolvedValueOnce(Response.json({ results: [] }))
     await apiClient(endpoint, { method: 'POST', body: '{"items":[]}', idempotencyKey: 'bulk-action' })
     expect(fetchMock).toHaveBeenCalledTimes(2)
-    const requests = fetchMock.mock.calls.map(call => call[1])
+    // WHY: each send has its own time limit, so only its signal differs, https://github.com/orbit-habits/orbit-tickets/issues/3167
+    const requests = fetchMock.mock.calls.map(call => ({ ...call[1], signal: undefined }))
     expect(requests[0]).toEqual(requests[1])
     expect(requests[0].headers['Idempotency-Key']).toBe('bulk-action')
   })
