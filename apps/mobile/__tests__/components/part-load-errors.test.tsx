@@ -21,7 +21,7 @@ const LOGS = `${API.habits.get('habit-1')}/logs`
 
 const controls = (root: ReactTestInstance, label: string) =>
   root.findAll((node) => typeof node.type === 'string' && typeof node.props.onPress === 'function' && controlName(node) === label)
-const disabled = (control: ReactTestInstance) => control.props.disabled === true || control.props.accessibilityState?.disabled === true
+const disabled = (control: ReactTestInstance) => control.props.disabled === true || (control.props.accessibilityState as { disabled?: boolean } | undefined)?.disabled === true
 const textIn = (tree: ReactTestRenderer) => renderedText(tree.toJSON())
 
 async function press(control: ReactTestInstance | undefined) {
@@ -114,7 +114,7 @@ describe('the tag step', () => {
     const answers = () => findAnswers(tree.root as never).map(answerLabel)
     expect(textIn(tree)).toContain('habits.flow.tags.loadError')
     expect(answers()).toEqual(['habits.flow.tags.none'])
-    expect(tree.root.findAll((node) => node.type === 'TextInput' && node.props.accessibilityLabel === 'habits.form.newTag')).not.toHaveLength(0)
+    expect(tree.root.findAll((node) => String(node.type) === 'TextInput' && node.props.accessibilityLabel === 'habits.form.newTag')).not.toHaveLength(0)
 
     server.failing.clear()
     await press(controls(tree.root, 'common.retry')[0])

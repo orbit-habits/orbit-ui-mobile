@@ -19,8 +19,9 @@ type Mutation = { mutateAsync: (input: never) => Promise<unknown> }
 const uuidOf = (id: string) => `00000000-0000-4000-8000-00000000000${id}`
 
 const isListRead = (pathname: string, init?: RequestInit) => pathname === API.habits.list && (init?.method ?? 'GET') === 'GET'
+// WHY: a bulk body also holds random ids, such as the skipId, so a key matches only as a whole JSON string: its own id or its test uuid. https://datatracker.ietf.org/doc/html/rfc9562#section-5.4
 const writtenHabit = (pathId: string | undefined, body: string, delays: Record<string, number>) =>
-  pathId && pathId in delays ? pathId : Object.keys(delays).find((key) => body.includes(`${key}"`))
+  pathId && pathId in delays ? pathId : Object.keys(delays).find((key) => body.includes(`"${key}"`) || body.includes(`"${uuidOf(key)}"`))
 
 /** Binds the real mutation hooks of the other habit list writes to one caller for each write. */
 export function bindOtherWrites(m: Record<OtherWrite, Mutation>): Record<OtherWrite, (id: string) => Promise<unknown>> {
