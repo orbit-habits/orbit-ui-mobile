@@ -370,6 +370,8 @@ const promptOf = (ticket, before = "") =>
     .slice(0, 120_000)
 
 const GO_ON = "The work stopped in the middle, through no fault of yours. Look at the files and the app, and go on to the end."
+/** A headless agent that ends its turn, for example to wait for a helper agent, ends its session, and that stops each helper and background command. */
+const UNFINISHED = "Your turn ended before you wrote `result.json`. The end of a turn stops each helper agent and each background command of this session, so nothing works for you now. Do the work that is missing yourself, in the foreground. Then write `result.json`."
 const LOST_RUNS = 10
 const DECIDE = "Nobody answers a question. Take the option that you recommend, build it and finish the ticket. Write the choice and its reason in `summary`. When a proof needs an access that you do not have, give the best proof that you can run here, and write in `risk` what it leaves out. Then write `result.json` again. Keep `blocked` only when the ticket itself needs a password, a code or a payment."
 
@@ -408,9 +410,12 @@ function agentOf({ ticket, slot, folder, attempt, pool, session = null, branch =
       agent.session = next
       if (branch) writeFileSync(join(folder, "work.json"), JSON.stringify({ branch, attempt, session: next, reason }))
     },
-    async work(step, prompt, { fresh = false, resumed = false, rounds = 1 } = {}) {
+    /** `done` tells if the step has its result. A run that ends with no failure and no result goes on one time in the same session. */
+    async work(step, prompt, { fresh = false, resumed = false, rounds = 1, done = null } = {}) {
       let lost = 0
       let late = 0
+      let unfinished = false
+      let reminded = false
       for (let again = resumed; ; again = true) {
         const known = fresh ? null : agent.session
         const level = fresh ? 1 : attempt - 1
@@ -419,6 +424,7 @@ function agentOf({ ticket, slot, folder, attempt, pool, session = null, branch =
         const same = known?.account === account.name
         const build = step === "build"
         const text = textOf()
+        unfinished = false
         say(`#${ticket.number} ${again ? `${step} goes on` : step} on ${account.name} (${tier.model}), attempt ${attempt}`)
         const run = await runAgent({
           account,
@@ -443,10 +449,15 @@ function agentOf({ ticket, slot, folder, attempt, pool, session = null, branch =
         } else if (isLate(run.failed) && late < rounds - 1) {
           late += 1
           say(`#${ticket.number} ${step} ${run.failed}, and it goes on in the same session`)
+        } else if (!run.failed && done !== null && !done() && !reminded) {
+          reminded = true
+          unfinished = true
+          say(`#${ticket.number} ${step} ended its turn with no result, and it goes on in the same session`)
         } else return run
 
         function textOf() {
           if (fresh) return prompt
+          if (same && unfinished) return UNFINISHED
           if (same && again) return build ? GO_ON : `${GO_ON}\n\n${prompt}`
           if (same || (build && !again)) return prompt
           return `${build ? prompt : promptOf(ticket)}\n\n# State\n\nAnother agent already worked in these files. Read its commits and its changes, and go on.${build ? "" : `\n\n${prompt}`}`
@@ -492,9 +503,8 @@ export async function deliver(listed, slot, pool) {
     const folder = begun ? folderOf(ticket) : await checkouts(ticket, branch)
     const agent = agentOf({ ticket, slot, folder, attempt, pool, branch, session: begun?.session, reason })
     const built = begun !== null && readResult(folder) !== null
-    const run = built ? { failed: null } : await agent.work("build", promptOf(ticket, reason), { resumed: begun !== null })
+    const run = built ? { failed: null } : await agent.work("build", promptOf(ticket, reason), { resumed: begun !== null, done: () => readResult(folder) !== null })
     begun = null
-    if (readResult(folder) === null && !run.failed) await agent.work("finish", "You stopped with no `result.json`. Finish what is missing and write it.")
     const result = await decided(folder, agent)
     if (result?.status === "blocked") return await hold(ticket, slot, result.summary)
     const works = isAlreadyDone(result, Object.keys(await changedIn(folder)).length)
@@ -806,7 +816,10 @@ const VERSION_BRANCH = "factory/version"
 export async function useWholeApp({ folder, slot, pool, begun, minutes = AGENT_MINUTES }) {
   // The second attempt has the strongest model, and this pass needs it from the start.
   const agent = agentOf({ ticket: VERSION_TICKET, slot, folder, attempt: 2, pool, branch: VERSION_BRANCH, session: begun?.session, minutes })
-  const run = readResult(folder) === null ? await agent.work("build", readFileSync(join(HERE, "version.md"), "utf8"), { resumed: begun !== null, rounds: VERSION_ROUNDS }) : { failed: null }
+  const run =
+    readResult(folder) === null
+      ? await agent.work("build", readFileSync(join(HERE, "version.md"), "utf8"), { resumed: begun !== null, rounds: VERSION_ROUNDS, done: () => readResult(folder) !== null })
+      : { failed: null }
   const result = readResult(folder)
   if (result?.status !== "done") throw new Error(`Nobody used the whole app: ${run.failed ?? result?.summary ?? "the agent wrote no result"}`)
   return result
