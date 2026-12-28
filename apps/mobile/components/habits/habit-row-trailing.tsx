@@ -68,7 +68,8 @@ function InteractiveParentRing({
   )
 }
 
-function HabitRowCompletion(props: Readonly<HabitRowTrailingProps>) {
+/** The check of a row: a ring with the progress for a parent, a round check for the others. */
+export function HabitRowCompletion(props: Readonly<HabitRowTrailingProps>) {
   const { t } = useTranslation()
   if (showParentRing(props.hasChildren, props.childrenTotal, props.completionStatusUnavailable)) {
     return <InteractiveParentRing {...props} />
@@ -85,17 +86,18 @@ function HabitRowCompletion(props: Readonly<HabitRowTrailingProps>) {
 }
 
 // react-doctor-disable-next-line no-many-boolean-props -- private row-internal cluster; the flags are independent render inputs from the parent row, not a combinatorial public API https://github.com/orbit-habits/orbit-ui-mobile/issues/243
-export function HabitRowTrailing(props: Readonly<HabitRowTrailingProps>) {
+export function HabitRowTrailing(props: Readonly<HabitRowTrailingProps & { completion?: boolean }>) {
   const {
   actions,
   hasMenuActions,
   tokens,
+  completion = true,
   } = props
   const { t } = useTranslation()
   const [menuHovered, setMenuHovered] = useState(false)
   return (
     <View style={styles.trailing}>
-      <HabitRowCompletion {...props} />
+      {completion ? <HabitRowCompletion {...props} /> : null}
       {hasMenuActions && actions.onLongPressCard ? (
         <Menu.Trigger asChild>
           <MotionPressable focusInset

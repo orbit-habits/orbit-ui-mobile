@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CalendarDayDetail } from '@/components/calendar/calendar-day-detail'
 import { createMockHabitScheduleItem } from '@orbit/shared/__tests__/factories'
@@ -39,6 +39,12 @@ describe('compact Calendar options', () => {
       const row = within(dialog).getByRole('button', { name: label })
       expect(row.querySelector('[data-slot="list-row-title"]')).toHaveTextContent(label)
     }
+  })
+
+  it('changes the theme from the sheet, where no side column stands', async () => {
+    render(<CalendarOptions onPickMonth={vi.fn()} />)
+    fireEvent.click(within(openOptions()).getByRole('button', { name: 'settings.theme.switchToLight' }))
+    await waitFor(() => expect(shell.toggleTheme).toHaveBeenCalledOnce())
   })
 
   it('changes the filter from the switch row', () => {
@@ -82,13 +88,13 @@ describe('compact Calendar options', () => {
 })
 
 describe('wide Calendar options', () => {
-  it('changes the theme from the menu', async () => {
+  it('leaves the theme to the button of the side column', async () => {
     await import('@/components/ui/dropdown-menu-content')
     shell.wide = true
     render(<CalendarOptions onPickMonth={vi.fn()} />)
     fireEvent.pointerDown(screen.getByRole('button', { name: 'calendar.options' }), { button: 0, ctrlKey: false })
-    fireEvent.click(await screen.findByText('settings.theme.switchToLight'))
-    expect(shell.toggleTheme).toHaveBeenCalledOnce()
+    expect(await screen.findByText('calendar.legendTitle')).toBeInTheDocument()
+    expect(screen.queryByText('settings.theme.switchToLight')).not.toBeInTheDocument()
   })
 })
 

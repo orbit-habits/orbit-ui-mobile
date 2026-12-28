@@ -57,6 +57,7 @@ export {
   type CelebrationQueueItem,
   type HabitFrequencyFilter,
   type PersistedUIState,
+  type TodayLayout,
   type UIStoreState,
 } from './ui-store'
 export {

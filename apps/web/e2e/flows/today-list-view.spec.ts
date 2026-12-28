@@ -1,0 +1,188 @@
+import type { Locator, Page } from '@playwright/test'
+import { expect, test, WORDS } from './support'
+
+type Language = keyof typeof WORDS
+
+async function createDaily(page: Page, title: string, emoji?: string): Promise<string> {
+  const response = await page.request.post('/api/habits', { data: { title, emoji, frequencyUnit: 'Day', frequencyQuantity: 1 } })
+  expect(response.ok()).toBe(true)
+  return ((await response.json()) as { id: string }).id
+}
+
+function listTitles(page: Page) {
+  return page.locator('[data-testid="habit-row"]').evaluateAll((rows) => rows.map((row) => row.getAttribute('data-habit-title')))
+}
+
+async function orbitTitles(page: Page, language: Language) {
+  const roster = page.getByRole('list', { name: WORDS[language].habits.sectionLabel, exact: true })
+  return (await roster.getByRole('button').allTextContents()).map((text) => text.split(', ')[0])
+}
+
+async function dragAbove(page: Page, moving: Locator, target: Locator) {
+  const from = (await moving.boundingBox())!
+  const to = (await target.boundingBox())!
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+  await page.mouse.down()
+  const steps = 12
+  for (let step = 1; step <= steps; step += 1) {
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2 + ((to.y + 4 - from.y) * step) / steps)
+  }
+  await page.mouse.up()
+}
+
+for (const language of ['en', 'pt-BR'] as const) {
+  test.describe(`the list of Today (${language})`, () => {
+    test.use({ language, viewport: { width: 390, height: 844 } })
+
+    test('one press shows the list, a check and a drag work there, the list stays after a restart, a change of day and the Today tab, and the orbit then shows the same order', async ({ page, today }) => {
+      const words = WORDS[language]
+      expect((await page.request.put('/api/calendar/dismiss')).ok()).toBe(true)
+      const [first, second, third, fourth] = language === 'en'
+        ? ['Drink water', 'Read a book', 'Stretch', 'Walk outside']
+        : ['Beber água', 'Ler um livro', 'Alongar', 'Caminhar lá fora']
+      const ids: string[] = []
+      for (const title of [first, second, third, fourth]) ids.push(await createDaily(page, title))
+
+      await page.goto('/')
+      const toList = page.getByRole('button', { name: words.today.layout.list, exact: true })
+      const toOrbit = page.getByRole('button', { name: words.today.layout.orbit, exact: true })
+      await expect(toList).toBeInViewport()
+      await expect(toList).toHaveAttribute('title', words.today.layout.list)
+      await expect(page.locator('.k-dial')).toBeVisible()
+
+      await toList.click()
+      await expect(toOrbit).toBeInViewport()
+      await expect(page.locator('.k-dial')).toHaveCount(0)
+      await expect(page.locator('[data-today-pick-sky]')).toBeVisible()
+      await expect.poll(() => listTitles(page)).toEqual([first, second, third, fourth])
+
+      const logged = page.waitForResponse((response) => response.request().method() === 'POST' && 'next-action' in response.request().headers() && (response.request().postData() ?? '').includes(ids[3]!))
+      await today.log(fourth).click()
+      expect((await logged).ok()).toBe(true)
+      const close = page.getByRole('button', { name: words.celebration.close, exact: true })
+      await close.click()
+      await expect(close).toBeHidden()
+      await expect(page.locator(`[data-testid="habit-row"][data-habit-title="${fourth}"]`), 'a done habit waits behind Show completed, as in the orbit').toHaveCount(0)
+
+      const row = (title: string) => page.locator(`[data-testid="habit-row"][data-habit-title="${title}"] [data-habit-row-body]`)
+      // WHY: the web write is a Server Action, which posts to the page itself https://nextjs.org/docs/app/getting-started/mutating-data
+      const saved = page.waitForResponse((response) => response.request().method() === 'POST' && 'next-action' in response.request().headers() && (response.request().postData() ?? '').includes('positions'))
+      await dragAbove(page, row(third), row(second))
+      await expect.poll(() => listTitles(page)).toEqual([first, third, second])
+      expect((await saved).ok()).toBe(true)
+      await page.reload()
+      await expect(toOrbit).toBeVisible()
+      await expect.poll(() => listTitles(page)).toEqual([first, third, second])
+
+      await page.getByRole('button', { name: words.dates.nextDay, exact: true }).click()
+      await expect(toOrbit).toBeVisible()
+      await expect(page.locator('.k-dial')).toHaveCount(0)
+      await page.getByRole('link', { name: words.nav.today, exact: true }).first().click()
+      await expect(toOrbit).toBeVisible()
+      await expect.poll(() => listTitles(page)).toEqual([first, third, second])
+
+      await toOrbit.click()
+      await expect(page.locator('.k-dial')).toBeVisible()
+      await expect.poll(() => orbitTitles(page, language)).toEqual([first, third, second])
+      await page.reload()
+      await expect(page.locator('.k-dial')).toBeVisible()
+      await expect(toList).toBeVisible()
+    })
+  })
+}
+
+test('the button leaves while the field has text or a selection is open, and the field takes its room', async ({ page }) => {
+  const words = WORDS.en
+  expect((await page.request.put('/api/calendar/dismiss')).ok()).toBe(true)
+  await createDaily(page, 'Drink water')
+  await createDaily(page, 'Read a book')
+  await page.goto('/')
+  const toList = page.getByRole('button', { name: words.today.layout.list, exact: true })
+  await toList.click()
+  const toOrbit = page.getByRole('button', { name: words.today.layout.orbit, exact: true })
+  const field = page.getByRole('textbox', { name: words.habits.search.title })
+  const narrow = (await field.boundingBox())!.width
+  await field.fill('Drink')
+  await expect(toOrbit).toHaveCount(0)
+  await expect(page.locator('[data-today-pick-sky]')).toBeVisible()
+  await expect.poll(() => listTitles(page)).toEqual(['Drink water'])
+  expect((await field.boundingBox())!.width).toBeGreaterThan(narrow)
+  await field.fill('')
+  await expect(toOrbit).toBeVisible()
+  await page.getByRole('button', { name: words.habits.listOptions, exact: true }).click()
+  await page.getByRole('menuitem', { name: words.common.select, exact: true }).click()
+  await expect(page.getByRole('button', { name: words.common.selectAll, exact: true })).toBeVisible()
+  await expect(toOrbit).toHaveCount(0)
+  await expect(toList).toHaveCount(0)
+})
+
+for (const { width, height } of [{ width: 360, height: 640 }, { width: 390, height: 844 }, { width: 820, height: 1180 }, { width: 1440, height: 900 }, { width: 2560, height: 1440 }]) {
+  test(`at ${width}x${height} the list stands in the places of the Select screen, and the rows hold still when Select opens`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    const words = WORDS.en
+    expect((await page.request.put('/api/calendar/dismiss')).ok()).toBe(true)
+    await createDaily(page, 'Drink water')
+    await createDaily(page, 'Stretch', '🧘')
+    const parent = await createDaily(page, 'Morning')
+    expect((await page.request.post(`/api/habits/${parent}/sub-habits`, { data: { title: 'Brush teeth' } })).ok()).toBe(true)
+    await page.goto('/')
+
+    const toList = page.getByRole('button', { name: words.today.layout.list, exact: true })
+    await expect(toList).toBeInViewport()
+    await toList.click()
+    await expect(page.getByRole('button', { name: words.today.layout.orbit, exact: true })).toBeInViewport()
+    await page.getByRole('button', { name: words.common.expand, exact: true }).click()
+    await expect(page.locator('[data-testid="habit-row"][data-habit-title="Brush teeth"]')).toBeVisible()
+
+    const measure = () => page.evaluate(() => {
+      const left = (element: Element | null) => element ? Math.round(element.getBoundingClientRect().left * 10) / 10 : null
+      const sky = document.querySelector('[data-today-pick-sky]')!.getBoundingClientRect()
+      const rows = [...document.querySelectorAll('[data-testid="habit-row"]')].map((row) => {
+        const control = row.querySelector('[data-habit-row-lead] [data-habit-row-control] > *, [data-habit-row-control="selection"] > *')
+        return {
+          title: row.getAttribute('data-habit-title'),
+          top: Math.round(row.getBoundingClientRect().top * 10) / 10,
+          control: left(control),
+          mark: left(row.querySelector('.k-mark')),
+          name: left(row.querySelector('[data-personal-text]')),
+        }
+      })
+      const dateRow = document.querySelector('[data-today-date-row]')?.getBoundingClientRect()
+      return { sky: { x: sky.x, y: sky.y, width: sky.width, height: sky.height }, rows, dateRowHeight: dateRow?.height ?? 0 }
+    })
+    await page.waitForTimeout(400)
+    const list = await measure()
+
+    await page.getByRole('button', { name: words.habits.listOptions, exact: true }).click()
+    await page.getByRole('menuitem', { name: words.common.select, exact: true }).click()
+    await expect(page.getByRole('button', { name: words.common.selectAll, exact: true })).toBeVisible()
+    await page.waitForTimeout(400)
+    const select = await measure()
+
+    const across = (m: typeof list) => m.rows.map(({ title, control, mark, name }) => ({ title, control, mark, name }))
+    expect(across(list)).toEqual(across(select))
+    expect(list.rows.map((row) => row.title)).toEqual(['Drink water', 'Stretch', 'Morning', 'Brush teeth'])
+    expect({ x: list.sky.x, width: list.sky.width, height: list.sky.height }).toEqual({ x: select.sky.x, width: select.sky.width, height: select.sky.height })
+    const window = width >= 1024
+    const shift = window ? 0 : list.dateRowHeight
+    if (!window) expect(shift).toBeGreaterThan(0)
+    for (const [index, row] of list.rows.entries()) expect(Math.abs(row.top - select.rows[index]!.top - shift), `${row.title} moves`).toBeLessThanOrEqual(1)
+    expect(Math.abs(list.sky.y - select.sky.y - shift)).toBeLessThanOrEqual(1)
+  })
+}
+
+for (const { width, themeRows } of [{ width: 1440, themeRows: 0 }, { width: 390, themeRows: 1 }]) {
+  test(`at ${width} wide the three dots of Today hold ${themeRows} light and dark row`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    const words = WORDS.en
+    expect((await page.request.put('/api/calendar/dismiss')).ok()).toBe(true)
+    await createDaily(page, 'Drink water')
+    await page.goto('/')
+    await expect(page.getByRole('button', { name: words.today.layout.list, exact: true })).toBeVisible()
+    await page.getByRole('button', { name: words.habits.listOptions, exact: true }).click()
+    await expect(page.getByRole('menuitem', { name: words.common.select, exact: true })).toBeVisible()
+    const themeNames = new RegExp(`^(${words.settings.theme.switchToDark}|${words.settings.theme.switchToLight})$`)
+    await expect(page.getByRole('menuitem', { name: themeNames })).toHaveCount(themeRows)
+    await expect(page.locator('[data-theme-toggle]:visible')).toHaveCount(width >= 1024 ? 1 : 0)
+  })
+}

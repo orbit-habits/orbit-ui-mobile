@@ -18,10 +18,10 @@ import { HabitList, type HabitListHandle } from '@/components/habit-list'
 import { useOpenHabit } from '@/hooks/use-open-habit'
 import { SelectionTray } from '@/components/habits/selection-tray'
 import { CapacityNotice } from '@/components/ui/capacity-notice'
-import type { ActiveView } from '@orbit/shared/stores'
+import type { ActiveView, TodayLayout } from '@orbit/shared/stores'
 import { buildTodayFilters } from './today-model'
 import { MomentScreen, PageScreen } from '@/components/kit/screens'
-import { PageSkeleton } from '@/components/kit/page-skeleton'
+import { PageSkeleton, pickSkyHeight } from '@/components/kit/page-skeleton'
 import { ToolPill } from '@/components/kit/tool-pill'
 import { SelectTop } from '@/components/today/select-top'
 import { PillButton } from '@/components/ui/pill-button'
@@ -71,12 +71,18 @@ function TodayLoading() {
   const router = useRouter()
   const activeView = useUIStore((state) => state.activeView)
   const setActiveView = useUIStore((state) => state.setActiveView)
-  return <TodayWaiting view={activeView} dayRow={activeView === 'today'} label={t('profile.loading')} top={<TodayTop view={activeView} onChangeView={setActiveView} onSearch={() => router.push('/search')} />} />
+  return <TodayWaiting view={activeView} dayRow={activeView === 'today'} select={false} label={t('profile.loading')} top={<TodayTop view={activeView} onChangeView={setActiveView} onSearch={() => router.push('/search')} />} />
 }
 
-function TodayWaiting({ view, dayRow, label, top }: Readonly<{ view: ActiveView; dayRow: boolean; label: string; top: ReactNode }>) {
-  const today = view === 'today'
-  return <PageSkeleton shape={today ? 'day' : 'list'} label={label} scene={today ? undefined : { act: 'home' }} top={<>{top}{dayRow ? <TodayDayRowLoading /> : null}<ListFilterLoading /></>} />
+function waitingShape(view: ActiveView, layout: TodayLayout, select: boolean) {
+  if (select || (view === 'today' && layout === 'list')) return 'pick'
+  return view === 'today' ? 'day' : 'list'
+}
+
+function TodayWaiting({ view, dayRow, select, label, top }: Readonly<{ view: ActiveView; dayRow: boolean; select: boolean; label: string; top: ReactNode }>) {
+  const layout = useUIStore((state) => state.todayLayout)
+  const shape = waitingShape(view, layout, select)
+  return <PageSkeleton shape={shape} label={label} scene={shape === 'list' ? { act: 'home' } : undefined} top={<>{top}{dayRow ? <TodayDayRowLoading /> : null}<ListFilterLoading layout={view === 'today' && !select ? layout : undefined} /></>} />
 }
 
 function TodayLoadFailure({ onRetry }: Readonly<{ onRetry: () => void }>) {
@@ -156,7 +162,7 @@ function todayStateScreen({ t, top, view, isToday, isSelectMode, topLevel, compl
     const line = returningLine(t, returning)
     return <TodayReturn top={top} line={line} habits={topLevel} onOpen={onOpen} onProgress={onProgress} onDay={onDay} />
   }
-  if (loading) return <TodayWaiting view={view} dayRow={isToday && !isSelectMode} label={t('common.loading')} top={top} />
+  if (loading) return <TodayWaiting view={view} dayRow={isToday && !isSelectMode} select={isSelectMode} label={t('common.loading')} top={top} />
   if (completedDay && !doneSeen && !isSelectMode) {
     return <MomentScreen paper="moment" top={top} title={t('today.done.title')} max={46} line={t('habits.allDoneHint')} scene={{ act: 'system', options: { party: true, size: 1.4 } }} talk
       ways={<>{toNextDay ? <PillButton variant="primary" onClick={toNextDay}>{t('habits.seeUpcoming')}</PillButton> : null}<PillButton variant="ghost" onClick={onDone}>{t('today.return.seeDay')}</PillButton></>} />
@@ -184,13 +190,15 @@ function emptyWords(account: Readonly<{ isLoaded: boolean; count: number }>, vie
 }
 
 const SKY_SETTLE_MS = 500
-const SKY_MIN = 120
-const SKY_MAX = 220
-const SKY_SHARE = 0.22
 const PICK_SCENE: SceneSpec = { act: 'guide', options: { target: 'sky', size: 1.6 } }
 
-function pickScene(select: boolean): SceneSpec | undefined {
-  return select ? PICK_SCENE : undefined
+function todayLayoutState(isToday: boolean, isSelectMode: boolean, layout: TodayLayout) {
+  if (!isToday) return { pick: isSelectMode, switchLayout: undefined }
+  return { pick: isSelectMode || layout === 'list', switchLayout: isSelectMode ? undefined : layout }
+}
+
+function pickScene(pick: boolean): SceneSpec | undefined {
+  return pick ? PICK_SCENE : undefined
 }
 
 function SelectSky({ show }: Readonly<{ show: boolean }>) {
@@ -203,7 +211,7 @@ function SelectSky({ show }: Readonly<{ show: boolean }>) {
     return () => clearTimeout(timer)
   }, [moved, show])
   if (!show) return null
-  return <View ref={anchor} collapsable={false} pointerEvents="none" onLayout={() => moved?.()} style={{ height: Math.min(SKY_MAX, Math.max(SKY_MIN, height * SKY_SHARE)) }} />
+  return <View ref={anchor} collapsable={false} pointerEvents="none" onLayout={() => moved?.()} style={{ height: pickSkyHeight(height) }} />
 }
 
 function TodayDock({ hidden, today, isTodaySelected, suppressed }: Readonly<{ hidden: boolean; today: string; isTodaySelected: boolean; suppressed: boolean }>) {
@@ -328,6 +336,7 @@ function TodayScreenContent() {
     if (!value) setCompletedDaySeen(false)
   }, [])
   const isSelectMode = useUIStore((state) => state.isSelectMode)
+  const todayLayout = useUIStore((state) => state.todayLayout)
   const frequencyUnit = useUIStore((state) => state.activeFilters.frequencyUnit ?? null)
   const selectedHabitIds = useUIStore((state) => state.selectedHabitIds)
   const showCreateModal = useUIStore((state) => state.showCreateModal)
@@ -418,6 +427,7 @@ function TodayScreenContent() {
   const topLevel = useMemo(() => [...habitsById.values()].filter((habit) => !habit.parentId), [habitsById])
   const progress = useMemo(() => ({ done: topLevel.filter((habit) => isHabitDoneForRange(habit)).length, total: topLevel.length }), [topLevel])
   const isToday = activeView === 'today'
+  const { pick, switchLayout } = todayLayoutState(isToday, isSelectMode, todayLayout)
   const canOrganizeTasks = useMemo(() => shouldShowOrganizeTodayTasks({
     activeView,
     dateStr: date.dateStr,
@@ -473,13 +483,14 @@ function TodayScreenContent() {
     <View testID="today-content-column" onLayout={(event) => { viewportHeight.current = event.nativeEvent.layout.height }} style={styles.fill}>
       <ScreenReaderHeading ref={headingRef} title={t('nav.today')} />
       {isToday && !isSelectMode ? dayHead : null}
-      <ListFilter field={search.field} />
+      <ListFilter field={search.field} layout={switchLayout} />
       <TodayOrganizeTasks show={canOrganizeTasks} hasProAccess={profile?.hasProAccess === true} />
-      <SelectSky show={isSelectMode} />
+      <SelectSky show={pick} />
       <Animated.View style={[styles.listBand, motion.dayAnimatedStyle]}>
         <HabitList
           ref={habitListRef}
           view={activeView}
+          todayLayout={todayLayout}
           searchQuery={search.query}
           onClearSearch={closeSearch}
           filters={filters}
@@ -539,7 +550,7 @@ function TodayScreenContent() {
     <TodayDock hidden={isSelectMode || !todayFocused} today={date.today} isTodaySelected={date.dateStr === date.today}
       suppressed={[completedDay, showCreateModal, editHabit !== null, listSurfaceOpen, !habitsQuery.data].some(Boolean)} />
   )
-  return <PageScreen fill top={top} dock={dock} scene={pickScene(isSelectMode)}>{body}</PageScreen>
+  return <PageScreen fill top={top} dock={dock} scene={pickScene(pick)}>{body}</PageScreen>
 }
 
 const styles = StyleSheet.create({

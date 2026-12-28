@@ -4730,6 +4730,10 @@
     "pick": {
       "title": "Select habits"
     },
+    "layout": {
+      "list": "Show as list",
+      "orbit": "Show in orbit"
+    },
     "organizeTasks": {
       "action": "Organize tasks",
       "prompt": "Organize today's tasks into as few items as possible."

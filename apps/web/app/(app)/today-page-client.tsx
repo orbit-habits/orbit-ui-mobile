@@ -14,8 +14,8 @@ import { PillButton } from '@/components/ui/pill-button'
 import { MomentScreen, PageScreen } from '@/components/kit/screens'
 import { useHabitCountLoaded } from '@/hooks/use-habit-queries'
 import { useUIStore } from '@/stores/ui-store'
-import type { ActiveView } from '@orbit/shared/stores'
-import { PageSkeleton } from '@/components/kit/page-skeleton'
+import type { ActiveView, TodayLayout } from '@orbit/shared/stores'
+import { PageSkeleton, PICK_SKY_HEIGHT } from '@/components/kit/page-skeleton'
 import { createDayScene, DayScene } from '@/components/today/day-scene'
 import { TodayAi } from '@/components/today/today-ai'
 import { FirstSteps } from '@/components/today/first-steps'
@@ -41,7 +41,7 @@ interface TodayPageClientProps {
 export function TodayLoading() {
   const activeView = useUIStore((state) => state.activeView)
   const setActiveView = useUIStore((state) => state.setActiveView)
-  return <TodayWaiting view={activeView} dayRow={activeView === 'today'} top={<TodayTop value={activeView} onChange={setActiveView} />} />
+  return <TodayWaiting view={activeView} dayRow={activeView === 'today'} select={false} top={<TodayTop value={activeView} onChange={setActiveView} />} />
 }
 
 function TodayLoadFailure({ onRetry }: Readonly<{ onRetry: () => void }>) {
@@ -52,10 +52,16 @@ function TodayLoadFailure({ onRetry }: Readonly<{ onRetry: () => void }>) {
   return <MomentScreen announce="alert" name={t('nav.today')} top={<TodayTop value={activeView} onChange={setActiveView} />} title={t('today.failTitle')} line={t(isOnline ? 'today.loadError' : 'offline.description')} scene={{ act: 'chain', options: { target: 'sky', state: 'cut', size: 0.95 } }} ways={<RetryWay label={t('common.retry')} onRetry={onRetry} />} />
 }
 
-function TodayWaiting({ view, dayRow, top }: Readonly<{ view: ActiveView; dayRow: boolean; top: ReactNode }>) {
+function waitingShape(view: ActiveView, layout: TodayLayout, select: boolean) {
+  if (select || (view === 'today' && layout === 'list')) return 'pick'
+  return view === 'today' ? 'day' : 'list'
+}
+
+function TodayWaiting({ view, dayRow, select, top }: Readonly<{ view: ActiveView; dayRow: boolean; select: boolean; top: ReactNode }>) {
   const t = useTranslations()
-  const today = view === 'today'
-  return <PageSkeleton name={t('nav.today')} shape={today ? 'day' : 'list'} label={t('common.loading')} scene={today ? undefined : { act: 'home' }} top={<>{top}{dayRow ? <TodayDayRowLoading /> : null}<ListFilterLoading /></>} />
+  const layout = useUIStore((state) => state.todayLayout)
+  const shape = waitingShape(view, layout, select)
+  return <PageSkeleton name={t('nav.today')} shape={shape} label={t('common.loading')} scene={shape === 'list' ? { act: 'home' } : undefined} top={<>{top}{dayRow ? <TodayDayRowLoading /> : null}<ListFilterLoading layout={view === 'today' && !select ? layout : undefined} /></>} />
 }
 
 /** The props of the list menu, from the view of the page. */
@@ -116,9 +122,14 @@ function returnLine(returning: NonNullable<ReturnType<typeof getReturningInterva
   return returning.kind === 'elapsed' ? t('todayAi.returningElapsed', { days: returning.days }) : t('todayAi.returningBounded')
 }
 
-/** The body of the page. The list keeps its place in the tree when a selection opens, so its rows are not built again. */
-export function TodayBody({ select, children }: Readonly<{ select: boolean; children: ReactNode }>) {
-  return <>{select ? <div data-scene="sky" data-page-viewport="" className="k-sky k-grow" style={{ minHeight: 'clamp(96px, 22vh, 170px)' }} /> : null}{children}</>
+/** The body of the page. The list keeps its place in the tree when a selection opens, so its rows are not built again. A selection and the list of Today have Orbit above the rows, in the same room. The room keeps one height, so the rows stay in place when the bar below changes to the tray of a selection. */
+export function TodayBody({ pick, children }: Readonly<{ pick: boolean; children: ReactNode }>) {
+  return <>{pick ? <div data-scene="sky" data-page-viewport="" data-today-pick-sky="" className="k-sky" style={{ height: PICK_SKY_HEIGHT }} /> : null}{children}</>
+}
+
+/** Today shows its habits as a list, with Orbit above them, when the person chose the list on this device. */
+export function showsTodayList(view: Readonly<{ activeView: ActiveView }>, layout: TodayLayout) {
+  return view.activeView === 'today' && layout === 'list'
 }
 
 /** The day row belongs to the Today view when no selection is open. */
@@ -159,14 +170,14 @@ function TodayEmpty({ view, hasHabits, top, words, children }: Readonly<{ view: 
   )
 }
 
-function TodayHead({ view, roots, menu, hasProAccess }: Readonly<{ view: TodayView; roots: readonly NormalizedHabit[]; menu: TodayDateControlProps; hasProAccess: boolean }>) {
+function TodayHead({ view, roots, menu, hasProAccess, layout }: Readonly<{ view: TodayView; roots: readonly NormalizedHabit[]; menu: TodayDateControlProps; hasProAccess: boolean; layout: TodayLayout }>) {
   const t = useTranslations()
   const boundary = view.activeView === 'today' ? boundaryKey(getTodayBoundary(view.nav.dateStr, view.nav.today)) : null
   return (
     <>
       {showsDayRow(view) ? <TodayDayRow nav={view.nav.dateNav} done={roots.filter((habit) => isHabitDoneForRange(habit)).length} total={roots.length} menu={menu} /> : null}
       {boundary ? <p className="k-where k-note">{t(boundary)}</p> : null}
-      <ListFilter field={view.search.field} />
+      <ListFilter field={view.search.field} layout={view.activeView === 'today' && !view.isSelectMode ? layout : undefined} />
       <TodayOrganizeTasks view={view} hasProAccess={hasProAccess} />
     </>
   )
@@ -199,6 +210,8 @@ function TodayPageContent({ initialToday, initialHabits, preloadedProfile }: Rea
   'use memo'
   const t = useTranslations()
   const view = useTodayPage(initialToday, initialHabits)
+  const layout = useUIStore((state) => state.todayLayout)
+  const pick = view.isSelectMode || showsTodayList(view, layout)
   const router = useRouter()
   const openHabit = useOpenHabit()
   const { profile: loadedProfile } = useProfile()
@@ -215,11 +228,11 @@ function TodayPageContent({ initialToday, initialHabits, preloadedProfile }: Rea
   const menu = todayMenuProps(view, t)
   const top = todayTopOf(view, menu)
 
-  if (waitsForHabitsOrAccount(view, mayHaveNoHabitYet(accountCount.isPending, profile))) return <TodayWaiting view={view.activeView} dayRow={showsDayRow(view)} top={top} />
+  if (waitsForHabitsOrAccount(view, mayHaveNoHabitYet(accountCount.isPending, profile))) return <TodayWaiting view={view.activeView} dayRow={showsDayRow(view)} select={view.isSelectMode} top={top} />
   const empty = emptyWords(accountCount, view)
   const body = (
     <>
-      <TodayHabitsPanel view={view} steps={!empty} onDialScene={showDayScene} />
+      <TodayHabitsPanel view={view} steps={!empty} layout={layout} onDialScene={showDayScene} />
       <TodayOverlays view={view} />
     </>
   )
@@ -232,10 +245,10 @@ function TodayPageContent({ initialToday, initialHabits, preloadedProfile }: Rea
     return <TodayDone top={top} onTomorrow={view.nav.dateNav.nextDisabled ? undefined : view.nav.goToNextDay} onDay={() => { view.seeDay(); seeDone() }}>{body}</TodayDone>
   }
   return (
-    <PageScreen name={t('nav.today')} fill top={top} sceneSlot={<DayScene store={dayScene} select={view.isSelectMode} />}
+    <PageScreen name={t('nav.today')} fill top={top} sceneSlot={<DayScene store={dayScene} pick={pick} />}
       dock={<TodayDock view={view} completedDay={completedDay} preloadedProfile={preloadedProfile} />}
-      head={<TodayHead view={view} roots={roots} menu={menu} hasProAccess={Boolean(profile?.hasProAccess)} />}>
-      <TodayBody select={view.isSelectMode}>{body}</TodayBody>
+      head={<TodayHead view={view} roots={roots} menu={menu} hasProAccess={Boolean(profile?.hasProAccess)} layout={layout} />}>
+      <TodayBody pick={pick}>{body}</TodayBody>
     </PageScreen>
   )
 }

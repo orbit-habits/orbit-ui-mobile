@@ -432,7 +432,8 @@ export interface PageScreenProps extends ScreenBaseProps {
  * The page while its data loads: the same places as the ready page. Every shape of the app beats together, a line at a
  * time, from the place of Orbit. The create button and the tools belong to the page, so they come with it.
  */
-export type PageSkeletonShape = 'day' | 'list' | 'month' | 'sun' | 'habit' | 'flow' | 'settings' | 'talk' | 'words' | 'plans' | 'sentence' | 'goals' | 'medals' | 'streak' | 'hours' | 'week' | 'range'
+/** `pick` is the list of Today and of a selection: Orbit above the rows, each with its round control at the left. */
+export type PageSkeletonShape = 'day' | 'list' | 'pick' | 'month' | 'sun' | 'habit' | 'flow' | 'settings' | 'talk' | 'words' | 'plans' | 'sentence' | 'goals' | 'medals' | 'streak' | 'hours' | 'week' | 'range'
 
 export interface PageSkeletonProps {
   shape: PageSkeletonShape

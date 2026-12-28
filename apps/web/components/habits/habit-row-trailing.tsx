@@ -86,7 +86,8 @@ function InteractiveParentRing({
   )
 }
 
-function HabitRowCompletion(props: Readonly<HabitRowTrailingProps>) {
+/** The check of a row: a ring with the progress for a parent, a round check for the others. */
+export function HabitRowCompletion(props: Readonly<HabitRowTrailingProps>) {
   const t = useTranslations()
   if (showParentRing(props.hasChildren, props.completionStatusUnavailable)) {
     return <InteractiveParentRing {...props} />
@@ -103,8 +104,8 @@ function HabitRowCompletion(props: Readonly<HabitRowTrailingProps>) {
 
 /** Trailing habit check and overflow actions. */
 // react-doctor-disable-next-line no-many-boolean-props -- these are derived per-row display flags computed once by HabitRow and passed straight through; they are not independent configuration axes and splitting the cluster adds indirection without benefit https://github.com/orbit-habits/orbit-ui-mobile/issues/243
-export function HabitRowTrailing(props: Readonly<HabitRowTrailingProps>) {
-  const { habit, menuItems, onMenuPress, onMenuSelect, onMenuClose } = props
+export function HabitRowTrailing(props: Readonly<HabitRowTrailingProps & { completion?: boolean }>) {
+  const { habit, menuItems, onMenuPress, onMenuSelect, onMenuClose, completion = true } = props
   const t = useTranslations()
   const [menuOpen, setMenuOpen] = useState(false)
   const menuAnchorRef = useRef<HTMLButtonElement>(null)
@@ -115,8 +116,8 @@ export function HabitRowTrailing(props: Readonly<HabitRowTrailingProps>) {
 
   return (
     <Menu.Root open={menuOpen} onOpenChange={(open) => { setMenuOpen(open); if (!open && menuOpen) onMenuClose?.() }}>
-      <div className="flex items-center shrink-0" style={{ gap: SPACING.s8 }}>
-        <HabitRowCompletion {...props} />
+      <div className={completion ? 'flex items-center shrink-0' : 'contents'} style={{ gap: SPACING.s8 }}>
+        {completion ? <HabitRowCompletion {...props} /> : null}
         {menuItems.length > 0 && (
           <>
             <Menu.Trigger asChild><button

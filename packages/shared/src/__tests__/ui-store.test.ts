@@ -98,11 +98,11 @@ describe("shared ui store", () => {
     for (let activation = 1; activation <= 2; activation++) {
       store.setState({ activeView: 'all', activeFilters: { frequencyUnit: 'Week', search: 'needle' },
         isSelectMode: true, selectedHabitIds: new Set(['habit']), manuallySelectedIds: new Set(['habit']),
-        showCreateModal: true, aiConversationOpen: true, calendarShowRecurring: false });
+        showCreateModal: true, aiConversationOpen: true, calendarShowRecurring: false, todayLayout: 'list' });
       store.getState().resetToday();
       expect(store.getState()).toMatchObject({ todayResetVersion: activation, activeView: 'today',
         activeFilters: {}, isSelectMode: false, showCreateModal: false, aiConversationOpen: false,
-        calendarShowRecurring: false });
+        calendarShowRecurring: false, todayLayout: 'list' });
       expect(store.getState().activeFilters).toEqual({});
       expect(store.getState().selectedHabitIds.size).toBe(0);
       expect(store.getState().manuallySelectedIds.size).toBe(0);
@@ -335,6 +335,7 @@ describe("shared ui store", () => {
     expect(migrated).toEqual({
       activeFilters: {},
       activeView: "all",
+      todayLayout: "orbit",
       calendarShowRecurring: true,
       allDoneCelebratedDate: "",
       dailyStreakMomentDate: "",
@@ -361,6 +362,15 @@ describe("shared ui store", () => {
     expect(store.getState()).not.toHaveProperty("setConversationComposerCollapsed");
     expect(getPersistedUIState(store.getState())).not.toHaveProperty("habitComposerCollapsed");
     expect(getPersistedUIState(store.getState())).not.toHaveProperty("conversationComposerCollapsed");
+  });
+
+  it("keeps the view of Today that the person chose and starts a new person on the orbit", () => {
+    const store = createStoreHarness();
+    expect(store.getState().todayLayout).toBe("orbit");
+    store.getState().setTodayLayout("list");
+    expect(migratePersistedUIState(getPersistedUIState(store.getState())).todayLayout).toBe("list");
+    expect(migratePersistedUIState({}).todayLayout).toBe("orbit");
+    expect(migratePersistedUIState({ todayLayout: "grid" }).todayLayout).toBe("orbit");
   });
 
   it("persists the recurring calendar filter and defaults invalid stored values", () => {

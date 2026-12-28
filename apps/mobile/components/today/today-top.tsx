@@ -3,14 +3,14 @@ import type { HabitViewSearchField } from '@orbit/shared/hooks'
 import { useState, type ReactNode } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
-import type { ActiveView } from '@orbit/shared/stores'
+import type { ActiveView, TodayLayout } from '@orbit/shared/stores'
 import { formatLocaleDayMonth, parseAPIDate } from '@orbit/shared/utils'
 import { buildTodayHeaderMenuItems, selectTodayHeaderMenuItem, type TodayDateControlProps } from '@orbit/shared/utils/today-header-menu'
 import { useUIStore } from '@/stores/ui-store'
 import { useResetOnTodayReset } from '@/hooks/use-reset-on-today-reset'
 import { useAppTheme } from '@/lib/use-app-theme'
 import { kitType } from '@/lib/theme'
-import { ChevronLeft, ChevronRight, MoreVertical, Search, X } from '@/components/ui/icons'
+import { ChevronLeft, ChevronRight, List, MoreVertical, Planet, Search, X } from '@/components/ui/icons'
 import { Input } from '@/components/ui/input'
 import * as Menu from '@/components/ui/dropdown-menu'
 import { NotificationBell } from '@/components/navigation/notification-bell'
@@ -86,16 +86,32 @@ export function TodayTop({ view, onChangeView, onSearch, menu }: Readonly<{ view
   )
 }
 
-/** The field that filters the habits of the list in place. Each view of the list shows it at all times. */
-export function ListFilter({ field }: Readonly<{ field: HabitViewSearchField }>) {
+function TodayLayoutSwitch({ layout }: Readonly<{ layout: TodayLayout }>) {
+  const { t } = useTranslation()
+  const tokens = usePaperTokens()
+  const setTodayLayout = useUIStore((state) => state.setTodayLayout)
+  const Icon = layout === 'orbit' ? List : Planet
+  return (
+    <Press testID="today-layout-switch" pressScale={0.86} accessibilityRole="button" accessibilityLabel={t(layout === 'orbit' ? 'today.layout.list' : 'today.layout.orbit')}
+      onPress={() => setTodayLayout(layout === 'orbit' ? 'list' : 'orbit')} style={styles.layoutSwitch}>
+      <Icon size={24} strokeWidth={2} color={tokens.fg1} />
+    </Press>
+  )
+}
+
+/** The field that filters the habits of the list in place. Each view of the list shows it at all times. On Today it ends with the switch of the view, which leaves while the field has text. */
+export function ListFilter({ field, layout }: Readonly<{ field: HabitViewSearchField; layout?: TodayLayout }>) {
   const text = useStore(field.store, (state) => state.text)
   const { t } = useTranslation()
   const tokens = usePaperTokens()
   const { left, right } = useScreen()
   return (
-    <View testID="list-filter" style={[styles.filter, { paddingLeft: left, paddingRight: right }]}>
-      <Input label={t('habits.search.title')} hideLabel placeholder={t('habits.search.title')} value={text} onChange={field.changeText} onCancel={field.clear} autoComplete="off"
-        trailing={text ? <Press testID="list-filter-clear" pressScale={0.86} accessibilityRole="button" accessibilityLabel={t('common.clear')} onPress={field.clear} style={styles.step}><X size={16} strokeWidth={2} color={tokens.fg3} /></Press> : null} />
+    <View testID="list-filter" style={[styles.filter, styles.filterLine, { paddingLeft: left, paddingRight: right }]}>
+      <View style={styles.fieldRoom}>
+        <Input label={t('habits.search.title')} hideLabel placeholder={t('habits.search.title')} value={text} onChange={field.changeText} onCancel={field.clear} autoComplete="off"
+          trailing={text ? <Press testID="list-filter-clear" pressScale={0.86} accessibilityRole="button" accessibilityLabel={t('common.clear')} onPress={field.clear} style={styles.step}><X size={16} strokeWidth={2} color={tokens.fg3} /></Press> : null} />
+      </View>
+      {layout && !text ? <TodayLayoutSwitch layout={layout} /> : null}
     </View>
   )
 }
@@ -104,15 +120,17 @@ function Held({ children }: Readonly<{ children: ReactNode }>) {
   return <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{children}</View>
 }
 
-/** The filter field while the page loads: the same line, held still. */
-export function ListFilterLoading() {
+/** The filter field while the page loads: the same line, held still, with the room of the switch on Today. */
+export function ListFilterLoading({ layout }: Readonly<{ layout?: TodayLayout }>) {
   const { t } = useTranslation()
   const tokens = usePaperTokens()
   const { left, right } = useScreen()
+  const Icon = layout === 'list' ? Planet : List
   return (
     <Held>
-      <View testID="list-filter-loading" style={[styles.filter, { paddingLeft: left, paddingRight: right }]}>
-        <View style={[styles.field, { borderBottomColor: tokens.hairlineStrong }]}><Text numberOfLines={1} style={[styles.fieldWords, { color: tokens.fg3 }]}>{t('habits.search.title')}</Text></View>
+      <View testID="list-filter-loading" style={[styles.filter, styles.filterLine, { paddingLeft: left, paddingRight: right }]}>
+        <View style={[styles.field, styles.fieldRoom, { borderBottomColor: tokens.hairlineStrong }]}><Text numberOfLines={1} style={[styles.fieldWords, { color: tokens.fg3 }]}>{t('habits.search.title')}</Text></View>
+        {layout ? <View style={styles.layoutSwitch}><Icon size={24} strokeWidth={2} color={tokens.fg1} /></View> : null}
       </View>
     </Held>
   )
@@ -164,6 +182,9 @@ const styles = StyleSheet.create({
   daySmall: { paddingHorizontal: SIZES.top.sideSmall },
   day: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: SIZES.top.side, minHeight: 44, gap: 0 },
   filter: { paddingBottom: 8 },
+  filterLine: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  fieldRoom: { flex: 1, minWidth: 0 },
+  layoutSwitch: { width: 48, height: 48, marginRight: -12, alignItems: 'center', justifyContent: 'center' },
   field: { minHeight: 48 + SIZES.field.line, justifyContent: 'center', borderBottomWidth: SIZES.field.line },
   fieldWords: { fontFamily: 'Geist_400Regular', fontSize: 17, lineHeight: 24 },
   step: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },

@@ -19,7 +19,7 @@ interface CalendarOptionsProps {
   onPickMonth: () => void
 }
 
-/** The tool of the top line: the options of the calendar. A window shows a menu, a phone shows a sheet. */
+/** The tool of the top line: the options of the calendar. A window shows a menu, a phone shows a sheet. The sheet holds the theme too, because only a wide window has the side column with its theme button. */
 export function CalendarOptions({ onGoogleCalendar, onPickMonth }: Readonly<CalendarOptionsProps>) {
   const menuId = useId()
   const t = useTranslations()
@@ -46,7 +46,7 @@ export function CalendarOptions({ onGoogleCalendar, onPickMonth }: Readonly<Cale
       <button ref={anchorRef} type="button" className="k-ib" aria-label={t('calendar.options')} aria-haspopup={wide ? 'menu' : 'dialog'} aria-expanded={menuOpen} aria-controls={menuId}><MoreVertical size={20} strokeWidth={2} aria-hidden="true" /></button>
     </Menu.Trigger>
     {wide ? <Menu.Content id={menuId} presentation="anchored" title={t('calendar.options')}
-      items={[{ id: 'recurring', label: t('calendar.showRecurringShort'), checked }, { id: 'month', label: t('calendar.monthPicker') }, { id: 'legend', label: t('calendar.legendTitle') }, { id: 'google', label: t('calendar.calendars.title'), disabled: !onGoogleCalendar }, { id: 'theme', label: themeLabel }]}
+      items={[{ id: 'recurring', label: t('calendar.showRecurringShort'), checked }, { id: 'month', label: t('calendar.monthPicker') }, { id: 'legend', label: t('calendar.legendTitle') }, { id: 'google', label: t('calendar.calendars.title'), disabled: !onGoogleCalendar }]}
       onSelect={choose} /> : menuOpen ? <Sheet ref={optionsSheetRef} open title={t('common.options')} onClose={() => { setMenuOpen(false); anchorRef.current?.focus() }}>
       <div id={menuId}>
         <SettingsGroup>

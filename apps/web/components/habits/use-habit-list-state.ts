@@ -11,6 +11,7 @@ import { useTranslations,useLocale } from 'next-intl'
 import { useOpenHabit } from '@/hooks/use-open-habit'
 import { createAllViewNextDateReader,filterHabitViewRoots,collectVisibleHabitTreeIds,sameHabitIds,formatAPIDate,isTodayLaunchCache,EMPTY_CHILDREN_BY_PARENT,EMPTY_HABITS_BY_ID,EMPTY_NORMALIZED_HABITS,getFriendlyErrorMessage,rescheduleMoveIds,rescheduleNextDay,type HabitFlowStepKey } from '@orbit/shared/utils'
 import type { HabitView } from './habit-list/tree-helpers'
+import type { TodayLayout } from '@orbit/shared/stores'
 import { useHabits, useHabitCountLoaded } from '@/hooks/use-habit-queries'
 import { useLogHabit,useSkipHabit } from '@/hooks/use-habit-logging'
 import { useBulkLogHabits } from '@/hooks/use-bulk-log-habits'
@@ -121,7 +122,7 @@ export function useHabitListVisibility({ habitsById, childrenByParent, selectedD
 
 type HabitListCollapseInputs = Pick<ReturnType<typeof useHabitListQueries>, 'habitsById' | 'childrenByParent'> & Pick<HabitListProps, 'onAllCollapsedChange'>
 
-export function useHabitListCollapse({ habitsById, childrenByParent }: Pick<HabitListCollapseInputs, 'habitsById' | 'childrenByParent'>, { onAllCollapsedChange, view, searchQuery = '', isSelectMode = false }: Pick<HabitListCollapseInputs, 'onAllCollapsedChange'> & { view?: HabitView; searchQuery?: string; isSelectMode?: boolean }) {
+export function useHabitListCollapse({ habitsById, childrenByParent }: Pick<HabitListCollapseInputs, 'habitsById' | 'childrenByParent'>, { onAllCollapsedChange, view, searchQuery = '', isSelectMode = false, todayLayout = 'orbit' }: Pick<HabitListCollapseInputs, 'onAllCollapsedChange'> & { view?: HabitView; searchQuery?: string; isSelectMode?: boolean; todayLayout?: TodayLayout }) {
   const [collapsedIds, setCollapsedIds] = useAccountScopedState(() => new Set<string>())
   const [dialOpen, setDialOpen] = useAccountScopedState(() => new Set<string>())
 
@@ -155,8 +156,11 @@ export function useHabitListCollapse({ habitsById, childrenByParent }: Pick<Habi
     return ids
   }, [habitsById, childrenByParent])
 
-  const dialView = view === 'today' && !isSelectMode && !searchQuery.trim()
+  // WHY: the list of Today opens the same parents as the orbit, so a switch of the view, a search and a selection keep each open parent where it was. https://github.com/orbit-habits/orbit-tickets/issues/3208
+  const sharesDialOpen = view === 'today' && todayLayout === 'list'
+  const dialView = sharesDialOpen || (view === 'today' && !isSelectMode && !searchQuery.trim())
   const allCollapsed = expandableIds.length > 0 && expandableIds.every((id) => (dialView ? !dialOpen.has(id) : collapsedIds.has(id)))
+  const shownCollapsedIds = useMemo(() => sharesDialOpen ? new Set(expandableIds.filter((id) => !dialOpen.has(id))) : collapsedIds, [sharesDialOpen, expandableIds, dialOpen, collapsedIds])
 
   useEffect(() => {
     // react-doctor-disable-next-line no-pass-data-to-parent, no-pass-live-state-to-parent, no-prop-callback-in-effect -- allCollapsed is derived from both collapsedIds (local) and expandableIds (data-driven); the parent toolbar must reflect it, and no single event handler covers the data-driven changes, so a notify-effect is the correct channel https://github.com/orbit-habits/orbit-ui-mobile/issues/243
@@ -177,7 +181,7 @@ export function useHabitListCollapse({ habitsById, childrenByParent }: Pick<Habi
     setCollapsedIds((previous) => previous.size === 0 ? previous : new Set())
     setDialOpen((previous) => previous.size === 0 ? previous : new Set())
   }, [setCollapsedIds, setDialOpen])
-  return { collapsedIds, setCollapsedIds, toggleExpand, collapseAll, expandAll, resetOpen, allCollapsed, dialOpen, toggleDial }
+  return { collapsedIds: shownCollapsedIds, setCollapsedIds, toggleExpand: sharesDialOpen ? toggleDial : toggleExpand, collapseAll, expandAll, resetOpen, allCollapsed, dialOpen, toggleDial }
 }
 
 type HabitListRootsInputs = Pick<ReturnType<typeof useHabitListQueries>, 'topLevelHabits'> & { view: HabitView } & { showCompleted: boolean } & Pick<ReturnType<typeof useHabitRecentCompletionState>, 'recentlyCompletedIds'> & Pick<ReturnType<typeof useHabitListVisibility>, 'visibility' | 'getVisibleChildren'> & Pick<HabitListProps, 'onAllLoadedIdsChange'>

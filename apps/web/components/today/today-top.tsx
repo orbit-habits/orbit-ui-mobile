@@ -9,17 +9,18 @@ import { formatLocaleDayMonth } from '@orbit/shared/utils'
 import { buildTodayHeaderMenuItems, selectTodayHeaderMenuItem } from '@orbit/shared/utils/today-header-menu'
 import type { TodayDateControlProps } from '@orbit/shared/utils/today-header-menu'
 import type { TodayDateNavBundle } from '@/app/(app)/use-today-navigation'
-import type { ActiveView } from '@orbit/shared/stores'
+import type { ActiveView, TodayLayout } from '@orbit/shared/stores'
 import { TopBar } from '@/components/kit/top-bar'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import * as Menu from '@/components/ui/dropdown-menu'
-import { ChevronLeft, ChevronRight, MoreVertical, Search, X } from '@/components/ui/icons'
+import { ChevronLeft, ChevronRight, List, MoreVertical, Planet, Search, X } from '@/components/ui/icons'
 import { Input } from '@/components/ui/input'
 import { plural } from '@orbit/shared/utils/plural'
 import { NotificationBell } from '@/components/navigation/notification-bell'
 import { useColorScheme } from '@/hooks/use-color-scheme'
 import { useResetOnTodayReset } from '@/hooks/use-reset-on-today-reset'
 import { useUIStore } from '@/stores/ui-store'
+import { useIsWideDesktop } from '@/hooks/use-is-desktop'
 
 /** The views of the page as words: Today, All and General. */
 export function TodayViews({ value, onChange }: Readonly<{ value: ActiveView; onChange: (view: ActiveView) => void }>) {
@@ -98,27 +99,40 @@ export function TodayDayRow({ nav, done, total, menu }: Readonly<{
   )
 }
 
-/** The field that filters the habits of the list in place. Each view of the list shows it at all times. */
-export function ListFilter({ field }: Readonly<{ field: HabitViewSearchField }>) {
+function TodayLayoutSwitch({ layout }: Readonly<{ layout: TodayLayout }>) {
+  const t = useTranslations()
+  const setTodayLayout = useUIStore((state) => state.setTodayLayout)
+  const label = t(layout === 'orbit' ? 'today.layout.list' : 'today.layout.orbit')
+  const Icon = layout === 'orbit' ? List : Planet
+  return <button type="button" className="k-ib" aria-label={label} title={label} data-today-layout={layout} onClick={() => setTodayLayout(layout === 'orbit' ? 'list' : 'orbit')}><Icon size={20} strokeWidth={2} aria-hidden="true" /></button>
+}
+
+/** The field that filters the habits of the list in place. Each view of the list shows it at all times. On Today it ends with the switch of the view, which leaves while the field has text. */
+export function ListFilter({ field, layout }: Readonly<{ field: HabitViewSearchField; layout?: TodayLayout }>) {
   const text = useStore(field.store, (state) => state.text)
   const t = useTranslations()
   return (
     <div className="k-daytop k-list-filter" data-list-filter="">
-      <Input label={t('habits.search.title')} hideLabel placeholder={t('habits.search.title')} value={text} onChange={field.changeText} onCancel={field.clear} autoComplete="off"
-        trailing={text ? <button type="button" className="k-ib" aria-label={t('common.clear')} onClick={field.clear}><X size={16} strokeWidth={2} aria-hidden="true" /></button> : null} />
+      <div className="min-w-0 flex-1">
+        <Input label={t('habits.search.title')} hideLabel placeholder={t('habits.search.title')} value={text} onChange={field.changeText} onCancel={field.clear} autoComplete="off"
+          trailing={text ? <button type="button" className="k-ib" aria-label={t('common.clear')} onClick={field.clear}><X size={16} strokeWidth={2} aria-hidden="true" /></button> : null} />
+      </div>
+      {layout && !text ? <TodayLayoutSwitch layout={layout} /> : null}
     </div>
   )
 }
 
-/** The filter field while the list loads: the same line, held still. */
-export function ListFilterLoading() {
+/** The filter field while the list loads: the same line, held still, with the room of the switch on Today. */
+export function ListFilterLoading({ layout }: Readonly<{ layout?: TodayLayout }>) {
   const t = useTranslations()
-  return <div className="k-daytop k-list-filter" aria-hidden="true"><div className="k-field" style={{ minHeight: 48 }}><span className="text-[17px] leading-6 text-[var(--fg-3)]">{t('habits.search.title')}</span></div></div>
+  const Icon = layout === 'list' ? Planet : List
+  return <div className="k-daytop k-list-filter" aria-hidden="true"><div className="k-field min-w-0 flex-1" style={{ minHeight: 48 }}><span className="text-[17px] leading-6 text-[var(--fg-3)]">{t('habits.search.title')}</span></div>{layout ? <span className="k-ib"><Icon size={20} strokeWidth={2} aria-hidden="true" /></span> : null}</div>
 }
 
 function ListMenu(props: Readonly<TodayDateControlProps>) {
   const t = useTranslations()
   const { currentTheme, toggleTheme } = useColorScheme()
+  const wide = useIsWideDesktop()
   const frequencyUnit = useUIStore((state) => state.activeFilters.frequencyUnit)
   const setFilters = useUIStore((state) => state.setFilters)
   const [open, setOpen] = useState(false)
@@ -128,7 +142,8 @@ function ListMenu(props: Readonly<TodayDateControlProps>) {
   useResetOnTodayReset(() => setOpen(false))
   const dark = currentTheme === 'dark'
   const items = buildTodayHeaderMenuItems(props, frequency, frequencyUnit, t)
-  if (!frequency) items.push({ id: 'theme', label: t(dark ? 'settings.theme.switchToLight' : 'settings.theme.switchToDark') })
+  // WHY: from 1024 wide the side column shows its own theme button at all times, so the menu leaves out the same choice. https://github.com/orbit-habits/orbit-tickets/issues/3208
+  if (!frequency && !wide) items.push({ id: 'theme', label: t(dark ? 'settings.theme.switchToLight' : 'settings.theme.switchToDark') })
   return (
     <Menu.Root open={open} onOpenChange={(next) => { if (next) setFrequency(false); setOpen(next) }}>
       <Menu.Trigger asChild><button ref={anchor} type="button" className="k-ib" aria-label={props.moreLabel} aria-expanded={open} aria-controls={id}><MoreVertical size={20} strokeWidth={2} aria-hidden="true" /></button></Menu.Trigger>

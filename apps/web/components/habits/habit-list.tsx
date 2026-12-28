@@ -25,6 +25,7 @@ import { DndContext,closestCenter } from '@dnd-kit/core'
 import { SortableContext,verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { SortableHabitItem } from './habit-list/sortable-habit-item'
 import type { NormalizedHabit,HabitsFilter,BulkMoveHabitParentResult } from '@orbit/shared/types/habit'
+import type { TodayLayout } from '@orbit/shared/stores'
 import { OfflineRefusal } from '@/components/ui/offline-refusal'
 import { useUIStore } from '@/stores/ui-store'
 import { useParentPromptQueue } from './use-parent-prompt-queue'
@@ -106,6 +107,8 @@ export const HeldList = memo(function HeldList({ render }: Readonly<{ waiting: b
 export interface HabitListProps {
   ref?: Ref<HabitListHandle>
   view?: HabitView
+  /** How Today shows its habits: the orbit, or the list with the round control at the left. */
+  todayLayout?: TodayLayout
   selectedDate?: Date
   showCompleted?: boolean
   onShowCompleted?: () => void
@@ -146,6 +149,7 @@ export interface HabitListHandle {
 export function HabitList({
   ref,
   view = 'today',
+  todayLayout = 'orbit',
   selectedDate: requestedDate,
   showCompleted = false,
   onShowCompleted,
@@ -167,7 +171,7 @@ export function HabitList({
 }: Readonly<HabitListProps>) {
   'use memo'
   useEarlyRows()
-  const state = useHabitListModel({ ref, view, requestedDate, showCompleted, onShowCompleted, isSelectMode, selectedHabitIds, onBulkMove, searchQuery, onClearSearch, filters, onToggleSelection, onEnterSelectMode, onCreate, createRefusal, footer, onAllLoadedIdsChange, onAllCollapsedChange, onSurfaceOpenChange, onDialScene })
+  const state = useHabitListModel({ ref, view, todayLayout, requestedDate, showCompleted, onShowCompleted, isSelectMode, selectedHabitIds, onBulkMove, searchQuery, onClearSearch, filters, onToggleSelection, onEnterSelectMode, onCreate, createRefusal, footer, onAllLoadedIdsChange, onAllCollapsedChange, onSurfaceOpenChange, onDialScene })
   const { habitsQuery, t, accountGeneration, selectedDateStr } = state.queries
   const listKey = JSON.stringify([view, searchQuery, selectedDateStr, isSelectMode, filters, habitsQuery.data !== undefined, habitsQuery.isPlaceholderData])
   const waiting = useDeferredValue(listKey) !== listKey
@@ -349,6 +353,10 @@ function createRowActions(latest: RowLatest, { canReorder, canSkip, canReschedul
 
 function HabitCard({ context, habit, depth, hasChildren, hasSubHabits, options }: Readonly<HabitCardProps>) {
   const { getChildrenProgress, recentlyCompletedIds, selectedDateStr, todayStr, t, isSelectMode, selectedHabitIds, collapsedIds, refusedSubHabitParentId, isOnline, drill } = context
+  const leadCheck = context.view === 'today' && context.todayLayout === 'list' && !isSelectMode
+  const canMoveEarlier = leadCheck && context.canMoveHabit(habit, -1)
+  const canMoveLater = leadCheck && context.canMoveHabit(habit, 1)
+  const moves = useMemo(() => leadCheck ? { earlier: canMoveEarlier, later: canMoveLater } : undefined, [leadCheck, canMoveEarlier, canMoveLater])
   const waitsForNextDate = context.waitsForNextDate(habit)
   const shown = useMemo(() => waitsForNextDate ? asNextOccurrence(habit) : habit, [waitsForNextDate, habit])
   const { maxInlineDepth } = context.drag
@@ -396,6 +404,8 @@ function HabitCard({ context, habit, depth, hasChildren, hasSubHabits, options }
         child={depth > 0}
         depth={depth}
         selectMode={isSelectMode}
+        leadCheck={leadCheck}
+        moves={moves}
         selected={selectedHabitIds?.has(habit.id) ?? false}
         hasChildren={hasChildren}
         hasSubHabits={hasSubHabits}
@@ -524,7 +534,7 @@ function renderList(context: HabitListRenderingContext): React.ReactNode {
     title={t('habits.loadError')} description="" actionLabel={t('common.retry')} actionIcon="refresh"
     onAction={() => { void habitsQuery.refetch() }} variant="secondary" /></PageScroll>
 
-  if (view === 'today' && !context.isSelectMode && !searchQuery.trim() && !drill.currentParent && habits.length > 0) {
+  if (view === 'today' && context.todayLayout === 'orbit' && !context.isSelectMode && !searchQuery.trim() && !drill.currentParent && habits.length > 0) {
     return <TodayLaunchContent enabled fromCache={launchFromCache} empty={false}><TodayDial stepsEnabled={selectedDateStr === context.todayStr} roots={habits} getVisibleChildren={context.getVisibleChildren} open={context.dialOpen} onToggleOpen={context.toggleDial}
       refusedId={context.isOnline ? null : context.refusedSubHabitParentId} factsOf={(row, done, partsLabel) => dialFactsOf(context, row, done, partsLabel)} canMove={context.canMoveHabit}
       doneOf={(habit) => isDoneOnDial(context.recentlyCompletedIds, habit)} rowOf={(habit, depth, hasChildren) => dialRowInfo(context, habit, depth, hasChildren)} onScene={context.onDialScene ?? noScene} />
@@ -549,13 +559,13 @@ function renderList(context: HabitListRenderingContext): React.ReactNode {
   </fieldset></TodayLaunchContent></BulkMotionScope></TodayDaySlide></ContentFade>{drill.currentParentId ? null : context.footer}</PageScroll>
 }
 
-type HabitListRenderingContext = Pick<ReturnType<typeof useHabitListModalState>, 'cardSelectedDate' | 'setHabitToEdit' | 'setEditModalOnSaved' | 'setEditStartStep' | 'setShowEditModal' | 'setHabitToReschedule' | 'setShowRescheduleSheet' | 'setHabitToMove' | 'refusedSubHabitParentId'> & Pick<ReturnType<typeof useHabitListQueries>, 't' | 'displayTime' | 'selectedDateStr' | 'todayStr' | 'locale' | 'isOnline' | 'dndContextId' | 'accountHabitCount' | 'dragAccessibility' | 'habitsQuery' | 'launchFromCache' | 'accountGeneration'> & Pick<ReturnType<typeof useHabitListProgress>, 'getChildrenProgress'> & Pick<ReturnType<typeof useHabitRecentCompletionState>, 'recentlyCompletedIds'> & { drag: ReturnType<typeof useHabitListDrag> } & { isSelectMode: boolean } & Pick<HabitListProps, 'selectedHabitIds' | 'onToggleSelection' | 'onEnterSelectMode' | 'onClearSearch' | 'onCreate' | 'filters' | 'createRefusal' | 'onShowCompleted' | 'onDialScene' | 'footer'> & Pick<ReturnType<typeof useHabitListCollapse>, 'collapsedIds' | 'toggleExpand' | 'dialOpen' | 'toggleDial'> & Pick<ReturnType<typeof useParentPromptQueue>, 'handleDirectToggle' | 'skipFromRow'> & { confirmations: ReturnType<typeof useHabitListConfirmations> } & Pick<ReturnType<typeof useHabitListVisibility>, 'drill' | 'getVisibleChildren' | 'waitsForNextDate'> & Pick<ReturnType<typeof useHabitListMoveState>, 'openMoveParentPicker'> & Pick<ReturnType<typeof createHabitListSubHabitActions>, 'startAddSubHabit'> & Pick<ReturnType<typeof useHabitListEditState>, 'openDetail'> & Pick<ReturnType<typeof useHabitListKeyboardReorder>, 'reorderInstructionsId' | 'moveHabitByKeyboard' | 'canMoveHabit' | 'reorderAnnouncements'> & Pick<ReturnType<typeof useHabitListRoots>, 'habits'> & { searchQuery: string } & { view: HabitView }
+type HabitListRenderingContext = Pick<ReturnType<typeof useHabitListModalState>, 'cardSelectedDate' | 'setHabitToEdit' | 'setEditModalOnSaved' | 'setEditStartStep' | 'setShowEditModal' | 'setHabitToReschedule' | 'setShowRescheduleSheet' | 'setHabitToMove' | 'refusedSubHabitParentId'> & Pick<ReturnType<typeof useHabitListQueries>, 't' | 'displayTime' | 'selectedDateStr' | 'todayStr' | 'locale' | 'isOnline' | 'dndContextId' | 'accountHabitCount' | 'dragAccessibility' | 'habitsQuery' | 'launchFromCache' | 'accountGeneration'> & Pick<ReturnType<typeof useHabitListProgress>, 'getChildrenProgress'> & Pick<ReturnType<typeof useHabitRecentCompletionState>, 'recentlyCompletedIds'> & { drag: ReturnType<typeof useHabitListDrag> } & { isSelectMode: boolean } & Pick<HabitListProps, 'selectedHabitIds' | 'onToggleSelection' | 'onEnterSelectMode' | 'onClearSearch' | 'onCreate' | 'filters' | 'createRefusal' | 'onShowCompleted' | 'onDialScene' | 'footer'> & Pick<ReturnType<typeof useHabitListCollapse>, 'collapsedIds' | 'toggleExpand' | 'dialOpen' | 'toggleDial'> & Pick<ReturnType<typeof useParentPromptQueue>, 'handleDirectToggle' | 'skipFromRow'> & { confirmations: ReturnType<typeof useHabitListConfirmations> } & Pick<ReturnType<typeof useHabitListVisibility>, 'drill' | 'getVisibleChildren' | 'waitsForNextDate'> & Pick<ReturnType<typeof useHabitListMoveState>, 'openMoveParentPicker'> & Pick<ReturnType<typeof createHabitListSubHabitActions>, 'startAddSubHabit'> & Pick<ReturnType<typeof useHabitListEditState>, 'openDetail'> & Pick<ReturnType<typeof useHabitListKeyboardReorder>, 'reorderInstructionsId' | 'moveHabitByKeyboard' | 'canMoveHabit' | 'reorderAnnouncements'> & Pick<ReturnType<typeof useHabitListRoots>, 'habits'> & { searchQuery: string } & { view: HabitView } & { todayLayout: TodayLayout }
 
 function createHabitListRendering(context: HabitListRenderingContext) {
   return { renderList: renderList.bind(null, context) }
 }
 
-type HabitListModelInputs = Pick<HabitListProps, 'ref' | 'onShowCompleted' | 'selectedHabitIds' | 'onBulkMove' | 'onClearSearch' | 'filters' | 'onToggleSelection' | 'onEnterSelectMode' | 'onCreate' | 'createRefusal' | 'footer' | 'onAllLoadedIdsChange' | 'onAllCollapsedChange' | 'onSurfaceOpenChange' | 'onDialScene'> & { view: HabitView } & { requestedDate: HabitListProps['selectedDate'] } & { showCompleted: boolean } & { isSelectMode: boolean } & { searchQuery: string }
+type HabitListModelInputs = Pick<HabitListProps, 'ref' | 'onShowCompleted' | 'selectedHabitIds' | 'onBulkMove' | 'onClearSearch' | 'filters' | 'onToggleSelection' | 'onEnterSelectMode' | 'onCreate' | 'createRefusal' | 'footer' | 'onAllLoadedIdsChange' | 'onAllCollapsedChange' | 'onSurfaceOpenChange' | 'onDialScene'> & { view: HabitView } & { todayLayout: TodayLayout } & { requestedDate: HabitListProps['selectedDate'] } & { showCompleted: boolean } & { isSelectMode: boolean } & { searchQuery: string }
 
 function useHabitListModel(parameters: HabitListModelInputs) {
   const habitListQueries = useHabitListQueries(parameters)

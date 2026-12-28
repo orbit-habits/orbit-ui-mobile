@@ -222,9 +222,23 @@ export function PeriodLoading({ shape, label, weekdays }: Readonly<{ shape: 'mon
   return <View testID={`page-skeleton-${shape}`} accessible accessibilityRole="progressbar" accessibilityLabel={label} accessibilityState={{ busy: true }}>{Period ? <Period named /> : <Month weekdays={weekdays} named />}</View>
 }
 
+/** The room of Orbit above the list of Today and of a selection, in the same height as the ready page. */
+export function pickSkyHeight(screenHeight: number) {
+  return Math.min(220, Math.max(120, screenHeight * 0.22))
+}
+
+const PICK_SCENE: SceneSpec = { act: 'guide', options: { target: 'sky', size: 1.6 } }
+
+function PickSky() {
+  const anchor = useSceneAnchor('sky')
+  const { height } = useScreen()
+  return <View ref={anchor} collapsable={false} pointerEvents="none" style={{ height: pickSkyHeight(height) }} />
+}
+
 function pageOf(shape: PageSkeletonShape, rows: number | undefined, weekdays: readonly string[] | undefined): ReactNode {
   switch (shape) {
     case 'list': return <Rows from={1} rows={rows ?? 7} />
+    case 'pick': return <><PickSky /><Rows from={1} rows={rows ?? 6} /></>
     case 'month': return <Month weekdays={weekdays} />
     case 'sun': return <Sun />
     case 'habit': return <Habit />
@@ -246,6 +260,7 @@ function pageOf(shape: PageSkeletonShape, rows: number | undefined, weekdays: re
 
 function waitingScene(shape: PageSkeletonShape, scene: SceneSpec | null | undefined): SceneSpec | undefined {
   if (scene !== undefined) return scene ?? undefined
+  if (shape === 'pick') return PICK_SCENE
   return shape === 'day' ? DAY_SCENE : undefined
 }
 

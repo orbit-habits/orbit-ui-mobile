@@ -12,6 +12,7 @@ import { SceneSlot } from '@/components/kit/scene-slot'
 import { Caption } from '@/components/kit/words'
 import { TodayDial } from '@/components/today/today-dial'
 import type { NormalizedHabit,HabitsFilter,BulkMoveHabitParentResult } from '@orbit/shared/types/habit'
+import type { TodayLayout } from '@orbit/shared/stores'
 import { useUIStore } from '@/stores/ui-store'
 import { CreateHabitModal } from '@/components/habits/create-habit-modal'
 import { RescheduleSheet } from '@/components/habits/reschedule-sheet'
@@ -33,6 +34,8 @@ import { useResetOnTodayReset } from '@/hooks/use-reset-on-today-reset'
 
 export interface HabitListProps {
   view?: 'today' | 'all' | 'general'
+  /** How Today shows its habits: the orbit, or the list with the round control at the left. */
+  todayLayout?: TodayLayout
   filters: HabitsFilter
   selectedDate?: Date
   showCompleted: boolean
@@ -77,6 +80,8 @@ export interface RowActionHandlers {
   enterSelectMode: (habitId: string) => void
   toggleSelection: (habitId: string) => void
   detail: (habit: NormalizedHabit) => void
+  reorder: (habit: NormalizedHabit, direction: -1 | 1) => void
+  canReorder: (habit: NormalizedHabit, direction: -1 | 1) => boolean
 }
 
 interface ActionRowProps extends Omit<HabitRowProps, 'actions'> {
@@ -125,6 +130,8 @@ function ActionRow({
       onLongPressCard: hasLongPress
         ? () => latestRef.current.onLongPressCard?.()
         : undefined,
+      onReorder: (direction: -1 | 1) => handlersRef.current.reorder(latestRef.current.habit, direction),
+      canReorder: (direction: -1 | 1) => handlersRef.current.canReorder(latestRef.current.habit, direction),
     }
   }, [canSkip, rowProps.drillInsteadOfExpand, habit.isGeneral, habit.id, handlersRef, hasLongPress, hasSubHabits, isDrillCard])
 
@@ -132,6 +139,21 @@ function ActionRow({
   const shown = useMemo(() => waitsForNextDate ? asNextOccurrence(habit) : habit, [waitsForNextDate, habit])
   const nextDate = waitsForNextDate ? { completionReadOnly: true, completionReason: t('habits.todayBoundary.doneToday') } : null
   return <HabitRow {...rowProps} {...nextDate} habit={shown} actions={actions} fillsCheckAtPress leavesAtSkip />
+}
+
+type CollapseState = ReturnType<typeof useHabitListCollapseState>
+
+function useSharedOpenCollapse(own: CollapseState, shared: boolean, openIds: ReadonlySet<string>, setOpenIds: (update: (previous: ReadonlySet<string>) => ReadonlySet<string>) => void, expandable: readonly string[]): CollapseState {
+  const collapsedIds = useMemo(() => new Set(expandable.filter((id) => !openIds.has(id))), [expandable, openIds])
+  const setCollapsedIds = useCallback<CollapseState['setCollapsedIds']>((update) => {
+    setOpenIds((previousOpen) => {
+      const previous = new Set(expandable.filter((id) => !previousOpen.has(id)))
+      const next = typeof update === 'function' ? update(previous) : update
+      return new Set(expandable.filter((id) => !next.has(id)))
+    })
+  }, [expandable, setOpenIds])
+  const sharedState = useMemo(() => ({ ...own, collapsedIds, setCollapsedIds }), [own, collapsedIds, setCollapsedIds])
+  return shared ? sharedState : own
 }
 
 export interface HabitListHandle {
@@ -194,6 +216,7 @@ export const HabitList = forwardRef<HabitListHandle, HabitListProps>(
   function HabitList(
     {
       view = 'today',
+      todayLayout = 'orbit',
       filters,
       selectedDate: requestedDate,
       showCompleted,
@@ -215,7 +238,7 @@ export const HabitList = forwardRef<HabitListHandle, HabitListProps>(
     },
     ref,
   ) {
-    const state = useHabitListModel({ view, filters, requestedDate, showCompleted, onShowCompleted, searchQuery, onClearSearch, isSelectMode, selectedHabitIds, onBulkMove, listFooter, onCreatePress, onDetailHabit, onEditHabit, onScrollBeginDrag, onScroll, onAllCollapsedChange: view === 'today' ? undefined : onAllCollapsedChange, onSurfaceOpenChange, onAllLoadedIdsChange, ref })
+    const state = useHabitListModel({ view, todayLayout, filters, requestedDate, showCompleted, onShowCompleted, searchQuery, onClearSearch, isSelectMode, selectedHabitIds, onBulkMove, listFooter, onCreatePress, onDetailHabit, onEditHabit, onScrollBeginDrag, onScroll, onAllCollapsedChange: view === 'today' ? undefined : onAllCollapsedChange, onSurfaceOpenChange, onAllLoadedIdsChange, ref })
     const { t, styles } = state.account
     const { scrollContainerRef, revealListFocus, bulkBarStyle, handleMainListOffsetChange } = state.scroll
     const { launchFromCache } = state.queries
@@ -231,8 +254,9 @@ export const HabitList = forwardRef<HabitListHandle, HabitListProps>(
     const { isDraggingList, handleDragEnd } = state.drag
     const status = getHabitListStatus(state)
     const { dial } = state
-    const dialShown = view === 'today' && !drill.currentParentId && !isSelectMode && !searchQuery?.trim() && status === 'ready' && dial.roots.length > 0
-    const commonOverlays = <><HabitListOverlays state={state} />{dialShown || isSelectMode ? null : <SceneSlot scene={HOME_SCENE} talk />}</>
+    const listChosen = view === 'today' && todayLayout === 'list'
+    const dialShown = !listChosen && view === 'today' && !drill.currentParentId && !isSelectMode && !searchQuery?.trim() && status === 'ready' && dial.roots.length > 0
+    const commonOverlays = <><HabitListOverlays state={state} />{dialShown || isSelectMode || listChosen ? null : <SceneSlot scene={HOME_SCENE} talk />}</>
     const dialAllCollapsed = state.dial.collapse.allCollapsed
     useEffect(() => { if (view === 'today') onAllCollapsedChange?.(dialAllCollapsed) }, [view, dialAllCollapsed, onAllCollapsedChange])
     if (drill.currentParentId) return <BulkMotionScope scope={scope}>{renderHabitDrillState({ ...state, commonOverlays })}</BulkMotionScope>
@@ -294,7 +318,7 @@ export type HabitListHandleInputs = { ref: React.ForwardedRef<HabitListHandle> }
 
 type HabitRowActionsInputs = Pick<ReturnType<typeof useParentPromptQueue>, 'handleDirectToggle' | 'skipHabit'> & Pick<ReturnType<typeof useHabitListModalState>, 'setHabitToReschedule' | 'setShowRescheduleSheet' | 'setHabitToMove'> & Pick<ReturnType<typeof useHabitListCollapse>, 'toggleExpand'> & { confirmations: ReturnType<typeof useHabitListConfirmations> } & Pick<HabitListProps, 'onEditHabit' | 'isSelectMode' | 'onDetailHabit'> & Pick<ReturnType<typeof useHabitListDrill>, 'drill'> & Pick<ReturnType<typeof useHabitListMoveActions>, 'openMoveParentDialog'> & Pick<ReturnType<typeof useHabitListSubHabitActions>, 'startAddSubHabit'> & Pick<ReturnType<typeof useHabitListQueries>, 'toggleSelectMode' | 'toggleSelectionCascade'> & Pick<ReturnType<typeof useHabitListRoots>, 'getDescendantIds'>
 
-function useHabitRowActions({ handleDirectToggle, skipHabit }: Pick<HabitRowActionsInputs, 'handleDirectToggle' | 'skipHabit'>, { setHabitToReschedule, setShowRescheduleSheet, setHabitToMove }: Pick<HabitRowActionsInputs, 'setHabitToReschedule' | 'setShowRescheduleSheet' | 'setHabitToMove'>, { toggleExpand }: Pick<HabitRowActionsInputs, 'toggleExpand'>, confirmations: HabitRowActionsInputs['confirmations'], { onEditHabit, isSelectMode, onDetailHabit }: Pick<HabitRowActionsInputs, 'onEditHabit' | 'isSelectMode' | 'onDetailHabit'>, { drill }: Pick<HabitRowActionsInputs, 'drill'>, { openMoveParentDialog }: Pick<HabitRowActionsInputs, 'openMoveParentDialog'>, { startAddSubHabit }: Pick<HabitRowActionsInputs, 'startAddSubHabit'>, { toggleSelectMode, toggleSelectionCascade }: Pick<HabitRowActionsInputs, 'toggleSelectMode' | 'toggleSelectionCascade'>, { getDescendantIds }: Pick<HabitRowActionsInputs, 'getDescendantIds'>) {
+function useHabitRowActions(reorderRef: RefObject<Pick<RowActionHandlers, 'reorder' | 'canReorder'>>, { handleDirectToggle, skipHabit }: Pick<HabitRowActionsInputs, 'handleDirectToggle' | 'skipHabit'>, { setHabitToReschedule, setShowRescheduleSheet, setHabitToMove }: Pick<HabitRowActionsInputs, 'setHabitToReschedule' | 'setShowRescheduleSheet' | 'setHabitToMove'>, { toggleExpand }: Pick<HabitRowActionsInputs, 'toggleExpand'>, confirmations: HabitRowActionsInputs['confirmations'], { onEditHabit, isSelectMode, onDetailHabit }: Pick<HabitRowActionsInputs, 'onEditHabit' | 'isSelectMode' | 'onDetailHabit'>, { drill }: Pick<HabitRowActionsInputs, 'drill'>, { openMoveParentDialog }: Pick<HabitRowActionsInputs, 'openMoveParentDialog'>, { startAddSubHabit }: Pick<HabitRowActionsInputs, 'startAddSubHabit'>, { toggleSelectMode, toggleSelectionCascade }: Pick<HabitRowActionsInputs, 'toggleSelectMode' | 'toggleSelectionCascade'>, { getDescendantIds }: Pick<HabitRowActionsInputs, 'getDescendantIds'>) {
   const rowActionHandlers: RowActionHandlers = {
     toggle: handleDirectToggle,
     skip: skipHabit,
@@ -320,6 +344,8 @@ function useHabitRowActions({ handleDirectToggle, skipHabit }: Pick<HabitRowActi
     toggleSelection: (habitId) =>
       toggleSelectionCascade(habitId, getDescendantIds),
     detail: (habit) => onDetailHabit?.(habit),
+    reorder: (habit, direction) => reorderRef.current.reorder(habit, direction),
+    canReorder: (habit, direction) => reorderRef.current.canReorder(habit, direction),
   }
   const rowActionHandlersRef = useRef(rowActionHandlers)
   useLayoutEffect(() => {
@@ -330,7 +356,7 @@ function useHabitRowActions({ handleDirectToggle, skipHabit }: Pick<HabitRowActi
 
 type HabitRowRenderingInputs = Pick<ReturnType<typeof useHabitListAccount>, 'selectedDateStr' | 'todayStr' | 'rowDate'> & Pick<ReturnType<typeof useHabitListItems>, 'maxInlineDepth'> & Pick<HabitListProps, 'isSelectMode'> & Pick<ReturnType<typeof useHabitRowActions>, 'rowActionHandlersRef'>
 
-function useHabitRowRendering(readRowState: ReturnType<typeof useHabitRowState>, { selectedDateStr, todayStr, rowDate }: Pick<HabitRowRenderingInputs, 'selectedDateStr' | 'todayStr' | 'rowDate'>, { maxInlineDepth }: Pick<HabitRowRenderingInputs, 'maxInlineDepth'>, { isSelectMode }: Pick<HabitRowRenderingInputs, 'isSelectMode'>, { rowActionHandlersRef }: Pick<HabitRowRenderingInputs, 'rowActionHandlersRef'>) {
+function useHabitRowRendering(readRowState: ReturnType<typeof useHabitRowState>, { selectedDateStr, todayStr, rowDate }: Pick<HabitRowRenderingInputs, 'selectedDateStr' | 'todayStr' | 'rowDate'>, { maxInlineDepth }: Pick<HabitRowRenderingInputs, 'maxInlineDepth'>, { isSelectMode }: Pick<HabitRowRenderingInputs, 'isSelectMode'>, { rowActionHandlersRef }: Pick<HabitRowRenderingInputs, 'rowActionHandlersRef'>, todayList: boolean) {
   const renderRowCard = useCallback(
     (
       habit: NormalizedHabit,
@@ -360,6 +386,7 @@ function useHabitRowRendering(readRowState: ReturnType<typeof useHabitRowState>,
           childrenDone={state.childrenDone}
           childrenTotal={state.childrenTotal}
           isSelectMode={isSelectMode}
+          leadCheck={todayList && !isSelectMode}
           isSelected={state.isSelected}
           hasSubHabits={hasSubHabits}
           isDrillCard={Boolean(options?.isDrillCard)}
@@ -371,7 +398,7 @@ function useHabitRowRendering(readRowState: ReturnType<typeof useHabitRowState>,
 
       return row
     },
-    [selectedDateStr, todayStr, rowDate, maxInlineDepth, isSelectMode, rowActionHandlersRef],
+    [selectedDateStr, todayStr, rowDate, maxInlineDepth, isSelectMode, rowActionHandlersRef, todayList],
   )
   const renderHabitCard = useCallback(
     (habit: NormalizedHabit, depth: number, hasChildren: boolean, hasSubHabits: boolean, options?: { isDrillCard?: boolean }) =>
@@ -472,13 +499,13 @@ function createHabitListRendering(context: HabitListRenderingContext) {
   return { renderCurrentViewEmptyState: renderCurrentViewEmptyState.bind(null, context) }
 }
 
-type HabitListModelInputs = { view: NonNullable<HabitListProps['view']> } & Pick<HabitListProps, 'filters' | 'showCompleted' | 'onShowCompleted' | 'searchQuery' | 'onClearSearch' | 'isSelectMode' | 'selectedHabitIds' | 'onBulkMove' | 'listFooter' | 'onCreatePress' | 'onDetailHabit' | 'onEditHabit' | 'onScrollBeginDrag' | 'onScroll' | 'onAllCollapsedChange' | 'onSurfaceOpenChange' | 'onAllLoadedIdsChange'> & { requestedDate: HabitListProps['selectedDate'] } & { ref: React.ForwardedRef<HabitListHandle> }
+type HabitListModelInputs = { view: NonNullable<HabitListProps['view']> } & { todayLayout: TodayLayout } & Pick<HabitListProps, 'filters' | 'showCompleted' | 'onShowCompleted' | 'searchQuery' | 'onClearSearch' | 'isSelectMode' | 'selectedHabitIds' | 'onBulkMove' | 'listFooter' | 'onCreatePress' | 'onDetailHabit' | 'onEditHabit' | 'onScrollBeginDrag' | 'onScroll' | 'onAllCollapsedChange' | 'onSurfaceOpenChange' | 'onAllLoadedIdsChange'> & { requestedDate: HabitListProps['selectedDate'] } & { ref: React.ForwardedRef<HabitListHandle> }
 
 function useHabitListModel(parameters: HabitListModelInputs) {
   const habitListAccount = useHabitListAccount(parameters)
   const habitListScroll = useHabitListScroll(parameters)
   const habitListQueries = useHabitListQueries(parameters, habitListAccount)
-  const habitListCollapseState = useHabitListCollapseState()
+  const ownCollapseState = useHabitListCollapseState()
   const habitRecentCompletionState = useHabitRecentCompletionState(habitListAccount)
   const habitListDrill = useHabitListDrill(habitListQueries, habitListAccount, parameters, habitRecentCompletionState)
   const confirmations = useHabitListConfirmations(habitListQueries)
@@ -489,6 +516,9 @@ function useHabitListModel(parameters: HabitListModelInputs) {
   const habitRecentCompletions = useHabitRecentCompletions({ ...habitListAccount, ...habitRecentCompletionState })
   const habitListRoots = useHabitListRoots(habitListVisibility, parameters, habitListQueries, habitRecentCompletionState)
   const [dialOpenIds, setDialOpenIds] = useState<ReadonlySet<string>>(new Set())
+  const dialExpandable = useMemo(() => [...habitListRoots.allLoadedIds].filter((id) => habitListRoots.getVisibleChildren(id).length > 0), [habitListRoots])
+  // WHY: the list of Today opens the same parents as the orbit, so a switch of the view, a search and a selection keep each open parent where it was. https://github.com/orbit-habits/orbit-tickets/issues/3208
+  const habitListCollapseState = useSharedOpenCollapse(ownCollapseState, parameters.view === 'today' && parameters.todayLayout === 'list', dialOpenIds, setDialOpenIds, dialExpandable)
   const habitListCollapse = useHabitListCollapse(habitListRoots, habitListCollapseState, parameters)
   const { view, showCompleted } = parameters
   const { recentlyCompletedIds } = habitRecentCompletionState
@@ -505,7 +535,6 @@ function useHabitListModel(parameters: HabitListModelInputs) {
   const habitListRefresh = useHabitListRefresh(habitListQueries)
   const habitListRendering = createHabitListRendering({ ...parameters, ...habitListEmptyRendering, ...habitListAccount, isFetching: habitListQueries.isFetching })
   const parentPromptQueue = useParentPromptQueue({ additionalHabitsById: habitListDrill.drill.settlementHabitsById, additionalHabitsUpdatedAtById: habitListDrill.drill.settlementUpdatedAtById, ...habitListAccount, ...habitListQueries, ...habitListVisibility, ...parameters, ...habitRecentCompletions })
-  const dialExpandable = useMemo(() => [...habitListRoots.allLoadedIds].filter((id) => habitListRoots.getVisibleChildren(id).length > 0), [habitListRoots])
   const listShown = parameters.isSelectMode || Boolean(parameters.searchQuery?.trim())
   const { allCollapsed: listCollapsed, collapseAll: collapseList, expandAll: expandList } = habitListCollapse
   const dialCollapse = useMemo(() => ({
@@ -531,7 +560,7 @@ function useHabitListModel(parameters: HabitListModelInputs) {
   useHabitListHandle(parameters, parameters.view === 'today' ? { ...habitListCollapse, ...dialCollapse } : habitListCollapse, habitListRoots, habitRecentCompletions, parentPromptQueue, habitListMoveActions, habitListQueries, habitListScroll)
   useResetOnTodayReset(() => {
     setDialOpenIds(new Set())
-    habitListCollapse.expandAll()
+    if (!(parameters.view === 'today' && parameters.todayLayout === 'list')) habitListCollapse.expandAll()
     habitRecentCompletions.resetRecentlyCompleted()
     habitListDrill.drill.drillReset()
     habitListModalState.setShowSubHabitModal(false)
@@ -545,9 +574,11 @@ function useHabitListModel(parameters: HabitListModelInputs) {
     parentPromptQueue.dismissParentPrompts()
   })
   const rescheduleMove = useHabitListRescheduleMove(habitListQueries, habitListAccount, parentPromptQueue, habitListRoots)
-  const habitRowActions = useHabitRowActions(parentPromptQueue, habitListModalState, habitListCollapse, confirmations, parameters, habitListDrill, habitListMoveActions, habitListSubHabitActions, habitListQueries, habitListRoots)
+  const reorderRef = useRef({ reorder: reorderHabit, canReorder: canReorderHabit })
+  useLayoutEffect(() => { reorderRef.current = { reorder: reorderHabit, canReorder: canReorderHabit } })
+  const habitRowActions = useHabitRowActions(reorderRef, parentPromptQueue, habitListModalState, habitListCollapse, confirmations, parameters, habitListDrill, habitListMoveActions, habitListSubHabitActions, habitListQueries, habitListRoots)
   const readRowState = useHabitRowState(habitListCollapseState, habitListSelectionState, habitListProgress, waitsForNextDate)
-  const habitRowRendering = useHabitRowRendering(readRowState, habitListAccount, habitListItems, parameters, habitRowActions)
+  const habitRowRendering = useHabitRowRendering(readRowState, habitListAccount, habitListItems, parameters, habitRowActions, parameters.view === 'today' && parameters.todayLayout === 'list')
   const rows = useHabitListRows({ motion: habitListPresentation.presentation, progress: habitListProgress, items: habitListItems,
     queries: habitListQueries, selection: habitListSelectionState, collapse: habitListCollapseState, waitsForNextDate })
   const habitListItemRendering = useHabitListItemRendering(habitListPresentation, parameters, habitListAccount, habitRowRendering, habitListItems, drag)
