@@ -2,10 +2,7 @@
 # Each check brings the next open habit to the front while the checked one leaves the dial, and that change comes while the dial still turns.
 # After each check the habit in front stands in the middle of the dial next to Orbit, so a tap there opens its page.
 # The list changes at a moment that the speed of the phone decides, so the flow checks in both ways several times.
-# The Android emulator answers a check after the dial stopped, so only the iPhone met the old fault here.
 appId: org.useorbit.app
-tags:
-  - regression-ios
 ---
 - runScript:
     file: parts/seed-habits.js
