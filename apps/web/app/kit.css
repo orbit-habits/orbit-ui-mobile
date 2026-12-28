@@ -177,7 +177,8 @@ button.k-views { width:fit-content; min-height:44px; align-items:center; }
 .k-moon.k-on .k-acts { opacity:1; visibility:visible; }
 .k-check { display:grid; place-items:center; flex:none; width:48px; height:52px; }
 .k-check i { display:grid; place-items:center; width:24px; height:24px; border-radius:50%; box-shadow:inset 0 0 0 2px var(--track-empty); color:transparent; transition:background .2s,transform .3s cubic-bezier(.2,1.9,.4,1); }
-.k-check.k-on i { background:var(--fg-1); color:var(--bg); box-shadow:none; transition:box-shadow .2s,transform .3s cubic-bezier(.2,1.9,.4,1); }
+.k-check.k-on i { background:var(--fg-1); color:var(--bg); box-shadow:none; transition:transform .3s cubic-bezier(.2,1.9,.4,1); position:relative; isolation:isolate; }
+.k-check.k-on i::before { content:""; position:absolute; inset:0; z-index:-1; border-radius:inherit; background:color-mix(in srgb, var(--bg) 18%, transparent); opacity:0; pointer-events:none; transition:opacity .2s; }
 button.k-check:active i { transform:scale(.78); }
 .k-check.k-on i svg path { stroke-dasharray:24; animation: k-draw .3s both; }
 @keyframes k-draw { from { stroke-dashoffset:24; }
@@ -889,8 +890,8 @@ p.k-note, .k-note > .k-note-words { padding-block: 12px; }
   .k-stepper button.k-ib:not(:disabled):hover { background-color: var(--bg-elev-hover); }
   .k-acts button:not(:disabled, [data-state="open"]):hover span { background: var(--bg-elev-2-hover); }
   button.k-check:not(.k-on, :disabled, [aria-disabled="true"]):hover i { background: var(--bg-hover); }
-  /* WHY: a done check fills at once on the first frame, so its hover tone is an inset layer of the paper that fades, not a fade of the fill. https://developer.mozilla.org/en-US/docs/Web/CSS/box-shadow */
-  button.k-check.k-on:not(:disabled, [aria-disabled="true"]):hover i { box-shadow: inset 0 0 0 99px color-mix(in srgb, var(--bg) 18%, transparent); }
+  /* WHY: a done check fills at once on the first frame and keeps its ring, so its hover tone is a layer of the paper under the tick that fades. https://developer.mozilla.org/en-US/docs/Web/CSS/isolation */
+  button.k-check.k-on:not(:disabled, [aria-disabled="true"]):hover i::before { opacity: 1; }
   .k-moon.k-on button.k-check:not(.k-on, :disabled, [aria-disabled="true"]):hover i { background: var(--primary-hover); }
   .k-goal:hover > b, a.k-goal:hover > small, .k-moon .k-open:hover .k-txt b { text-decoration-color: currentColor; }
   button.k-day:not([data-selected="true"]):hover i:not([data-mark="now"]) { background-color: var(--bg-hover); }
