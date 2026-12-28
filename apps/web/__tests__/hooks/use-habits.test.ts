@@ -890,7 +890,7 @@ describe('useLogHabit onSuccess', () => {
       await result.current.mutateAsync({ habitId: 'h-1', intent: 'log' })
     })
 
-    expect(mockedLogHabit).toHaveBeenCalledWith('h-1', undefined, 'account-a')
+    expect(mockedLogHabit).toHaveBeenCalledWith('h-1', undefined, 'account-a', expect.any(String), expect.any(AbortSignal))
   })
 
   it('completes without triggering streak when not first today', async () => {
@@ -1459,7 +1459,7 @@ describe('useBulkLogHabits', () => {
     const { result, unmount } = renderHook(() => useLogHabit(), { wrapper: createWrapper(queryClient) })
     try {
       await act(() => result.current.mutateAsync({ habitId: 'h-1', intent: 'log' }))
-      expect(logHabit).toHaveBeenCalledExactlyOnceWith('h-1', undefined, 'account-a')
+      expect(logHabit).toHaveBeenCalledExactlyOnceWith('h-1', undefined, 'account-a', expect.any(String), expect.any(AbortSignal))
     } finally {
       unmount()
       queryClient.clear()

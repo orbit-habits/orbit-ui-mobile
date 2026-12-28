@@ -1,4 +1,4 @@
-import { API_KEY_EXPIRY_DEFAULT } from '../validation/api-key-form'
+import { API_KEY_EXPIRY_DEFAULT } from '../validation/constants'
 import type { StepUpOperation } from './step-up'
 
 export interface StepUpSessionState {

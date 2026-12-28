@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { utf16Length } from './utf16-length'
-import { MAX_API_KEY_NAME_LENGTH } from './constants'
+import { API_KEY_EXPIRY_DEFAULT, MAX_API_KEY_NAME_LENGTH } from './constants'
 import { getAccountDay, millisecondsUntilNextDay } from '../utils/dates'
 
 const apiKeyNameSchema = z.string().trim().check(utf16Length('min', 1, 'orbitMcp.keyNameRequired')).check(utf16Length('max', MAX_API_KEY_NAME_LENGTH, 'orbitMcp.keyNameMaxLength'))
@@ -24,8 +24,6 @@ export const apiKeyFormSchema = z.object({
 })
 
 const API_KEY_EXPIRY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/
-
-export const API_KEY_EXPIRY_DEFAULT = ''
 
 export type ApiKeyExpiryValidation =
   | { valid: true; expiresAtUtc: string | null }

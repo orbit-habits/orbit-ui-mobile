@@ -35,6 +35,7 @@ export const LAZY_COMPONENT_MODULES = [
   'pro/prompt-moment-page',
   'today/today-returning',
   'ui/trial-paused',
+  'shell/kept-checks-sync',
 ]
 
 /**

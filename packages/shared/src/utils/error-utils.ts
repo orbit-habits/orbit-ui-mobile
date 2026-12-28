@@ -485,6 +485,7 @@ function isRateLimit(status: number | undefined, normalizedMessage: string): boo
 
 function getSpecialErrorKey(code: string | undefined, normalizedMessage: string): string | null {
   if (code === 'PAY_GATE') return getPayGateErrorKey(normalizedMessage)
+  if (code === 'OFFLINE_CHANGE') return 'errors.offlineChange'
   if (code === 'TOO_MANY_ATTEMPTS') return 'toast.errors.tooManyRequests'
   if (code === 'INVALID_VERIFICATION_CODE') return 'auth.errors.invalidCode'
   if (code === 'CODE_EXPIRED') return 'auth.errors.codeExpired'

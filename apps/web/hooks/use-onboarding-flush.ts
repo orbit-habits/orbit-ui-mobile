@@ -14,7 +14,6 @@ import { getAccountGeneration, getSessionEpoch } from '@/lib/session-epoch'
 import { reportsAccountChanged } from '@/app/actions/action-result'
 import { useAppToast } from '@/hooks/use-app-toast'
 import { useProfile } from '@/hooks/use-profile'
-import { subscribeToPushNotifications } from '@/hooks/use-push-notification-preferences'
 import {
   useOnboardingDraftStore,
   useOnboardingDraftHydrated,
@@ -90,6 +89,8 @@ export function useOnboardingFlush(): void {
         if (!stillCurrent()) return
         onboardingApplied = true
         if (pushPermissionGranted) {
+          // WHY: only an onboarding with push allowed needs the push code here, so the layout of every page, Today included, loads it then and not before, https://github.com/orbit-habits/orbit-tickets/issues/3160
+          const { subscribeToPushNotifications } = await import('@/hooks/use-push-notification-preferences')
           const push = await subscribeToPushNotifications()
           if (push.status !== 'registered') throw new Error('Failed to register deferred push subscription')
         }

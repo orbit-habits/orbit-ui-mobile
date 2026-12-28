@@ -980,7 +980,7 @@ autocomplete, with one accessible editable field. Provider suggestions remain op
 
 **Share.** The share sheet shows the poster with no flat mark and exports it with the mark. A period with no log, and a card that did not load, is one moment with Orbit, a title, one line and the three periods. It has no share button. A value of more than 3 characters is drawn at 104.
 
-**A log with no connection.** On the phone the moment `Saved on this device` shows. The message of the offline log does not repeat while it shows.
+**A log with no connection.** On the phone the moment `Saved on this device` shows. The message of the offline log does not repeat while it shows. On the web a check or an undo with no connection waits in the browser for its account, also after the page closes, and goes out once, with one key, when the network returns. The notice area says `No connection. 1 change held on the device.` with no connection, `Sending 1 change.` while it goes out or after 4 seconds with no answer, and `Everything is synced.` once when all went out. A check and its undo made with no connection cancel each other. Any other change that shows its result before the answer is refused at once with `No connection. Reconnect to the internet and try again.` Sign out first sends what waits for at most 5 seconds, then asks `Sign out without sending?`.
 
 ### The landing page
 

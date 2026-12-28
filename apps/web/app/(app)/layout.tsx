@@ -14,6 +14,7 @@ import { DestinationShell } from '@/components/shell/destination-shell'
 import { SkipQuestionHost } from '@/components/habits/skip-question-host'
 import { PushHabitCreate } from '@/components/shell/push-habit-create'
 import { NotificationDeleteNotice } from '@/components/navigation/notification-delete-notice'
+import { KeptChecksNotice, KeptChecksSync } from '@/components/shell/kept-checks-notice'
 import { AppToastHost } from '@/components/ui/app-toast-host'
 import { UpdateAvailableBanner } from '@/components/ui/update-available-banner'
 import { TrialExpiredModal } from '@/components/ui/trial-expired-modal'
@@ -395,6 +396,7 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
     >
     <CommandPaletteBackground className="relative isolate min-h-dvh overflow-x-clip bg-[var(--bg)] text-[var(--fg-1)]">
       <AccountAutomaticEffects profile={profile} />
+      <KeptChecksSync />
       <Suspense fallback={null}>
         <SyncComposerDate onChange={setComposerDate} />
         <OpenAiFromQuery pathname={pathname} onOpen={setAiConversationOpen} />
@@ -411,6 +413,7 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
             notice={toastInConversation ? (
               <>
                 <UpdateAvailableBanner />
+                <KeptChecksNotice />
                 <AppToastHost />
               </>
             ) : undefined}
@@ -423,7 +426,7 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
             <CelebrationPanel />
             <UpdateAvailableBanner inset={false} active={!toastInConversation && pathname !== '/wrapped'} />
             <NotificationDeleteNotice />
-            {!toastInConversation && pathname !== '/wrapped' ? <AppToastHost /> : null}
+            {!toastInConversation && pathname !== '/wrapped' ? <><KeptChecksNotice /><AppToastHost /></> : null}
           </>
         )}
       >

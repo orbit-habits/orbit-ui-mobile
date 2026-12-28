@@ -4037,6 +4037,7 @@
     "loadProfile": "Não foi possível carregar o perfil. Tente de novo.",
     "fetchSubHabits": "Não foi possível carregar os sub-hábitos",
     "offline": "Reconecte-se à internet e tente de novo.",
+    "offlineChange": "Sem conexão. Reconecte-se à internet e tente de novo.",
     "api": {
       "accountChanged": "Sua conta mudou. Recarregue para continuar.",
       "appUpdated": "O Orbit foi atualizado. Recarregue para continuar.",
