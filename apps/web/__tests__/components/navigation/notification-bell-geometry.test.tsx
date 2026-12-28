@@ -101,7 +101,14 @@ describe('root bell dot geometry in Chromium', () => {
       for (const state of ['hover', 'press'] as const) {
         if (state === 'hover') await button.hover()
         if (state === 'press') await page.mouse.down()
-        if (state === 'hover') await expect.poll(() => button.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgba(0, 0, 0, 0)')
+        if (state === 'hover') await expect.poll(() => button.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(await button.evaluate((element) => {
+          const probe = document.createElement('span')
+          probe.style.backgroundColor = 'var(--bg-hover)'
+          element.append(probe)
+          const color = getComputedStyle(probe).backgroundColor
+          probe.remove()
+          return color
+        }))
         if (state === 'press') await expect.poll(() => button.evaluate((element) => getComputedStyle(element).opacity)).toBe('0.6')
         expect(await button.boundingBox()).toMatchObject({ width: geometry.control.width, height: geometry.control.height })
       }

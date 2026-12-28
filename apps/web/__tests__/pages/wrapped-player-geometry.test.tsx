@@ -237,7 +237,7 @@ describe('WrappedPage player reload banner geometry in Chromium', () => {
     expect(viewport.height - lowest, 'the last way stands off the window edge').toBeGreaterThanOrEqual(8)
   })
 
-  it.each(['dark', 'light'] as const)('gives the close target a 44 px hit layer with no gray box, and a press that shows in %s mode', async (mode) => {
+  it.each(['dark', 'light'] as const)('gives the close target a 44 px hit layer, the hover fill of a round control, and a press that shows in %s mode', async (mode) => {
     const { page } = await createPage({ viewport: { width: 320, height: 568 }, reducedMotion: 'reduce' })
     const { container } = render(<NextIntlClientProvider locale="en" messages={en}><WrappedPage /></NextIntlClientProvider>)
     fireEvent.click(screen.getByRole('button', { name: en.wrapped.start }))
@@ -256,11 +256,19 @@ describe('WrappedPage player reload banner geometry in Chromium', () => {
       })
       const rest = await read()
       expect(rest, 'the ::before is an unpainted, unclipped hit layer').toMatchObject({ background: 'rgba(0, 0, 0, 0)', overflow: 'visible', hit: ['""', '0px', 'rgba(0, 0, 0, 0)'] })
+      const hoverFill = await close.evaluate((element) => {
+        const probe = document.createElement('span')
+        probe.style.backgroundColor = 'var(--bg-hover)'
+        element.append(probe)
+        const color = getComputedStyle(probe).backgroundColor
+        probe.remove()
+        return color
+      })
       await close.hover()
-      expect((await read()).background, 'a hover paints no gray box').toBe('rgba(0, 0, 0, 0)')
+      expect((await read()).background, 'a hover fills the circle of the round control').toBe(hoverFill)
       await page.mouse.down()
       const pressed = await read()
-      expect(pressed.background, 'a press paints no gray box').toBe('rgba(0, 0, 0, 0)')
+      expect(pressed.background, 'a press keeps the hover fill and paints no other').toBe(hoverFill)
       expect(pressed.look, 'a press shows its feedback').not.toBe(rest.look)
       await page.mouse.up()
     } finally { await page.close() }

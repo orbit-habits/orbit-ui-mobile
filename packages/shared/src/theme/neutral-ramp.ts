@@ -151,3 +151,12 @@ export function elevatedControlHoverFill(mode: PaperMode): string {
   return `rgb(${channels.join(',')})`
 }
 
+
+const PILL_HOVER_INK = 0.1
+
+/** The ink of each paper at 10% over a pill, so a filled pill, tile or round tool steps at least 1.2:1 under the pointer and its words keep 4.5:1. https://atlassian.design/foundations/color */
+export function elevatedPillHoverFill(mode: PaperMode): string {
+  const { bgElev2, fg1 } = neutralColors[mode]
+  const channel = (color: string, start: number) => Number.parseInt(color.slice(start, start + 2), 16)
+  return `#${[1, 3, 5].map((start) => Math.round(channel(fg1, start) * PILL_HOVER_INK + channel(bgElev2, start) * (1 - PILL_HOVER_INK)).toString(16).padStart(2, '0')).join('').toUpperCase()}`
+}

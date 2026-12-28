@@ -6,6 +6,7 @@ import {
   resolveMotionPreset,
   neutralColors,
   elevatedControlHoverFill,
+  elevatedPillHoverFill,
   selectionAlpha,
   schemes,
   statusConstants,
@@ -56,6 +57,9 @@ function resolvePaperVariables(theme: PaperMode): Record<`--${string}`, string> 
     '--bg-hover-opaque': neutral.bgHoverOpaque,
     '--bg-row-action': neutral.bgRowAction,
     '--bg-elev-hover': elevatedControlHoverFill(theme),
+    '--bg-elev-2-hover': elevatedPillHoverFill(theme),
+    // WHY: every ink of the orange paper is white, so a word there cannot step in tone and underlines under the pointer instead. https://developer.mozilla.org/en-US/docs/Web/CSS/text-decoration-line
+    '--hover-word-line': theme === 'orange' ? 'underline' : 'none',
     '--bg-sheet': neutral.bgElev,
     '--bg-sunk': neutral.bgSunk,
     '--hairline': neutral.hairline,

@@ -148,7 +148,16 @@ describe('neutral press feedback in Chromium', () => {
             const release = await holdControl(page, control, hasTouch)
             await expectFeedback(control, pressed, `${label} press`)
             const during = await control.evaluate(measureControl)
-            expect({ width: during.width, height: during.height, fill: during.fill }, `${label} pressed geometry`).toEqual({ width: rest.width, height: rest.height, fill: rest.fill })
+            // WHY: a mouse that presses a round icon control still matches :hover, so the control shows the hover fill of its circle, and a finger leaves none. https://developer.mozilla.org/en-US/docs/Web/CSS/@media/hover
+            const hoverFill = await control.evaluate((element) => {
+              const probe = document.createElement('span')
+              probe.style.backgroundColor = 'var(--bg-hover)'
+              element.append(probe)
+              const color = getComputedStyle(probe).backgroundColor
+              probe.remove()
+              return color
+            })
+            expect({ width: during.width, height: during.height, fill: during.fill }, `${label} pressed geometry`).toEqual({ width: rest.width, height: rest.height, fill: iconButton && !hasTouch ? hoverFill : rest.fill })
             if (label === 'common.selectAll' || label === 'common.deselectAll') {
               const foreground = await control.evaluate((element) => getComputedStyle(element).color)
               const variables = resolveWebThemeVariables('orange', mode)
