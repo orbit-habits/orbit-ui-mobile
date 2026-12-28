@@ -32,17 +32,16 @@ appId: org.useorbit.app
 - extendedWaitUntil:
     visible: "Done|Concluído|Feito"
     timeout: 60000
-- tapOn: "Close conversation|Fechar conversa"
-# The checks of the account can end in a new level, and its pages stand before the day.
+# The checks of the account can end in a new level. Its pages stand over the conversation or over the day.
 - repeat:
-    times: 6
+    times: 8
     while:
       notVisible: ".*Drink water.*"
     commands:
       - waitForAnimationToEnd:
           timeout: 4000
       - tapOn:
-          text: "Close|Maybe later"
+          text: "Close|Maybe later|Close conversation"
           optional: true
 - assertVisible: ".*Drink water.*"
 - assertNotVisible: "Reorganize|Reorganizar"
