@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { resolveGoalDeadlineChoice, resolveMonthEndDeadline, resolveYearEndDeadline } from '../utils/goal-deadline-options'
+import { chosenGoalDeadlineChoice, resolveGoalDeadlineChoice, resolveMonthEndDeadline, resolveYearEndDeadline } from '../utils/goal-deadline-options'
 
 describe('goal deadline quick options', () => {
   it('resolves the end of the month, with the leap day of February', () => {
@@ -33,5 +33,20 @@ describe('goal deadline quick options', () => {
     expect(resolveGoalDeadlineChoice('none', now, 'UTC')).toBe('')
     expect(resolveGoalDeadlineChoice('monthEnd', now, 'UTC')).toBe('2026-11-30')
     expect(resolveGoalDeadlineChoice('yearEnd', now, 'UTC')).toBe('2026-12-31')
+  })
+
+  it('shows the option that the person picked when two options save the same day of December', () => {
+    const now = new Date('2026-12-14T12:00:00Z')
+    const valueOf = (choice: Parameters<typeof resolveGoalDeadlineChoice>[0]) => resolveGoalDeadlineChoice(choice, now, 'UTC')
+    expect(chosenGoalDeadlineChoice('2026-12-31', 'yearEnd', valueOf)).toBe('yearEnd')
+    expect(chosenGoalDeadlineChoice('2026-12-31', 'monthEnd', valueOf)).toBe('monthEnd')
+    expect(chosenGoalDeadlineChoice('2026-12-31', null, valueOf)).toBe('monthEnd')
+    expect(chosenGoalDeadlineChoice('', 'none', valueOf)).toBe('none')
+  })
+
+  it('ignores a pick that no longer saves the deadline, such as a day typed after it', () => {
+    const valueOf = (choice: Parameters<typeof resolveGoalDeadlineChoice>[0]) => resolveGoalDeadlineChoice(choice, new Date('2026-11-13T12:00:00Z'), 'UTC')
+    expect(chosenGoalDeadlineChoice('2026-12-31', 'monthEnd', valueOf)).toBe('yearEnd')
+    expect(chosenGoalDeadlineChoice('2026-12-20', 'yearEnd', valueOf)).toBeNull()
   })
 })

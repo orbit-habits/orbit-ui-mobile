@@ -1,0 +1,58 @@
+# Ticket 3214: in December the end of the month and the end of the year are one day, and the By when step keeps checked the option that the person chose.
+# The phone runs on the day of this computer, so the flow shows the ticket in December, and in another month it walks the same steps with two different days.
+appId: org.useorbit.app
+---
+- runFlow: parts/sign-in.yaml
+- openLink: orbit://progress/goals
+- extendedWaitUntil:
+    visible: "Create goal"
+    timeout: 60000
+- tapOn: "Create goal"
+- extendedWaitUntil:
+    visible:
+      id: "input-control"
+    timeout: 20000
+- tapOn:
+    id: "input-control"
+- inputText: Read 12 books
+- tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "How much\\?"
+    timeout: 15000
+- tapOn:
+    text: "One more"
+    repeat: 3
+- tapOn: "e.g. books"
+- inputText: books
+# The unit answers the step with the return key, as the keyboard covers the screen.
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "This year"
+    timeout: 15000
+- tapOn: "This year"
+- extendedWaitUntil:
+    visible: "Change By when: .*"
+    timeout: 15000
+- tapOn: "Change By when: .*"
+- extendedWaitUntil:
+    visible: "This year"
+    timeout: 15000
+- runFlow:
+    file: parts/assert-answer-checked.yaml
+    env:
+      ON: yearEnd
+      OFF: monthEnd
+- takeScreenshot: goal-deadline-year-end
+- tapOn: "This month"
+- extendedWaitUntil:
+    visible: "Change By when: .*"
+    timeout: 15000
+- tapOn: "Change By when: .*"
+- extendedWaitUntil:
+    visible: "This month"
+    timeout: 15000
+- runFlow:
+    file: parts/assert-answer-checked.yaml
+    env:
+      ON: monthEnd
+      OFF: yearEnd

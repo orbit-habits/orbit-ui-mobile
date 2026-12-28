@@ -473,7 +473,7 @@ export {
   startGoalFlow,
 } from './goal-flow'
 export type { GoalDraftPort, GoalFlowNavigation, GoalFlowOptions, GoalFlowStep, GoalFlowStepDraft, GoalFlowStepError, GoalStepHint } from './goal-flow'
-export { GOAL_DEADLINE_CHOICES, resolveGoalDeadlineChoice, resolveMonthEndDeadline, resolveYearEndDeadline, type GoalDeadlineChoice } from './goal-deadline-options'
+export { chosenGoalDeadlineChoice, GOAL_DEADLINE_CHOICES, resolveGoalDeadlineChoice, resolveMonthEndDeadline, resolveYearEndDeadline, type GoalDeadlineChoice } from './goal-deadline-options'
 export { buildTagLineItems, joinNamedItems, type TagLineHabit, type TagLineItems } from './tag-flow-line'
 export { leadingQuickOptions, searchByTitle } from './quick-options'
 export {

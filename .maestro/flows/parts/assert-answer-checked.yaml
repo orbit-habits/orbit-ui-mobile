@@ -1,0 +1,24 @@
+# Asserts that the answer with the value ON is the checked one and the answer OFF is not. Each answer has the id "answer-<value>".
+# Android gives the checked state of an answer to Maestro. The iPhone gives it only as the value that it reads aloud ("radio button, checked").
+appId: org.useorbit.app
+---
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          id: answer-${ON}
+          checked: true
+      - assertVisible:
+          id: answer-${OFF}
+          checked: false
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible:
+          id: answer-${ON}
+          text: "radio button, checked"
+      - assertVisible:
+          id: answer-${OFF}
+          text: "radio button, unchecked"
