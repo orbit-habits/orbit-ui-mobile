@@ -40,7 +40,7 @@ function withNow(items: AgendaItem[], nowTime: string | null): AgendaItem[] {
 function NowLine({ time }: Readonly<{ time: string }>) {
   const tokens = usePaperTokens()
   const anchor = useSceneAnchor('nowline')
-  return <View ref={anchor} collapsable={false} style={styles.now}><Text style={[styles.time, { color: tokens.primaryText }]}>{time}</Text><View style={[styles.rule, { backgroundColor: tokens.primaryText }]} /></View>
+  return <View style={styles.now}><Text style={[styles.time, { color: tokens.primaryText }]}>{time}</Text><View ref={anchor} collapsable={false} style={[styles.rule, { backgroundColor: tokens.primaryText }]} /></View>
 }
 
 /** The week as a list of hours. Today has a line at the hour of now. */
