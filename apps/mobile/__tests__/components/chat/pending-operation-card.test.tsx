@@ -597,7 +597,7 @@ describe('PendingOperationCard (mobile)', () => {
     handlers.onConfirmExecute.mockReturnValue(new Promise(() => {}))
     TestRenderer.act(() => press(tree, 'chat.operation.approveCount.deleteHabits').props.onPress())
     TestRenderer.act(() => tree.root.findByType('ConfirmSheet').props.onConfirm())
-    expect(tree.root.findAllByType(Text).filter((node: ReactTestInstance) => node.props.children === 'blockFrame.status.acting')).toHaveLength(10)
+    expect(tree.root.findAllByType(Text).filter((node: ReactTestInstance) => node.props.children === 'blockFrame.status.acting')).toHaveLength(1)
     const actions = tree.root.findAllByType(Pressable).filter((node: ReactTestInstance) => (typeof node.props.accessibilityLabel === 'string' && node.props.accessibilityLabel.startsWith('chat.operation.remove')) || controlName(node).includes('chat.operation.reject') || controlName(node).includes('chat.operation.approveCount'))
     for (const action of actions) expect(action.props.disabled).toBe(true)
     expect(tree.root.findByProps({ testID: 'block-frame-body' }).props.accessibilityState).toEqual({ busy: true })

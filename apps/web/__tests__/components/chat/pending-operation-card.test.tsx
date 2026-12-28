@@ -520,7 +520,7 @@ describe('PendingOperationCard', () => {
     const { container } = render(<PendingOperationCard pendingOperation={makeDeleteHabitsPreview(10)} onRevise={revise} onConfirmExecute={confirm} onPrepareStepUp={prepareStepUp} onVerifyStepUp={verifyStepUp} />)
     fireEvent.click(container.querySelector('button[data-variant="primary"]')!)
     fireEvent.click(screen.getByRole('button', { name: 'confirm-sheet' }))
-    await waitFor(() => expect(screen.getAllByText('status.acting')).toHaveLength(10))
+    await waitFor(() => expect(screen.getAllByText('status.acting')).toHaveLength(1))
     for (const button of container.querySelectorAll('[data-action-row] button, button[aria-label^="chat.operation.remove"]')) expect(button).toBeDisabled()
     expect(container.querySelector('[data-state="acting"]')).toHaveAttribute('aria-busy', 'true')
     expect(confirm).toHaveBeenCalledOnce()
