@@ -376,7 +376,7 @@ b [data-personal-text], b [data-personal-text] > span { text-decoration:inherit;
 .k-hour.k-event b { color:var(--primary-text); }
 .k-hour .k-txt { white-space:normal; }
 .k-nowline { position:relative; display:flex; align-items:center; height:18px; margin:42px 0 8px; }
-.k-nowline::after { content:""; flex:1; height:2px; border-radius:1px; background:var(--primary-soft); }
+.k-nowline i { flex:1; height:2px; border-radius:1px; background:var(--primary-soft); }
 .k-nowline time { color:var(--primary-text); }
 .k-place { font:600 22px/1 var(--font-display); letter-spacing:-.035em; }
 .k-sun { position:relative; width:var(--d); height:var(--d); margin:6px auto 0; }

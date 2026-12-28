@@ -70,7 +70,7 @@ export function CalendarAgendaView({ startDate, dayMap, events, displayTime, tod
       {row.empty ? <p className="k-cap">{t('calendar.agenda.empty')}</p> : null}
     </div>
     const { item } = row
-    if (!item) return <div className="k-nowline" data-scene="nowline"><time>{displayTime(nowTime ?? '00:00')}</time></div>
+    if (!item) return <div className="k-nowline"><time>{displayTime(nowTime ?? '00:00')}</time><i data-scene="nowline" /></div>
     const time = item.time ? displayTime(item.time) : t(item.kind === 'event' ? 'calendar.timeGrid.allDay' : 'calendar.timeGrid.noSetTime')
     if (item.kind === 'habit') return <button type="button" className="k-hour k-press text-start" data-scene="hour" aria-label={t('calendar.entryLabel', { title: item.entry.title, time, status: t(calendarEntryOutcome(item.entry).labelKey) })} onClick={() => setSelectedEntry(item.entry)}><time style={{ width: 96 }}>{time}</time><span className="k-txt"><b><PersonalText unclamped>{item.entry.title}</PersonalText></b></span></button>
     return <button type="button" className="k-hour k-event k-press text-start" data-scene="hour" onClick={() => setSelectedEvent(item.event)}><time style={{ width: 96 }}>{time}</time><span className="k-txt"><b><PersonalText unclamped>{item.event.title}</PersonalText></b><small>{eventNote(t('calendar.googleCalendar'), item.event, showEventSource)}</small></span></button>
