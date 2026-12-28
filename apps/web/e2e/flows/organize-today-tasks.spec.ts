@@ -78,7 +78,7 @@ test.describe('free plan', () => {
 test.describe('pro plan in Portuguese', () => {
   test.use({ person: 'pro', language: 'pt-BR' })
 
-  test('opens the conversation, proposes groups on one approval card, and shows the groups on Hoje after approval', async ({ page }) => {
+  test('fills the group that exists, shows every level on one approval card, and leaves no task out after the approval', async ({ page }) => {
     expect((await page.request.put('/api/calendar/dismiss')).ok()).toBe(true)
     const dueDate = todayDateString()
 
@@ -93,6 +93,14 @@ test.describe('pro plan in Portuguese', () => {
       expect((await page.request.post('/api/habits', { data: { title, dueDate } })).ok()).toBe(true)
     }
 
+    const inside = async (parentId: string | null, title: string, emoji?: string) => {
+      const answer = await page.request.post(parentId ? `/api/habits/${parentId}/sub-habits` : '/api/habits', { data: { title, dueDate, emoji } })
+      expect(answer.ok()).toBe(true)
+      return ((await answer.json()) as { id: string }).id
+    }
+    const cards = await inside(await inside(null, 'Dinheiro', '💰'), 'Cartão')
+    await inside(cards, 'Conferir a fatura')
+
     const beforeProfile = (await (await page.request.get('/api/profile')).json()) as { aiMessagesUsed: number }
     await page.goto('/')
     const organize = page.getByRole('button', { name: 'Organizar tarefas', exact: true })
@@ -102,18 +110,28 @@ test.describe('pro plan in Portuguese', () => {
 
     const conversation = page.locator('[data-shell-conversation="overlay"]')
     await expect(conversation).toBeVisible()
-    await expect(conversation.getByText('Contas e banco')).toBeVisible()
-    await expect(conversation.getByText('Pagar conta de luz')).toBeVisible()
-    await expect(conversation.getByText('Casa')).toBeVisible()
+    const rows = conversation.locator('.cv-change')
+    await expect(rows).toHaveCount(10)
+    expect(await rows.evaluateAll((all) => all.map((row) => {
+      const name = row.querySelector('button[aria-label]')?.getAttribute('aria-label') ?? row.querySelector('div > span:last-child')?.textContent ?? ''
+      return `${'  '.repeat(Number(row.getAttribute('data-depth') ?? 0))}${name}`
+    }))).toEqual([
+      'Dinheiro', '  Pagar conta de luz', '  Transferir aluguel', '  Conferir extrato do banco', '  Cartão', '    Conferir a fatura',
+      'Casa', '  Comprar tinta da sala', '  Medir parede do quarto', '  Chamar encanador',
+    ])
+    await expect(conversation.getByText(ptBR.chat.operation.staysInside)).toHaveCount(1)
+    await expect(conversation.getByText('Entram 3 sub-hábitos')).toBeVisible()
 
-    await conversation.getByRole('button', { name: /^Criar/ }).click()
+    await conversation.getByRole('button', { name: /^(Criar|Aprovar)/ }).click()
     await expect(conversation.getByText(ptBR.blockFrame.status.done).first()).toBeVisible()
 
     await conversation.getByRole('button', { name: ptBR.common.closeConversation, exact: true }).click()
     await expect(conversation).toBeHidden()
 
-    await expect(page.getByText('Contas e banco').first()).toBeVisible()
+    await expect(page.getByText('Dinheiro').first()).toBeVisible()
     await expect(organize).toHaveCount(0)
+    const today = (await (await page.request.get(`/api/habits?dateFrom=${dueDate}&dateTo=${dueDate}`)).json()) as { items: { title: string; children: { title: string }[] }[] }
+    expect(Object.fromEntries(today.items.map((item) => [item.title, item.children.length]))).toEqual({ Dinheiro: 4, Casa: 3 })
 
     const profile = (await (await page.request.get('/api/profile')).json()) as { aiMessagesUsed: number }
     expect(profile.aiMessagesUsed - beforeProfile.aiMessagesUsed).toBe(1)

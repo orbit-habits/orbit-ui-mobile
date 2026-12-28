@@ -4,7 +4,7 @@
  * does not change. This server speaks the part of the OpenAI Responses API that Orbit calls. It calls the tools of
  * `Chat/Loop/tools.json` with the short IDs of the account text, and it writes the blocks that `Chat/Loop/AnswerText.cs` reads.
  *
- * - "Organize today's tasks" and "Organize minhas tarefas de hoje" call bulk_create_habits to group today's loose open tasks.
+ * - "Organize today's tasks" and "Organize minhas tarefas de hoje" call bulk_create_habits: the money tasks go into the group "Money" or "Dinheiro" of the account, and the others into one new group.
  * - "Change <habit> to <weekdays>", alone or with "with the description <text>" or "at <HH:mm> until <date>", and "Rename <habit> to <title>" call update_habit.
  * - "Rename a habit that is gone" calls bulk_update_habits on a habit that the account does not hold, which the server refuses: the failed turn of the failed turn record.
  * - "Ask me a choice" writes one question with options, and "Ask me a form" writes two.
@@ -35,7 +35,7 @@ function habitId(input, title) {
   return [...account.matchAll(new RegExp(`^ *\\[([0-9a-f]{8})\\] (?:\\p{Extended_Pictographic}\\S* )?${name}(?: \\||$)`, "gmu"))].at(-1)?.[1] ?? null
 }
 
-/** The bulk_create_habits arguments that join today's loose open tasks into two groups, for the Organize tasks button. */
+/** The bulk_create_habits arguments that fill the money group of the account and make one new group, for the Organize tasks button. */
 export function organizedTasks(input) {
   const text = asked(input)
   const pt = /^Organize minhas tarefas de hoje\b/i.test(text)
@@ -65,7 +65,7 @@ export function organizedTasks(input) {
   const second = tasks.filter((task) => !money(task.title))
   const groups = first.length > 0 && second.length > 0
     ? [
-        [pt ? "Contas e banco" : "Bills and bank", "💰", first],
+        [pt ? "Dinheiro" : "Money", "💰", first],
         [pt ? "Casa" : "Home", "🏠", second],
       ]
     : [
@@ -75,9 +75,7 @@ export function organizedTasks(input) {
   return {
     habits: groups.map(([title, emoji, list]) => ({
       title,
-      emoji,
-      frequency_unit: "OneTime",
-      due_date: dueDate,
+      ...(habitId(input, title) ? { habit_id: habitId(input, title) } : { emoji, frequency_unit: "OneTime", due_date: dueDate }),
       sub_habits: list.map((task) => ({ habit_id: task.id, title: task.title, emoji })),
     })),
   }

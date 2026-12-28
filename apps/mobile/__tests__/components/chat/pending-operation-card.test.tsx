@@ -3,7 +3,7 @@ import { controlStyle, pressableStyle } from '@/__tests__/support/press-feedback
 import { restoreConversationPage } from '@orbit/shared/chat/conversation-restore'
 import { COMPACT_FAILED_INDEXES, makeExecutedConversationPage, makeRevisedConversationPage, PROPOSED_HABIT_TITLE, REVISED_HABIT_ID, REVISED_HABIT_TITLE, storedOperationId, type StoredExecution } from '@orbit/shared/test-support/conversation-fixtures'
 import { makeOfferedPreview, makeOfferedTaskPreview, makeOfferedChildPreview } from '@orbit/shared/test-support/ai-offer-fixtures'
-import { makeDatedTaskPreview, makeRestartPlanPreview, makeTypedHabitsPreview, makeReminderHabitPreview, makeExistingHabitPreview, makeSuggestionBatchPreview, makePlacementPreview, makeCreateWithReusedChildPreview, reusedChildIconCases, childSchedulePreviewCases, makeChildSchedulePreview, makeEveningRoutinePreview, resolveParentChoicePreview, makeParentChoicePreview, makeBulkCreateExecutionResponse, makeCreateHabitsPreview, makeMixedHabitsPreview, makeDeleteHabitsPreview, makeSameTitlePreview, makeBulkUpdateHabitsPreview, makeBulkUpdateExecutionResponse, makeCreateApiKeyPreview, makeCreateApiKeyExecutionResponse, CREATED_API_KEY_SECRET, TICKET_TASK_DESCRIPTION, TICKET_TASK_TITLE } from '@orbit/shared/test-support/pending-operation-preview-fixtures'
+import { makeDatedTaskPreview, makeRestartPlanPreview, makeTypedHabitsPreview, makeReminderHabitPreview, makeExistingHabitPreview, makeSuggestionBatchPreview, makePlacementPreview, makeCreateWithReusedChildPreview, reusedChildIconCases, childSchedulePreviewCases, makeChildSchedulePreview, makeOrganizedTasksPreview, makeEveningRoutinePreview, resolveParentChoicePreview, makeParentChoicePreview, makeBulkCreateExecutionResponse, makeCreateHabitsPreview, makeMixedHabitsPreview, makeDeleteHabitsPreview, makeSameTitlePreview, makeBulkUpdateHabitsPreview, makeBulkUpdateExecutionResponse, makeCreateApiKeyPreview, makeCreateApiKeyExecutionResponse, CREATED_API_KEY_SECRET, TICKET_TASK_DESCRIPTION, TICKET_TASK_TITLE } from '@orbit/shared/test-support/pending-operation-preview-fixtures'
 import { formatLocaleDate } from '@orbit/shared/utils'
 import { IntlMessageFormat } from 'intl-messageformat'
 import en from '@orbit/shared/i18n/en.json'
@@ -487,6 +487,16 @@ describe('PendingOperationCard (mobile)', () => {
     const row = tree.root.findByProps({ testID: 'block-frame-item-0-child-0-pending-proposed' })
     expect(renderedText(row)).toContain(scenario.child.title)
     expect(row.findAllByType(Text).map((node: ReactTestInstance) => renderedText(node))).toContain((locale === 'en' ? scenario.english.replace(/ · (\d{2}:\d{2})/g, ' · at $1') : scenario.portuguese.replace(/ · (\d{2}:\d{2})/g, ' · às $1')).replace('21:30', '9:30 PM').replace('23:00', '11:00 PM'))
+  })
+
+  it.each(['en', 'pt-BR'])('shows every level of a group and only a quiet line for what stays in %s', (locale) => {
+    visibleLocale.actual = true
+    visibleLocale.language = locale
+    const { tree } = renderCard(makeOrganizedTasksPreview())
+    const rows = tree.root.findAll((node) => typeof node.type === 'string' && /^block-frame-item-.*-(pending(-proposed)?|stays)$/.test(String(node.props.testID ?? '')))
+    const level = (title: string) => Number((StyleSheet.flatten(rows.find((row) => renderedText(row).includes(title))!.props.style) as { paddingStart?: number }).paddingStart ?? 0) / 24
+    expect(['New home', 'Copy the keys', 'Kitchen', 'Pick the sink', 'Sign the contract', 'Fix the shoes', 'Buy the ticket'].map(level)).toEqual([0, 1, 1, 2, 2, 0, 1])
+    expect(renderedText(tree.toJSON())).toContain((locale === 'en' ? en : ptBR).chat.operation.staysInside)
   })
 
   it.each(['en', 'pt-BR'])('shows every evening routine child and revises child removal in %s', async (locale) => {

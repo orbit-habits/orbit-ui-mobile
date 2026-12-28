@@ -64,6 +64,23 @@ export const pendingOperationPlacementSchema = z.object({
 })
 export type PendingOperationPlacement = z.infer<typeof pendingOperationPlacementSchema>
 
+export interface PendingOperationSubItem {
+  entityId?: string | null
+  name: string
+  state: string
+  emoji?: string | null
+  subItems?: PendingOperationSubItem[] | null
+}
+
+/** One item inside an item of a preview, as it stands after the approval: `new`, `moves` or `stays`. */
+export const pendingOperationSubItemSchema: z.ZodType<PendingOperationSubItem> = z.lazy(() => z.object({
+  entityId: z.string().nullish(),
+  name: z.string(),
+  state: z.string(),
+  emoji: z.string().nullish(),
+  subItems: z.array(pendingOperationSubItemSchema).nullish(),
+}))
+
 export const pendingOperationItemSchema = z.object({
   itemId: z.string(),
   entityId: z.string().nullable(),
@@ -76,6 +93,7 @@ export const pendingOperationItemSchema = z.object({
   removesData: z.boolean().nullable().optional(),
   fieldOptions: z.array(pendingOperationFieldOptionsSchema).nullable().optional(),
   placement: pendingOperationPlacementSchema.nullish(),
+  subItems: z.array(pendingOperationSubItemSchema).nullish(),
 })
 export type PendingOperationItem = z.infer<typeof pendingOperationItemSchema>
 

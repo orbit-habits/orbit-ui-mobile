@@ -80,8 +80,8 @@ function MetaLine({ meta, wrap, tokens }: Readonly<{ meta: string; wrap: boolean
   return <Text numberOfLines={wrap ? undefined : 1} style={[styles.meta, { color: tokens.fg3 }, wrap && { lineHeight: 12 * 1.4 }]}>{meta}</Text>
 }
 
-function getRowStyle(wrapLabel: boolean | undefined, indented: boolean | undefined, settled: boolean) {
-  return [styles.row, settled ? styles.settledRow : wrapLabel && { alignItems: 'flex-start' as const }, indented && { paddingStart: SPACING.s24 }]
+function getRowStyle(wrapLabel: boolean | undefined, depth: number | undefined, settled: boolean) {
+  return [styles.row, settled ? styles.settledRow : wrapLabel && { alignItems: 'flex-start' as const }, depth ? { paddingStart: SPACING.s24 * depth } : null]
 }
 
 function RowWords({ item, settled, irreversibleLabel, tokens }: Readonly<{
@@ -112,7 +112,7 @@ function FrameRowContent(props: FrameRowProps) {
   const settled = stackSettled && status != null
   return (
     <View
-      style={getRowStyle(item.wrapLabel, item.indented, settled)}
+      style={getRowStyle(item.wrapLabel, item.depth, settled)}
       testID={`block-frame-item-${item.id}-${status ?? 'pending'}${item.proposed ? '-proposed' : ''}`}
     >
       <RowWords item={item} settled={settled} irreversibleLabel={props.irreversibleLabel} tokens={tokens} />

@@ -1,4 +1,4 @@
-import { agentExecuteOperationResponseSchema, pendingAgentOperationSchema, type AgentExecuteOperationResponse, type PendingAgentOperation } from '../types/ai'
+import { agentExecuteOperationResponseSchema, pendingAgentOperationSchema, type AgentExecuteOperationResponse, type PendingAgentOperation, type PendingOperationSubItem } from '../types/ai'
 import { createMockApiKeyCreateResponse } from '../__tests__/factories'
 import { makePendingAgentOperation } from './chat-fixtures'
 
@@ -572,4 +572,37 @@ export function makeCreateApiKeyExecutionResponse(): AgentExecuteOperationRespon
     },
     pendingOperation: null, policyDenial: null,
   })
+}
+
+/** One card that fills a stored group, fills the stored group inside it, gives icons and makes one new group. `subItems` stands as the API sends it. */
+export function makeOrganizedTasksPreview(): PendingAgentOperation {
+  const id = (last: number) => `00000000-0000-4000-8000-0000000000b${last}`
+  const [home, kitchen, contract, keys, sink, shoes, ticket] = [1, 2, 3, 4, 5, 6, 7].map(id) as [string, string, string, string, string, string, string]
+  const fill = (itemId: string, entityId: string, entityName: string, parent: string | null, child: { title: string; habit_id: string; emoji: string }, subItems: PendingOperationSubItem[]) => {
+    const base = { entityId, entityName, valueType: 'text', isEditable: false }
+    return { itemId, entityId, entityName, entityEmoji: '🏠', stateFingerprint: itemId, subItems, fields: [
+      { ...base, field: 'title', oldValue: entityName, newValue: entityName, proposedValue: entityName },
+      { ...base, field: 'habit_id', oldValue: entityName, newValue: entityName, proposedValue: entityId },
+      { ...base, field: 'sub_habits', oldValue: null, newValue: JSON.stringify([child]), proposedValue: [child], isEditable: true },
+      { ...base, field: 'parent_habit_id', oldValue: parent ?? 'No parent', newValue: parent ?? 'No parent', proposedValue: parent ? home : null },
+    ] }
+  }
+  const icon = (itemId: string, entityId: string, entityName: string, emoji: string) => ({ itemId, entityId, entityName, stateFingerprint: itemId,
+    fields: [{ entityId, entityName, field: 'emoji', oldValue: null, newValue: emoji, proposedValue: emoji, valueType: 'text', isEditable: true }] })
+  const trip = [{ title: 'Buy the ticket', habit_id: ticket, emoji: '🎫' }]
+  const contents = [{ entityId: contract, name: 'Sign the contract', state: 'stays' }]
+  return makePendingAgentOperation({ capabilityId: 'chat.changes', actionKey: 'applyAccountChanges', riskClass: 'Low', confirmationRequirement: 'None', changeTargetCount: 5, previewFingerprint: 'organized', items: [
+    fill('home', home, 'New home', null, { title: 'Copy the keys', habit_id: keys, emoji: '🔑' }, [
+      { entityId: keys, name: 'Copy the keys', state: 'moves', emoji: '🔑' },
+      { entityId: kitchen, name: 'Kitchen', state: 'stays', emoji: '🏠', subItems: contents },
+    ]),
+    fill('kitchen', kitchen, 'Kitchen', 'New home', { title: 'Pick the sink', habit_id: sink, emoji: '🚰' }, [{ entityId: sink, name: 'Pick the sink', state: 'moves', emoji: '🚰' }, ...contents]),
+    icon('contract', contract, 'Sign the contract', '✍️'),
+    icon('shoes', shoes, 'Fix the shoes', '👟'),
+    { itemId: 'trip', entityId: null, entityName: 'Trip', stateFingerprint: 'trip', subItems: [{ entityId: ticket, name: 'Buy the ticket', state: 'moves', emoji: '🎫' }], fields: [
+      { entityId: emptyId, entityName: 'Trip', field: 'title', oldValue: null, newValue: 'Trip', proposedValue: 'Trip', valueType: 'text', isEditable: true },
+      { entityId: emptyId, entityName: 'Trip', field: 'sub_habits', oldValue: null, newValue: JSON.stringify(trip), proposedValue: trip, valueType: 'text', isEditable: true },
+      { entityId: emptyId, entityName: 'Trip', field: 'parent_habit_id', oldValue: null, newValue: 'No parent', proposedValue: null, valueType: 'text', isEditable: true },
+    ] },
+  ] })
 }

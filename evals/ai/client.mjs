@@ -81,7 +81,7 @@ const nothing = () => null
 function card(operation, { language, clock24 }) {
   const t = translator(language)
   const time = (value) => new Date(`2000-01-01T${value}Z`).toLocaleTimeString(language, { timeZone: "UTC", hour: "numeric", minute: "2-digit", hour12: !clock24 })
-  const frame = ({ title, items, confirmNote }) => [`[CARD THAT WAITS FOR APPROVAL: ${title}]`, ...items.map((x) => `${x.groupHeading ? `${x.groupHeading}\n` : ""}${x.indented ? "  " : ""}- ${x.icon ? `${x.icon} ` : ""}${x.label}${x.meta ? `: ${x.meta}` : ""}${x.irreversible ? " (delete)" : ""}`), items.some((x) => x.irreversible) && confirmNote].filter(Boolean).join("\n")
+  const frame = ({ title, items, confirmNote }) => [`[CARD THAT WAITS FOR APPROVAL: ${title}]`, ...items.map((x) => `${x.groupHeading ? `${x.groupHeading}\n` : ""}${"  ".repeat(x.depth ?? 0)}- ${x.icon ? `${x.icon} ` : ""}${x.label}${x.meta ? `: ${x.meta}` : ""}${x.irreversible ? " (delete)" : ""}`), items.some((x) => x.irreversible) && confirmNote].filter(Boolean).join("\n")
   const render = new Proxy({}, { get: (_, name) => name === "blockFrame" ? frame : name === "notice" ? (text) => text : name === "fragment" ? (...parts) => parts.filter(Boolean).join("\n") : nothing })
   return renderPendingOperationCard({ pendingOperation: operation, onVerifyStepUp: nothing, render, labels: buildPendingOperationCardLabels(operation, t, time, language, day(0)), card: { status: null, busy: false, confirmOpen: false, dismissed: false } })
 }

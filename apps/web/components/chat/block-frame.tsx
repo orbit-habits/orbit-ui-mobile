@@ -36,7 +36,7 @@ function FrameRow(props: ResolvedBlockFrameRow) {
   return <>
     {item.groupHeading ? <h4 className="cv-group">{item.groupHeading}</h4> : null}
     <Proposed appearance="plain" proposed={item.proposed === true} scope="row" label={props.proposedLabel ?? ''} keepMounted>
-    <div className="cv-row" data-status={status} data-proposed={item.proposed ? '' : undefined} data-indented={item.indented}>
+    <div className="cv-row" data-status={status} data-proposed={item.proposed ? '' : undefined} data-depth={item.depth}>
       <RowWords item={item} irreversibleLabel={props.irreversibleLabel} />
       <div className="cv-row-end">
         {item.control}

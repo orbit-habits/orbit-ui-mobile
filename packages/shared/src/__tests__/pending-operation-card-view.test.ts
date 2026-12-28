@@ -1,7 +1,7 @@
 import { restoreConversationPage } from '../chat/conversation-restore'
 import { makeExecutedConversationPage, makeRevisedConversationPage, PARTIAL_BULK_LOG_PAYLOAD, storedOperationId, UNCHANGED_BULK_LOG_EXECUTION } from '../test-support/conversation-fixtures'
 import { aiOfferFixture, makeOfferedPreview, makeOfferedTaskPreview } from '../test-support/ai-offer-fixtures'
-import { makePlacementPreview, makeRestartPlanPreview, makeTypedHabitsPreview, makeBulkCreateExecutionResponse, makeReminderHabitPreview, makeExistingHabitPreview, makeSuggestionBatchPreview, makeNestedHabitPreview, makeCreateWithReusedChildPreview, makeReusedHabitParentChoicePreview, makeReuseCreateBatchPreview, reusedChildIconCases, withStoredChildren, childSchedulePreviewCases, makeChildSchedulePreview, makeEveningRoutinePreview, makeParentChoicePreview, resolveParentChoicePreview, makeCreateHabitsPreview, makeDeleteHabitsPreview, makeSameTitlePreview, makeMixedHabitsPreview, makeBulkUpdateHabitsPreview, makeBulkUpdateExecutionResponse, makeCreateApiKeyPreview, makeCreateApiKeyExecutionResponse, CREATED_API_KEY_SECRET } from '../test-support/pending-operation-preview-fixtures'
+import { makeOrganizedTasksPreview, makePlacementPreview, makeRestartPlanPreview, makeTypedHabitsPreview, makeBulkCreateExecutionResponse, makeReminderHabitPreview, makeExistingHabitPreview, makeSuggestionBatchPreview, makeNestedHabitPreview, makeCreateWithReusedChildPreview, makeReusedHabitParentChoicePreview, makeReuseCreateBatchPreview, reusedChildIconCases, withStoredChildren, childSchedulePreviewCases, makeChildSchedulePreview, makeEveningRoutinePreview, makeParentChoicePreview, resolveParentChoicePreview, makeCreateHabitsPreview, makeDeleteHabitsPreview, makeSameTitlePreview, makeMixedHabitsPreview, makeBulkUpdateHabitsPreview, makeBulkUpdateExecutionResponse, makeCreateApiKeyPreview, makeCreateApiKeyExecutionResponse, CREATED_API_KEY_SECRET } from '../test-support/pending-operation-preview-fixtures'
 import { describe, expect, it, vi } from 'vitest'
 import { IntlMessageFormat } from 'intl-messageformat'
 import { makeAgentOperationResult, makePendingAgentOperation, partialScheduleSummaryCases, makePartialScheduleSummaryOperation } from '../test-support/chat-fixtures'
@@ -17,7 +17,7 @@ import {
 } from '../chat/pending-operation-card-view'
 import { buildPendingOperationCardLabels, formatPreviewMeta, type PendingOperationCardLabels } from '../chat/pending-operation-card'
 import { HABIT_CREATE_ACTION_KEYS } from '../chat/pending-operation-item-summary'
-import { pendingOperationSubHabits } from '../chat/pending-operation-sub-habits'
+import { pendingOperationSubRows } from '../chat/pending-operation-sub-habits'
 import { pendingOperationExecutionPatch } from '../chat/pending-operation-message-state'
 import { agentExecuteOperationResponseSchema, agentOperationResultSchema, pendingAgentOperationSchema } from '../types/ai'
 import en from '../i18n/en.json'
@@ -68,7 +68,7 @@ it('projects every supplied child schedule input without losing typed values', (
     scheduled_reminders: [{ when: 'day_before', time: '19:30' }],
     relative_reminders: [{ minutes_before: 30 }], slip_alert_enabled: true }
   const operation = makeChildSchedulePreview(child)
-  const projected = pendingOperationSubHabits(operation.items![0]!.fields)[0]!
+  const projected = pendingOperationSubRows(operation.items![0]!)[0]!
   expect(Object.fromEntries(projected.fields.map((field) => [field.field, field.proposedValue]))).toEqual(child)
 })
 
@@ -131,12 +131,12 @@ describe.each([{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR
     })
 
     it.each(reusedChildIconCases)('shows the child icons from the preview with $name', ({ preview, icons }) => {
-      const rows = render(preview()).record.frame!.items.filter((row) => row.indented)
+      const rows = render(preview()).record.frame!.items.filter((row) => row.depth)
       for (const [label, icon] of Object.entries(icons)) expect(rows.find((row) => row.label === label)).toMatchObject({ icon })
     })
 
     it('shows no create outcome on the unchanged existing child and keeps it on the new child', () => {
-      const rows = render().record.frame!.items.filter((row) => row.indented)
+      const rows = render().record.frame!.items.filter((row) => row.depth)
       expect(rows.map((row) => [row.label, row.meta])).toEqual([
         ['Drink a glass of water', messages.chat.operation.source.createHabit],
         ['Morning walk', ''],
@@ -144,7 +144,7 @@ describe.each([{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR
     })
 
     it('lists the requested changes on an existing child', () => {
-      const rows = render(makeCreateWithReusedChildPreview({ reusedChanges: { due_time: '07:00' } })).record.frame!.items.filter((row) => row.indented)
+      const rows = render(makeCreateWithReusedChildPreview({ reusedChanges: { due_time: '07:00' } })).record.frame!.items.filter((row) => row.depth)
       expect(rows.find((row) => row.label === 'Morning walk')?.meta).toBe(translateMessages(messages, 'chat.preview.atTime', { time: '07:00' }))
     })
 
@@ -210,7 +210,7 @@ describe.each([{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR
     const labels = buildPendingOperationCardLabels(operation, (key, values) => translateMessages(messages, key, values), (value) => value, locale)
     const { record, render } = createRenderers()
     renderPendingOperationCard({ card: createCard(), labels, render, onVerifyStepUp: vi.fn(), pendingOperation: operation })
-    expect(record.frame?.items[1]).toMatchObject({ label: scenario.child.title, indented: true,
+    expect(record.frame?.items[1]).toMatchObject({ label: scenario.child.title, depth: 1,
       meta: locale === 'en' ? scenario.english.replace(/ · (\d{2}:\d{2})/g, ' · at $1') : scenario.portuguese.replace(/ · (\d{2}:\d{2})/g, ' · às $1') })
   })
 
@@ -220,10 +220,10 @@ describe.each([{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR
     const { record, render } = createRenderers()
     renderPendingOperationCard({ card: createCard(), labels: localized, render, onVerifyStepUp: vi.fn(), pendingOperation: operation })
     expect(record.frame?.items).toHaveLength(4)
-    expect(record.frame?.items.slice(1).map((row) => [row.indented, row.meta])).toEqual([
-      [true, `${messages.habits.frequency.everyDay} · ${messages.chat.preview.atTime.replace('{time}', '21:30')}`],
-      [true, `${messages.habits.frequency.everyDay} · ${messages.chat.preview.atTime.replace('{time}', '21:30')}`],
-      [true, `${messages.habits.frequency.everyDay} · ${messages.chat.preview.atTime.replace('{time}', '23:00')}`],
+    expect(record.frame?.items.slice(1).map((row) => [row.depth, row.meta])).toEqual([
+      [1, `${messages.habits.frequency.everyDay} · ${messages.chat.preview.atTime.replace('{time}', '21:30')}`],
+      [1, `${messages.habits.frequency.everyDay} · ${messages.chat.preview.atTime.replace('{time}', '21:30')}`],
+      [1, `${messages.habits.frequency.everyDay} · ${messages.chat.preview.atTime.replace('{time}', '23:00')}`],
     ])
     expect(record.frame?.count).toBe(1)
   })
@@ -1382,9 +1382,9 @@ describe('typed preview rows', () => {
     operation.items![2]!.fields.push(children)
     const { record, render } = createRenderers()
     renderPendingOperationCard({ pendingOperation: operation, card: createCard(), labels, render, onVerifyStepUp: vi.fn() })
-    expect(record.frame?.items.map(item => [item.id, item.groupHeading, item.indented])).toEqual([
+    expect(record.frame?.items.map(item => [item.id, item.groupHeading, item.depth])).toEqual([
       ['0', undefined, undefined], ['3', 'Tasks', undefined], ['2', 'Habits', undefined],
-      ['2-child-0', undefined, true], ['2-child-1', undefined, true], ['2-child-2', undefined, true],
+      ['2-child-0', undefined, 1], ['2-child-1', undefined, 1], ['2-child-2', undefined, 1],
       ['1', 'Undated tasks', undefined],
     ])
   })
@@ -1753,5 +1753,43 @@ describe('the outcome of one change keeps each value apart', () => {
     const { record, render } = createRenderers()
     renderPendingOperationCard({ card: createCard(), labels: buildPendingOperationCardLabels(operation, translateEnglish, value => value), render, pendingOperation: operation, onVerifyStepUp: vi.fn() })
     expect(record.frame!.title).toBe('📚 Read')
+  })
+})
+
+describe.each([{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR }])('a card that puts loose tasks into groups in $locale', ({ locale, messages }) => {
+  function show(patch: Partial<PendingOperationCardActions> = {}, operation = makeOrganizedTasksPreview()) {
+    const localized = buildPendingOperationCardLabels(operation, (key, values) => translateMessages(messages, key, values), (value) => value, locale)
+    const { record, render } = createRenderers()
+    renderPendingOperationCard({ card: { ...createCard(), ...patch }, labels: localized, render, onVerifyStepUp: vi.fn(), pendingOperation: operation })
+    return record.frame!.items
+  }
+
+  it('shows every level of each group, and each change once at the place of its item', () => {
+    expect(show().map((row) => `${'  '.repeat(row.depth ?? 0)}${row.icon ?? '-'} ${String(row.label)}`)).toEqual([
+      '🏠 New home',
+      '  🔑 Copy the keys',
+      '  🏠 Kitchen',
+      '    🚰 Pick the sink',
+      '    ✍️ Sign the contract',
+      '👟 Fix the shoes',
+      '- Trip',
+      '  🎫 Buy the ticket',
+    ])
+  })
+
+  it('says how many come in, what was there already and what gets an icon, and no word about a parent that stays', () => {
+    const { comesIn, staysInside, newIcon } = messages.chat.operation
+    const one = String(new IntlMessageFormat(comesIn, locale).format({ count: 1 }))
+    const rows = show()
+    expect(rows.map((row) => row.meta)).toEqual([one, '', `${staysInside} · ${one}`, '', staysInside, newIcon, expect.any(String), ''])
+    expect(rows.map((row) => row.meta).join(' ')).not.toContain(messages.habits.moveParent.toRoot)
+  })
+
+  it('says once for each group that it is done, after the approval', () => {
+    const operation = { ...makeOrganizedTasksPreview(), changeTargetCount: 1, items: makeOrganizedTasksPreview().items!.slice(1, 2) }
+    const rows = show({ status: 'done' }, operation)
+    expect(rows.map((row) => [String(row.label), row.stays, row.status])).toEqual([
+      ['Kitchen', undefined, 'done'], ['Pick the sink', undefined, undefined], ['Sign the contract', true, undefined],
+    ])
   })
 })

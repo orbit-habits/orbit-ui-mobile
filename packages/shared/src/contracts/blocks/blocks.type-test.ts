@@ -17,7 +17,7 @@ type ExpectedBlockFrameItem = {
   readonly groupHeading?: string
   readonly label: React.ReactNode
   readonly wrapLabel?: boolean
-  readonly indented?: boolean
+  readonly depth?: number
   readonly wrapMeta?: boolean
   readonly meta?: string
   readonly status?: 'done' | 'acting' | 'failed'

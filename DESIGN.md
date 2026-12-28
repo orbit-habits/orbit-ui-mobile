@@ -285,6 +285,7 @@ A proactive message opens with the same blocks. A figure comes only from the dat
 **A value that the machine guessed looks different from a value that the person said**, until the person accepts or changes it.
 
 - **A change to something that exists is a band.** It crosses the full width in orange. The old value is struck out, the new value is large, and the two answers are below. The word of the yes repeats the change.
+- **A change that puts items into groups shows the whole group.** Each level is 24 further right. An item that moves or changes is a row, once, at its new place. An item that was there already is a quiet line below `Already here`, with no control.
 - **A guess inside a sentence is an offer**: the word is `--fg-3` with an underline. One press takes it, and then it is a normal word.
 - A guess in a form or a list is `--fg-3`. It becomes normal text at the moment that the person accepts or edits it.
 

@@ -215,6 +215,7 @@ function additionalChanges(
     if (createOutcome) return createOutcome
     const booleanOutcome = booleanChange(field, translate, scheduleSummarized)
     if (booleanOutcome) return booleanOutcome
+    if (field.field === 'parent_habit_id' && field.proposedValue === null && field.oldValue != null && field.oldValue === field.newValue) return []
     if (field.field === 'description') return [field.newValue || translate('chat.preview.summary.removeDescription')]
     if (field.field === 'emoji') return field.newValue ? [] : [translate('chat.preview.summary.removeIcon')]
     if (field.field === 'frequency_quantity') return []

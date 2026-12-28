@@ -12,10 +12,16 @@ describe('bandOutcomes', () => {
     { name: 'a change with no outcome shows none', changes: of('', ''), seen: ['none', 'none'] },
   ])('$name', ({ changes, seen }) => { expect(bandOutcomes(changes)).toEqual(seen) })
 
-  it('starts again under a new group and never joins a sub-habit', () => {
+  it('starts again under a new group', () => {
     expect(bandOutcomes([
-      { meta: 'Every day', groupHeading: 'Habits' }, { meta: 'Every day', indented: true },
+      { meta: 'Every day', groupHeading: 'Habits' }, { meta: 'Every day' },
       { meta: 'Every day', groupHeading: 'Tasks' }, { meta: 'Every day' },
-    ])).toEqual(['small', 'small', 'lead', 'none'])
+    ])).toEqual(['lead', 'none', 'lead', 'none'])
+  })
+
+  it('keeps each outcome small in a card with sub-habits, so the groups lead', () => {
+    expect(bandOutcomes([
+      { meta: '1 comes in' }, { meta: '', depth: 1 }, { meta: 'New icon' }, { meta: 'New icon' },
+    ])).toEqual(['small', 'none', 'small', 'small'])
   })
 })
