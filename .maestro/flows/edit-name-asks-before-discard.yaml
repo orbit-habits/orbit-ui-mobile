@@ -1,0 +1,55 @@
+# Ticket 3238: after the name changed, Cancel and the back arrow of Edit name ask Keep editing or Discard changes, with the keyboard open or closed.
+# The question stood outside the window of Edit name, so neither phone showed it: iOS presents no second window beside one that is open, and Android drew none either.
+# Each text selector holds the English and the Portuguese text.
+appId: org.useorbit.app
+---
+- runFlow: parts/sign-in.yaml
+- tapOn: "Profile|Perfil"
+- tapOn: "Account|Conta"
+- tapOn: ".*Edit name.*|.*Editar nome.*"
+- extendedWaitUntil:
+    visible: "Save|Salvar"
+    timeout: 20000
+# An unchanged name closes at once.
+- tapOn: "Cancel|Cancelar"
+- extendedWaitUntil:
+    notVisible: "Save|Salvar"
+    timeout: 10000
+- assertNotVisible: "Keep editing|Continuar editando"
+- tapOn: ".*Edit name.*|.*Editar nome.*"
+- extendedWaitUntil:
+    visible: "Save|Salvar"
+    timeout: 20000
+- tapOn:
+    id: "input-control"
+- inputText: x
+# Cancel with the keyboard open asks first, and Keep editing keeps the screen.
+- tapOn: "Cancel|Cancelar"
+- extendedWaitUntil:
+    visible: "Keep editing|Continuar editando"
+    timeout: 10000
+- tapOn: "Keep editing|Continuar editando"
+- extendedWaitUntil:
+    notVisible: "Keep editing|Continuar editando"
+    timeout: 10000
+- assertVisible: "Save|Salvar"
+# The question closed the keyboard, and Keep editing leaves it closed, so Cancel now asks with the keyboard closed.
+# WHY: hideKeyboard on Android presses back, which is a request to close of its own.
+- tapOn: "Cancel|Cancelar"
+- extendedWaitUntil:
+    visible: "Keep editing|Continuar editando"
+    timeout: 10000
+- tapOn: "Keep editing|Continuar editando"
+- extendedWaitUntil:
+    notVisible: "Keep editing|Continuar editando"
+    timeout: 10000
+# The back arrow asks too, and Discard changes closes Edit name.
+- tapOn: "Go back|Voltar"
+- extendedWaitUntil:
+    visible: "Keep editing|Continuar editando"
+    timeout: 10000
+- tapOn: "Discard changes|Descartar alterações"
+- extendedWaitUntil:
+    notVisible: "Save|Salvar"
+    timeout: 10000
+- assertVisible: ".*Edit name.*|.*Editar nome.*"
