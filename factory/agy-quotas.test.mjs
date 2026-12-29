@@ -26,7 +26,8 @@ const config = {
   },
 }
 test("the active pool uses the weekly line for each Codex level", async () => {
-  const active = JSON.parse(readFileSync(new URL("./config.json", import.meta.url), "utf8"))
+  const { config: load } = await import("./shared.mjs")
+  const active = load(root)
   const pool = poolOf(() => active, () => {})
   assert.deepEqual(active.accounts.map(account => account.engine), ["codex"])
   for (const level of [0, 1]) {
@@ -35,6 +36,17 @@ test("the active pool uses the weekly line for each Codex level", async () => {
     assert.ok(modelsOf(active, account)[level].model)
     pool.give(account)
   }
+  const budget = join(root, "codex-budget.json")
+  writeFileSync(budget, JSON.stringify({ conserveUntil: Date.now() + 60_000 }))
+  assert.equal(load(root).models.codex[0].model, active.economyModel)
+  assert.deepEqual(load(root).models.codex[1], active.models.codex[1])
+  const choice = join(root, "ai-provider.json")
+  writeFileSync(choice, JSON.stringify({ provider: "claude" }))
+  assert.deepEqual(load(root).accounts, active.claudeAccounts)
+  assert.deepEqual(load(root).models, active.models)
+  writeFileSync(choice, JSON.stringify({ provider: "codex" }))
+  writeFileSync(budget, JSON.stringify({ conserveUntil: Date.now() - 1 }))
+  assert.deepEqual(load(root), active)
 })
 const agyAccounts = config.accounts.filter((account) => account.engine === "agy")
 const run = (args) => execFileSync("agy", args, { encoding: "utf8", timeout: 30_000, stdio: ["ignore", "pipe", "ignore"] })
