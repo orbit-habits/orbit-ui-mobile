@@ -5,8 +5,6 @@ import { SIZES } from '@/components/kit/sizes'
 import { ActionRowContext } from './action-row-context'
 import { IconButton } from './icon-button'
 
-export { ActionRowContext } from './action-row-context'
-
 const hitPadding = (TOUCH_TARGET_MIN - SMALL_PILL_VISIBLE_MIN) / 2
 
 const LAST = new Set(['secondary', 'ghost'])

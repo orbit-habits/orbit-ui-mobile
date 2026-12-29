@@ -147,6 +147,7 @@ export function Button({
       data-size={size}
       data-loading={loading || undefined}
       data-borderless={borderless || undefined}
+      data-icon-only={iconOnly || undefined}
       className={actionClasses(variant, size, 'button', waiting, iconOnly)}
       style={persistentButtonStyle(buttonStyle(size, variant, { minimumHeight, iconOnly, brand, signInAction, quiet, edge }), retainLeadingIcon)}
     >

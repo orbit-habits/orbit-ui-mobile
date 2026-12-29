@@ -2,11 +2,19 @@ import type { CSSProperties } from 'react'
 import { useTranslations } from 'next-intl'
 import { achievementArt } from '@orbit/shared/utils'
 import type { Achievement } from '@orbit/shared/types/gamification'
+import type { MedalInk } from '@orbit/shared/theme'
 import { AchievementGlyph } from '@/components/gamification/achievement-glyph'
 
+const INK_TONES: Record<MedalInk, CSSProperties> = {
+  blue: { '--a': 'var(--medal-blue-light)', '--b': 'var(--medal-blue-deep)' } as CSSProperties,
+  orange: { '--a': 'var(--medal-orange-light)', '--b': 'var(--medal-orange-deep)' } as CSSProperties,
+  yellow: { '--a': 'var(--medal-yellow-light)', '--b': 'var(--medal-yellow-deep)' } as CSSProperties,
+  green: { '--a': 'var(--medal-green-light)', '--b': 'var(--medal-green-deep)' } as CSSProperties,
+  purple: { '--a': 'var(--medal-purple-light)', '--b': 'var(--medal-purple-deep)' } as CSSProperties,
+}
+
 function inkOf(iconKey: string): CSSProperties {
-  const ink = achievementArt(iconKey).ink
-  return { '--a': `var(--medal-${ink}-light)`, '--b': `var(--medal-${ink}-deep)` } as CSSProperties
+  return INK_TONES[achievementArt(iconKey).ink]
 }
 
 /** An earned achievement: a round mark in two flat tones with its name and what it was for below. */

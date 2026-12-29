@@ -614,6 +614,8 @@ button.k-views { min-height: 44px; align-items: center; gap: 6px; color: var(--f
 .k-code .k-digit { pointer-events: none; }
 .k-ways-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 8px 24px; min-width: 0; width: 100%; }
 .k-ways-row[data-layout="scroll"] { flex-wrap: nowrap; }
+/* The first icon action of a row starts on the text edge, as edge="start" does. Script stays out of the Today budget of ActionRow. */
+.k-ways-row > [data-icon-only]:first-child { margin-inline-start: var(--icon-action-start-hang); }
 .k-note { display: flex; align-items: center; gap: 0 14px; width: fit-content; max-width: 100%; min-height: 46px; padding: 0 6px 0 20px; border-radius: 23px; }
 p.k-note, .k-note > .k-note-words { padding-block: 12px; }
 @media (max-width: 359px) { .k-note { flex-wrap: wrap; } }

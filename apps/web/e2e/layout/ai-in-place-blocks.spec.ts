@@ -8,6 +8,7 @@ import { chatStreamEventSchema } from '@orbit/shared/types/chat'
 import { calendarEventsResponseSchema } from '@orbit/shared/types/calendar'
 import { profileSchema } from '@orbit/shared/types/profile'
 import { formatAPIDate } from '@orbit/shared/utils'
+import { ICON_ACTION_START_HANG } from '@orbit/shared/theme'
 import { emptyHabitsPageFixture } from '../../test-support/hermetic/mock-api/fixtures/collections'
 import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/profile'
 import { LAYOUT_ORIGIN } from '../support/env'
@@ -49,17 +50,21 @@ for (const width of [320, 412, 1352]) {
           expect(hit.width).toBeGreaterThanOrEqual(48)
           expect(hit.height).toBeGreaterThanOrEqual(48)
         }
-        const sideways = await blocks.evaluateAll(elements => elements.map((element) => {
+        const sideways = await blocks.evaluateAll((elements, hang) => elements.map((element) => {
           const box = element.getBoundingClientRect()
+          const edgeIcons = [...element.querySelectorAll<HTMLElement>('.k-ways-row > [data-icon-only]:first-child')]
           const outside = [...element.querySelectorAll<HTMLElement>('*')].filter((child) => {
             const bounds = child.getBoundingClientRect()
             const hasWords = [...child.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim())
-            return bounds.width > 0 && !child.closest('.sr-only') && (hasWords || child.matches('button, a, [role]')) && (bounds.left < box.left - 0.5 || bounds.right > box.right + 0.5)
+            const start = edgeIcons.includes(child) ? box.left + hang : box.left
+            return bounds.width > 0 && !child.closest('.sr-only') && (hasWords || child.matches('button, a, [role]')) && (bounds.left < start - 0.5 || bounds.right > box.right + 0.5)
           }).map((child) => `${child.tagName.toLowerCase()}.${String(child.className).split(' ')[0]} ${Math.round(child.getBoundingClientRect().left - box.left)}..${Math.round(child.getBoundingClientRect().right - box.right)}`)
           const scrollers = [...element.querySelectorAll<HTMLElement>('*')].filter((child) => child.scrollWidth > child.clientWidth + 1 && getComputedStyle(child).overflowX !== 'visible').map((child) => String(child.className).split(' ')[0])
-          return { outside, scrollers }
-        }))
-        expect(sideways, 'no word or target leaves its block, and no scroller inside it moves sideways').toEqual([{ outside: [], scrollers: [] }, { outside: [], scrollers: [] }])
+          const glyphsOffEdge = edgeIcons.map((icon) => Math.round(icon.querySelector('svg')!.getBoundingClientRect().left - box.left)).filter((offset) => offset !== 0)
+          return { outside, scrollers, glyphsOffEdge }
+        }), ICON_ACTION_START_HANG)
+        expect(sideways, 'no word or target leaves its block, except the press area of a first icon action whose glyph starts on the text edge, and no scroller inside it moves sideways')
+          .toEqual([{ outside: [], scrollers: [], glyphsOffEdge: [] }, { outside: [], scrollers: [], glyphsOffEdge: [] }])
       })
     })
   }

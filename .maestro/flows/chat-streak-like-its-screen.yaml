@@ -64,6 +64,12 @@ appId: org.useorbit.app
     commands:
       - hideKeyboard
 # The answer is long, and the conversation follows it to its end, so the medals stand above.
+# Only the achievements answer draws a medal, so this waits for it, and the streak answer above also names First Orbit.
+- scrollUntilVisible:
+    element:
+      id: "achievement-medal"
+    direction: UP
+    timeout: 120000
 # The iPhone reads a medal as one element, "{name}, earned. {description}".
 - scrollUntilVisible:
     element:
