@@ -260,10 +260,6 @@ vi.mock('@/components/ui/pill-button', async (importOriginal) => {
     ? <actual.PillButton {...props} /> : <button type="button" disabled={props.disabled} aria-label={props.label} aria-busy={props.loading} data-variant={props.variant} data-size={props.size} onClick={props.onClick}>{props.children}</button>,
   Button: ({ children, onClick }: { children?: React.ReactNode; onClick?: () => void }) => <button type="button" onClick={onClick}>{children}</button>,
 }) })
-vi.mock('@/components/ui/stat-tile', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/components/ui/stat-tile')>()),
-  StatTile: ({ label, value }: { label: string; value: string }) => <output data-testid={`stat-${label}`}>{value}</output>,
-}))
 vi.mock('@/components/dates/day-cell', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/components/dates/day-cell')>()
   return { DayCell: (props: React.ComponentProps<typeof actual.DayCell>) => {
@@ -273,7 +269,6 @@ vi.mock('@/components/dates/day-cell', async (importOriginal) => {
     return <span aria-label={label} data-testid={`history-day-${day}-${outsideMonth ? 'outside' : 'inside'}`}>{outcome}</span>
   } }
 })
-vi.mock('@/components/dates/day-strip', () => ({ DayStrip: ({ size, days }: { size: number; days: string[] }) => <div data-testid="detail-strip" data-size={size} data-days={days.length} data-values={days.join(",")} /> }))
 vi.mock('@/components/dates/month-grid', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/components/dates/month-grid')>()
   return { MonthGrid: (props: React.ComponentProps<typeof actual.MonthGrid>) => mocks.realHistory ? <actual.MonthGrid {...props} /> : <div aria-label={props.label}>{props.children}</div> }

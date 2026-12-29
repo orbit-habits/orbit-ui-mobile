@@ -1,19 +1,12 @@
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { useTranslation } from 'react-i18next'
-import { achievementArt, type AchievementInk } from '@orbit/shared/utils'
+import { MARK_WHITE, MEDAL_INKS } from '@orbit/shared/theme'
+import { achievementArt } from '@orbit/shared/utils'
 import type { Achievement } from '@orbit/shared/types/gamification'
 import { AchievementGlyph } from '@/components/gamification/achievement-glyph'
 import { usePaperTokens } from '@/components/kit/paper'
 import { useSceneAnchor } from '@/components/kit/scene-slot'
 import { kitType } from '@/lib/theme'
-
-const INKS: Record<AchievementInk, readonly [string, string]> = {
-  blue: ['#4F7FE0', '#3F69C2'],
-  orange: ['#D9642A', '#B84E1B'],
-  yellow: ['#B98306', '#9A6C04'],
-  green: ['#3F8F61', '#32774F'],
-  purple: ['#8164D8', '#6A4FBE'],
-}
 
 const THREE_COLUMNS = 472
 
@@ -23,17 +16,33 @@ export function Medal({ achievement, name, description, index }: Readonly<{ inde
   const tokens = usePaperTokens()
   const anchor = useSceneAnchor('medal', index)
   const { width, fontScale } = useWindowDimensions()
-  const [light, deep] = INKS[achievementArt(achievement.iconKey).ink]
+  const { light, deep } = MEDAL_INKS[achievementArt(achievement.iconKey).ink]
   return (
-    <View accessible accessibilityLabel={`${t('progressScreen.achievements.earnedState', { name })}. ${description}`} style={[styles.medal, { width: width / fontScale < THREE_COLUMNS ? '50%' : '33.33%' }]}>
-      <View ref={anchor} collapsable={false} style={[styles.mark, { backgroundColor: deep }]}><View style={[styles.half, { backgroundColor: light }]} /><AchievementGlyph iconKey={achievement.iconKey} size={24} color="#fff" /></View>
+    <View accessible testID="achievement-medal" accessibilityLabel={`${t('progressScreen.achievements.earnedState', { name })}. ${description}`} style={[styles.medal, { width: width / fontScale < THREE_COLUMNS ? '50%' : '33.33%' }]}>
+      <View ref={anchor} collapsable={false} style={[styles.mark, { backgroundColor: deep }]}><View style={[styles.half, { backgroundColor: light }]} /><AchievementGlyph iconKey={achievement.iconKey} size={24} color={MARK_WHITE} /></View>
       <Text style={[kitType.note, styles.name, { color: tokens.fg2 }]}>{name}</Text>
       <Text style={[kitType.note, styles.why, { color: tokens.fg3 }]}>{description}</Text>
     </View>
   )
 }
 
+/** The mark of a medal at the end of a row. One that is not earned yet is an open ring. */
+export function MedalMark({ iconKey, earned, name }: Readonly<{ iconKey: string; earned: boolean; name: string }>) {
+  const { t } = useTranslation()
+  const tokens = usePaperTokens()
+  const { light, deep } = MEDAL_INKS[achievementArt(iconKey).ink]
+  return (
+    <View accessible accessibilityRole="image" testID={`medal-mark-${earned ? 'earned' : 'unearned'}`}
+      accessibilityLabel={t(earned ? 'progressScreen.achievements.earnedState' : 'progressScreen.achievements.unearnedState', { name })}
+      style={[styles.small, earned ? { backgroundColor: deep } : { borderWidth: 1.5, borderColor: tokens.trackEmpty }]}>
+      {earned ? <View style={[styles.half, { backgroundColor: light }]} /> : null}
+      <AchievementGlyph iconKey={iconKey} size={20} color={earned ? MARK_WHITE : tokens.fg3} />
+    </View>
+  )
+}
+
 const styles = StyleSheet.create({
+  small: { width: 32, height: 32, borderRadius: 16, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   medal: { alignItems: 'center', gap: 12, paddingBottom: 32 },
   mark: { width: 52, height: 52, borderRadius: 26, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   half: { position: 'absolute', left: 0, top: 0, bottom: 0, width: '50%' },

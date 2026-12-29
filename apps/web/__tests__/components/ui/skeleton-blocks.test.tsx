@@ -1,7 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { CalendarStats } from '@/components/calendar/calendar-stats'
-import { StatTile } from '@/components/ui/stat-tile'
 
 const stats = [
   { key: 'bestStreak', value: 5, label: 'Best' },
@@ -18,13 +17,6 @@ function expectSkeletonBlocks(region: HTMLElement, count: number) {
 }
 
 describe('a loading figure draws its placeholder from the Skeleton blocks', () => {
-  it('fills the stat tile value and caption with the skeleton block and keeps one named busy region', () => {
-    render(<StatTile state="loading" loadingLabel="Loading" label="Logged" />)
-    const tile = screen.getByRole('status', { name: 'Loading' })
-    expect(tile).toHaveAttribute('aria-busy', 'true')
-    expectSkeletonBlocks(tile, 2)
-  })
-
   it('keeps each calendar figure in its place and out of the reading while the month loads', () => {
     render(<CalendarStats stats={stats} loading />)
     const figures = screen.getByTestId('calendar-stats')

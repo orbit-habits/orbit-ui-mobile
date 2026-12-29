@@ -20,7 +20,6 @@ export interface FreezeBankWords extends Omit<AccountDayWords, 'notScheduled'> {
 }
 
 export interface FreezeBankProps {
-  inSheet?: boolean
   loadingLabel?: string
   banked: number
   ceiling: number

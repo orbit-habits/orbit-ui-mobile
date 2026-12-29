@@ -1,4 +1,4 @@
-// Gives the signed-out test account COUNT daily habits through the API. API, EMAIL and CODE come from `factory/app.mjs`. With OTHER_DAY set, each habit is due on tomorrow's weekday only, so today has none. With OTHER_DAY 2, it is due on tomorrow's weekday and on the one 2 days after it, as a habit on Tuesday and Thursday seen on a Monday. LANGUAGE sets the language of the account. THEME (dark or light) sets the theme of the account. DUE_TIME gives each habit this hour. TITLE and EMOJI give the first habit its name and its emoji.
+// Gives the signed-out test account COUNT daily habits through the API. API, EMAIL and CODE come from `factory/app.mjs`. With OTHER_DAY set, each habit is due on tomorrow's weekday only, so today has none. With OTHER_DAY 2, it is due on tomorrow's weekday and on the one 2 days after it, as a habit on Tuesday and Thursday seen on a Monday. LANGUAGE sets the language of the account. THEME (dark or light) sets the theme of the account. DUE_TIME gives each habit this hour. TITLE and EMOJI give the first habit its name and its emoji. With LOGGED set, the first habit is logged today, so the account has a streak of one day and its first achievements.
 const headers = { 'Content-Type': 'application/json' }
 const call = (path, body, token) => http.post(`${API}/api/${path}`, {
   headers: token ? { ...headers, Authorization: `Bearer ${token}` } : headers,
@@ -43,5 +43,6 @@ const days = typeof OTHER_DAY === 'undefined' ? {} : { days: Number(OTHER_DAY) =
 const due = typeof DUE_TIME === 'undefined' ? {} : { dueTime: DUE_TIME }
 for (let number = 1; number <= Number(COUNT); number += 1) {
   const own = number === 1 && typeof TITLE !== 'undefined' ? { title: TITLE, ...(typeof EMOJI === 'undefined' ? {} : { emoji: EMOJI }) } : { title: `Habit ${number}` }
-  send('habits', { ...own, frequencyUnit: 'Day', frequencyQuantity: 1, ...days, ...due }, token)
+  const habit = json(send('habits', { ...own, frequencyUnit: 'Day', frequencyQuantity: 1, ...days, ...due }, token).body)
+  if (number === 1 && typeof LOGGED !== 'undefined') send(`habits/${habit.id}/log`, {}, token)
 }

@@ -19,7 +19,6 @@ export function gamificationStreakPresentation(streak: NonNullable<GamificationC
   const dayWords = { notScheduled: t('calendar.dayCell.notScheduled'), active: t('progressScreen.streak.active'), frozen: t('progressScreen.streak.frozen'), missed: t('progressScreen.streak.missed'), today: window ? formatReadWindow(window, locale) : t('progressScreen.streak.today') }
   const daysTowardNext = Math.max(0, 7 - streak.daysUntilNextFreeze)
   const freeze: FreezeBankProps = {
-    inSheet: true,
     banked: streak.streakFreezesAccumulated, ceiling: streak.maxStreakFreezesAccumulated,
     usedThisMonth: streak.freezesUsedThisMonth, daysTowardNext, earnRateDays: 7,
     longestValue: streak.longestStreak, longestLabel: t('progressScreen.streak.longest'),

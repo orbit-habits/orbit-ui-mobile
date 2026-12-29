@@ -9,6 +9,7 @@
  * - "Change <habit> to <weekdays>", alone or with "with the description <text>" or "at <HH:mm> until <date>", and "Rename <habit> to <title>" call update_habit.
  * - "Rename a habit that is gone" calls bulk_update_habits on a habit that the account does not hold, which the server refuses: the failed turn of the failed turn record.
  * - "Ask me a choice" writes one question with options, and "Ask me a form" writes two.
+ * - "Show my streak" and "Mostre minha sequência" call get_gamification_overview for the streak block, with a chart of twelve weeks after the read. "Show my achievements" and "Mostre minhas conquistas" read the achievements and the streak without the profile, the gamification block.
  * - json_object requests answer a "Musculacao" setup read with fixed weekdays at 07:30 and a "Daily facts (JSON):" sheet with the daily summary and the open step that it names.
  * - A message that holds "Plan my week" gets a provider error, the failed turn of chat-failed-turn.spec.ts.
  * - A message that holds "Take your time" gets its answer after 8 seconds, a reply that is still streaming when another device sends.
@@ -167,10 +168,28 @@ export function question(input) {
   return questions ? `Tell me a little more.\n\n\`\`\`orbit\n${JSON.stringify({ block: "question", questions })}\n\`\`\`` : null
 }
 
+const GAMIFICATION_READS = [
+  [/^(?:Show my streak|Mostre minha sequência)$/i, { include_achievements: false }],
+  [/^(?:Show my achievements|Mostre minhas conquistas)$/i, { include_profile: false }],
+]
+
+/** The get_gamification_overview arguments of "Show my streak" or "Show my achievements", or null. */
+export const gamificationRead = (input) => GAMIFICATION_READS.find(([pattern]) => pattern.test(asked(input)))?.[1] ?? null
+
+const CHART = { block: "chart", kind: "bar", title: "Logs a week", unit: "", points: Array.from({ length: 12 }, (_, index) => ({ label: `W${index + 1}`, value: (index * 3) % 7 + 1 })) }
+const orbitBlock = (value) => `\`\`\`orbit\n${JSON.stringify(value)}\n\`\`\``
+
+/** The words after the gamification read: the card that the result names, and a chart after the streak. */
+export function gamificationWords(input) {
+  const card = { block: "card", id: "card1" }
+  if (/^(?:Show my streak|Mostre minha sequência)$/i.test(asked(input))) return `Here is your streak.\n\n${orbitBlock(card)}\n\n${orbitBlock(CHART)}`
+  return `Here are your achievements.\n\n${orbitBlock(card)}`
+}
+
 /** The one tool call of a request, or null. A round that holds the result of the call gets the answer in words. */
 function toolCall({ input = [], tools = [] }) {
   if (input.some((item) => item.type === "function_call_output")) return null
-  const calls = [["bulk_create_habits", organizedTasks(input)], ["update_habit", proposal(input)], ["bulk_update_habits", refusal(input) ?? returnPlan(input)]]
+  const calls = [["bulk_create_habits", organizedTasks(input)], ["update_habit", proposal(input)], ["bulk_update_habits", refusal(input) ?? returnPlan(input)], ["get_gamification_overview", gamificationRead(input)]]
   const [name, set] = calls.find(([, found]) => found) ?? []
   return tools.some((tool) => tool.name === name) ? { name, arguments: JSON.stringify(set) } : null
 }
@@ -183,6 +202,8 @@ function words(request) {
   if (waits && /^Organize today's tasks\b/i.test(asked(input))) return "Your tasks of today become 3 items."
   if (waits && /^Fiquei uns dias fora\b/i.test(asked(input))) return "Suas tarefas atrasadas vão para amanhã."
   if (waits && /^I was away for a few days\b/i.test(asked(input))) return "Your late tasks move to tomorrow."
+  const read = input.some((item) => item.type === "function_call_output")
+  if (read && gamificationRead(input)) return gamificationWords(input)
   return waits ? "The habit changes when you approve it." : question(input) ?? "Tell me what to change."
 }
 

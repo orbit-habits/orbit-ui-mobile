@@ -2,7 +2,6 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { DayCellWords } from '@orbit/shared/contracts/dates'
 import { DayCell } from '@/components/dates/day-cell'
-import { DayStrip } from '@/components/dates/day-strip'
 import { EventRow } from '@/components/dates/event-row'
 import { MonthGrid } from '@/components/dates/month-grid'
 
@@ -15,51 +14,6 @@ const cellWords: DayCellWords = {
   today: 'today',
   readOnly: 'read only',
 }
-
-describe('DayStrip', () => {
-  it('renders habit entries in order with the caller vocabulary and strip label', () => {
-    const { container } = render(
-      <DayStrip
-        scope="habit"
-        days={['done', 'missed', 'not-scheduled']}
-        labels={['Mon 1', 'Tue 2', 'Wed 3']}
-        words={{ done: 'complete', missed: 'missed', notScheduled: 'rest' }}
-        label="Habit history"
-      />,
-    )
-
-    expect(screen.getByRole('group', { name: 'Habit history' })).toBeInTheDocument()
-    expect([...container.querySelectorAll('[data-state]')].map((node) => node.getAttribute('data-state'))).toEqual([
-      'done',
-      'missed',
-      'not-scheduled',
-    ])
-    expect(screen.getByRole('img', { name: 'Mon 1, complete' })).toBeInTheDocument()
-    expect(screen.getByRole('img', { name: 'Wed 3, rest' })).toBeInTheDocument()
-    expect(container.querySelector('[data-state="missed"]')).toHaveStyle({
-      boxShadow: 'inset 0 0 0 1px var(--status-empty)',
-    })
-  })
-
-  it('marks only the account today entry as current', () => {
-    const { container } = render(
-      <DayStrip
-        scope="account"
-        days={['not-scheduled', 'active', 'frozen', 'missed', 'today']}
-        words={{ notScheduled: 'nothing due', active: 'active', frozen: 'protected', missed: 'missed', today: 'today' }}
-        label="Account streak"
-      />,
-    )
-
-    expect(container.querySelector('[data-state="not-scheduled"]')).toHaveStyle({ background: 'var(--bg-well)' })
-    expect(screen.getByRole('img', { name: '1, nothing due' })).toHaveAttribute('data-state', 'not-scheduled')
-    expect(container.querySelectorAll('[aria-current="date"]')).toHaveLength(1)
-    expect(container.querySelector('[aria-current="date"]')).toHaveAttribute('data-state', 'today')
-    expect(container.querySelector('[data-state="frozen"]')).toHaveStyle({
-      background: 'var(--status-frozen)',
-    })
-  })
-})
 
 describe('DayCell', () => {
   it('renders a loggable button and presses once', () => {

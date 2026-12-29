@@ -55,9 +55,9 @@ function StatusView({ status, label, tokens }: Readonly<{
 }>) {
   const Glyph = status === 'done' ? CheckCircle2 : status === 'failed' ? XCircle : RefreshCw
   const statusColors = {
-    iconColor: status === 'failed' ? tokens.statusBad : status === 'done' ? tokens.primaryText : tokens.fg2,
+    iconColor: status === 'failed' ? tokens.statusBad : status === 'done' ? tokens.statusDone : tokens.fg2,
   }
-  const labelColor = status === 'failed' ? tokens.statusBadText : status === 'done' ? tokens.primaryText : tokens.fg2
+  const labelColor = status === 'failed' ? tokens.statusBadText : status === 'done' ? tokens.statusDone : tokens.fg2
 
   return (
     <View style={styles.status}>

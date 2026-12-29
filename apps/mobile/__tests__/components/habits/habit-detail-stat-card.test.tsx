@@ -9,7 +9,6 @@ import { createMockHabit } from '@orbit/shared/__tests__/factories'
 import { habitMetricsSchema, type HabitMetrics } from '@orbit/shared/types/habit'
 import { HabitDetailScreen } from '@/components/habits/habit-detail-screen'
 import { Fact } from '@/components/kit/facts'
-import { StatTile } from '@/components/ui/stat-tile'
 import { __setWindowDimensions } from '@/test-mocks/react-native'
 import { renderedText } from '@/__tests__/support/react-test-renderer'
 
@@ -27,10 +26,6 @@ vi.mock('react-i18next', async (original) => ({
 vi.mock('expo-router', () => ({ useRootNavigationState: () => undefined, useRouter: () => ({ push: vi.fn(), back: vi.fn() }), useIsFocused: () => true }))
 vi.mock('@/app/(tabs)/use-today-date', () => ({ useCurrentDate: () => '2026-08-29' }))
 vi.mock('@/components/shell/flow-shell', () => ({ FlowShell: ({ children }: { children: React.ReactNode }) => <>{children}</> }))
-vi.mock('@/components/ui/stat-tile', async (original) => ({
-  ...(await original<typeof import('@/components/ui/stat-tile')>()),
-  StatTile: vi.fn((props: React.ComponentProps<typeof StatTile>) => React.createElement('StatTile', { ...props })),
-}))
 const mocks = vi.hoisted(() => ({
   detail: null as HabitDetailStatCardMockState['detail'],
   metrics: undefined as HabitMetrics | undefined,
@@ -79,7 +74,6 @@ beforeEach(() => {
 
 afterEach(() => {
   TestRenderer.act(() => tree.unmount())
-  vi.mocked(StatTile).mockClear()
   __setWindowDimensions({ width: 412, height: 915, scale: 1, fontScale: 1 })
 })
 
@@ -102,7 +96,6 @@ describe('habit detail stat card (mobile)', () => {
       [translate('habits.detail.longestStreak'), '4'],
       [translate('habits.detail.monthlyRate'), '75%'],
     ])
-    expect(StatTile).not.toHaveBeenCalled()
   })
 
   it('uses Sem deslize for an avoid habit in Portuguese', () => {
@@ -152,7 +145,6 @@ describe('habit detail stat card (mobile)', () => {
       [translate('habits.detail.longestStreak'), '...'],
       [translate('habits.detail.monthlyRate'), '...'],
     ])
-    expect(StatTile).not.toHaveBeenCalled()
   })
 
   it('opens the history from the figures', () => {

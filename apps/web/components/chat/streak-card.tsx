@@ -2,14 +2,14 @@
 
 import { useLocale, useTranslations } from 'next-intl'
 import type { StreakCard as StreakCardData } from '@orbit/shared/types/chat'
-import { getDateTimeFormat, getNumberFormat, buildProtectedDayLabels, getStreakTierLabelKey, buildStreakWeekDays, getGamificationLevelTitleKey, xpRequiredForLevel } from '@orbit/shared/utils'
-import { DayStrip } from '@/components/dates/day-strip'
-import { AchievementMark } from '@/components/gamification/achievement-mark'
+import { getNumberFormat, buildProtectedDayLabels, getStreakTierLabelKey, buildStreakWeekDays, getGamificationLevelTitleKey, xpRequiredForLevel } from '@orbit/shared/utils'
+import { MedalMark } from '@/components/progress/medal'
+import { DayStrip } from '@/components/progress/streak-strip'
+import { StreakFacts } from '@/components/progress/streak-facts'
 import { useProfile } from '@/hooks/use-profile'
 import { BlockFrame } from './read-block-frame'
 import { ReadBlockError } from './read-block-error'
 import { CompactFigure } from './compact-figure'
-import { FreezeBank } from '@/components/ui/freeze-bank'
 import { useStreakFreeze } from '@/hooks/use-gamification'
 import { formatReadWindow, readBlockWindow } from '@orbit/shared/chat/read-block-core'
 import { liveBlockState } from '@orbit/shared/chat/live-block-state'
@@ -27,7 +27,7 @@ export function StreakCard({ streakCard }: Readonly<{ streakCard: StreakCardData
   const asOf = window ? new Date(`${window.to}T12:00:00Z`) : new Date()
   const days = buildStreakWeekDays(liveStreak, liveStreak.currentStreak, liveStreak.isFrozenToday, asOf, 14, window ? 'UTC' : profile?.timeZone, liveStreak.firstEligibleDate)
   const words = {
-    notScheduled: t('calendar.dayCell.notScheduled'),
+    'not-scheduled': t('calendar.dayCell.notScheduled'),
     active: t('progressScreen.streak.active'), frozen: t('progressScreen.streak.frozen'),
     missed: t('progressScreen.streak.missed'), today: window ? formatReadWindow({ from: window.to, to: window.to }, locale) : t('progressScreen.streak.today'),
   }
@@ -36,7 +36,7 @@ export function StreakCard({ streakCard }: Readonly<{ streakCard: StreakCardData
   const currentLevelXp = xpRequiredForLevel(streakCard.level)
   return <div className="w-full">
     <BlockFrame {...frameState} title={t('chat.streakCard.title')} count={null}
-      body={<div className="flex flex-col gap-2"><CompactFigure value={number.format(liveStreak.currentStreak)} unit={t('chat.readBlock.unit.days', { count: liveStreak.currentStreak })} /><DayStrip scope="account" days={days.map((day) => day.status)} labels={days.map((day) => getDateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(day.date))} words={words} label={t('chat.streakCard.days')} /><FreezeBank inSheet loadingLabel={!freeze.streakInfo ? t('progressScreen.loading') : undefined}
+      body={<div className="flex flex-col gap-2"><CompactFigure value={number.format(liveStreak.currentStreak)} unit={t('chat.readBlock.unit.days', { count: liveStreak.currentStreak })} /><DayStrip days={days} words={words} label={t('chat.streakCard.days')} /><StreakFacts loadingLabel={!freeze.streakInfo ? t('progressScreen.loading') : undefined}
           banked={freeze.streakFreezesAccumulated} ceiling={freeze.maxStreakFreezesAccumulated} usedThisMonth={freeze.freezesUsedThisMonth}
           longestValue={streakCard.longestStreak} longestLabel={t('progressScreen.streak.longest')}
           tierValue={t(getStreakTierLabelKey(streakCard.currentStreak))} tierLabel={t('streakDisplay.detail.tierTileLabel')}
@@ -49,7 +49,7 @@ export function StreakCard({ streakCard }: Readonly<{ streakCard: StreakCardData
             protectedDay: t('progressScreen.streak.protected'), protectedToday: t('progressScreen.streak.protectedToday') }} /></div>}
       items={[
         { id: 'level', label: <div className="flex flex-col gap-2">{t('progressScreen.achievements.level', { level: streakCard.level, title: t(getGamificationLevelTitleKey(streakCard.level)) })}<ProgressBar value={streakCard.totalXp - currentLevelXp} max={streakCard.xpForNextLevel - currentLevelXp} label={t('progressScreen.achievements.xpProgress')} /></div>, control: <span className="tabular-nums text-[var(--fg-2)]">{t('chat.streakCard.xp', { current: number.format(streakCard.totalXp), next: number.format(streakCard.xpForNextLevel) })}</span> },
-        ...discs.map((disc) => ({ id: disc.id, label: t(`gamification.achievements.${disc.id}.name`), control: <AchievementMark achievement={{ iconKey: disc.iconKey, isEarned: disc.earnedAt != null }} name={t(`gamification.achievements.${disc.id}.name`)} /> })),
+        ...discs.map((disc) => ({ id: disc.id, label: t(`gamification.achievements.${disc.id}.name`), control: <MedalMark iconKey={disc.iconKey} earned={disc.earnedAt != null} name={t(`gamification.achievements.${disc.id}.name`)} /> })),
       ]}
       actions={(
         <>

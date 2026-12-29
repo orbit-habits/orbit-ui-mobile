@@ -41,7 +41,6 @@ export {
   IconHourglass as Hourglass,
   IconPhoto as Image,
   IconInfinity as Infinity,
-  IconInfoCircle as Info,
   IconList as List,
   IconListCheck as ListChecks,
   IconListTree as ListTree,

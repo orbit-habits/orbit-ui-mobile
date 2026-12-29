@@ -16,6 +16,7 @@ const noSpinner = require("../../eslint-rules/no-spinner.cjs")
 const iconSizeGrid = require("../../eslint-rules/icon-size-grid.cjs")
 const noPillRadiusOnStatic = require("../../eslint-rules/no-pill-radius-on-static.cjs")
 const noOklch = require("../../eslint-rules/no-oklch-outside-web-tokens.cjs")
+const noRawHexColour = require("../../eslint-rules/no-raw-hex-colour.cjs")
 const noFullbleedButton = require("../../eslint-rules/no-fullbleed-button.cjs")
 const maxButtonWords = require("../../eslint-rules/max-button-words.cjs")
 const maxButtonWordControls = require("../../eslint-rules/_max-button-word-controls.cjs")
@@ -142,6 +143,7 @@ module.exports = defineConfig([
           "icon-size-grid": iconSizeGrid,
           "no-pill-radius-on-static": noPillRadiusOnStatic,
           "no-oklch-outside-web-tokens": noOklch,
+          "no-raw-hex-colour": noRawHexColour,
           "max-button-words": maxButtonWords,
           "no-text-icon-action": noTextIconAction,
           "store-selector-required": storeSelectorRequired,
@@ -180,6 +182,7 @@ module.exports = defineConfig([
       "local/icon-size-grid": "error",
       "local/no-pill-radius-on-static": "error",
       "local/no-oklch-outside-web-tokens": "error",
+      "local/no-raw-hex-colour": "error",
       "local/no-overshoot-easing": "error",
       "local/no-raw-font-feature-tag": "error",
       "local/no-scroll-listener-motion": "error",

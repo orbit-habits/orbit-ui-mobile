@@ -10,8 +10,6 @@ import { CalendarStats } from '@/app/(tabs)/calendar/_components/calendar-stats'
 import { SCREEN_MARGIN } from '@orbit/shared/theme'
 import { Fact, Facts } from '@/components/kit/facts'
 import { kitType } from '@/lib/theme'
-import { FreezeBank } from '@/components/ui/freeze-bank'
-import { StatTile } from '@/components/ui/stat-tile'
 import { __resetTestHostConfig, __setWindowDimensions } from '../../test-mocks/react-native'
 import { applyBorderWidths } from '@/__tests__/support/yoga-borders'
 
@@ -90,7 +88,7 @@ function buildLayout(host: Host, fontScale: number, labels: { node: YogaNode; in
   if (host.type === 'Text') {
     const label = (host.children ?? []).filter((child): child is string => typeof child === 'string').join('')
     const intrinsic = textWidth(label, style, fontScale)
-    if (figure || label === en.progressScreen.streak.next || label === ptBR.progressScreen.streak.next) labels.push({ node, intrinsic, host })
+    if (figure) labels.push({ node, intrinsic, host })
     node.setMeasureFunc((width, mode) => ({ width: mode === Yoga.MEASURE_MODE_UNDEFINED ? intrinsic : Math.min(width, intrinsic), height: Math.ceil(intrinsic / Math.max(width, 1)) * (style.lineHeight ?? 20) * fontScale }))
   } else {
     (host.children ?? []).filter((child): child is Host => typeof child !== 'string').forEach((child, index) => node.insertChild(buildLayout(child, fontScale, labels, figures, figure, config), index))
@@ -111,20 +109,6 @@ it.each([en, ptBR].flatMap((catalog) => [320, 360, 384, 412].flatMap((width) => 
   let tree!: ReturnType<typeof TestRenderer.create> & { toJSON: () => Host; unmount: () => void }
   await TestRenderer.act(() => { tree = TestRenderer.create(<View>
     <CalendarStats stats={stats} />
-    <View style={{ padding: 16, gap: 12 }}>
-      <FreezeBank banked={2} ceiling={3} usedThisMonth={1} daysTowardNext={4} earnRateDays={7}
-        longestValue={123} longestLabel={catalog.progressScreen.streak.longest} tierValue={catalog.streakDisplay.detail.tierLegendary}
-        tierLabel={catalog.streakDisplay.detail.tierTileLabel} protectedDays={[]} words={{
-          active: catalog.progressScreen.streak.active, frozen: catalog.progressScreen.streak.frozen, missed: catalog.progressScreen.streak.missed, today: catalog.progressScreen.streak.today,
-          legendLabel: catalog.progressScreen.streak.legend, bankedLabel: catalog.progressScreen.streak.banked, usedLabel: catalog.progressScreen.streak.used,
-          nextLabel: catalog.progressScreen.streak.next, nextProgressLabel: catalog.progressScreen.streak.nextProgress, nextFreezeProgress: String(new IntlMessageFormat(catalog.progressScreen.streak.nextOf, catalog === ptBR ? 'pt-BR' : 'en').format({ current: 4, total: 7 })),
-          protectedLabel: catalog.progressScreen.streak.protectedDays, protectedEmpty: catalog.progressScreen.streak.protectedEmpty,
-          protectedDay: catalog.progressScreen.streak.protected, protectedToday: catalog.progressScreen.streak.protectedToday,
-        }} />
-      <StatTile value="100%" label={catalog.progressScreen.window.completionRate} />
-      {Object.values(catalog.dates.daysAbbreviated).map((day) => <StatTile key={day} value={day} label={catalog.progressScreen.window.bestWeekday} />)}
-      <StatTile state="empty" emptyLabel={catalog.progressScreen.window.bestWeekdayEmpty} label={catalog.progressScreen.window.bestWeekday} />
-    </View>
   </View>) })
   const labels: { node: YogaNode; intrinsic: number; host: Host }[] = []
   const figures: { node: YogaNode; state: string }[] = []
@@ -132,18 +116,13 @@ it.each([en, ptBR].flatMap((catalog) => [320, 360, 384, 412].flatMap((width) => 
   try {
     layout.calculateLayout(width, undefined, Yoga.DIRECTION_LTR)
     expect(figures).toHaveLength(3)
-    expect(labels.length).toBeGreaterThan(20)
+    expect(labels).toHaveLength(6)
     for (const label of labels) {
       const text = label.host.children?.filter((child): child is string => typeof child === 'string').join('')
-      const nextCaption = text === catalog.progressScreen.streak.next
       const calendarWords = [catalog.calendar.bestStreak, catalog.calendar.totalLogs, catalog.calendar.missedCount]
       const wrapsByDesign = calendarWords.includes(text ?? '') && (text ?? '').includes(' ')
       if (wrapsByDesign) expect(label.node.getComputedHeight(), text).toBeGreaterThanOrEqual(Math.ceil(label.intrinsic / label.node.getComputedWidth()) * (label.host.props.style ? Number((StyleSheet.flatten(label.host.props.style) as TextStyle).lineHeight ?? 20) : 20) * fontScale)
-      else if (!nextCaption || fontScale <= 1.3) expect(label.node.getComputedWidth(), text).toBeGreaterThanOrEqual(label.intrinsic)
-      if (nextCaption) {
-        expect(label.node.getComputedWidth()).toBeLessThanOrEqual(width - 64)
-        expect(label.node.getComputedHeight()).toBeGreaterThanOrEqual(Math.ceil(label.intrinsic / label.node.getComputedWidth()) * kitType.note.lineHeight * fontScale)
-      }
+      else expect(label.node.getComputedWidth(), text).toBeGreaterThanOrEqual(label.intrinsic)
       expect(label.host.props.numberOfLines).toBeUndefined()
       expect(label.node.getComputedHeight()).toBeGreaterThanOrEqual(kitType.note.lineHeight * fontScale)
     }

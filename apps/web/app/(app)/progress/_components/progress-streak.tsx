@@ -4,7 +4,6 @@ import { useRouter } from 'next/navigation'
 import { useLocale, useTranslations } from 'next-intl'
 import {
   buildUpgradeHref,
-  getDateTimeFormat,
   buildProtectedDayLabels,
   buildStreakWeekDays,
   deriveStreakRepairState,
@@ -21,6 +20,7 @@ import { Paper } from '@/components/kit/paper'
 import { TopBar } from '@/components/kit/top-bar'
 import { Caption, Lead } from '@/components/kit/words'
 import { pageParts, useWide } from '@/components/progress/split'
+import { DayStrip, LegendKeys } from '@/components/progress/streak-strip'
 import { ShareCardButton } from '@/components/share/share-card-button'
 import { ListRow } from '@/components/ui/list-row'
 import { PillButton, PillLink } from '@/components/ui/pill-button'
@@ -31,8 +31,6 @@ import { useAccountScopedState } from '@/hooks/use-session-reset'
 import { RetryWay } from '@/components/kit/ways'
 import type { GamificationAccess } from './progress-gamification-content'
 import { StreakMend } from './streak-mend'
-
-const STATUS_CLASS = { active: 'k-on', frozen: 'k-ice', today: '', missed: '', 'not-scheduled': '' } as const
 
 function useStreakScreen({ account, available, gamification }: GamificationAccess) {
   const timeZone = account.profile?.timeZone ?? null
@@ -45,22 +43,13 @@ function useStreakScreen({ account, available, gamification }: GamificationAcces
 
 type StreakScreen = ReturnType<typeof useStreakScreen>
 
-function DayStrip({ streak }: Readonly<{ streak: StreakScreen }>) {
+function StreakDays({ streak }: Readonly<{ streak: StreakScreen }>) {
   'use no memo' // WHY: React Compiler would cache this clock read, so a later render would keep the old time. https://react.dev/reference/react-compiler/directives/use-no-memo
   const t = useTranslations()
-  const locale = useLocale()
   const { freeze, current, timeZone } = streak
   const days = buildStreakWeekDays(freeze.streakInfo, current, freeze.isFrozenToday, new Date(), 14, timeZone ?? undefined, freeze.streakInfo?.firstEligibleDate)
   const words = { active: t('progressScreen.streak.active'), frozen: t('progressScreen.streak.frozen'), missed: t('progressScreen.streak.missed'), today: t('progressScreen.streak.today'), 'not-scheduled': t('calendar.dayCell.notScheduled') }
-  return (
-    <fieldset className="min-w-0 k-strip" aria-label={t('progressScreen.streak.stripWindow', { count: days.length })}>
-      {days.map((day, index) => {
-        const date = getDateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(day.date)
-        const last = index === days.length - 1
-        return <i key={day.dateStr} data-scene="strip" role="img" aria-label={`${date}, ${words[day.status]}`} className={`${STATUS_CLASS[day.status]}${last ? ' k-last' : ''}`.trim() || undefined} />
-      })}
-    </fieldset>
-  )
+  return <DayStrip paper="moment" days={days} words={words} label={t('progressScreen.streak.stripWindow', { count: days.length })} />
 }
 
 function Legend({ streak, bankFull, onClose }: Readonly<{ streak: StreakScreen; bankFull: boolean; onClose: () => void }>) {
@@ -77,11 +66,7 @@ function Legend({ streak, bankFull, onClose }: Readonly<{ streak: StreakScreen; 
           ? <p role="status" className="k-lead">{t(freeze.streakInfo.lastFreezeCoveredOrigin === 'automatic' ? 'progressScreen.streak.automaticCovered' : 'progressScreen.streak.covered', { date: formatStreakDate(covered, locale), count: freeze.streakInfo.freezeBankRemaining })}</p>
           : null}
         {bankFull ? <p className="k-lead">{t('progressScreen.streak.bankFull', { count: freeze.maxStreakFreezesAccumulated })}</p> : null}
-        <fieldset aria-label={t('progressScreen.streak.legend')} className="min-w-0 flex flex-wrap gap-x-6">
-          {([['k-on', 'active'], ['k-ice', 'frozen'], ['', 'missed']] as const).map(([cls, name]) => (
-            <span key={name} className="k-keyed"><span className="k-strip"><i className={cls || undefined} /></span>{t(`progressScreen.streak.${name}`)}</span>
-          ))}
-        </fieldset>
+        <LegendKeys />
       </div>
     </Sheet>
   )
@@ -188,7 +173,7 @@ export function StreakPage({ access }: Readonly<{ access: GamificationAccess }>)
       <div className="k-s8" />
       <BigTitle level={2} max={26}>{t('progressScreen.streak.currentLabel', { count: current }).replace(' ', '|')}</BigTitle>
       <div className="k-s28" />
-      <DayStrip streak={streak} />
+      <StreakDays streak={streak} />
     </>
   )
   const unavailable = state.showGap && !state.canRepair && !state.gapUnavailable

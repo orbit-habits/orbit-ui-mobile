@@ -67,7 +67,7 @@ function SuggestionRow({ draft, view, isOnline }: Readonly<{ draft: HabitSuggest
       {current.isError ? <IconButton edge="start" label={t('common.retry')} disabled={!isOnline} onPress={() => void current.refetch()}><RefreshCw size={20} color={tokens.fg2} /></IconButton> : null}
     </View> : null}
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 24 }}>
-      <IconButton label={t('chat.habitSuggestions.editNamed', { name: draft.title })} disabled={disabled || Boolean(draft.existingHabitId && !current.data)} onPress={() => view.edit(draft.id)}><Pencil size={20} color={tokens.fg2} /></IconButton>
+      <IconButton edge="start" label={t('chat.habitSuggestions.editNamed', { name: draft.title })} disabled={disabled || Boolean(draft.existingHabitId && !current.data)} onPress={() => view.edit(draft.id)}><Pencil size={20} color={tokens.fg2} /></IconButton>
       <QuietWord label={t('chat.habitSuggestions.tweak')} name={t('chat.habitSuggestions.tweakNamed', { name: draft.title })} disabled={disabled} expanded={view.state.tweaking === draft.id} onPress={() => view.controller.tweak(draft.id)} color={tokens.fg2} />
       <QuietWord label={t('chat.habitSuggestions.swap')} name={t('chat.habitSuggestions.swapNamed', { name: draft.title })} disabled={disabled || (view.state.busy === draft.id && view.state.phase === 'refine' && view.state.tweaking !== draft.id)} onPress={() => void view.refine(draft.id, t('chat.habitSuggestions.swapInstruction'))} color={tokens.fg2} />
       {!view.available(draft.id) ? <Text style={{ fontSize: 13, color: tokens.fg3 }}>{t('chat.habitSuggestions.review')}</Text> : null}

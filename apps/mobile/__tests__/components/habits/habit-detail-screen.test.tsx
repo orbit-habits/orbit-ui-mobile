@@ -379,10 +379,6 @@ vi.mock('@/components/ui/pill-button', async (importOriginal) => {
   return { PillButton: (props: React.ComponentProps<typeof actual.PillButton>) => (realPillButtons.enabled || props.children === 'habits.reschedule.suggestDate')
     ? <actual.PillButton {...props} /> : React.createElement('PillButton', { disabled: props.disabled, label: props.label, variant: props.variant, size: props.size, loading: props.loading, onClick: props.onClick, onPress: props.onPress, accessibilityRole: props.accessibilityRole }, props.children) }
 })
-vi.mock('@/components/ui/stat-tile', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/components/ui/stat-tile')>()),
-  StatTile: ({ label, value }: { label: string; value: string }) => React.createElement('StatTile', { testID: `stat-${label}`, value }),
-}))
 vi.mock('@/components/dates/day-cell', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/components/dates/day-cell')>()
   return { DayCell: (props: React.ComponentProps<typeof actual.DayCell>) => {
@@ -392,7 +388,6 @@ vi.mock('@/components/dates/day-cell', async (importOriginal) => {
     return React.createElement('DayCell', { testID: `history-day-${day}-${outsideMonth ? 'outside' : 'inside'}`, outcome, accessibilityLabel: label })
   } }
 })
-vi.mock('@/components/dates/day-strip', () => ({ DayStrip: ({ size, days }: { size: number; days: string[] }) => React.createElement('DayStrip', { testID: 'detail-strip', size, dayCount: days.length, days }) }))
 vi.mock('@/components/dates/month-grid', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/components/dates/month-grid')>()
   return { MonthGrid: (props: React.ComponentProps<typeof actual.MonthGrid>) => mocks.realHistory ? <actual.MonthGrid {...props} /> : React.createElement('MonthGrid', { label: props.label }, props.children) }

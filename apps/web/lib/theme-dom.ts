@@ -1,5 +1,5 @@
 import type { ThemeMode } from '@orbit/shared/types/profile'
-import { APPLE_SIGN_IN_BUTTON, TOUCH_TARGET_MIN, MONTH_GRID_TARGET_MIN, SMALL_PILL_VISIBLE_MIN } from '@orbit/shared/theme'
+import { APPLE_SIGN_IN_BUTTON, TOUCH_TARGET_MIN, MONTH_GRID_TARGET_MIN, SMALL_PILL_VISIBLE_MIN, ICON_ACTION_START_HANG, markVariables } from '@orbit/shared/theme'
 import {
   motionDurations,
   motionEasings,
@@ -102,9 +102,11 @@ export function resolveWebThemeVariables(
 ): Record<`--${string}`, string> {
   return {
     ...resolveWebMotionVariables(),
+    ...markVariables(),
     '--touch-min': `${TOUCH_TARGET_MIN}px`,
     '--month-grid-touch-min': `${MONTH_GRID_TARGET_MIN}px`,
     '--pill-visible-min': `${SMALL_PILL_VISIBLE_MIN}px`,
+    '--icon-action-start-hang': `${ICON_ACTION_START_HANG}px`,
     ...resolvePaperVariables(theme),
   }
 }
