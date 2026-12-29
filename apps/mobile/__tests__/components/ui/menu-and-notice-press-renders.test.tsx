@@ -18,7 +18,7 @@ import { PushNotificationsProvider } from '@/hooks/use-push-notifications'
 vi.mock('expo-crypto', () => ({ randomUUID: () => 'press-render' }))
 vi.mock('expo-device', () => ({ isDevice: true }))
 vi.mock('expo', async (importOriginal) => ({ ...(await importOriginal<typeof import('expo')>()), isRunningInExpoGo: () => false }))
-vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), canGoBack: () => false }), usePathname: () => '/' }))
+vi.mock('expo-router', () => ({ useRootNavigationState: () => undefined, useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), canGoBack: () => false }), usePathname: () => '/' }))
 
 
 const hosts = (tree: ReactTestRenderer, type: string) => tree.root.findAll((node) => String(node.type) === type)

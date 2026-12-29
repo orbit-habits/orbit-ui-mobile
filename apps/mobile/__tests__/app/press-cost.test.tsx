@@ -109,7 +109,7 @@ vi.mock('expo-router', async () => {
   return {
     DarkTheme: { colors: {} }, DefaultTheme: { colors: {} }, ThemeProvider: ({ children }: { children?: React.ReactNode }) => children,
     Tabs: Object.assign(Tabs, { Screen: () => null }), Stack: Object.assign(Stack, { Protected: () => null, Screen: () => null }),
-    useRouter: () => router, usePathname, useIsFocused, useSegments: () => ['(tabs)'],
+    useRootNavigationState: () => undefined, useRouter: () => router, usePathname, useIsFocused, useSegments: () => ['(tabs)'],
     useGlobalSearchParams: () => params, useLocalSearchParams: () => params,
     useFocusEffect: (effect: () => void | (() => void)) => {
       const focused = useIsFocused()

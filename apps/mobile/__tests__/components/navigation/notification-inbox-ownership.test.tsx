@@ -28,7 +28,7 @@ vi.mock('react-i18next', async () => {
 })
 
 vi.mock('expo-router', () => ({
-  useRouter: () => ({ push: vi.fn() }), usePathname: () => '/notifications',
+  useRootNavigationState: () => undefined, useRouter: () => ({ push: vi.fn() }), usePathname: () => '/notifications',
 }))
 vi.mock('@/hooks/use-go-back-or-fallback', () => ({ useGoBackOrFallback: () => vi.fn() }))
 vi.mock('react-native-safe-area-context', async (original) => {
