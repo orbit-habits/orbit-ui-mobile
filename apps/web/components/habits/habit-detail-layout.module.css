@@ -1,0 +1,20 @@
+@media (orientation: landscape) and (height < 520px) and (width < 1024px) {
+  .layout {
+    --habit-scene-size: min(160px, 28vw);
+    display: grid;
+    grid-template-columns: var(--habit-scene-size) minmax(0, 1fr);
+    align-items: center;
+  }
+
+  .body {
+    display: contents;
+  }
+
+  .body > :not(:first-child) {
+    grid-column: 1 / -1;
+  }
+
+  .layout .cleanDays {
+    font-size: calc(var(--habit-scene-size) * 0.38);
+  }
+}
