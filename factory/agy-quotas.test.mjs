@@ -48,6 +48,27 @@ test("the active pool uses the weekly line for each Codex level", async () => {
   writeFileSync(budget, JSON.stringify({ conserveUntil: Date.now() - 1 }))
   assert.deepEqual(load(root), active)
 })
+
+test("the staging pass picks Codex when its saved session used Claude before the provider switch", async () => {
+  const { config: load } = await import("./shared.mjs")
+  const state = join(root, "staging")
+  mkdirSync(state)
+  const choice = join(state, "ai-provider.json")
+  writeFileSync(choice, JSON.stringify({ provider: "claude" }))
+  const [previous] = load(state).accounts
+  assert.equal(previous.engine, "claude")
+  const pool = poolOf(() => load(state), () => {})
+
+  writeFileSync(choice, JSON.stringify({ provider: "codex" }))
+  const current = load(state)
+  const level = 1
+  assert.ok(current.accounts.some((account) => modelsOf(current, account)[level]?.model))
+  const account = await pool.take(previous.name, level)
+  pool.give(account)
+  const command = commandOf({ ...account, ...modelsOf(current, account)[level], cwd: state })
+  assert.equal(command.program, "codex")
+})
+
 const agyAccounts = config.accounts.filter((account) => account.engine === "agy")
 const run = (args) => execFileSync("agy", args, { encoding: "utf8", timeout: 30_000, stdio: ["ignore", "pipe", "ignore"] })
 const hasAgy = (() => {
