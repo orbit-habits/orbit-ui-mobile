@@ -12,7 +12,7 @@ appId: org.useorbit.app
     when:
       platform: Android
     commands:
-      # A cold emulator can take several minutes to show the intro.
+      # A cold emulator can take several minutes to load Metro and render the intro.
       - runScript:
           file: parts/dev-client-link.js
       - retry:
@@ -31,7 +31,7 @@ appId: org.useorbit.app
                   - openLink: ${output.link}
             - extendedWaitUntil:
                 visible: "Skip intro|Pular introdução|Don.t Allow|Não Permitir"
-                timeout: 120000
+                timeout: 360000
 - runFlow: parts/sign-in.yaml
 - runFlow:
     when:
