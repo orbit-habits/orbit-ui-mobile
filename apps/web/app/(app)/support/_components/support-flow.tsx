@@ -66,6 +66,7 @@ export function SupportFlow(props: Readonly<SupportFlowProps>) {
   return (
     <FlowScreen presentation="route" label={t('profile.support.title')} onDismiss={props.onClose}>
       <SentenceScreen
+        name={t('profile.support.title')}
         top={top}
         scene={PROFILE_SCENES.help}
         sentence={(

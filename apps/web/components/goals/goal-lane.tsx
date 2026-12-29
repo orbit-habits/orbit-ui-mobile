@@ -32,7 +32,7 @@ export function GoalLane({ goal, sweep, index, total, canReorder, reorderHint, o
   const position = t('progressScreen.goals.position', { position: index + 1, total })
   const accessibilityLabel = abandoned
     ? t('progressScreen.goals.accessibleLabelWithoutProgress', { title: goal.title, state, position })
-    : t('progressScreen.goals.accessibleLabel', { title: goal.title, state, progress, position })
+    : [goal.title, progress, deadline, state, position].filter(Boolean).join('. ')
   const named = canReorder ? `${accessibilityLabel}. ${reorderHint}` : accessibilityLabel
   const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return
@@ -50,7 +50,7 @@ export function GoalLane({ goal, sweep, index, total, canReorder, reorderHint, o
     >
       <b data-personal-text="">{goal.title}</b>
       {abandoned ? null : <span className="k-lane" data-scene="lane"><i ref={(fill) => sweep(goal, fill)} style={{ '--go': go } as CSSProperties} /><em /></span>}
-      <small>{abandoned ? t(labelKey ?? 'goals.status.abandoned') : progress}<span>{abandoned ? '' : deadline}</span></small>
+      {' '}<small>{abandoned ? t(labelKey ?? 'goals.status.abandoned') : progress}{' '}<span>{abandoned ? '' : deadline}</span></small>
     </DetailLink>
   )
 }

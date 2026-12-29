@@ -42,7 +42,7 @@ export function AchievementsPage({ access }: Readonly<{ access: GamificationAcce
   const { gamification, available } = access
   const back = <TopBar onBack={() => router.replace('/progress')} backLabel={t('progressScreen.back')} />
   if (!available) {
-    return <MomentScreen bar={false} top={back} scene={{ act: 'cup', options: { target: 'sky', party: false } }} title={t('progressSun.awardsTitle')} line={t('progressScreen.achievements.lockedBody')} ways={<PillLink href={buildUpgradeHref('/progress')}>{t('progressScreen.achievements.lockedAction')}</PillLink>} />
+    return <MomentScreen name={t('progressScreen.sections.achievements')} bar={false} top={back} scene={{ act: 'cup', options: { target: 'sky', party: false } }} title={t('progressSun.awardsTitle')} line={t('progressScreen.achievements.lockedBody')} ways={<PillLink href={buildUpgradeHref('/progress')}>{t('progressScreen.achievements.lockedAction')}</PillLink>} />
   }
   const profile = gamification.profile
   if (!profile) return null
@@ -72,7 +72,7 @@ export function AchievementsPage({ access }: Readonly<{ access: GamificationAcce
   )
   return (
     <div data-page-viewport={wide ? '' : undefined} className="contents lg:[&_.k-columns]:min-h-0 lg:[&_.k-columns]:flex-1 lg:[&_.k-columns]:grid-rows-[minmax(0,1fr)]">
-      <PageScreen top={back} talk scene={{ act: 'perch', options: { target: 'lane', x: Math.max(0.06, Math.min(1, gamification.xpProgress / 100)), size: 0.5, looks: [['lane', 0.5, 0.5], ['medal', 0.5, 0.5, 0], ['medal', 0.5, 0.5, 2]] } }} side={wide ? list : undefined}>{main}{wide ? null : list}</PageScreen>
+      <PageScreen name={t('progressScreen.sections.achievements')} top={back} talk scene={{ act: 'perch', options: { target: 'lane', x: Math.max(0.06, Math.min(1, gamification.xpProgress / 100)), size: 0.5, looks: [['lane', 0.5, 0.5], ['medal', 0.5, 0.5, 0], ['medal', 0.5, 0.5, 2]] } }} side={wide ? list : undefined} sideLabel={t('progressScreen.sections.achievements')}>{main}{wide ? null : list}</PageScreen>
     </div>
   )
 }

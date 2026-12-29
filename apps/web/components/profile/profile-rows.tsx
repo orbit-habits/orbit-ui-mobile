@@ -54,7 +54,7 @@ export function ProfileRows() {
   const requestSignOut = useSignOutRequest()
   const signingOut = useSyncExternalStore(subscribeKeptChecks, () => getLoadedKeptChecksUi()?.isSigningOut() ?? false, () => false)
   const [showWidgetInfo, setShowWidgetInfo] = useState(false)
-  const [showInvite, setShowInvite] = useState(false)
+  const [inviteOpener, setInviteOpener] = useState<HTMLElement | null>(null)
   const plan = profile ? getProfileProEntry(profile, (key, values) => t(key, values)) : null
   const more = PROFILE_NAV_ITEMS.flatMap((item) => {
     const redirectsToUpgrade = shouldRedirectProfileNavItem(item, profile)
@@ -71,7 +71,7 @@ export function ProfileRows() {
       />
     )
     if (item.id === 'wrapped') return [row, <ShareCardEntryButton key="share-progress" />]
-    if (item.id === 'calendar-sync') return [row, <ListRow key="invite" textMode="label" compact chevron={false} title={t('referral.drawer.title')} onClick={() => setShowInvite(true)} />]
+    if (item.id === 'calendar-sync') return [row, <ListRow key="invite" textMode="label" compact chevron={false} title={t('referral.drawer.title')} onClick={(event) => setInviteOpener(event.currentTarget)} />]
     return [row]
   })
   const { grid, oneColumn } = useTitlesFitTwoColumns(locale, more.length)
@@ -86,7 +86,7 @@ export function ProfileRows() {
         {/* eslint-disable-next-line local/max-button-words -- Canvas Orbit Perfil signOut controls this label under D42. */}
         <ListRow textMode="label" compact chevron={false} title={t('profile.settingsRows.signOut')} disabled={signingOut} trailing={signingOut ? <WorkingMark /> : undefined} onClick={requestSignOut} />
       </div>
-      {showInvite ? <ReferralDrawer open onOpenChange={setShowInvite} /> : null}
+      {inviteOpener ? <ReferralDrawer open opener={inviteOpener} onOpenChange={() => setInviteOpener(null)} /> : null}
       {showWidgetInfo ? <WidgetInfoOverlay open onOpenChange={setShowWidgetInfo} t={t} /> : null}
     </nav>
   )

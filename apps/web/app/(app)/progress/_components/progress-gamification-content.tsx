@@ -3,6 +3,7 @@
 import { isPayGateError } from '@orbit/shared/utils'
 import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
+import { PageName } from '@/components/kit/big-title'
 import { PageSkeleton } from '@/components/kit/page-skeleton'
 import { MomentScreen } from '@/components/kit/screens'
 import { TopBar } from '@/components/kit/top-bar'
@@ -30,9 +31,10 @@ export function ProgressGamificationRoute({ screen }: Readonly<{ screen: 'streak
   const t = useTranslations()
   const router = useRouter()
   const access = useGamificationAccess()
+  const name = t(`progressScreen.sections.${screen}`)
   if (access.error) {
-    return <MomentScreen announce="alert" top={<TopBar onBack={() => router.replace('/progress')} backLabel={t('progressScreen.back')} />} scene={{ act: 'chain', options: { target: 'sky', state: 'cut' } }} title={t('progressSun.errorTitle')} line={t('progressScreen.error')} ways={<RetryWay label={t('progressScreen.retry')} onRetry={access.retry} />} />
+    return <MomentScreen announce="alert" name={name} top={<TopBar onBack={() => router.replace('/progress')} backLabel={t('progressScreen.back')} />} scene={{ act: 'chain', options: { target: 'sky', state: 'cut' } }} title={t('progressSun.errorTitle')} line={t('progressScreen.error')} ways={<RetryWay label={t('progressScreen.retry')} onRetry={access.retry} />} />
   }
-  if (access.loading) return <PageSkeleton shape={screen === 'streak' ? 'streak' : 'medals'} top={<TopBar onBack={() => router.replace('/progress')} backLabel={t('progressScreen.back')} />} label={t('progressScreen.loading')} />
+  if (access.loading) return <><PageName>{name}</PageName><PageSkeleton shape={screen === 'streak' ? 'streak' : 'medals'} top={<TopBar onBack={() => router.replace('/progress')} backLabel={t('progressScreen.back')} />} label={t('progressScreen.loading')} /></>
   return screen === 'streak' ? <StreakPage access={access} /> : <AchievementsPage access={access} />
 }

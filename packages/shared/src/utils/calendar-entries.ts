@@ -60,6 +60,10 @@ export function resolveCalendarEventsDisplayState({
   return 'ready'
 }
 
+export function calendarHabitName(title: string, time: string, status: string): string {
+  return [title, time, status].filter(Boolean).join(', ')
+}
+
 export function calendarEntryOutcome(entry: CalendarDayEntry): {
   status: 'empty' | 'done' | 'bad'
   labelKey: 'calendar.status.completed' | 'calendar.status.missed' | 'calendar.status.indulged' | 'calendar.status.resisted' | 'calendar.status.upcoming'

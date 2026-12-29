@@ -2888,7 +2888,7 @@
       "more": "Mais do Orbit"
     },
     "settingsRows": {
-      "editName": "{name}: Editar nome, {email}",
+      "editName": "{name}, {email}: Editar nome",
       "timezone": "Fuso horário",
       "timezoneValue": "Fuso horário {timeZone}",
       "wrapped": "Orbit Wrapped",
@@ -3473,6 +3473,7 @@
     }
   },
   "onboarding": {
+    "title": "Comece aqui",
     "flow": {
       "sendFailed": "Seu primeiro hábito ainda não foi salvo. O Orbit vai tentar de novo.",
       "completionFailed": "Não foi possível concluir a configuração. Tente de novo.",

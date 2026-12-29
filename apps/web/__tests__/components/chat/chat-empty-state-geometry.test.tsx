@@ -81,7 +81,7 @@ describe('Empty conversation geometry in Chromium', () => {
   it.each(CASES)('keeps the title, the line and the desk whole, with no box or lost control, at $width by $height in $locale', async ({ width, height, locale }) => {
     const { page, messages } = await open(width, height, locale)
     try {
-      const lines = await page.locator('.cv-ask h1 [data-scene="title-line"]').evaluateAll(spans => spans.map(span => ({
+      const lines = await page.locator('.cv-ask h2 [data-scene="title-line"]').evaluateAll(spans => spans.map(span => ({
         text: span.textContent, rects: span.getClientRects().length, clipped: span.scrollWidth > span.clientWidth + 1, right: span.getBoundingClientRect().right,
       })))
       expect(lines.length).toBeGreaterThan(0)
@@ -95,7 +95,7 @@ describe('Empty conversation geometry in Chromium', () => {
       const geometry = await page.evaluate((disclosure) => {
         const root = document.querySelector<HTMLElement>('.cv')!
         const ask = root.querySelector<HTMLElement>('.cv-ask')!
-        const title = ask.querySelector('h1')!.getBoundingClientRect()
+        const title = ask.querySelector('h2')!.getBoundingClientRect()
         const disclaimer = Array.from(ask.querySelectorAll('p')).find((paragraph) => paragraph.textContent === disclosure)!.getBoundingClientRect()
         const sky = root.querySelector('.cv-sky')!.getBoundingClientRect()
         const top = root.querySelector('.k-top')!.getBoundingClientRect()
@@ -134,7 +134,7 @@ describe('Empty conversation geometry in Chromium', () => {
       const geometry = await page.evaluate(() => {
         const sky = document.querySelector('.cv-sky')!.getBoundingClientRect()
         const top = document.querySelector('.k-top')!.getBoundingClientRect()
-        const title = document.querySelector('.cv-ask h1')!.getBoundingClientRect()
+        const title = document.querySelector('.cv-ask h2')!.getBoundingClientRect()
         const scene = document.querySelector('[data-scene="title"]')
         return { skyTop: sky.top, skyBottom: sky.bottom, skyHeight: sky.height, topBottom: top.bottom, titleTop: title.top, titled: scene !== null }
       })

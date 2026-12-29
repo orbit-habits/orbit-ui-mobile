@@ -55,8 +55,8 @@ export function ShellChatComposer({ kind = 'chat' }: Readonly<{ kind?: 'chat' | 
   const setAiConversationOpen = useUIStore((state) => state.setAiConversationOpen)
   const goalPage = isGoalPagePath(usePathname())
   const props = kind === 'habit' && composerProps.state !== 'atLimit'
-    ? { ...composerProps, suggestions: [], words: { ...composerProps.words, placeholder: t('habits.detail.askAi'), placeholderShort: undefined } } as typeof composerProps
-    : goalPage ? { ...composerProps, suggestions: [], words: { ...composerProps.words, placeholder: t('goals.detail.askAiEyebrow'), placeholderShort: undefined } } as typeof composerProps : composerProps
+    ? { ...composerProps, suggestions: [], words: { ...composerProps.words, placeholder: t('habits.detail.askAi'), inputLabel: t('habits.detail.askAi'), placeholderShort: undefined } } as typeof composerProps
+    : goalPage ? { ...composerProps, suggestions: [], words: { ...composerProps.words, placeholder: t('goals.detail.askAiEyebrow'), inputLabel: t('goals.detail.askAiEyebrow'), placeholderShort: undefined } } as typeof composerProps : composerProps
   return (
     <Composer
       {...props}

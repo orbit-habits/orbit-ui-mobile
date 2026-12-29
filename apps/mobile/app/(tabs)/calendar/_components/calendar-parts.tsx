@@ -1,7 +1,7 @@
 import { memo } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import Svg, { Circle } from 'react-native-svg'
-import { calendarDayMark, type CalendarDayMark } from '@orbit/shared/utils'
+import { calendarDayMark, calendarHabitName, type CalendarDayMark } from '@orbit/shared/utils'
 import { HabitCheck } from '@/components/kit/habit-check'
 import { PressScale } from '@/components/motion/press-scale'
 import { usePressValue } from '@/components/motion/press-value'
@@ -41,7 +41,7 @@ export function HabitLine({ title, emoji, meta, checked, statusLabel, onCheck, b
   const anchor = useSceneAnchor('row')
   return (
     <View ref={anchor} collapsable={false} style={styles.row}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${title}, ${statusLabel}`} disabled={disabled} onPress={onOpen} style={styles.open}>
+      <Pressable accessibilityRole="button" accessibilityLabel={calendarHabitName(title, meta, statusLabel)} disabled={disabled} onPress={onOpen} style={styles.open}>
         <HabitMark emoji={emoji} title={title} />
         <View style={styles.text}>
           <Text numberOfLines={2} style={[kitType.row, { color: checked && !bad ? tokens.fg3 : tokens.fg1, textDecorationLine: checked && !bad ? 'line-through' : 'none' }]}>{title}</Text>

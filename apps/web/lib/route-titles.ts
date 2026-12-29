@@ -22,7 +22,7 @@ export const ROUTE_TITLE_KEYS = {
   '/auth-callback': 'auth.signIn',
   '/auth-callback/notion': 'profile.connections.notion',
   '/login': 'auth.signIn',
-  '/onboarding': 'habits.form.newHabit',
+  '/onboarding': 'onboarding.title',
   '/delete-account': 'deleteAccount.title',
   '/privacy': 'privacy.title',
   '/terms': 'terms.title',

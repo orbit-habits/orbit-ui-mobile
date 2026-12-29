@@ -1,0 +1,5 @@
+const today = new Date()
+const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1, 12)
+output.day = String(tomorrow.getDate())
+output.weekday = new Intl.DateTimeFormat('en', { weekday: 'long' }).format(tomorrow)
+output.sameMonth = tomorrow.getMonth() === today.getMonth()

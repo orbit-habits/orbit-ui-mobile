@@ -1,0 +1,35 @@
+appId: org.useorbit.app
+---
+- runFlow: parts/sign-in.yaml
+- runScript:
+    file: parts/seed-habits.js
+    env:
+      COUNT: 1
+      TITLE: Run
+      DUE_TIME: "18:00:00"
+- runScript: parts/tomorrow-calendar-label.js
+- tapOn:
+    id: "tab-calendario-inactive"
+- extendedWaitUntil:
+    visible:
+      id: "tab-calendario-current"
+    timeout: 60000
+- runFlow:
+    when:
+      true: ${!output.sameMonth}
+    commands:
+      - tapOn: "Next month|Próximo mês"
+      - waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: "${output.weekday}, .* ${output.day}(,.*)?"
+    timeout: 120000
+- tapOn: "${output.weekday}, .* ${output.day}(,.*)?"
+- scrollUntilVisible:
+    element:
+      text: "Run, (18:00|6:00[ ]?[pP][mM]), scheduled"
+    timeout: 30000
+- tapOn: "Run, (18:00|6:00[ ]?[pP][mM]), scheduled"
+- extendedWaitUntil:
+    visible: "Activity: current streak 0, longest streak 0, last 30 days -"
+    timeout: 60000
+- takeScreenshot: habit-accessible-names

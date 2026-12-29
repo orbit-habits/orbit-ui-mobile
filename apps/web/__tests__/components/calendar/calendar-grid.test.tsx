@@ -240,7 +240,9 @@ describe('CalendarGrid', () => {
 
   it('does not reserve a sixth row for a five-week month', () => {
     render(<CalendarGrid currentMonth={new Date(2026, 8, 1)} dayMap={emptyMap} onSelectDay={vi.fn()} />)
-    expect(screen.getByTestId('calendar-grid').children).toHaveLength(7 + 35)
+    expect(screen.getAllByRole('row')).toHaveLength(6)
+    expect(screen.getAllByRole('columnheader')).toHaveLength(7)
+    expect(screen.getAllByRole('gridcell')).toHaveLength(35)
   })
 
   it('marks today with aria-current="date"', () => {
@@ -271,9 +273,9 @@ describe('CalendarGrid', () => {
 
   it('leaves the days outside the month as hidden blanks', () => {
     const { container } = render(<CalendarGrid currentMonth={currentMonth} dayMap={emptyMap} onSelectDay={vi.fn()} />)
-    const blanks = container.querySelectorAll('[data-testid="calendar-grid"] > span[aria-hidden="true"]')
+    const blanks = container.querySelectorAll('[role="gridcell"] > span[aria-hidden="true"]')
     expect(blanks.length).toBeGreaterThan(0)
-    expect(container.querySelectorAll('[data-testid="calendar-grid"] > span[aria-hidden="true"] button')).toHaveLength(0)
+    expect(container.querySelectorAll('[role="gridcell"] > span[aria-hidden="true"] button')).toHaveLength(0)
   })
 
 

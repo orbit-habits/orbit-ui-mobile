@@ -48,6 +48,7 @@ import {
   resolveDetailCleanDays,
   normalizeDrillDetailChild,
   parseAPIDate,
+  habitActivityName,
   shouldShowHabitMetrics,
   getHabitTypeLabelKey,
   type HabitFlowStepKey,
@@ -156,9 +157,10 @@ function Metrics({ onOpen, onRetry, visible, loading, error, metrics, isBadHabit
         { label: t('habits.detail.longestStreak'), value: String(known?.longestStreak ?? 0) },
         { label: t('habits.detail.monthlyRate'), value: known && known.hasRate !== false ? `${Math.round(known.monthlyCompletionRate)}%` : '-' },
       ]
+  const name = loading ? t('habits.detail.history') : habitActivityName(t('habits.detail.history'), values)
   return (
     <View testID="habit-detail-stat-card" accessible={loading} accessibilityRole={loading ? 'progressbar' : undefined} accessibilityLabel={loading ? t('common.loading') : undefined}>
-      {values.length > 0 ? <Pressable accessibilityRole="button" accessibilityLabel={t('habits.detail.history')} onPress={onOpen}><Facts>{values.map((item) => <Fact key={item.label} label={item.label} value={loading ? '...' : item.value} />)}</Facts></Pressable> : null}
+      {values.length > 0 ? <Pressable accessibilityRole="button" accessibilityLabel={name} onPress={onOpen}><Facts>{values.map((item) => <Fact key={item.label} label={item.label} value={loading ? '...' : item.value} />)}</Facts></Pressable> : null}
       {error ? <RetryLine words={t('habits.detail.metricsError')} onRetry={onRetry} tokens={tokens} /> : null}
     </View>
   )

@@ -28,10 +28,10 @@ export function SidebarAccount({ account, accountEmail, collapsed }: Readonly<{ 
         title={collapsed ? label : undefined}
         className={`press-hit-layer flex flex-1 min-h-[var(--touch-min)] min-w-0 items-center ${collapsed ? 'justify-center' : ''} py-2 text-start text-[14px] font-medium text-[var(--fg-2)] transition-[color,scale] duration-[var(--dur-hover-control),var(--dur-press)] ease-[var(--ease-standard),var(--ease-out)] hover:text-[var(--fg-1)] motion-safe:active:scale-[0.96]`}
       >
-        {collapsed ? <span aria-hidden="true" className="text-[16px] text-[var(--fg-2)]">{Array.from(account)[0]?.toLocaleUpperCase()}</span> : null}
+        {collapsed ? <span aria-hidden="true" data-account-initial={Array.from(account)[0]?.toLocaleUpperCase()} className="text-[16px] text-[var(--fg-2)] before:content-[attr(data-account-initial)]" /> : null}
         <span className={collapsed ? 'sr-only' : 'flex min-w-0 flex-1 flex-col'}>
           <PersonalText data-shell-account-name="">{account}</PersonalText>
-          {accountEmail ? <PersonalText data-shell-account-email="" size="xs" weight={400} tone="fg3">{accountEmail}</PersonalText> : null}
+          {accountEmail ? <>{' '}<PersonalText data-shell-account-email="" size="xs" weight={400} tone="fg3">{accountEmail}</PersonalText></> : null}
         </span>
       </Menu.Trigger>
     </div>

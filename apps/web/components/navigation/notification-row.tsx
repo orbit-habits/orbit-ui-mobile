@@ -23,13 +23,14 @@ export function NotificationRow({ item, onOpen, onDelete }: Readonly<{
   const targetKey = getNotificationTargetKey(item.url, item.habitId)
   const unread = !item.isRead
   const age = formatNotificationRelativeTime(item.createdAtUtc, (key, values) => t(`notifications.${key}`, values))
+  const note = noticeNote(item.body, age, targetKey ? t(targetKey) : null)
   return (
     <div role="listitem" data-read={item.isRead} data-scene="row" className={`k-row${unread ? ' k-unread' : ''}`} style={{ minHeight: 64, paddingBlock: 8 }}>
       <button type="button" className="k-open text-start" onClick={() => onOpen(item)}
-        aria-label={`${item.title}. ${t(item.isRead ? 'notifications.read' : 'notifications.unread')}${targetKey ? `. ${t(targetKey)}` : ''}`}>
+        aria-label={`${item.title}. ${note.replace(/\s+/g, ' ').trim()}. ${t(item.isRead ? 'notifications.read' : 'notifications.unread')}`}>
         <span className="k-txt min-w-0">
           <b data-notification-title="" data-personal-text="" style={{ fontWeight: unread ? 600 : 400, color: unread ? 'var(--fg-1)' : 'var(--fg-2)', overflowWrap: 'anywhere' }}>{item.title}</b>
-          <small data-fit="prose" style={{ overflowWrap: 'anywhere', whiteSpace: 'pre-line' }}>{noticeNote(item.body, age, targetKey ? t(targetKey) : null)}</small>
+          {' '}<small data-fit="prose" style={{ overflowWrap: 'anywhere', whiteSpace: 'pre-line' }}>{note}</small>
         </span>
       </button>
       <button type="button" className="k-ib k-more" aria-label={t('notifications.deleteNotification', { title: item.title })}

@@ -58,16 +58,23 @@ function CalendarScreenBody({ state, top, side, children }: Readonly<{ state: Ca
   const { profile, profileError, onRetryProfile, view, t, activeError, activeRefresh, turn, orbitLine, isLoading, rangeLoading, monthSlide, quietMonth } = state
   if (!profile && profileError) return <CalendarLoadError top={top} onRetry={onRetryProfile} error={profileError} />
   if (profile && activeError) return <CalendarLoadError top={top} head={<CalendarTurn {...turn} />} onRetry={() => void activeRefresh()} error={new Error(activeError)} />
-  if (!profile || (view === 'month' ? isLoading && !monthSlide : rangeLoading)) {
-    return (
-      <PageScreen name={t('nav.calendar')} top={top} head={profile ? <CalendarTurn {...turn} /> : <CalendarLoadingTurn />} scene={CALENDAR_LOADING_SCENE} talk side={<CalendarLoadingSide />} scrollKey={view}>
-        <CalendarLoadingBody label={t('calendar.loading')} view={view} />
-      </PageScreen>
-    )
-  }
+  const loading = !profile || (view === 'month' ? isLoading && !monthSlide : rangeLoading)
+  const head = <>
+    {profile ? <CalendarTurn {...turn} /> : <CalendarLoadingTurn />}
+    {loading || quietMonth ? null : orbitLine}
+  </>
   return (
-    <PageScreen name={t('nav.calendar')} top={top} head={<><CalendarTurn {...turn} />{quietMonth ? null : orbitLine}</>} scene={calendarScene(state)} talk side={side} scrollKey={view} fill={quietMonth}>
-      {children}
+    <PageScreen
+      name={t('nav.calendar')}
+      top={top}
+      head={head}
+      scene={loading ? CALENDAR_LOADING_SCENE : calendarScene(state)}
+      talk
+      side={loading ? <CalendarLoadingSide /> : side}
+      scrollKey={view}
+      fill={!loading && quietMonth}
+    >
+      {loading ? <CalendarLoadingBody label={t('calendar.loading')} view={view} /> : children}
     </PageScreen>
   )
 }

@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { REFERRAL_REWARD_COPY_KEYS, selectReferralReward } from '@orbit/shared/utils'
 import { useReferral } from '@/hooks/use-referral'
+import { MomentOverlay } from '@/components/ui/moment-overlay'
+import { OrbitOverlayLayer } from '@/components/ui/orbit-overlay-layer'
 import { MomentScreen } from '@/components/kit/screens'
 import { TopBar } from '@/components/kit/top-bar'
 import { Fact, Facts } from '@/components/kit/facts'
@@ -14,6 +16,7 @@ import { Share2 } from '@/components/ui/icons'
 
 interface ReferralDrawerProps {
   open: boolean
+  opener?: HTMLElement | null
   onOpenChange: (open: boolean) => void
 }
 
@@ -74,14 +77,15 @@ function ReferralWays({ actions }: Readonly<{ actions: ReturnType<typeof useRefe
   )
 }
 
-function ReferralDrawerContent({ onOpenChange }: Readonly<Pick<ReferralDrawerProps, 'onOpenChange'>>) {
+function ReferralDrawerContent({ onOpenChange, opener }: Readonly<Omit<ReferralDrawerProps, 'open'>>) {
   const t = useTranslations()
   const { stats, referralUrl, isLoading, isError, isFetching, refetch } = useReferral()
   const reward = selectReferralReward(stats)
   const actions = useReferralActions(referralUrl, reward)
   const isLoaded = !isLoading && !isError
   return (
-    <div role="dialog" aria-modal="true" aria-label={t('referral.drawer.title')} data-paper="moment" className="fixed inset-0 z-modal flex flex-col pt-[var(--safe-top)] pb-[var(--safe-bottom)] pl-[var(--safe-left)] pr-[var(--safe-right)]" data-referral-drawer="">
+    <OrbitOverlayLayer>
+    <MomentOverlay label={t('referral.drawer.title')} paper="moment" opener={opener} onClose={() => onOpenChange(false)} dataAttributes={{ 'data-referral-drawer': '' }}>
       <MomentScreen
         paper="moment"
         top={<TopBar onBack={() => onOpenChange(false)} backLabel={t('common.close')} />}
@@ -98,11 +102,12 @@ function ReferralDrawerContent({ onOpenChange }: Readonly<Pick<ReferralDrawerPro
         {actions.failedAction ? <ErrorText>{t('referral.drawer.actionFailed')}</ErrorText> : null}
         <span aria-live="polite" className="sr-only">{actions.copied ? t('referral.drawer.linkCopied') : ''}</span>
       </MomentScreen>
-    </div>
+    </MomentOverlay>
+    </OrbitOverlayLayer>
   )
 }
 
 /** Referral details and sharing actions on a full orange moment. */
-export function ReferralDrawer({ open, onOpenChange }: Readonly<ReferralDrawerProps>) {
-  return open ? <ReferralDrawerContent onOpenChange={onOpenChange} /> : null
+export function ReferralDrawer({ open, onOpenChange, opener }: Readonly<ReferralDrawerProps>) {
+  return open ? <ReferralDrawerContent onOpenChange={onOpenChange} opener={opener} /> : null
 }

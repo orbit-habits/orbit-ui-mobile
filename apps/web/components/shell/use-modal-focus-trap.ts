@@ -19,7 +19,7 @@ const FOCUSABLE_SELECTOR = [
 
 function getFocusableElements(container: HTMLElement): HTMLElement[] {
   return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-    (element) => !element.closest('[inert], [hidden], [aria-hidden="true"]'),
+    (element) => element.tabIndex >= 0 && getComputedStyle(element).visibility !== 'hidden' && !element.closest('[inert], [hidden], [aria-hidden="true"]'),
   )
 }
 
@@ -36,6 +36,7 @@ export function useModalFocusTrap(
   dialogRef: RefObject<HTMLElement | null>,
   returnFocusTriggerRef?: RefObject<HTMLElement | null>,
   getInitialFocus?: (container: HTMLElement) => HTMLElement,
+  initialFocusRef?: RefObject<HTMLElement | null>,
 ): void {
   const ownerId = useId()
   const returnTargetRef = useRef<HTMLElement | null>(null)
@@ -57,8 +58,8 @@ export function useModalFocusTrap(
     if (!dialog) return
 
     const focusFirst = () => {
-      const firstFocusable = getInitialFocus?.(dialog) ?? getFocusableElements(dialog)[0]
-      ;(firstFocusable ?? dialog).focus()
+      const firstFocusable = initialFocusRef?.current ?? getInitialFocus?.(dialog) ?? getFocusableElements(dialog)[0]
+      ;(firstFocusable ?? dialog).focus({ preventScroll: true })
     }
 
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -73,7 +74,7 @@ export function useModalFocusTrap(
 
       const first = focusable[0]
       const last = focusable.at(-1)
-      if (event.shiftKey && first?.matches(':focus')) {
+      if (event.shiftKey && (first?.matches(':focus') || document.activeElement === dialog)) {
         event.preventDefault()
         last?.focus()
       } else if (!event.shiftKey && last?.matches(':focus')) {
@@ -95,7 +96,7 @@ export function useModalFocusTrap(
       document.removeEventListener('keydown', handleKeyDown)
       document.removeEventListener('focusin', handleFocusIn)
     }
-  }, [dialogRef, getInitialFocus, open, ownerId, ownsFocus])
+  }, [dialogRef, getInitialFocus, initialFocusRef, open, ownerId, ownsFocus])
 
   useEffect(() => {
     if (!open) return

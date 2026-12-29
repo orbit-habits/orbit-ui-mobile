@@ -9,7 +9,7 @@ import { Lead } from '@/components/kit/words'
 export function ChatEmptyState({ title, line, ways }: Readonly<{ title: string; line?: string; ways?: ReactNode }>) {
   const t = useTranslations()
   return <div className="cv-ask" aria-live="off">
-    <BigTitle>{title}</BigTitle>
+    <BigTitle level={2}>{title}</BigTitle>
     {line ? <Lead>{line}</Lead> : null}
     {ways ? <div className="cv-ways">{ways}</div> : null}
     <p data-testid="ai-ai-disclosure" className="cv-disclosure">{t('aiDisclosure.notMedicalAdvice')}</p>

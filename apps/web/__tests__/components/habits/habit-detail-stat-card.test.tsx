@@ -77,6 +77,10 @@ beforeEach(() => {
 
 afterEach(() => { cleanup() })
 
+function activityName() {
+  return `${translate('habits.detail.history')}: ${translate('habits.detail.currentStreak').toLowerCase()} 2, ${translate('habits.detail.longestStreak').toLowerCase()} 4, ${translate('habits.detail.monthlyRate').toLowerCase()} 75%`
+}
+
 function renderDetail() {
   const view = render(<HabitDetailScreen habitId="habit-1" />)
   return { ...view, rerenderDetail: () => view.rerender(<HabitDetailScreen habitId="habit-1" />) }
@@ -88,6 +92,7 @@ describe('habit detail stat card', () => {
     const { container } = renderDetail()
     const cards = container.querySelectorAll('[data-habit-detail-content] [data-habit-detail-stat-card]')
     expect(cards).toHaveLength(1)
+    expect(within(cards[0] as HTMLElement).getByRole('button')).toHaveAccessibleName(activityName())
     const rows = cards[0]!.querySelectorAll('.k-facts > div')
     expect(rows).toHaveLength(3)
     expect(Array.from(rows, (row) => `${row.querySelector('dt')!.textContent}${row.querySelector('dd')!.textContent}`)).toEqual([
@@ -105,7 +110,7 @@ describe('habit detail stat card', () => {
     const list = container.querySelector('[data-testid="detail-children"]')!
     expect(list.compareDocumentPosition(cards[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(within(cards[0] as HTMLElement).getByText(translate('habits.detail.longestStreak'))).toBeInTheDocument()
-    fireEvent.click(within(cards[0] as HTMLElement).getByRole('button', { name: translate('habits.detail.history') }))
+    fireEvent.click(within(cards[0] as HTMLElement).getByRole('button', { name: activityName() }))
     expect(screen.getByRole('dialog', { name: translate('habits.detail.history') })).toBeInTheDocument()
   })
 

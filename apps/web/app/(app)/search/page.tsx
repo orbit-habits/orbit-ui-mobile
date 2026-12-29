@@ -41,12 +41,13 @@ function useKeyboardSelection() {
   return [root, selected, select] as const
 }
 
-function SearchOutcome({ search, sections, found, miss, onOpen, onCreate, createRefusal }: Readonly<{
-  search: ReturnType<typeof useHabitSearch>; sections: ReturnType<typeof buildSearchSections>; found: boolean; miss: boolean
+function SearchOutcome({ search, sections, hasQuery, found, miss, onOpen, onCreate, createRefusal }: Readonly<{
+  search: ReturnType<typeof useHabitSearch>; sections: ReturnType<typeof buildSearchSections>; hasQuery: boolean; found: boolean; miss: boolean
   onOpen: (id: string) => void; onCreate: () => void; createRefusal: boolean
 }>) {
   const t = useTranslations()
-  return <CommandList label={t('habits.search.title')} aria-busy={search.busy} className="k-scroll k-bare k-search-list">
+  return <CommandList hidden={!hasQuery} label={t('habits.search.title')} aria-busy={search.busy} className="k-scroll k-bare k-search-list">
+    {hasQuery ? <>
     {search.showLoading ? <Searching /> : null}
     {search.isError ? <InlineLoadError message={t('habits.search.loadError')} onRetry={() => void search.refetch()} /> : null}
     {found ? <SearchResults key={`${search.page} ${search.query}`} today={search.today} sections={sections} query={search.query} onOpen={onOpen} /> : null}
@@ -55,6 +56,7 @@ function SearchOutcome({ search, sections, found, miss, onOpen, onCreate, create
       {search.page > 1 ? <IconButton label={t('habits.search.previous')} disabled={search.busy} onClick={() => search.setPage(search.page - 1)}><ChevronLeft size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton> : null}
       {(search.data?.totalPages ?? 0) > search.page ? <IconButton label={t('habits.search.next')} disabled={search.busy} onClick={() => search.setPage(search.page + 1)}><ChevronRight size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton> : null}
     </div>
+    </> : null}
   </CommandList>
 }
 
@@ -94,7 +96,7 @@ export default function SearchPage() {
         <h1 className="sr-only" tabIndex={-1}>{t('habits.search.title')}</h1>
         <div data-scene="sky" className="k-sky k-search-sky" />
         <p role="status" className="sr-only">{announcement}</p>
-        {hasQuery ? <SearchOutcome search={search} sections={sections} found={found} miss={miss} onOpen={open} onCreate={createHabit} createRefusal={!isOnline && createRefusal} /> : null}
+        <SearchOutcome search={search} sections={sections} hasQuery={hasQuery} found={found} miss={miss} onOpen={open} onCreate={createHabit} createRefusal={!isOnline && createRefusal} />
         <div className="k-body k-search-field">
           <CommandInput value={search.text} onValueChange={search.changeText} autoFocus data-scene="word" placeholder={t('habits.search.title')}
             className="w-full border-0 bg-transparent p-0 font-display text-[27px] font-medium leading-[44px] tracking-[-0.035em] text-[var(--fg-1)] caret-[var(--primary)] outline-none focus-visible:shadow-none placeholder:text-[var(--fg-3)]" />

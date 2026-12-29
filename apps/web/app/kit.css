@@ -213,7 +213,8 @@ to { stroke-dashoffset:0; }
 .k-mark[data-size="ring"] { width:auto; font-size:var(--size-object); }
 .k-mark[data-size="place"] { width:auto; font-size:inherit; }
 .k-mark[data-letter] { width:24px; height:24px; border-radius:50%; background:var(--bg-elev-2); color:var(--fg-1); font-family:var(--font-sans); font-size:13px; font-weight:500; }
-.k-mark[data-letter]:empty::after { content:""; width:4px; height:4px; border-radius:50%; background:var(--fg-3); }
+.k-mark[data-letter]:empty:not([data-mark-glyph])::after { content:""; width:4px; height:4px; border-radius:50%; background:var(--fg-3); }
+.k-mark[data-mark-glyph]::after { content:attr(data-mark-glyph); }
 .k-mark[data-letter][data-size="small"] { width:20px; height:20px; margin-inline:2px; font-size:12px; }
 .k-mark[data-letter][data-size="ring"] { width:72px; height:72px; font-size:32px; }
 .k-mark[data-letter][data-size="place"] { width:var(--mark); height:var(--mark); font-size:var(--letter); }
@@ -326,6 +327,8 @@ b [data-personal-text], b [data-personal-text] > span { text-decoration:inherit;
 .k-turn .k-big { font-size:30px; min-width:44px; min-height:44px; text-align:start; }
 .k-turn .k-ib { color:var(--fg-2); }
 .k-month { display:grid; grid-template-columns:repeat(7,1fr); row-gap:2px; margin:8px max(-1 * var(--screen-margin), (7 * var(--d) - 100%) / 12) 0; }
+.k-month > [role="row"] { display:grid; grid-column:1 / -1; grid-template-columns:subgrid; }
+.k-month [role="gridcell"] > .k-day { width:100%; }
 .k-month small { height:26px; color:var(--fg-3); font-size:12px; text-align:center; }
 .k-month { --d:40px; }
 .k-day { display:grid; place-items:center; height:56px; }
@@ -550,6 +553,7 @@ b [data-personal-text], b [data-personal-text] > span { text-decoration:inherit;
 .k-big[data-long] > span { width: auto; white-space: normal; }
 .k-big[data-plain] > span + span { color: var(--title); }
 button.k-big:focus-visible { outline: 2px solid var(--fg-1); outline-offset: 2px; border-radius: 8px; }
+.k-facts [data-label-first] dd { order:-1; }
 .k-facts dd { font: 600 24px/1.1 var(--font-display); letter-spacing: -.04em; }
 .k-facts dt { color: var(--fg-3); font-size: 13px; white-space: nowrap; }
 @media (max-width: 389px) { .k-facts:has(:nth-child(3)) { column-gap: 12px; } .k-facts:has(:nth-child(3)) dt { font-size: 12px; } }
@@ -777,6 +781,7 @@ p.k-note, .k-note > .k-note-words { padding-block: 12px; }
   /* WHY: the scroller clips what hangs out at its edges, such as the hover shape of a row or the press area of an edge icon action, so it keeps 16 px of its own on each side and pulls them back over the page margin. */
   .k-columns > .k-scroll { padding-inline: 16px; margin-inline: -16px; }
   .k-scroll:has([data-habit-page-composer]) { overflow: visible; padding-bottom: 0; }
+  [data-shell-scroller]:has([data-habit-page-composer]) { scroll-padding-bottom: var(--habit-composer-height, 84px); }
   /* WHY: a row of the list of habits keeps its check near its name, so the rows and the first steps under them are at most 720 wide and start at the left edge of the page. A row hangs its hover shape 12 px out at each end. */
   .k-scroll.k-low > * { max-width: 696px; }
   .k-screen[data-side] > .k-columns { display: grid; grid-template-columns: minmax(0, 1fr) min(400px, 44%); gap: 56px; padding-inline-end: 64px; }

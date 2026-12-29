@@ -1,5 +1,6 @@
 'use client'
 
+import { calendarHabitName } from '@orbit/shared/utils'
 import { DetailLink } from '@/components/ui/detail-link'
 import { HabitCheck } from '@/components/kit/habit-check'
 import { HabitMark } from '@/components/kit/habit-mark'
@@ -29,13 +30,13 @@ export function CalendarHabitRow({ href, title, emoji, meta, checked, statusLabe
   )
   return (
     <div data-scene="row" className={`k-row${checked && !bad ? ' k-done' : ''}`} aria-busy={loading || undefined}>
-      <DetailLink href={href} className="k-open text-start" disabled={disabled} aria-label={`${title}, ${statusLabel}`} onClick={onOpen}>
-        <HabitMark emoji={emoji} title={title} />
-        <span className="k-txt"><b>{title}</b>{meta ? <small>{meta}</small> : null}</span>
+      <DetailLink href={href} className="k-open text-start" disabled={disabled} aria-label={calendarHabitName(title, meta, statusLabel)} onClick={onOpen}>
+        <HabitMark emoji={emoji} title={title} decorative />
+        <span className="k-txt"><b>{title}</b>{meta ? <>{' '}<small>{meta}</small></> : null}</span>
         {onCheck ? null : status}
       </DetailLink>
       {onCheck ? (
-        <HabitCheck checked={checked} small slip={bad} label={checkLabel ?? title} disabled={disabled || loading} onPress={() => onCheck(!checked)} />
+        <HabitCheck checked={checked} small slip={bad} label={checkLabel ?? title} disabled={disabled} pending={loading} onPress={() => onCheck(!checked)} />
       ) : null}
     </div>
   )

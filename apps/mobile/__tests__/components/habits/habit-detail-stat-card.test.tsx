@@ -82,6 +82,10 @@ function renderScreen() {
   return tree.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'habit-detail-stat-card')
 }
 
+function activityName() {
+  return `${translate('habits.detail.history')}: ${translate('habits.detail.currentStreak').toLowerCase()} 2, ${translate('habits.detail.longestStreak').toLowerCase()} 4, ${translate('habits.detail.monthlyRate').toLowerCase()} 75%`
+}
+
 function rowTexts(card: ReactTestInstance) {
   return card.findAll((node) => node.type === Fact).map((fact) => [fact.props.label as string, fact.props.value as string])
 }
@@ -91,6 +95,7 @@ describe('habit detail stat card (mobile)', () => {
     mocks.language = language
     const cards = renderScreen()
     expect(cards).toHaveLength(1)
+    expect(cards[0]!.findAll((node) => String(node.type) === 'Pressable' && node.props.accessibilityLabel === activityName())).toHaveLength(1)
     expect(rowTexts(cards[0]!)).toEqual([
       [translate('habits.detail.currentStreak'), '2'],
       [translate('habits.detail.longestStreak'), '4'],
@@ -149,7 +154,7 @@ describe('habit detail stat card (mobile)', () => {
 
   it('opens the history from the figures', () => {
     const [card] = renderScreen()
-    const opener = card!.findAll((node) => typeof node.type === 'string' && node.props.accessibilityLabel === translate('habits.detail.history') && typeof node.props.onPress === 'function')[0]!
+    const opener = card!.findAll((node) => typeof node.type === 'string' && node.props.accessibilityLabel === activityName() && typeof node.props.onPress === 'function')[0]!
     TestRenderer.act(() => { (opener.props.onPress as () => void)() })
     expect(tree.root.findAll((node) => node.props.accessibilityLabel === translate('habits.detail.previousMonth')).length).toBeGreaterThan(0)
   })
@@ -193,7 +198,7 @@ describe('habit detail stat card (mobile)', () => {
     const list = tree.root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'detail-children')[0]!
     const order = tree.root.findAll((node) => typeof node.type === 'string' && (node === list || node === card))
     expect(order[0]).toBe(list)
-    const opener = card!.findAll((node) => typeof node.type === 'string' && node.props.accessibilityLabel === translate('habits.detail.history') && typeof node.props.onPress === 'function')[0]!
+    const opener = card!.findAll((node) => typeof node.type === 'string' && node.props.accessibilityLabel === activityName() && typeof node.props.onPress === 'function')[0]!
     TestRenderer.act(() => { (opener.props.onPress as () => void)() })
     expect(tree.root.findAll((node) => node.props.accessibilityLabel === translate('habits.detail.previousMonth')).length).toBeGreaterThan(0)
   })

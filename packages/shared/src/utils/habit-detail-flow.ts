@@ -20,6 +20,11 @@ import { buildHabitRowDateModel } from './habit-row-status'
 import { habitTurnStart, habitTurnUnit, habitTurnsNewestFirst, isHabitPatternDay, type HabitScheduleSource, type HabitTurn, type HabitTurnUnit } from './habit-turns'
 
 export { HABIT_DETAIL_WEEKDAYS } from './habit-turns'
+
+export function habitActivityName(title: string, facts: readonly { label: string; value: string }[]): string {
+  return `${title}: ${facts.map(({ label, value }) => `${label.toLowerCase()} ${value}`).join(', ')}`
+}
+
 const RING_TURNS = 30
 const RECENT_TURNS = { day: 7, scheduledDay: 7, week: 8, month: 6, year: 3, dayBlock: 7, weekBlock: 6, monthBlock: 4, yearBlock: 3 } as const satisfies Record<HabitTurnUnit, number>
 const HISTORY_LOOKBACK_DAYS = 365

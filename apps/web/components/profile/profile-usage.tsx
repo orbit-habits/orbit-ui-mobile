@@ -24,7 +24,7 @@ export function ProfileUsage({ profile }: Readonly<{ profile: Profile }>) {
   const lane = (
     <>
       <span className="k-lane k-plain" aria-hidden="true"><i data-scene="lane" style={{ '--go': limit > 0 ? Math.min(1, used / limit) : 0, minWidth: 12 } as CSSProperties} /></span>
-      <small>{usage}<span>{t('profile.allowance.left', { count: left })}</span></small>
+      <small>{usage}{' '}<span>{t('profile.allowance.left', { count: left })}</span></small>
     </>
   )
   return (
