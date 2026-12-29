@@ -10,13 +10,14 @@
     { "name": "claude-2", "engine": "claude", "home": "~/.claude-orbit-old", "agents": 6, "dayLine": true, "chat": "~/.claude-owner-dev/usage-snapshot.json" }
   ],
   "economyModel": "gpt-6.1-terra",
+  "codexIntake": { "model": "gpt-6-luna", "effort": "low" },
   "models": {
     "claude": [
       { "model": "opus", "effort": "high" },
       { "model": "opus", "effort": "high" }
     ],
     "codex": [
-      { "model": "gpt-6.2-sol", "effort": "high" },
+      { "model": "gpt-6.2-sol", "effort": "medium" },
       { "model": "gpt-6.3-astra", "effort": "high" }
     ]
   }
