@@ -46,10 +46,9 @@ export function GoalProgressSentence({ goal, refetch, onClose }: Readonly<{ goal
       desk={(
         <Desk ways={<PillButton loading={entry.busy} onClick={() => void save()}>{t('common.save')}</PillButton>}>
           {kept.restored ? <DraftBackLine onDiscard={() => { kept.discard(); entry.setValue(stored.value); entry.setNote('') }} /> : null}
-          <NumberStepper value={readTypedNumber(entry.value, locale) ?? 0} min={0} unit={t('goalSentence.ofTarget', { target: goalNumber(goal.targetValue, locale) })} lessLabel={t('goals.form.targetLess')} moreLabel={t('goals.form.targetMore')} onChange={(next) => entry.setValue(goalAmountFromStepper(next, locale))} typing={{ text: entry.value, label: t('goals.form.progressQuestion'), onText: entry.setValue, onSubmit: () => void save() }} />
-          {entry.errorKey ? <ErrorText>{t(entry.errorKey)}</ErrorText> : null}
+          <NumberStepper value={readTypedNumber(entry.value, locale) ?? 0} min={0} unit={t('goalSentence.ofTarget', { target: goalNumber(goal.targetValue, locale) })} lessLabel={t('goals.form.targetLess')} moreLabel={t('goals.form.targetMore')} onChange={(next) => entry.setValue(goalAmountFromStepper(next, locale))} typing={{ text: entry.value, label: t('goals.form.progressQuestion'), onText: entry.setValue, onSubmit: () => void save(), enterKeyHint: 'done', error: entry.errorKey ? t(entry.errorKey) : undefined, focusRequest: entry.focusRequest }} />
           {entry.exceedsTarget ? <Caption>{t('goals.form.progressExceedsTarget')}</Caption> : null}
-          <Input label={t('goals.progressNote')} hideLabel placeholder={t('goals.progressNote')} name="progressNote" value={entry.note} onChange={entry.setNote} autoComplete="off" disabled={entry.busy} error={entry.noteErrorKey ? t(entry.noteErrorKey) : undefined} focusRequest={entry.noteFocusRequest} />
+          <Input label={t('goals.progressNote')} hideLabel placeholder={t('goals.progressNote')} name="progressNote" enterKeyHint="done" value={entry.note} onChange={entry.setNote} onSubmit={() => void save()} autoComplete="off" disabled={entry.busy} error={entry.noteErrorKey ? t(entry.noteErrorKey) : undefined} focusRequest={entry.noteFocusRequest} />
           {error ? <ErrorText>{error}</ErrorText> : null}
         </Desk>
       )}

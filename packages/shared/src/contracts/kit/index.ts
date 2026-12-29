@@ -1,5 +1,6 @@
 import type { PaperTone } from '../../theme/papers'
 import type { DayCircleState } from '../../utils/day-circle'
+import type { EnterKeyHint } from '../forms/Input'
 
 /** The shared UI kit contracts. Web and phone have the same parts with the same props. */
 export interface PaperProps {
@@ -195,6 +196,11 @@ export interface NumberStepperTyping {
   whole?: boolean
   onText: (text: string) => void
   onSubmit?: () => void
+  /** The wrong value of the number, said below it and tied to it. */
+  error?: string
+  /** The focus moves to the number each time this changes. */
+  focusRequest?: number
+  enterKeyHint?: EnterKeyHint
 }
 
 export interface NumberStepperProps {

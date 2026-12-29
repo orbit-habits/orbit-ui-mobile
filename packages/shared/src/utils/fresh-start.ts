@@ -34,8 +34,8 @@ export function isFreshStartConfirmed(confirmText: string): boolean {
 }
 
 /**
- * The answer to a press of the delete action: nothing while the reset cannot run, the focus back on the field while
- * the confirmation is wrong, else the reset. Each platform states when the reset cannot run.
+ * The answer to a press of the delete action: nothing while the reset cannot run, the error on the field and the focus back in it
+ * while the confirmation is wrong, else the reset. Each platform states when the reset cannot run.
  */
 export function freshStartSubmitAction({ confirmText, blocked }: { confirmText: string; blocked: boolean }): 'none' | 'refocus' | 'reset' {
   if (blocked) return 'none'

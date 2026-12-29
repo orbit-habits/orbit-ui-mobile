@@ -44,6 +44,8 @@ type ExpectedSingleLineVariant = {
   kind?: 'text' | 'email' | 'number' | 'search'
   inputMode?: 'text' | 'email' | 'numeric' | 'decimal' | 'tel' | 'url'
   autoComplete?: 'email' | 'name' | 'off'
+  enterKeyHint?: 'next' | 'done' | 'send' | 'go' | 'search'
+  autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters'
   mono?: boolean
   autoFocus?: boolean
   focusRequest?: number
@@ -169,6 +171,7 @@ export type FormContractAssertionsWidthAssertions = [
   Assert<IsExactWidth<InputProps['kind'], 'text' | 'email' | 'number' | 'search' | undefined>>,
   Assert<IsExactWidth<InputProps['inputMode'], 'text' | 'email' | 'numeric' | 'decimal' | 'tel' | 'url' | undefined>>,
   Assert<IsExactWidth<InputProps['autoComplete'], 'email' | 'name' | 'off' | undefined>>,
+  Assert<IsExactWidth<InputProps['enterKeyHint'], 'next' | 'done' | 'send' | 'go' | 'search' | undefined>>,
   Assert<IsExactWidth<InputProps['mono'], boolean | undefined>>,
   Assert<IsExactWidth<InputProps['autoFocus'], boolean | undefined>>,
   Assert<IsExactWidth<InputProps['focusRequest'], number | undefined>>,

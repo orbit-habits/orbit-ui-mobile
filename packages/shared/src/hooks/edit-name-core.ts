@@ -38,6 +38,8 @@ export function createUseEditNameController({
     const [name, setName] = useEditState(() => profile?.name ?? '')
     const [initialName, setInitialName] = useEditState(() => profile?.name ?? '')
     const [error, setError] = useEditState('')
+    const [errorOnField, setErrorOnField] = useEditState(false)
+    const [focusRequest, setFocusRequest] = useEditState(0)
     const [prevOpen, setPrevOpen] = useEditState(open)
     if (open !== prevOpen) {
       setPrevOpen(open)
@@ -59,6 +61,8 @@ export function createUseEditNameController({
       const parsed = setNameRequestSchema.safeParse({ name })
       if (!parsed.success) {
         setError(name.trim().length === 0 ? t('profile.editName.required') : t('profile.editName.tooLong'))
+        setErrorOnField(true)
+        setFocusRequest((request) => request + 1)
         return
       }
       mutate(parsed.data.name)
@@ -68,6 +72,9 @@ export function createUseEditNameController({
       name,
       initialName,
       error,
+      fieldError: errorOnField ? error : '',
+      saveError: errorOnField ? '' : error,
+      focusRequest,
       word: name.trim() || t('profile.editName.title'),
       dismiss,
       handleNameChange,
@@ -90,6 +97,7 @@ export function createUseEditNameController({
             patchProfile({ name: context.previous })
           }
           if (isSignedOutFailure?.(err)) return
+          setErrorOnField(false)
           setError(getFriendlyErrorMessage(err, t, 'profile.editName.errorGeneric', 'generic'))
         },
       },

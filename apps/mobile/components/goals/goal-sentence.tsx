@@ -70,7 +70,7 @@ function DeadlineDesk({ draft, advance, note, pick }: Readonly<Pick<GoalSentence
   return (
     <Desk note={note} ways={<PillButton onPress={submitWords}>{t('habits.flow.continue')}</PillButton>}>
       <Answers label={t('goals.form.deadlineQuestion')} value={chosen} oneLine options={GOAL_DEADLINE_CHOICES.map(({ choice, label }) => ({ value: choice, label: t(label), disabled: valueOf(choice) === null }))} onChange={(choice) => { const value = valueOf(choice); if (value !== null) choose(value, choice) }} />
-      <Input label={t('habits.flow.when.freeLabel')} placeholder={t('goals.form.deadlineWordsPlaceholder')} name="goal-deadline-words" value={words} error={issue} onChange={(value) => { setIssue(undefined); setWords(value) }} onSubmit={submitWords} />
+      <Input label={t('habits.flow.when.freeLabel')} placeholder={t('goals.form.deadlineWordsPlaceholder')} name="goal-deadline-words" enterKeyHint="next" value={words} error={issue} onChange={(value) => { setIssue(undefined); setWords(value) }} onSubmit={submitWords} />
       <DateField label={t('habits.flow.when.calendar')} value={draft.deadline} minDate={today} onChange={(date) => { if (date) choose(date) }} />
     </Desk>
   )
@@ -113,7 +113,7 @@ function StepDesk({ step, props }: Readonly<{ step: GoalFlowStep; props: GoalSen
   const { draft, hint, submit, flow, habits } = props
   const streak = draft.goalType === 'Streak'
   if (step === 'what') {
-    return <Input autoFocus label={t('goals.form.title')} hideLabel name="goal-title" value={draft.description} maxLength={MAX_GOAL_TITLE_LENGTH} placeholder={streak ? t('goals.form.streakDescriptionPlaceholder') : t('goals.form.descriptionPlaceholder')} {...goalStepHintFor(hint, 'description')} onChange={draft.setDescription} onSubmit={() => submit('what')} />
+    return <Input autoFocus label={t('goals.form.title')} hideLabel name="goal-title" enterKeyHint="next" value={draft.description} maxLength={MAX_GOAL_TITLE_LENGTH} placeholder={streak ? t('goals.form.streakDescriptionPlaceholder') : t('goals.form.descriptionPlaceholder')} {...goalStepHintFor(hint, 'description')} onChange={draft.setDescription} onSubmit={() => submit('what')} />
   }
   if (step === 'track') {
     return <TrackRows value={draft.goalType} onChange={(type) => { draft.chooseType?.(type); flow.advance() }} />
@@ -122,9 +122,8 @@ function StepDesk({ step, props }: Readonly<{ step: GoalFlowStep; props: GoalSen
     const question = t(streak ? 'goals.form.streakTarget' : 'goals.form.targetValueQuestion')
     return (
       <>
-        <NumberStepper value={goalAmountShown(draft.targetValue, locale)} min={1} lessLabel={t('goals.form.targetLess')} moreLabel={t('goals.form.targetMore')} onChange={(value) => draft.setTargetValue(goalAmountFromStepper(value, locale))} typing={{ text: draft.targetValue, label: question, onText: draft.setTargetValue, onSubmit: () => submit('amount') }} />
-        {goalStepHintFor(hint, 'targetValue').error ? <ErrorText>{goalStepHintFor(hint, 'targetValue').error ?? ''}</ErrorText> : null}
-        {streak ? null : <Input label={t('goals.form.unitQuestion')} hideLabel name="goal-unit" value={draft.unit} maxLength={MAX_GOAL_UNIT_LENGTH} placeholder={t('goals.form.unitPlaceholder')} {...goalStepHintFor(hint, 'unit')} onChange={draft.setUnit} onSubmit={() => submit('amount')} />}
+        <NumberStepper value={goalAmountShown(draft.targetValue, locale)} min={1} lessLabel={t('goals.form.targetLess')} moreLabel={t('goals.form.targetMore')} onChange={(value) => draft.setTargetValue(goalAmountFromStepper(value, locale))} typing={{ text: draft.targetValue, label: question, onText: draft.setTargetValue, onSubmit: () => submit('amount'), enterKeyHint: 'next', ...goalStepHintFor(hint, 'targetValue') }} />
+        {streak ? null : <Input label={t('goals.form.unitQuestion')} hideLabel name="goal-unit" enterKeyHint="next" value={draft.unit} maxLength={MAX_GOAL_UNIT_LENGTH} placeholder={t('goals.form.unitPlaceholder')} {...goalStepHintFor(hint, 'unit')} onChange={draft.setUnit} onSubmit={() => submit('amount')} />}
       </>
     )
   }

@@ -35,11 +35,12 @@ function ignoreDismiss() {}
 export function FreshStartFlow(props: Readonly<FreshStartFlowProps>) {
   const t = useTranslations()
   const [focusRequest, setFocusRequest] = useState(0)
+  const [wrongWord, setWrongWord] = useState(false)
   const confirming = props.step === 'confirm'
   useProfileFlowTracking('fresh_start', props.step, 2)
   const submit = () => {
     const action = freshStartSubmitAction({ confirmText: props.confirmText, blocked: props.offline || props.loading })
-    if (action === 'refocus') setFocusRequest((request) => request + 1)
+    if (action === 'refocus') { setWrongWord(true); setFocusRequest((request) => request + 1) }
     else if (action === 'reset') props.onReset()
   }
   const back = confirming ? props.onBack : props.onClose
@@ -62,7 +63,7 @@ export function FreshStartFlow(props: Readonly<FreshStartFlowProps>) {
                 </>
               )}
             >
-              <Input label={t('profile.freshStart.confirmInstruction')} hideLabel mono value={props.confirmText} onChange={props.onConfirmTextChange} placeholder={t('profile.freshStart.confirmPlaceholder')} autoComplete="off" autoFocus disabled={props.offline} focusRequest={focusRequest} onSubmit={submit} />
+              <Input label={t('profile.freshStart.confirmInstruction')} hideLabel mono value={props.confirmText} onChange={(value) => { setWrongWord(false); props.onConfirmTextChange(value) }} placeholder={t('profile.freshStart.confirmPlaceholder')} autoComplete="off" enterKeyHint="done" autoFocus disabled={props.offline} error={wrongWord ? t('profile.freshStart.confirmInstruction') : undefined} focusRequest={focusRequest} onSubmit={submit} />
               {props.offline ? <p role="status" className="k-cap">{t('profile.freshStart.offlineReason')}</p> : null}
               {props.error ? <ErrorText>{props.error}</ErrorText> : null}
             </Desk>

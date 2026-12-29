@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { MAX_PROFILE_NAME_LENGTH } from '../validation/constants'
 import { utf16Length } from '../validation/utf16-length'
 import { calendarAutoSyncStatusSchema } from './calendar'
 
@@ -141,7 +142,7 @@ export const setMarketingEmailConsentRequestSchema = z.object({
 export type SetMarketingEmailConsentRequest = z.infer<typeof setMarketingEmailConsentRequestSchema>
 
 export const setNameRequestSchema = z.object({
-  name: z.string().trim().check(utf16Length('min', 1)).check(utf16Length('max', 50)),
+  name: z.string().trim().check(utf16Length('min', 1)).check(utf16Length('max', MAX_PROFILE_NAME_LENGTH)),
 })
 
 export type SetNameRequest = z.infer<typeof setNameRequestSchema>
