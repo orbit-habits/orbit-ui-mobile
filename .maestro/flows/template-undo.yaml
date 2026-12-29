@@ -21,12 +21,24 @@ appId: org.useorbit.app
 - extendedWaitUntil:
     visible: "Template deleted|Modelo apagado"
     timeout: 15000
-# Tap at the center of Undo before the notice leaves. Check the original ID after the tap.
-- tapOn:
-    id: "toast-action"
-    point: "50%,50%"
-    waitToSettleTimeoutMs: 0
-    retryTapIfNoChange: false
+# On Android a second hierarchy lookup can outlast the notice. Tap Undo at its position on the factory phone.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          point: "65%,83%"
+          waitToSettleTimeoutMs: 0
+          retryTapIfNoChange: false
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          id: "toast-action"
+          point: "50%,50%"
+          waitToSettleTimeoutMs: 0
+          retryTapIfNoChange: false
 - extendedWaitUntil:
     visible: "Delete: Before the hike|Apagar: Before the hike"
     timeout: 15000
