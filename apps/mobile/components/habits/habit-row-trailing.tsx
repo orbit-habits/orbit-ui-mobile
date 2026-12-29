@@ -86,19 +86,19 @@ export function HabitRowCompletion(props: Readonly<HabitRowTrailingProps>) {
 }
 
 // react-doctor-disable-next-line no-many-boolean-props -- private row-internal cluster; the flags are independent render inputs from the parent row, not a combinatorial public API https://github.com/orbit-habits/orbit-ui-mobile/issues/243
-export function HabitRowTrailing(props: Readonly<HabitRowTrailingProps & { completion?: boolean }>) {
+export function HabitRowTrailing(props: Readonly<HabitRowTrailingProps & { leadCheck?: boolean }>) {
   const {
   actions,
   hasMenuActions,
   tokens,
-  completion = true,
+  leadCheck = false,
   } = props
   const { t } = useTranslation()
   const [menuHovered, setMenuHovered] = useState(false)
   return (
     <View style={styles.trailing}>
-      {completion ? <HabitRowCompletion {...props} /> : null}
-      {hasMenuActions && actions.onLongPressCard ? (
+      {leadCheck ? null : <HabitRowCompletion {...props} />}
+      {hasMenuActions && (leadCheck || actions.onLongPressCard) ? (
         <Menu.Trigger asChild>
           <MotionPressable focusInset
             onHoverIn={() => setMenuHovered(true)}

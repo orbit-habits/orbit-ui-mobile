@@ -10,7 +10,6 @@ import { useTranslations } from 'next-intl'
 import type { HabitRowBase, HabitStatus } from '@orbit/shared/contracts/lists'
 import type { SkipChoice } from '@orbit/shared/hooks'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
-import type { MenuItem } from '@orbit/shared/contracts/overlay'
 import { ChevronDown } from '@/components/ui/icons'
 import { Checkbox } from '@/components/ui/checkbox'
 import { buildHabitRowMetaTokens, HabitRowContent, MetaStrip, type HabitRowDescription, type HabitRowMetaToken } from './habit-row-content'
@@ -84,18 +83,6 @@ function SelectionSpacer({ width }: Readonly<{ width: number }>) {
 
 function supportingControlsClass(leading: boolean) {
   return `pointer-events-none *:pointer-events-auto relative ${leading ? 'col-start-3' : 'col-start-2'} row-start-1 flex items-start`
-}
-
-const MOVE_MENU = { earlier: 'move-earlier', later: 'move-later' } as const
-
-function withMoves(items: MenuItem[], moves: { earlier: boolean; later: boolean } | undefined, canReorder: boolean, t: ReturnType<typeof useTranslations>): MenuItem[] {
-  if (!moves || !canReorder) return items
-  const extra: MenuItem[] = [
-    { id: MOVE_MENU.earlier, label: t('today.dial.moveEarlier'), icon: 'chevrons-up', disabled: !moves.earlier },
-    { id: MOVE_MENU.later, label: t('today.dial.moveLater'), icon: 'chevrons-down', disabled: !moves.later },
-  ]
-  const at = items.findIndex((item) => item.id === 'delete')
-  return at < 0 ? [...items, ...extra] : [...items.slice(0, at), ...extra, ...items.slice(at)]
 }
 
 const LEAD_CLASS = 'col-start-1 row-start-1 -ms-3 flex min-h-[48px] w-[48px] shrink-0 items-center justify-center'
@@ -188,8 +175,7 @@ function useRowMenuPress(habit: NormalizedHabit, actions: HabitRowActions, leave
   }
   function handleMenuSelect(id: string) {
     const { onSkip } = actions
-    if (id === MOVE_MENU.earlier || id === MOVE_MENU.later) actions.onReorder?.(id === MOVE_MENU.earlier ? -1 : 1)
-    else if (id === 'skip' && leavesAtSkip && onSkip) skipPress.write(() => onSkip())
+    if (id === 'skip' && leavesAtSkip && onSkip) skipPress.write(() => onSkip())
     else runHabitRowMenuAction(actions, id)
   }
   return { skipPress, handleMenuPress, handleMenuClose, handleMenuSelect }
@@ -237,7 +223,9 @@ function HabitRowView({
   const loggedParent = isLoggedParentHabitRow(habit, hasChildren)
   const visibleMeta = visibleHabitRowMetaTokens(meta, loggedParent)
   const hiddenNextDue = loggedParent ? undefined : meta.find((token): token is Extract<HabitRowMetaToken, { kind: 'future' }> => typeof token !== 'string' && token.kind === 'future')
-  const menuItems = withMoves(buildHabitRowMenuItems(t, { actions, completionReadOnly, isGeneral: habit.isGeneral, isDone: graphicState === 'done', canDrillInto }), moves, Boolean(actions.onReorder), t)
+  const menuItems = buildHabitRowMenuItems(t, {
+    actions, completionReadOnly, isGeneral: habit.isGeneral, isDone: graphicState === 'done', canDrillInto, today: leadCheck, moves,
+  })
   const compact = selectMode || leadCheck
   const { rowRef, narrow } = useHabitRowMetadataFit(JSON.stringify([habit.id, meta, compact, selected, structuralColumn, hasChildren, menuItems.length > 0, child, depth, depthSupportingMeta]), largeText, measureRef, description !== undefined)
   const supportingMeta = !compact && (depthSupportingMeta || narrow)
@@ -304,7 +292,7 @@ function HabitRowView({
         />
       ) : null}
 
-      {selectMode ? <SelectionSpacer width={getHabitRowSelectionSpacerWidth(false, structuralColumn)} /> : <HabitRowTrailing {...trailing} completion={lead !== 'check'} />}
+      {selectMode ? <SelectionSpacer width={getHabitRowSelectionSpacerWidth(false, structuralColumn)} /> : <HabitRowTrailing {...trailing} leadCheck={lead === 'check'} />}
     </>
   )
   const selectionLabel = [`${habit.title}, ${t(getHabitRowTypeLabelKey(habit))}`, ...meta.flatMap((token) => typeof token !== 'string' && token.kind === 'checklist' ? [token.label] : [])].join(' ')

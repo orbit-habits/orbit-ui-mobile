@@ -106,6 +106,7 @@ test('the button leaves while the field has text or a selection is open, and the
   await expect(toOrbit).toHaveCount(0)
   await expect(page.locator('[data-today-pick-sky]')).toBeVisible()
   await expect.poll(() => listTitles(page)).toEqual(['Drink water'])
+  await expect(page.getByRole('group', { name: 'Drink water' }).getByRole('button', { name: words.habits.actions.more }).locator('svg')).toBeVisible()
   expect((await field.boundingBox())!.width).toBeGreaterThan(narrow)
   await field.fill('')
   await expect(toOrbit).toBeVisible()
@@ -117,7 +118,7 @@ test('the button leaves while the field has text or a selection is open, and the
 })
 
 for (const { width, height } of [{ width: 360, height: 640 }, { width: 390, height: 844 }, { width: 820, height: 1180 }, { width: 1440, height: 900 }, { width: 2560, height: 1440 }]) {
-  test(`at ${width}x${height} the list stands in the places of the Select screen, and the rows hold still when Select opens`, async ({ page }) => {
+  test(`at ${width}x${height} the list stands in the places of the Select screen, and the rows hold still when Select opens`, async ({ page, today }) => {
     await page.setViewportSize({ width, height })
     const words = WORDS.en
     expect((await page.request.put('/api/calendar/dismiss')).ok()).toBe(true)
@@ -133,6 +134,35 @@ for (const { width, height } of [{ width: 360, height: 640 }, { width: 390, heig
     await expect(page.getByRole('button', { name: words.today.layout.orbit, exact: true })).toBeInViewport()
     await page.getByRole('button', { name: words.common.expand, exact: true }).click()
     await expect(page.locator('[data-testid="habit-row"][data-habit-title="Brush teeth"]')).toBeVisible()
+
+    const more = { name: words.habits.actions.more, exact: true }
+    const rowMenu = (title: string) => page.getByRole('group', { name: title, exact: true }).getByRole('button', more)
+    for (const title of ['Drink water', 'Stretch', 'Morning', 'Brush teeth']) {
+      await expect(rowMenu(title).locator('svg')).toBeVisible()
+      await rowMenu(title).scrollIntoViewIfNeeded()
+      await expect(rowMenu(title)).toBeInViewport()
+      const target = await rowMenu(title).boundingBox()
+      expect(Math.min(target!.width, target!.height)).toBeGreaterThanOrEqual(44)
+    }
+    if (width === 360 || width === 1440) {
+      const readActions = async (title: string) => {
+        const menu = page.getByRole('menu', { name: title, exact: true })
+        await expect(menu.getByRole('menuitem', { name: words.common.edit, exact: true })).toBeVisible()
+        const labels = await menu.getByRole('menuitem').allTextContents()
+        await page.keyboard.press('Escape')
+        await expect(menu).toBeHidden()
+        return labels
+      }
+      for (const title of ['Morning', 'Brush teeth']) {
+        await rowMenu(title).click()
+        const actions = await readActions(title)
+        await page.getByRole('button', { name: words.today.layout.orbit, exact: true }).click()
+        await today.bringToFront(title)
+        await today.openOptions()
+        expect(actions).toEqual(await readActions(title))
+        await toList.click()
+      }
+    }
 
     const measure = () => page.evaluate(() => {
       const left = (element: Element | null) => element ? Math.round(element.getBoundingClientRect().left * 10) / 10 : null
@@ -158,6 +188,7 @@ for (const { width, height } of [{ width: 360, height: 640 }, { width: 390, heig
     await expect(page.getByRole('button', { name: words.common.selectAll, exact: true })).toBeVisible()
     await page.waitForTimeout(400)
     const select = await measure()
+    await expect(page.getByTestId('habit-row').getByRole('button', more)).toHaveCount(0)
 
     const across = (m: typeof list) => m.rows.map(({ title, control, mark, name }) => ({ title, control, mark, name }))
     expect(across(list)).toEqual(across(select))
@@ -168,6 +199,19 @@ for (const { width, height } of [{ width: 360, height: 640 }, { width: 390, heig
     if (!window) expect(shift).toBeGreaterThan(0)
     for (const [index, row] of list.rows.entries()) expect(Math.abs(row.top - select.rows[index]!.top - shift), `${row.title} moves`).toBeLessThanOrEqual(1)
     expect(Math.abs(list.sky.y - select.sky.y - shift)).toBeLessThanOrEqual(1)
+
+    await page.getByRole('button', { name: words.common.cancel, exact: true }).click()
+    await expect(rowMenu('Morning').locator('svg')).toBeVisible()
+    if (width === 360 || width === 1440) {
+      for (const title of ['Stretch', 'Brush teeth']) {
+        await rowMenu(title).click()
+        await page.getByRole('menuitem', { name: words.common.edit, exact: true }).click()
+        const sentence = page.locator('[data-screen="sentence"] [data-scene="sentence"]')
+        await expect(sentence).toContainText(title.toLowerCase())
+        await page.keyboard.press('Escape')
+        await expect(sentence).toBeHidden()
+      }
+    }
   })
 }
 

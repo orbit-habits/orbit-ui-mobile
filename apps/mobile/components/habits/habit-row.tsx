@@ -22,7 +22,6 @@ import {
 } from '@orbit/shared/utils'
 import type { SkipChoice } from '@orbit/shared/hooks'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
-import type { MenuItem } from '@orbit/shared/contracts/overlay'
 import type { HabitRowBase } from '@orbit/shared/contracts/lists'
 import { useTimeFormat } from '@/hooks/use-time-format'
 import { toCssTransition, usePrefersReducedMotion } from '@/lib/motion'
@@ -169,19 +168,6 @@ function HabitRowSelection({ title, selected, onToggleSelection, tokens }: Reado
 }
 
 const ROW_MENU_ACTION = 'habitMenu'
-const MOVE_MENU = { earlier: 'move-earlier', later: 'move-later' } as const
-
-function withMoves(items: MenuItem[], offersMoves: boolean, actions: HabitRowActions, t: ReturnType<typeof useTranslation>['t']): MenuItem[] {
-  const { onReorder, canReorder } = actions
-  if (!offersMoves || !onReorder || !canReorder) return items
-  const extra: MenuItem[] = [
-    { id: MOVE_MENU.earlier, label: t('today.dial.moveEarlier'), icon: 'chevrons-up', disabled: !canReorder(-1) },
-    { id: MOVE_MENU.later, label: t('today.dial.moveLater'), icon: 'chevrons-down', disabled: !canReorder(1) },
-  ]
-  const at = items.findIndex((item) => item.id === 'delete')
-  return at < 0 ? [...items, ...extra] : [...items.slice(0, at), ...extra, ...items.slice(at)]
-}
-
 function menuActionProps(menuByLongPress: boolean, openMenu: () => void, label: string): Pick<InsetFocusPressableProps, 'accessibilityActions' | 'onAccessibilityAction'> {
   if (!menuByLongPress) return {}
   return {
@@ -328,8 +314,8 @@ function useHabitRowModel({ habit, selectedDate, today, hasChildren, childrenDon
   }
 }
 
-function useHabitRowMenu({ habit, actions, completionReadOnly, isSelectMode, leavesAtSkip, handlePress, offersMoves }: Readonly<{
-  offersMoves: boolean
+function useHabitRowMenu({ habit, actions, completionReadOnly, isSelectMode, leavesAtSkip, handlePress, leadCheck }: Readonly<{
+  leadCheck: boolean
   habit: NormalizedHabit
   actions: HabitRowActions
   completionReadOnly: boolean
@@ -339,7 +325,11 @@ function useHabitRowMenu({ habit, actions, completionReadOnly, isSelectMode, lea
 }>) {
   const { t } = useTranslation()
   const [menuVisible, setMenuVisible] = useState(false)
-  const menuItems = withMoves(buildHabitRowMenuItems(t, { actions, completionReadOnly, isGeneral: habit.isGeneral, isDone: isHabitDoneForRange(habit), canDrillInto: Boolean(actions.onDrillInto) && habit.hasSubHabits }), offersMoves, actions, t)
+  const menuItems = buildHabitRowMenuItems(t, {
+    actions, completionReadOnly, isGeneral: habit.isGeneral, isDone: isHabitDoneForRange(habit),
+    canDrillInto: Boolean(actions.onDrillInto) && habit.hasSubHabits, today: leadCheck,
+    moves: leadCheck && actions.canReorder ? { earlier: actions.canReorder(-1), later: actions.canReorder(1) } : undefined,
+  })
   const hasMenuActions = menuItems.length > 0
 
   const activation = useHabitRowActivation(handlePress, isSelectMode ? undefined : actions.onLongPressCard ?? (hasMenuActions ? () => setMenuVisible(true) : undefined))
@@ -354,8 +344,7 @@ function useHabitRowMenu({ habit, actions, completionReadOnly, isSelectMode, lea
   }
   const handleMenuSelect = (id: string) => {
     const { onSkip } = actions
-    if (id === MOVE_MENU.earlier || id === MOVE_MENU.later) actions.onReorder?.(id === MOVE_MENU.earlier ? -1 : 1)
-    else if (id === 'skip' && leavesAtSkip && onSkip) skipPress.write(() => onSkip())
+    if (id === 'skip' && leavesAtSkip && onSkip) skipPress.write(() => onSkip())
     else runHabitRowMenuAction(actions, id)
   }
 
@@ -406,7 +395,7 @@ export const HabitRow = memo(function HabitRow({
   })
 
   const handlePress = resolveBodyPressAction(isSelectMode, actions)
-  const { menuVisible, menuItems, hasMenuActions, menuByLongPress, openMenu, activation, skipPress, exitStyle, handleMenuPress, handleMenuOpenChange, handleMenuSelect } = useHabitRowMenu({ habit, actions, completionReadOnly, isSelectMode, leavesAtSkip, handlePress, offersMoves: leadCheck })
+  const { menuVisible, menuItems, hasMenuActions, menuByLongPress, openMenu, activation, skipPress, exitStyle, handleMenuPress, handleMenuOpenChange, handleMenuSelect } = useHabitRowMenu({ habit, actions, completionReadOnly, isSelectMode, leavesAtSkip, handlePress, leadCheck })
   const bodyPressFeedback = useBodyPressFeedback(tokens)
   const check = useCheckPress(habit, isDoneForRange)
   const handleToggleStatus = () => {
@@ -492,7 +481,7 @@ export const HabitRow = memo(function HabitRow({
         ) : null}
 
         {isSelectMode ? <SelectionSpacer width={getHabitRowSelectionSpacerWidth(hasMenuActions, structuralColumn)} /> : (
-          <HabitRowTrailing {...trailing} completion={!leadsWithCheck} />
+          <HabitRowTrailing {...trailing} leadCheck={leadsWithCheck} />
         )}
     </>
   )

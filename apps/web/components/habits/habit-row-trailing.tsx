@@ -5,6 +5,7 @@ import { getHabitCheckLabelKeys } from '@orbit/shared/utils'
 import { useCallback, useId, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
+import { MoreVertical } from '@/components/ui/icons'
 import { HabitCheck } from './habit-check'
 import * as Menu from '@/components/ui/dropdown-menu'
 import { CheckCircle } from './habit-row-check-circle'
@@ -104,8 +105,8 @@ export function HabitRowCompletion(props: Readonly<HabitRowTrailingProps>) {
 
 /** Trailing habit check and overflow actions. */
 // react-doctor-disable-next-line no-many-boolean-props -- these are derived per-row display flags computed once by HabitRow and passed straight through; they are not independent configuration axes and splitting the cluster adds indirection without benefit https://github.com/orbit-habits/orbit-ui-mobile/issues/243
-export function HabitRowTrailing(props: Readonly<HabitRowTrailingProps & { completion?: boolean }>) {
-  const { habit, menuItems, onMenuPress, onMenuSelect, onMenuClose, completion = true } = props
+export function HabitRowTrailing(props: Readonly<HabitRowTrailingProps & { leadCheck?: boolean }>) {
+  const { habit, menuItems, onMenuPress, onMenuSelect, onMenuClose, leadCheck = false } = props
   const t = useTranslations()
   const [menuOpen, setMenuOpen] = useState(false)
   const menuAnchorRef = useRef<HTMLButtonElement>(null)
@@ -116,8 +117,8 @@ export function HabitRowTrailing(props: Readonly<HabitRowTrailingProps & { compl
 
   return (
     <Menu.Root open={menuOpen} onOpenChange={(open) => { setMenuOpen(open); if (!open && menuOpen) onMenuClose?.() }}>
-      <div className={completion ? 'flex items-center shrink-0' : 'contents'} style={{ gap: SPACING.s8 }}>
-        {completion ? <HabitRowCompletion {...props} /> : null}
+      <div className={leadCheck ? 'contents' : 'flex items-center shrink-0'} style={{ gap: SPACING.s8 }}>
+        {leadCheck ? null : <HabitRowCompletion {...props} />}
         {menuItems.length > 0 && (
           <>
             <Menu.Trigger asChild><button
@@ -130,8 +131,10 @@ export function HabitRowTrailing(props: Readonly<HabitRowTrailingProps & { compl
               onClick={(event) => {
                 event.stopPropagation()
               }}
-              className="sr-only"
-            />
+              className={leadCheck ? 'k-ib text-[var(--fg-3)]' : 'sr-only'}
+            >
+              {leadCheck ? <MoreVertical size={20} strokeWidth={2} aria-hidden="true" /> : null}
+            </button>
             </Menu.Trigger>
             <Menu.Content
               id={menuId}
