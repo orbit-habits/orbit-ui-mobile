@@ -15,7 +15,13 @@ export const REPOSITORIES = {
 }
 export const TEST_PATH = /(^|\/)(__tests__|tests|e2e|\.maestro)\/|\.(test|spec)\./
 
-export const config = () => JSON.parse(readFileSync(join(HERE, "config.json"), "utf8"))
+export function config(root = process.env.FACTORY_STATE_ROOT || join(homedir(), ".factory")) {
+  const settings = JSON.parse(readFileSync(join(HERE, "config.json"), "utf8"))
+  const { provider } = readJson(join(root, "ai-provider.json"), { provider: "codex" })
+  if (provider === "claude") settings.accounts = settings.claudeAccounts
+  else if (provider !== "codex") throw new Error("Invalid AI provider")
+  return settings
+}
 export const readJson = (file, missing = null) => (existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : missing)
 export const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
 export const exec = promisify(execFile)

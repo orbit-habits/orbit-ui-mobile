@@ -5,7 +5,15 @@
   "accounts": [
     { "name": "codex", "engine": "codex", "home": "~/.codex", "agents": 6, "dayLine": true }
   ],
+  "claudeAccounts": [
+    { "name": "claude-1", "engine": "claude", "home": "~/.claude-orbit-lr", "agents": 6, "dayLine": true },
+    { "name": "claude-2", "engine": "claude", "home": "~/.claude-orbit-old", "agents": 6, "dayLine": true, "chat": "~/.claude-owner-dev/usage-snapshot.json" }
+  ],
   "models": {
+    "claude": [
+      { "model": "opus", "effort": "high" },
+      { "model": "opus", "effort": "high" }
+    ],
     "codex": [
       { "model": "gpt-6.2-sol", "effort": "high" },
       { "model": "gpt-6.3-astra", "effort": "high" }
