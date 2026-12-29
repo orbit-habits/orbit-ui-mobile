@@ -17,13 +17,16 @@ appId: org.useorbit.app
 - tapOn:
     text: "Delete: Before the hike|Apagar: Before the hike"
     waitToSettleTimeoutMs: 0
+    retryTapIfNoChange: false
 - extendedWaitUntil:
     visible: "Template deleted|Modelo apagado"
     timeout: 15000
-- assertNotVisible: "Delete: Before the hike|Apagar: Before the hike"
+# Tap at the center of Undo before the notice leaves. Check the original ID after the tap.
 - tapOn:
     id: "toast-action"
+    point: "50%,50%"
     waitToSettleTimeoutMs: 0
+    retryTapIfNoChange: false
 - extendedWaitUntil:
     visible: "Delete: Before the hike|Apagar: Before the hike"
     timeout: 15000
@@ -41,4 +44,8 @@ appId: org.useorbit.app
 - assertVisible:
     text: "Check weather"
     below: "Find keys"
+- runScript:
+    file: parts/seed-checklist-template.js
+    env:
+      VERIFY_RESTORE: "true"
 - takeScreenshot: restored-template
