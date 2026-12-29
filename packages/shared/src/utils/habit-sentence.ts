@@ -1,6 +1,6 @@
 import { formatConjunctionList } from './conjunction-list'
 import { formHoldsTimelessReminder } from './habit-flow-answers'
-import { describeHabitResult, formatHabitCadence, optimisticHabitResult } from './habit-flow'
+import { describeHabitResult, formatHabitCadenceOn, optimisticHabitResult } from './habit-flow'
 import type { HabitFlowOptionalId, HabitFlowStepKey } from './habit-flow-navigation'
 import { agreeHourArticle } from './hour-article'
 import { formatLocaleDate, formatLocaleDayInSentence, formatLocaleDayMonth } from './locale-format'
@@ -243,17 +243,21 @@ export interface HabitSentenceContext {
 
 const dateWords = (date: string, today: string | null, locale: string): string => (today ? formatLocaleDayInSentence(date, today, locale) : formatLocaleDayMonth(date, locale))
 
+function cadenceWords(values: Readonly<HabitSentenceFormValues>, startDate: string, { translate, locale }: Readonly<HabitSentenceContext>): string {
+  const schedule = describeHabitResult(optimisticHabitResult({
+    itemType: values.itemType, frequencyUnit: values.frequencyUnit, frequencyQuantity: values.frequencyQuantity,
+    isFlexible: values.isFlexible, days: values.days, monthDays: values.monthDays, intervalWeeks: values.intervalWeeks,
+  }), 'created').cadence
+  return schedule ? formatHabitCadenceOn(schedule, startDate, locale, translate) : ''
+}
+
 /** The sentence input of the form values: the repeat or the date in words, the time, the reminders and the optional pieces. */
 export function habitSentenceInputFromForm(values: Readonly<HabitSentenceFormValues>, context: Readonly<HabitSentenceContext>): HabitSentenceInput {
   const { translate, locale, displayTime } = context
   const dueDate = values.dueDate ?? ''
   const dueTime = values.dueTime || context.timeFallback || ''
-  const schedule = describeHabitResult(optimisticHabitResult({
-    itemType: values.itemType, frequencyUnit: values.frequencyUnit, frequencyQuantity: values.frequencyQuantity,
-    isFlexible: values.isFlexible, days: values.days, monthDays: values.monthDays, intervalWeeks: values.intervalWeeks,
-  }), 'created').cadence
-  const cadence = schedule ? formatHabitCadence(schedule, locale, translate) : ''
   const dated = !values.isGeneral && dueDate !== ''
+  const cadence = cadenceWords(values, dated ? dueDate : '', context)
   const join = (items: string[]) => formatConjunctionList(items, locale)
   const joinWhole = (items: string[]) => join(items.map((item) => item.replaceAll(' ', '\u00a0')))
   let reminders = ''

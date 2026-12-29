@@ -30,7 +30,7 @@ function readSchedule(phrase: string): HabitRecurrence | null {
 
 function readParsedSchedule(phrase: string, locale: SupportedLocale, schedule: HabitRecurrence): HabitRecurrence | null {
   const read = readHabitPhrase(phrase, locale)
-  if ((!read.cadence && read.intervalWeeks === null) || read.dueTime) return null
+  if ((!read.cadence && read.intervalWeeks === null) || read.cadence === 'yearly' || read.dueTime) return null
   const remainder = segmentHabitPhrase(phrase, read.consumed).filter((segment) => !segment.consumed).map((segment) => segment.text).join(' ')
   const unread = read.cadence === 'fixed'
     ? remainder.replace(/\b(?:every|each|on|and|toda|todo|todas|todos|as|os|e)\b/gu, '')

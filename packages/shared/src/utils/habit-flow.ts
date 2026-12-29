@@ -1,7 +1,7 @@
 import { buildHabitUnderstandingSentence } from './habit-form-helpers'
 import { habitPhraseRepeats, type HabitPhraseRead } from './habit-phrase-parser'
 import { shiftCalendarDate, type HabitWhenChoice } from './habit-flow-answers'
-import { formatLocaleDate } from './locale-format'
+import { formatLocaleDate, formatLocaleDayMonth } from './locale-format'
 
 /** The steps of the guided habit flow, in the order a person meets them. */
 export type HabitFlowStepId = 'what' | 'when' | 'time' | 'reminder' | 'summary'
@@ -236,6 +236,12 @@ export function formatHabitCadence(cadence: HabitResultCadence, locale: string, 
   return `${words.charAt(0).toLocaleLowerCase(locale)}${words.slice(1)}`
 }
 
+/** The words of a habit schedule, and for a repeat once a year the date it comes back on ("every year on January 30"). */
+export function formatHabitCadenceOn(cadence: HabitResultCadence, dueDate: string, locale: string, translate: CadenceTranslator): string {
+  const yearly = cadence.unit === 'Year' && cadence.count === 1 && !cadence.isFlexible && dueDate !== ''
+  return yearly ? translate('result.cadence.yearOn', { date: formatLocaleDayMonth(dueDate, locale) }) : formatHabitCadence(cadence, locale, translate)
+}
+
 /** The filled action of the result dialog: Today when the item shows on today's list, else Calendar. */
 export function resolveResultDestination(item: Pick<HabitResultItem, 'dueDate' | 'isGeneral'>, today: string): 'today' | 'calendar' {
   if (item.isGeneral) return 'today'
@@ -289,7 +295,7 @@ export function describeHabitFlowSummary(values: HabitFlowSummaryInput, { transl
     itemType: values.itemType, frequencyUnit: values.frequencyUnit, frequencyQuantity: values.frequencyQuantity,
     isFlexible: values.isFlexible, days: values.days, monthDays: values.monthDays, intervalWeeks: values.intervalWeeks,
   }), 'created').cadence
-  const cadence = schedule ? formatHabitCadence(schedule, locale, translate) : null
+  const cadence = schedule ? formatHabitCadenceOn(schedule, dated ? dueDate : '', locale, translate) : null
   return {
     type: values.itemType === 'task' ? translate('habits.form.typeTask') : translate('habits.form.typeHabit'),
     when: cadence ?? (dated ? formatLocaleDate(dueDate, locale) : translate('habits.flow.summary.noDate')),

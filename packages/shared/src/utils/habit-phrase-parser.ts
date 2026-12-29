@@ -2,16 +2,20 @@ import type { SupportedLocale } from '../types/profile'
 import { MAX_HABIT_INTERVAL_WEEKS } from '../types/habit'
 import { isHabitMonthDay, normalizeHabitMonthDays } from './month-days'
 
-export type HabitPhraseCadence = 'daily' | 'fixed' | 'flexible' | 'monthly'
-export type HabitPhraseTokenKind = 'daily' | 'weekday' | 'count' | 'time' | 'interval' | 'monthDay'
+export type HabitPhraseCadence = 'daily' | 'fixed' | 'flexible' | 'monthly' | 'yearly'
+export type HabitPhraseTokenKind = 'daily' | 'weekday' | 'count' | 'time' | 'interval' | 'monthDay' | 'yearDay'
 
 export interface HabitPhraseToken { start: number; end: number; kind: HabitPhraseTokenKind }
 /** A range of the phrase, by character, with no kind. */
 export type HabitPhraseSpan = Pick<HabitPhraseToken, 'start' | 'end'>
+/** A date of the year, with no year: month 1 to 12 and its day. */
+export interface HabitPhraseYearDay { month: number; day: number }
 export interface HabitPhraseRead {
   cadence: HabitPhraseCadence | null
   days: string[]
   monthDays: number[]
+  /** The date of a yearly repeat ("todo dia 30 de janeiro", "every January 30"). Set only when the cadence is yearly. */
+  yearDay?: HabitPhraseYearDay | null
   frequencyQuantity: number | null
   intervalWeeks: number | null
   dueTime: string | null
@@ -26,6 +30,8 @@ export interface HabitPhraseRead {
 /** How the phrase reads a weekday with no repeat word. A step where the type is already a habit reads it as a repeat. */
 export interface HabitPhraseReadOptions {
   loneWeekdayRepeats?: boolean
+  /** A step with no start date (the first steps) leaves a yearly date unread. */
+  noYearDay?: boolean
 }
 export interface HabitPhraseSegment { text: string; consumed: boolean }
 
@@ -38,6 +44,8 @@ interface LocalePatterns {
   interval: RegExp
   weeklySuffix: RegExp
   monthDays: RegExp[]
+  yearDays: RegExp[]
+  months: readonly string[]
   times: RegExp[]
   noon: RegExp
   isNoonOffset: (before: string, after: string) => boolean
@@ -66,6 +74,16 @@ const PT_MONTH_DAY_BEFORE_NAME = String.raw`(?=\s+[a-z])(?!\s+(?:(?:minutos?|min
 const EN_MONTH_DAY = String.raw`\d{1,2}(?:st|nd|rd|th)`
 const EN_MONTH_DAY_BEFORE_NAME = String.raw`(?=\s+[a-z])(?!\s+(?:days?|weeks?|months?|years?|times?|hours?|minutes?|of)\b)`
 const EN_MONTH_DAY_LIST = String.raw`${EN_MONTH_DAY}(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+)(?:the\s+)?${EN_MONTH_DAY})*`
+
+const PT_MONTHS = ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'] as const
+const EN_MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'] as const
+// WHY: a repeat word before a day and a month ("todo dia 30 de janeiro", "every January 30") names one date of each year, not each day or each month. https://github.com/orbit-habits/orbit-tickets/issues/3221
+const PT_YEAR_DAY = String.raw`\d{1,2}\s+de\s+(?:${PT_MONTHS.join('|')})\b`
+const PT_YEARLY = String.raw`(?:todo ano|todos os anos|a cada ano|cada ano|anualmente|uma vez por ano|1 vez por ano|1x por ano)\b`
+const EN_DAY = String.raw`\d{1,2}(?:st|nd|rd|th)?`
+const EN_MONTH = `(?:${EN_MONTHS.join('|')})`
+const EN_YEAR_DAY = String.raw`(?:${EN_MONTH}\s+${EN_DAY}|(?:the\s+)?${EN_DAY}(?:\s+of)?\s+${EN_MONTH})\b`
+const EN_YEARLY = String.raw`(?:every year|each year|yearly|annually|once a year)\b`
 
 const PT_HOUR_UNIT = '(?:horas?|hrs?|hs|h)'
 const PT_DAY_PART_CONNECTOR = '(?:d[ae]|pela|a)'
@@ -241,6 +259,12 @@ const LOCALE_PATTERNS: Record<SupportedLocale, LocalePatterns> = {
       new RegExp(String.raw`\b(?:(?:no|nos|em|todo)\s+)?dias?\s+${PT_MONTH_DAY_LIST}${PT_MONTH_SUFFIX}(?![\w:])`, 'gu'),
       new RegExp(String.raw`\b(?:todo|cada|a cada)\s+mes,?\s+(?:(?:no|nos|em)\s+)?dias?\s+${PT_MONTH_DAY_LIST}(?![\w:])`, 'gu'),
     ],
+    yearDays: [
+      new RegExp(String.raw`\b(?:todo|todos os|em todo|cada|a cada)\s+(?:dias?\s+)?${PT_YEAR_DAY}(?:,?\s+(?:de\s+)?${PT_YEARLY})?`, 'gu'),
+      new RegExp(String.raw`\b${PT_YEARLY},?\s+(?:(?:em|no|na)\s+)?(?:dia\s+)?${PT_YEAR_DAY}`, 'gu'),
+      new RegExp(String.raw`\b(?:(?:em|no)\s+)?(?:dia\s+)?${PT_YEAR_DAY},?\s+(?:de\s+)?${PT_YEARLY}`, 'gu'),
+    ],
+    months: PT_MONTHS,
     times: [
       new RegExp(PT_HOUR_RANGE, 'gu'),
       new RegExp(PT_DE_HOUR_RANGE, 'gu'),
@@ -278,6 +302,12 @@ const LOCALE_PATTERNS: Record<SupportedLocale, LocalePatterns> = {
       new RegExp(String.raw`\b(?:(?:every|each)\s+month|monthly),?\s+on\s+(?:the\s+)?${EN_MONTH_DAY_LIST}(?![\w:])`, 'gu'),
       new RegExp(String.raw`\bevery\s+${EN_MONTH_DAY_LIST}(?:\s+of\s+the\s+month(?![\w:])|${MONTH_DAY_LIST_END}|${EN_MONTH_DAY_BEFORE_NAME})`, 'gu'),
     ],
+    yearDays: [
+      new RegExp(String.raw`\b(?:every|each)\s+(?:year\s+on\s+)?${EN_YEAR_DAY}(?:,?\s+${EN_YEARLY})?`, 'gu'),
+      new RegExp(String.raw`\b${EN_YEARLY},?\s+(?:on\s+)?${EN_YEAR_DAY}`, 'gu'),
+      new RegExp(String.raw`\b(?:on\s+)?${EN_YEAR_DAY},?\s+${EN_YEARLY}`, 'gu'),
+    ],
+    months: EN_MONTHS,
     times: [
       new RegExp(String.raw`\bat\s+([01]?\d|2[0-3])(?::([0-5]\d)|h([0-5]\d)?)?${EN_MERIDIEM}${EN_MERIDIEM_END}(?![:\dh]|[.,]\d)`, 'gu'),
       new RegExp(String.raw`(?<![\w:])(?<!\d[.,])([01]?\d|2[0-3]):([0-5]\d)${EN_MERIDIEM}${EN_MERIDIEM_END}(?![:\d]|[.,]\d)`, 'gu'),
@@ -525,6 +555,54 @@ function extractMonthDays(
     token: toToken(phrase, match, 'monthDay'),
     remaining: maskRange(remaining, match.index, match.index + match[0].length),
   }
+}
+
+const LONGEST_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+
+function extractYearDay(
+  remaining: string,
+  phrase: NormalizedPhrase,
+  patterns: LocalePatterns,
+): { yearDay: HabitPhraseYearDay; token: HabitPhraseToken; remaining: string } | 'unresolved' | null {
+  const match = firstMatch(patterns.yearDays, remaining)
+  if (!match) return null
+  const day = Number.parseInt(/\d{1,2}/u.exec(match[0])![0], 10)
+  const month = patterns.months.findIndex((name) => new RegExp(String.raw`\b${name}\b`, 'u').test(match[0])) + 1
+  if (day < 1 || day > LONGEST_MONTH[month - 1]!) return 'unresolved'
+  return {
+    yearDay: { month, day },
+    token: toToken(phrase, match, 'yearDay'),
+    remaining: maskRange(remaining, match.index, match.index + match[0].length),
+  }
+}
+
+function buildYearDayRead(
+  yearDay: NonNullable<ReturnType<typeof extractYearDay>>,
+  patterns: LocalePatterns,
+  dueTime: string | null,
+  consumed: HabitPhraseToken[],
+  phrase: NormalizedPhrase,
+): HabitPhraseRead {
+  const resolved = yearDay !== 'unresolved' && !hasOtherCadence(yearDay.remaining, patterns) && firstMatch(patterns.monthDays, yearDay.remaining) === null
+  return {
+    cadence: resolved ? 'yearly' : null, days: [], monthDays: [], yearDay: resolved ? yearDay.yearDay : null,
+    frequencyQuantity: null, intervalWeeks: null, dueTime, held: resolved ? [] : heldWeekdays(phrase.text, phrase, patterns),
+    consumed: resolved ? [...consumed, yearDay.token].sort((left, right) => left.start - right.start) : consumed,
+  }
+}
+
+/** The next date of a yearly day, today or later, as yyyy-MM-dd. A 29 February waits for the next leap year. */
+export function nextHabitPhraseYearDate(yearDay: HabitPhraseYearDay, referenceDate: string): string {
+  const year = Number.parseInt(referenceDate.slice(0, 4), 10)
+  for (let offset = 0; offset <= 8; offset += 1) {
+    const candidateYear = year + offset
+    const calendar = new Date(Date.UTC(candidateYear, yearDay.month - 1, yearDay.day))
+    calendar.setUTCFullYear(candidateYear)
+    if (calendar.getUTCMonth() !== yearDay.month - 1) continue
+    const candidate = `${String(candidateYear).padStart(4, '0')}-${String(yearDay.month).padStart(2, '0')}-${String(yearDay.day).padStart(2, '0')}`
+    if (candidate >= referenceDate) return candidate
+  }
+  return referenceDate
 }
 
 function hasOtherCadence(text: string, patterns: LocalePatterns): boolean {
@@ -930,6 +1008,18 @@ export function readHabitPhrase(text: string, locale: SupportedLocale, options: 
   }
 }
 
+function readDayRepeat(
+  remaining: string,
+  phrase: NormalizedPhrase,
+  patterns: LocalePatterns,
+  { dueTime, consumed, options }: { dueTime: string | null; consumed: HabitPhraseToken[]; options: HabitPhraseReadOptions },
+): HabitPhraseRead | null {
+  const yearDay = options.noYearDay ? null : extractYearDay(remaining, phrase, patterns)
+  if (yearDay) return buildYearDayRead(yearDay, patterns, dueTime, consumed, phrase)
+  const monthDays = extractMonthDays(remaining, phrase, patterns)
+  return monthDays ? buildMonthDayRead(monthDays, patterns, dueTime, consumed, phrase) : null
+}
+
 function readSchedule(
   phrase: NormalizedPhrase,
   patterns: LocalePatterns,
@@ -943,8 +1033,8 @@ function readSchedule(
   let remaining = time.remaining
   const refuse = () => buildWeekdayExclusionRead('unresolved', dueTime, consumed, heldWeekdays(remaining, phrase, patterns))
 
-  const monthDays = extractMonthDays(remaining, phrase, patterns)
-  if (monthDays) return buildMonthDayRead(monthDays, patterns, dueTime, consumed, phrase)
+  const dayRead = readDayRepeat(remaining, phrase, patterns, { dueTime, consumed, options })
+  if (dayRead) return dayRead
 
   const alternating = extractAlternatingWeekdays(remaining, phrase, patterns, locale)
   if (alternating.mixed) return refuse()
@@ -1004,7 +1094,7 @@ export function segmentHabitPhrase(text: string, consumed: readonly HabitPhraseT
 export function readTypedHabitPhrase(title: string, locale: SupportedLocale, type: 'task' | 'habit' | null | undefined, general: boolean, options: HabitPhraseReadOptions = {}): HabitPhraseRead {
   const read = readHabitPhrase(title, locale, options)
   if (!general && type !== 'task') return read
-  return { ...read, cadence: null, days: [], monthDays: [], frequencyQuantity: null, intervalWeeks: null,
+  return { ...read, cadence: null, days: [], monthDays: [], yearDay: null, frequencyQuantity: null, intervalWeeks: null,
     dueTime: general ? null : read.dueTime,
     otherTimes: general ? [] : read.otherTimes, timeUnsure: general ? false : read.timeUnsure,
     consumed: general ? [] : read.consumed.filter((token) => token.kind === 'time') }

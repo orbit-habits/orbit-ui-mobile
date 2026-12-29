@@ -10,6 +10,7 @@ const CASES = {
   'pt-BR': {
     words: ptBR,
     bill: { phrase: 'todo dia 30 pagar conta', title: 'pagar conta' },
+    yearly: { phrase: 'todo dia 30 de janeiro pagar IPVA', title: 'pagar IPVA', when: 'todo ano em 30 de janeiro' },
     dentist: { phrase: 'dentista sexta às 15h', title: 'dentista', time: '15:00' },
     medicine: { phrase: 'tomar remédio às 8h e às 20h', title: 'tomar remédio', line: 'Um hábito tem uma hora. Crie outro para as 20:00.' },
     unread: ['segunda via do boleto', 'última sexta do mês pagar conta'],
@@ -17,6 +18,7 @@ const CASES = {
   en: {
     words: en,
     bill: { phrase: 'every 30th pay the bill', title: 'pay the bill' },
+    yearly: { phrase: 'every January 30 renew the car tax', title: 'renew the car tax', when: 'every year on January 30' },
     dentist: { phrase: 'dentist on Friday at 3', title: 'dentist', time: '03:00' },
     medicine: { phrase: 'walk the dog at 7am and 7pm', title: 'walk the dog', line: 'A habit has one time. Create another one for 19:00.' },
     unread: ['second monday of the month pay bill'],
@@ -26,6 +28,7 @@ const CASES = {
 interface SavedItem {
   title: string
   frequencyUnit?: string | null
+  frequencyQuantity?: number | null
   monthDays?: number[] | null
   days?: string[] | null
   dueDate?: string | null
@@ -61,7 +64,7 @@ async function save(page: Page, words: typeof en, submit: string) {
 }
 
 for (const language of ['pt-BR', 'en'] as const) {
-  const { words, bill, dentist, medicine, unread } = CASES[language]
+  const { words, bill, yearly, dentist, medicine, unread } = CASES[language]
   test.describe(language, () => {
     test.use({ language })
 
@@ -73,6 +76,24 @@ for (const language of ['pt-BR', 'en'] as const) {
       const item = await saved(page, bill.title)
       expect(item, `${bill.title} is saved`).toBeDefined()
       expect(item).toMatchObject({ frequencyUnit: 'Month', monthDays: [30] })
+    })
+
+    test(`a day and a month after a repeat word save a habit every year on that date (${language})`, async ({ page }) => {
+      await openCreate(page, words)
+      await write(page, words, yearly.phrase)
+      await expect(page.getByRole('heading', { name: words.habits.flow.when.question, exact: true })).toHaveCount(0)
+      await finishCreate(page, words, words.habits.createHabit)
+      const sentence = page.getByRole('main')
+      await expect(sentence).toContainText(`${yearly.title} ${yearly.when}`)
+      await save(page, words, words.habits.createHabit)
+      const item = await saved(page, yearly.title.toLowerCase())
+      expect(item, `${yearly.title} is saved`).toBeDefined()
+      expect(item?.title).toBe(yearly.title)
+      expect(item).toMatchObject({ frequencyUnit: 'Year', frequencyQuantity: 1 })
+      const today = new Date().toLocaleDateString('sv')
+      const year = Number(today.slice(0, 4))
+      const next = `${year}-01-30` >= today ? `${year}-01-30` : `${year + 1}-01-30`
+      expect(item?.dueDate?.slice(0, 10)).toBe(next)
     })
 
     test(`one weekday with no repeat word saves a task on the next one (${language})`, async ({ page }) => {

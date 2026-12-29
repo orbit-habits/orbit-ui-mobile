@@ -3441,7 +3441,8 @@
       "day": "{count, plural, one {every day} other {every # days}}",
       "week": "{count, plural, one {every week} other {every # weeks}}",
       "month": "{count, plural, one {every month} other {every # months}}",
-      "year": "{count, plural, one {every year} other {every # years}}"
+      "year": "{count, plural, one {every year} other {every # years}}",
+      "yearOn": "every year on {date}"
     },
     "savedUnread": "Saved. Open Today to see it.",
     "seeToday": "View today's habits",

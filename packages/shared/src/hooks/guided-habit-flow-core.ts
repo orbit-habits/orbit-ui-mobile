@@ -30,7 +30,7 @@ import {
 } from '../utils/habit-form-helpers'
 import { extractBackendErrorCode } from '../utils/error-utils'
 import { getHabitPhraseTitle } from '../utils/habit-phrase-title'
-import { habitPhraseRepeats, readTypedHabitPhrase, type HabitPhraseRead, type HabitPhraseSpan } from '../utils/habit-phrase-parser'
+import { habitPhraseRepeats, nextHabitPhraseYearDate, readTypedHabitPhrase, type HabitPhraseRead, type HabitPhraseSpan } from '../utils/habit-phrase-parser'
 import { resolveSupportedLocale } from '../utils/locale-format'
 import { markHabitChoice } from '../utils/suggestion-ownership'
 import type { habitFormSchema } from '../validation'
@@ -205,6 +205,7 @@ interface FlowAnswerInput {
   stepsAfter: (nextAnswers: HabitFlowAnswers) => HabitFlowStepId[]
   startRepeat: () => void
   releasePhraseDate: () => void
+  holdYearDay: (read: HabitPhraseRead) => void
   touched: { current: HabitFlowAnswers }
   choose: (field: 'cadence' | 'dueTime') => void
 }
@@ -342,12 +343,37 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
     return { holdPhraseDate, releasePhraseDate }
   }
 
-  function useAnsweredScheduleController(controller: HabitFormController, setProposals: StateSetter<GuidedHabitProposals>, setAnswers: StateSetter<HabitFlowAnswers>, releasePhraseDate: () => void, makeHabit: () => void, startRepeat: () => void): HabitFormController {
+  function useYearDayStart(form: GuidedHabitFlowForm, port: HabitFlowFormPort, today: string | null) {
+    const held = useRef<{ date: string; before: string } | null>(null)
+    const holdYearDay = useCallback((read: HabitPhraseRead) => {
+      const date = read.cadence === 'yearly' && read.yearDay && today !== null ? nextHabitPhraseYearDate(read.yearDay, today) : null
+      const current = held.current
+      if (date === null) {
+        if (current === null) return
+        held.current = null
+        if (form.getValues().dueDate === current.date) port.setField('dueDate', current.before)
+        return
+      }
+      held.current = { date, before: current ? current.before : form.getValues().dueDate ?? '' }
+      port.setField('dueDate', date)
+    }, [form, port, today])
+    const settleYearDay = useCallback(() => {
+      const current = held.current
+      if (current === null) return
+      held.current = null
+      const values = form.getValues()
+      if (values.frequencyUnit !== 'Year' && values.dueDate === current.date) port.setField('dueDate', current.before)
+    }, [form, port])
+    return { holdYearDay, settleYearDay }
+  }
+
+  function useAnsweredScheduleController(controller: HabitFormController, setProposals: StateSetter<GuidedHabitProposals>, setAnswers: StateSetter<HabitFlowAnswers>, releasePhraseDate: () => void, settleYearDay: () => void, makeHabit: () => void, startRepeat: () => void): HabitFormController {
     return useMemo(() => {
       const answered = (write: () => void) => {
         releasePhraseDate()
         makeHabit()
         write()
+        settleYearDay()
         startRepeat()
         setProposals((value) => (value.schedule ? { ...value, schedule: false } : value))
         setAnswers((value) => (value.when ? value : { ...value, when: true }))
@@ -362,7 +388,7 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
         setQuantity: (quantity) => answered(() => controller.setQuantity(quantity)),
         setIntervalWeeks: (intervalWeeks) => answered(() => controller.setIntervalWeeks(intervalWeeks)),
       }
-    }, [controller, makeHabit, releasePhraseDate, setAnswers, setProposals, startRepeat])
+    }, [controller, makeHabit, releasePhraseDate, setAnswers, setProposals, settleYearDay, startRepeat])
   }
 
   function usePhraseOwnershipSync(controller: HabitFormController, title: string, itemType: HabitFormInput['itemType'], isGeneral: boolean, locale: SupportedLocale) {
@@ -409,7 +435,7 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
     return { current, position: habitFlowPosition(current, steps), advance, back, open, replace }
   }
 
-  function useFlowAnswers({ options, controller, deliberateType, step, port, today, supportedLocale, readAnswers, setAnswers, setProposals, advance, stepsAfter, startRepeat, releasePhraseDate, touched, choose }: FlowAnswerInput) {
+  function useFlowAnswers({ options, controller, deliberateType, step, port, today, supportedLocale, readAnswers, setAnswers, setProposals, advance, stepsAfter, startRepeat, releasePhraseDate, holdYearDay, touched, choose }: FlowAnswerInput) {
     const { form, mode, locale, timeZone, isOnline, atOrbitLimit, interpretDate } = options
     const dateRead = useRef(0)
     const [interpretingDate, setInterpretingDate] = useState(false)
@@ -458,10 +484,11 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
       else port.setField('dueTime', phraseTime ?? '')
       setProposals((value) => ({ ...value, schedule: false, time: words.read.dueTime ? false : value.time }))
       port.chooseItemType('habit')
+      holdYearDay(words.read)
       startRepeat()
       answerStep('when', words.read.dueTime !== null)
       return null
-    }, [answerStep, chooseDate, controller, deliberateType, form, port, readWords, startRepeat])
+    }, [answerStep, chooseDate, controller, deliberateType, form, holdYearDay, port, readWords, startRepeat])
     const interpretWhenWords = useCallback(async (text: string): Promise<WhenInterpretation> => {
       const phrase = text.trim()
       if (today === null || phrase === '' || !isOnline || atOrbitLimit) return { kind: 'unresolved' }
@@ -648,13 +675,19 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
       setGeneral: switches.setGeneral,
       setReminderEnabled: (enabled) => controller.setReminderEnabled(enabled),
     }), [controller, form, switches])
-    const { holdPhraseDate, releasePhraseDate } = usePhraseDate(form, port, ownPhraseDate)
+    const { holdPhraseDate, releasePhraseDate: releaseTypedDate } = usePhraseDate(form, port, ownPhraseDate)
+    const { holdYearDay, settleYearDay } = useYearDayStart(form, port, today)
+    const releasePhraseDate = useCallback(() => {
+      releaseTypedDate()
+      settleYearDay()
+    }, [releaseTypedDate, settleYearDay])
 
     const applyRead = useCallback((read: HabitPhraseRead, date: HabitPhraseDate | null) => {
       controller.readPhrase(true, read)
       if (deliberateType === null && habitPhraseRepeats(read) && form.getValues().itemType !== 'habit') switches.chooseItemType('habit')
       holdPhraseDate(date)
-    }, [controller, deliberateType, form, holdPhraseDate, switches])
+      holdYearDay(read)
+    }, [controller, deliberateType, form, holdPhraseDate, holdYearDay, switches])
     useOpeningRead(mode, initialDraftState !== undefined, applyRead, localRead, typedDate)
     usePhraseOwnershipSync(controller, watched.title, watched.itemType, isGeneral, supportedLocale)
 
@@ -707,9 +740,10 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
         holdPhraseDate(typedDate)
         setProposals((value) => clearTypedProposals(value, localRead, true))
       }
+      if (mode === 'create' && !readAnswers().when) holdYearDay(localRead)
       if (repeatAwaitsStart.current) startRepeat()
-    }, [holdPhraseDate, localRead, readAnswers, setProposals, startRepeat, typedDate]))
-    const { answerWhen, keepProposedWhen, chooseDate, readWhenWords, interpretWhenWords, interpretingDate, previewWhenWords, answerTime, answerReminder } = useFlowAnswers({ options, controller, deliberateType, step: current.step, port, today, supportedLocale, readAnswers, setAnswers, setProposals, advance, stepsAfter, startRepeat, releasePhraseDate, touched, choose })
+    }, [holdPhraseDate, holdYearDay, localRead, mode, readAnswers, setProposals, startRepeat, typedDate]))
+    const { answerWhen, keepProposedWhen, chooseDate, readWhenWords, interpretWhenWords, interpretingDate, previewWhenWords, answerTime, answerReminder } = useFlowAnswers({ options, controller, deliberateType, step: current.step, port, today, supportedLocale, readAnswers, setAnswers, setProposals, advance, stepsAfter, startRepeat, releasePhraseDate, holdYearDay, touched, choose })
     const markTypeDeliberate = useCallback((type: 'task' | 'habit') => {
       if (form.getValues().itemType !== type) setProposals((value) => (value.schedule ? { ...value, schedule: false } : value))
       setDeliberateType(type)
@@ -735,7 +769,7 @@ export function createUseGuidedHabitFlow({ useState, useEffect, useMemo, useCall
     const makeHabit = useCallback(() => {
       if (lockedGeneral !== true && form.getValues().itemType !== 'habit') switches.chooseItemType('habit')
     }, [form, lockedGeneral, switches])
-    const answeredController = useAnsweredScheduleController(controller, setProposals, setAnswers, releasePhraseDate, makeHabit, startRepeat)
+    const answeredController = useAnsweredScheduleController(controller, setProposals, setAnswers, releasePhraseDate, settleYearDay, makeHabit, startRepeat)
     const savedTitle = useCallback((title: string, general: boolean) => (
       mode === 'edit' ? title : general ? title.trim() : getHabitPhraseTitle(title, supportedLocale, ownership.current)
     ), [mode, ownership, supportedLocale])
