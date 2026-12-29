@@ -1,104 +1,67 @@
+import { readAppNavigationHistory } from '@/lib/app-navigation-history'
+
 interface ScrollPlace {
   top: number
-  rowKey: string | null
-  rowOffset: number
+  key?: string
+  offset: number
 }
 
 const SETTLE_MS = 4000
-const MAX_PLACES = 50
+const STOP_INPUTS = ['wheel', 'touchstart', 'pointerdown', 'keydown']
 const places = new Map<string, ScrollPlace>()
-let poppedEntry: string | null = null
-let shownEntry: string | null = null
-let listening = false
-let stopRestoring: (() => void) | null = null
+let stopRestoring = () => {}
 
-function currentEntry(): string {
-  return `${globalThis.location.pathname}${globalThis.location.search}`
+const here = () => location.pathname + location.search
+
+function pageScroller(): HTMLElement | null {
+  return [...document.querySelectorAll<HTMLElement>('[data-shell-scroller] [data-page-viewport] .k-scroll')].find((page) => page.scrollHeight > page.clientHeight)
+    ?? document.querySelector<HTMLElement>('[data-shell-scroller]')
 }
 
-function activeScroller(): HTMLElement | null {
-  const pages = [...document.querySelectorAll<HTMLElement>('[data-shell-scroller] [data-page-viewport] .k-scroll')]
-  return pages.find((page) => page.scrollHeight > page.clientHeight) ?? document.querySelector<HTMLElement>('[data-shell-scroller]')
-}
-
-function saveActive(entry: string | null) {
-  const scroller = activeScroller()
-  if (scroller && entry) save(scroller, entry)
-}
-
-// WHY: a browser restores only the scroll of the window, and each page of Orbit scrolls inside its own element: https://developer.mozilla.org/en-US/docs/Web/API/History/scrollRestoration
-function listenForPop() {
-  if (listening || typeof window === 'undefined') return
-  listening = true
-  const beforeInput = () => { shownEntry = currentEntry(); saveActive(shownEntry) }
-  globalThis.addEventListener('pointerdown', beforeInput, { capture: true, passive: true })
-  globalThis.addEventListener('keydown', beforeInput, { capture: true, passive: true })
-  globalThis.addEventListener('popstate', () => {
-    saveActive(shownEntry)
-    poppedEntry = currentEntry()
-    restoreScrollAfterPop()
+function save(entry: string | undefined) {
+  const page = pageScroller()
+  if (!page || !entry) return
+  const top = page.getBoundingClientRect().top
+  const row = [...page.querySelectorAll<HTMLElement>('[data-row-key]')].find((item) => {
+    const rect = item.getBoundingClientRect()
+    return rect.height > 0 && rect.bottom > top
   })
+  places.set(entry, { top: page.scrollTop, key: row?.dataset.rowKey, offset: row ? row.getBoundingClientRect().top - top : 0 })
 }
 
-listenForPop()
-
-function firstVisibleRow(scroller: HTMLElement): { key: string; offset: number } | null {
-  const top = scroller.getBoundingClientRect().top
-  for (const row of scroller.querySelectorAll<HTMLElement>('[data-row-key]')) {
-    const rect = row.getBoundingClientRect()
-    if (rect.height > 0 && rect.bottom > top) return { key: row.dataset.rowKey ?? '', offset: rect.top - top }
-  }
-  return null
-}
-
-function rowOf(scroller: HTMLElement, key: string): HTMLElement | null {
-  return scroller.querySelector<HTMLElement>(`[data-row-key="${CSS.escape(key)}"]`)
-}
-
-function save(scroller: HTMLElement, entry: string) {
-  if (!scroller.isConnected) return
-  const row = firstVisibleRow(scroller)
-  places.delete(entry)
-  places.set(entry, { top: scroller.scrollTop, rowKey: row?.key ?? null, rowOffset: row?.offset ?? 0 })
-  if (places.size > MAX_PLACES) places.delete(places.keys().next().value!)
-}
-
-/** Gives a page that the person reached with back, by the arrow of the app or of the browser, the place where they left it. A new visit starts at the top. */
-export function restoreScrollAfterPop(): void {
-  const entry = currentEntry()
-  shownEntry = entry
-  if (poppedEntry !== entry) return
-  poppedEntry = null
+function restore(entry: string) {
   const place = places.get(entry)
-  if (!place || place.top <= 0) return
-  stopRestoring?.()
-
+  if (!place?.top) return
   let frame = 0
-  const inputs = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
-  const stop = () => {
-    if (frame) cancelAnimationFrame(frame)
-    frame = 0
-    for (const name of inputs) globalThis.removeEventListener(name, stop, { capture: true })
-    if (stopRestoring === stop) stopRestoring = null
-  }
-  stopRestoring = stop
-  for (const name of inputs) globalThis.addEventListener(name, stop, { capture: true, passive: true })
-
   const startedAt = performance.now()
+  const stop = () => {
+    cancelAnimationFrame(frame)
+    for (const name of STOP_INPUTS) removeEventListener(name, stop, true)
+  }
+  stopRestoring()
+  stopRestoring = stop
+  for (const name of STOP_INPUTS) addEventListener(name, stop, { capture: true, passive: true })
   const settle = () => {
-    if (currentEntry() !== entry) { stop(); return }
-    const scroller = activeScroller()
-    if (scroller) {
-      const row = place.rowKey ? rowOf(scroller, place.rowKey) : null
-      if (row) {
-        const delta = row.getBoundingClientRect().top - scroller.getBoundingClientRect().top - place.rowOffset
-        if (Math.abs(delta) > 1) scroller.scrollTop += delta
-      } else if (Math.abs(scroller.scrollTop - place.top) > 1) {
-        scroller.scrollTop = place.top
-      }
+    if (here() !== entry || performance.now() - startedAt > SETTLE_MS) return stop()
+    const page = pageScroller()
+    const row = place.key ? page?.querySelector(`[data-row-key="${CSS.escape(place.key)}"]`) : null
+    if (page) {
+      const delta = row ? row.getBoundingClientRect().top - page.getBoundingClientRect().top - place.offset : place.top - page.scrollTop
+      if (Math.abs(delta) > 1) page.scrollTop += delta
     }
-    if (performance.now() - startedAt < SETTLE_MS) frame = requestAnimationFrame(settle)
-    else stop()
+    frame = requestAnimationFrame(settle)
   }
   settle()
+}
+
+// WHY: a browser restores only the scroll of the window, and each page of Orbit scrolls inside its own element. The place of the page that the person leaves is kept at the press that leaves it, and at popstate the app history still names that page: https://developer.mozilla.org/en-US/docs/Web/API/History/scrollRestoration
+if (typeof window !== 'undefined') {
+  const keep = () => save(here())
+  addEventListener('pointerdown', keep, { capture: true, passive: true })
+  addEventListener('keydown', keep, { capture: true, passive: true })
+  addEventListener('popstate', () => {
+    const { entries, index } = readAppNavigationHistory()
+    save(entries[index])
+    restore(here())
+  })
 }

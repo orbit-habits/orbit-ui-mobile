@@ -8,7 +8,7 @@ import { PillButton } from '@/components/ui/pill-button'
 import { flushQueuedMutations } from '@/lib/offline-mutations'
 import { getAll as getQueuedMutations } from '@/lib/offline-queue'
 
-vi.mock('expo-router', () => ({ useRouter: () => ({ back: vi.fn(), push: vi.fn(), replace: vi.fn() }), useIsFocused: () => true, useFocusEffect: () => {} }))
+vi.mock('expo-router', () => ({ useRootNavigationState: () => undefined, useRouter: () => ({ back: vi.fn(), push: vi.fn(), replace: vi.fn() }), useIsFocused: () => true, useFocusEffect: () => {} }))
 
 const LOG = 'habits.logHabit'
 const UNLOG = 'habits.detail.undoLog'

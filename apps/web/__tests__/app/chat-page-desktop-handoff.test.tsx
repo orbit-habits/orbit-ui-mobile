@@ -268,7 +268,7 @@ describe('ChatPage', () => {
     act(() => mocks.onActionChipClick?.('goal-9', goalActionType))
 
     expect(screen.getByRole('dialog', { name: 'nav.progress' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'progressScreen.back' }))
+    fireEvent.click(screen.getByRole('button', { name: 'common.back' }))
     expect(screen.queryByRole('dialog', { name: 'nav.progress' })).not.toBeInTheDocument()
   })
 

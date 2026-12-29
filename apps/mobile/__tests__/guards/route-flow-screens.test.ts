@@ -13,7 +13,6 @@ function routeFiles(directory: string): string[] {
   })
 }
 
-/** The files of the components that a route draws at its root, read from its `return <Name` lines and its imports from `@/components`. */
 function rootComponentFiles(route: string): string[] {
   const source = readFileSync(route, 'utf8')
   const names = new Set([...source.matchAll(/return\s*\(?\s*<([A-Z]\w*)/g)].map((match) => match[1]!))

@@ -106,8 +106,7 @@ function useCalendarScreenSession({ navigation, profile, view, selectedDay }: Ca
     setIsImportOpen(false)
     setInitialImportEventId(null)
     if (!importRequested) return
-    // WHY: the Calendar is a tab, and a tab keeps its params: without the clear, the next visit opens the import again.
-    router.setParams({ import: undefined, mode: undefined, event: undefined })
+    clearImportParamsOfTab(router)
     if (!takeCalendarImportLeftForGoogle() && router.canGoBack()) router.back()
     else router.replace('/calendar')
   }, [importRequested, router, setInitialImportEventId, setIsImportOpen])
@@ -350,3 +349,8 @@ export function useCalendarScreenState(props: Readonly<CalendarScreenContentProp
 }
 
 export type CalendarScreenState = ReturnType<typeof useCalendarScreenState>
+
+/** The Calendar is a tab, and a tab keeps its params, so the next visit would open the import again. */
+export function clearImportParamsOfTab(router: Readonly<{ setParams: (params: Record<string, undefined>) => void }>) {
+  router.setParams({ import: undefined, mode: undefined, event: undefined })
+}

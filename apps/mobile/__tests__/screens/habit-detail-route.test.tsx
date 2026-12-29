@@ -16,6 +16,7 @@ const mocks = vi.hoisted((): {
 
 vi.mock('expo-router', () => ({
   useLocalSearchParams: () => mocks.params,
+  useRootNavigationState: () => undefined,
 }))
 
 vi.mock('@/components/habits/habit-detail-screen', () => ({

@@ -6,7 +6,7 @@ import { ConfirmSheet } from '@/components/ui/confirm-sheet'
 import { PillButton } from '@/components/ui/pill-button'
 
 const router = vi.hoisted(() => ({ back: vi.fn(), push: vi.fn(), replace: vi.fn() }))
-vi.mock('expo-router', () => ({ useRouter: () => router, useIsFocused: () => true, useFocusEffect: () => {} }))
+vi.mock('expo-router', () => ({ useRootNavigationState: () => undefined, useRouter: () => router, useIsFocused: () => true, useFocusEffect: () => {} }))
 
 const CHECKLIST_PROMPT = 'habits.checklistCompleteTitle'
 const DELETE_PROMPT = 'habits.deleteConfirmTitle'

@@ -62,7 +62,7 @@ test('Mark abandoned and Reopen change the goal at once, and the notice waits fo
   await reopen.continue()
   await expect(reactivatedNotice.last()).toBeVisible()
 
-  await page.getByRole('button', { name: words.common.back, exact: true }).or(page.getByRole('button', { name: words.progressScreen.back, exact: true })).first().click()
+  await page.getByRole('button', { name: words.common.backToDestination.replace('{destination}', words.progressScreen.sections.goals), exact: true }).click()
   await expect(page).toHaveURL(/\/progress\/goals$/)
   await expect(page.getByText('Read 12 books').first()).toBeVisible()
 })

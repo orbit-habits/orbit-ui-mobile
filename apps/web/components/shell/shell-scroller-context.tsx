@@ -11,8 +11,7 @@ import {
   type ReactNode,
   type RefCallback,
 } from 'react'
-import { usePathname } from 'next/navigation'
-import { restoreScrollAfterPop } from '@/lib/scroll-memory'
+import '@/lib/scroll-memory'
 
 interface ShellScrollerContextValue {
   scroller: HTMLElement | null
@@ -34,20 +33,12 @@ export function ShellScrollerProvider({ children }: Readonly<{ children: ReactNo
   }, [])
   const page = pages.at(-1) ?? null
   const value = useMemo(() => ({ scroller: page ?? shell, registerScroller, registerPage }), [page, registerPage, shell])
-  useScrollMemory()
 
   return (
     <ShellScrollerContext.Provider value={value}>
       {children}
     </ShellScrollerContext.Provider>
   )
-}
-
-function useScrollMemory() {
-  const pathname = usePathname()
-  useLayoutEffect(() => {
-    queueMicrotask(restoreScrollAfterPop)
-  }, [pathname])
 }
 
 /** The element that scrolls: the scrolling area of a docked page, or the shell when the page scrolls as one. */
