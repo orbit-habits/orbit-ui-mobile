@@ -1,6 +1,7 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createMockHabit } from '@orbit/shared/__tests__/factories'
+import { BUTTON_SIZES, ICON_ACTION_START_HANG } from '@orbit/shared/theme'
 import { inPlaceDayFixture, inPlaceCalendarFixture } from '@orbit/shared/__tests__/in-place-block-fixtures'
 import { focusedPeriodTotalFixture, focusedPeriodComparisonFixture } from '@orbit/shared/test-support/chat-fixtures'
 import { PeriodTotalCard } from '@/components/chat/period-total-card'
@@ -36,7 +37,10 @@ type Tree = ReactTestRenderer & { toJSON: () => Parameters<typeof measureProfile
 
 function assertControlGeometry(geometry: ReturnType<typeof measureProfileRow>, available: number, minimum: number) {
       for (const control of geometry.controls) {
-        expect(control.left).toBeGreaterThanOrEqual(0)
+        if (control.left < 0) {
+          expect(control.left, `${control.accessibilityLabel} hangs only by the start edge of an icon action`).toBeGreaterThanOrEqual(ICON_ACTION_START_HANG)
+          expect(control.left + control.startClearance - BUTTON_SIZES.sm.iconSize / 2, `${control.accessibilityLabel} starts its glyph on the text edge`).toBeCloseTo(0, 1)
+        }
         expect(control.right).toBeLessThanOrEqual(available + 1)
         if (control.accessibilityLabel?.includes('Habit') || control.accessibilityLabel?.includes('Walk with the team')) {
           expect(control.width).toBeGreaterThanOrEqual(minimum)
