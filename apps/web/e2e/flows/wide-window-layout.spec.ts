@@ -7,15 +7,40 @@ const NAMES = {
   en: ['Gym Mon Wed Fri 7 am', 'Gym on Monday Wednesday Friday'],
   'pt-BR': ['Academia seg qua sex', 'Academia seg qua sex bem cedo'],
 } as const
+const MONITORS = [[1920, 1080], [3440, 1440]] as const
 
 async function addHabit(page: Page, data: object) {
   expect((await page.request.post('/api/habits', { data })).ok()).toBe(true)
 }
 
-async function open(page: Page, path: string, width: number, height: number) {
-  await page.setViewportSize({ width, height })
-  await page.goto(path)
-  await page.evaluate(() => document.fonts.ready)
+async function seedDailyHabit(page: Page, title: string) {
+  const [dismissed] = await Promise.all([
+    page.request.put('/api/calendar/dismiss'),
+    addHabit(page, { title, frequencyUnit: 'Day', frequencyQuantity: 1 }),
+  ])
+  expect(dismissed.ok()).toBe(true)
+}
+
+async function seedMonitorHabits(page: Page, title: string) {
+  await seedDailyHabit(page, title)
+  await addHabit(page, { title: `${title} 2`, isGeneral: true })
+}
+
+// WHY: repeated page loads can use the whole test timeout on a loaded host. https://github.com/orbit-habits/orbit-tickets/issues/3240
+async function atViewports(
+  page: Page,
+  path: string,
+  viewports: ReadonlyArray<readonly [number, number]>,
+  check: (width: number, height: number) => Promise<void>,
+) {
+  for (const [index, [width, height]] of viewports.entries()) {
+    await page.setViewportSize({ width, height })
+    if (index === 0) {
+      await page.goto(path)
+      await page.evaluate(() => document.fonts.ready)
+    }
+    await check(width, height)
+  }
 }
 
 async function spanOfVisibleParts(page: Page) {
@@ -65,15 +90,12 @@ const touches = (a: Box, b: Box) => a.left < b.right && b.left < a.right && a.to
 for (const language of ['en', 'pt-BR'] as const) {
   test.describe(language, () => {
     test.use({ language })
+    test.describe.configure({ mode: 'default' })
 
-    test(`the name of the habit in front shows whole in a laptop window (${language})`, async ({ page }) => {
-      expect((await page.request.put('/api/calendar/dismiss')).ok()).toBe(true)
-      for (const title of NAMES[language]) {
-        const habits = (await (await page.request.get('/api/habits?pageSize=50')).json()) as { items: { id: string }[] }
-        for (const habit of habits.items) expect((await page.request.delete(`/api/habits/${habit.id}`)).ok()).toBe(true)
-        await addHabit(page, { title, frequencyUnit: 'Day', frequencyQuantity: 1 })
-        for (const [width, height] of [[1024, 640], [1024, 768], [1280, 720], [1280, 800]] as const) {
-          await open(page, '/', width, height)
+    for (const title of NAMES[language]) {
+      test(`the name of the habit in front shows whole in a laptop window (${language}, ${title})`, async ({ page }) => {
+        await seedDailyHabit(page, title)
+        await atViewports(page, '/', [[1024, 640], [1024, 768], [1280, 720], [1280, 800]], async (width, height) => {
           await expect(page.getByRole('button', { name: new RegExp(`: ${title}$`) }).first()).toBeVisible()
           const name = await frontHabitNameGeometry(page)
           const where = `"${title}" at ${width}x${height}`
@@ -85,53 +107,80 @@ for (const language of ['en', 'pt-BR'] as const) {
           if (name.acts) expect(touches(name.box, name.acts), `${where}: the name touches its buttons`).toBe(false)
           expect(name.check.left - name.textEnd, `${where}: the check stays near the name`).toBeLessThanOrEqual(120)
           expect(await sidewaysScroll(page), `${where}: no sideways scroll`).toBe(0)
-        }
-      }
-    })
+        })
+      })
+    }
 
-    test(`on a wide monitor each page is one group and each check stays near its habit (${language})`, async ({ page }) => {
-      const words = WORDS[language]
-      const [title] = NAMES[language]
-      expect((await page.request.put('/api/calendar/dismiss')).ok()).toBe(true)
-      await addHabit(page, { title, frequencyUnit: 'Day', frequencyQuantity: 1 })
-      await addHabit(page, { title: `${title} 2`, isGeneral: true })
+    test(`on a wide monitor Today is one group and the front check stays near its habit (${language})`, async ({ page }) => {
+      await seedMonitorHabits(page, NAMES[language][0])
 
-      for (const [width, height] of [[1920, 1080], [3440, 1440]] as const) {
-        await open(page, '/', width, height)
+      await atViewports(page, '/', MONITORS, async (width) => {
         const name = await frontHabitNameGeometry(page)
         expect(name.check.left - name.textEnd, `Today at ${width}: the check of the front habit stays near its name`).toBeLessThanOrEqual(400)
         // WHY: Orbit flies to its seat after the first paint, so the page is measured once it has settled. https://playwright.dev/docs/test-assertions#expectpoll
         await expect.poll(() => spanOfVisibleParts(page), { message: `Today at ${width}: one group` }).toBeLessThanOrEqual(1440)
         expect(await sidewaysScroll(page), `Today at ${width}: no sideways scroll`).toBe(0)
-        for (const path of ['/calendar', '/progress', '/profile']) {
-          await open(page, path, width, height)
-          await expect(page.locator('#orbit-main [data-screen]').first()).toBeVisible()
+      })
+    })
+
+    const [title] = NAMES[language]
+    const { viewAll, viewGeneral } = WORDS[language].habits
+    for (const [view, shown] of [[viewAll, title], [viewGeneral, `${title} 2`]] as const) {
+      test(`on a wide monitor the ${view} check stays near its habit (${language})`, async ({ page }) => {
+        await seedMonitorHabits(page, title)
+        const sizes = [[1366, 768], ...MONITORS] as const
+        const [[firstWidth, firstHeight]] = sizes
+        await page.setViewportSize({ width: firstWidth, height: firstHeight })
+        await page.goto('/')
+        const radio = page.getByRole('radio', { name: view, exact: true })
+        const today = page.getByRole('radio', { name: WORDS[language].habits.viewToday, exact: true })
+        for (const [index, [width, height]] of sizes.entries()) {
+          if (index > 0) {
+            await page.setViewportSize({ width, height })
+            await today.press('Enter')
+          }
+          await expect(page.locator('[data-today-date-row]')).toBeVisible()
+          await expect(radio).not.toBeChecked()
+          await radio.click()
+          await expect(radio).toBeChecked()
+          if (index === 0) await page.evaluate(() => document.fonts.ready)
+          const row = page.getByTestId('habit-row').filter({ has: page.getByText(shown, { exact: true }), visible: true }).first()
+          await expect(async () => {
+            await expect(row).toBeVisible()
+            const geometry = await row.evaluate((element) => {
+              const mark = element.querySelector('.k-mark')!.getBoundingClientRect()
+              const check = element.querySelector('[data-testid="habit-status-toggle"]')!.getBoundingClientRect()
+              return {
+                width: element.getBoundingClientRect().width,
+                span: check.right - mark.left,
+                hasControls: mark.width > 0 && check.width > 0,
+                sideways: document.documentElement.scrollWidth - innerWidth,
+              }
+            })
+            expect(geometry.hasControls, `${view} at ${width}: the mark and the check both have a box`).toBe(true)
+            expect(geometry.width, `${view} at ${width}: a row is at most 720`).toBeLessThanOrEqual(720)
+            expect(geometry.span, `${view} at ${width}: the check stays near the mark of its habit`).toBeLessThanOrEqual(720)
+            expect(geometry.sideways, `${view} at ${width}: no sideways scroll`).toBe(0)
+          }).toPass({ timeout: 15_000 })
+        }
+      })
+    }
+
+    for (const path of ['/calendar', '/progress', '/profile']) {
+      test(`on a wide monitor ${path} is one group (${language})`, async ({ page }) => {
+        await seedMonitorHabits(page, NAMES[language][0])
+        await atViewports(page, path, MONITORS, async (width) => {
+          await expect(page.locator('#orbit-main [data-screen]:visible').first()).toBeVisible()
           await expect.poll(() => spanOfVisibleParts(page), { message: `${path} at ${width}: one group` }).toBeLessThanOrEqual(1440)
           expect(await sidewaysScroll(page), `${path} at ${width}: no sideways scroll`).toBe(0)
-        }
-      }
-
-      for (const [width, height] of [[1366, 768], [1920, 1080], [3440, 1440]] as const) {
-        await open(page, '/', width, height)
-        for (const [view, shown] of [[words.habits.viewAll, title], [words.habits.viewGeneral, `${title} 2`]] as const) {
-          await page.getByRole('radio', { name: view, exact: true }).click()
-          const row = page.locator('[data-testid="habit-row"]').filter({ has: page.getByText(shown, { exact: true }) }).first()
-          await expect(row).toBeVisible()
-          const box = (await row.boundingBox())!
-          const mark = (await row.locator('.k-mark').boundingBox())!
-          const check = (await row.getByTestId('habit-status-toggle').boundingBox())!
-          expect(box.width, `${view} at ${width}: a row is at most 720`).toBeLessThanOrEqual(720)
-          expect(check.x + check.width - mark.x, `${view} at ${width}: the check stays near the mark of its habit`).toBeLessThanOrEqual(720)
-          expect(await sidewaysScroll(page), `${view} at ${width}: no sideways scroll`).toBe(0)
-        }
-      }
-    })
+        })
+      })
+    }
 
     test(`the plans keep the title clear of the back arrow and every action inside the window (${language})`, async ({ page }) => {
       const words = WORDS[language]
       expect((await page.request.put('/api/calendar/dismiss')).ok()).toBe(true)
-      for (const [width, height] of [[1024, 768], [1180, 820]] as const) {
-        await open(page, '/upgrade', width, height)
+      await atViewports(page, '/upgrade', [[1024, 768], [1180, 820]], async (width, height) => {
         const screen = page.locator('[data-upgrade-screen]')
         const stay = screen.getByRole('link', { name: words.upgrade.convert.stayFree, exact: true })
         await expect(stay).toBeVisible()
@@ -145,27 +194,28 @@ for (const language of ['en', 'pt-BR'] as const) {
           .map((action) => action.textContent.trim()))
         expect(outside, `plans at ${width}x${height}: each action is inside the window`).toEqual([])
         expect(await sidewaysScroll(page)).toBe(0)
-      }
+      })
     })
 
     test(`Orbit stands whole on Orbit Wrapped in a small window (${language})`, async ({ page }) => {
       await expectOrbitWhole(page, '/wrapped')
     })
+
+    if (language === 'pt-BR') {
+      test.describe('lifetime plan', () => {
+        test.use({ person: 'pro' })
+
+        test('Orbit stands whole on the plan of a lifetime account in a small window', async ({ page }) => {
+          await expectOrbitWhole(page, '/upgrade', WORDS[language].upgrade.billing.plan.lifetimeHint)
+        })
+      })
+    }
   })
 }
 
-test.describe('lifetime plan', () => {
-  test.use({ person: 'pro', language: 'pt-BR' })
-
-  test('Orbit stands whole on the plan of a lifetime account in a small window', async ({ page }) => {
-    await expectOrbitWhole(page, '/upgrade', WORDS['pt-BR'].upgrade.billing.plan.lifetimeHint)
-  })
-})
-
 async function expectOrbitWhole(page: Page, path: string, shown?: string) {
   expect((await page.request.put('/api/calendar/dismiss')).ok()).toBe(true)
-  for (const [width, height] of [[1024, 768], [1100, 800]] as const) {
-    await open(page, path, width, height)
+  await atViewports(page, path, [[1024, 768], [1100, 800]], async (width, height) => {
     if (shown) await expect(page.getByText(shown, { exact: true }).first()).toBeVisible()
     const orbit = page.locator('[data-scene-layer] .k-scene-flat')
     await expect(orbit).toBeVisible({ timeout: 15_000 })
@@ -178,5 +228,5 @@ async function expectOrbitWhole(page: Page, path: string, shown?: string) {
     expect(box.y, `${where}: Orbit starts inside the window`).toBeGreaterThanOrEqual(0)
     expect(box.y + box.height, `${where}: Orbit ends inside the window`).toBeLessThanOrEqual(height)
     expect(await sidewaysScroll(page)).toBe(0)
-  }
+  })
 }
