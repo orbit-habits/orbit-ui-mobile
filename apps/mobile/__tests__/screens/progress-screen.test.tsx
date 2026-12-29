@@ -154,10 +154,6 @@ vi.mock('@/components/goals/goal-page-overlay', () => ({ GoalPageOverlay: (props
 vi.mock('@/components/ui/pro-badge', () => ({
   ProBadge: () => React.createElement('ProBadge'),
 }))
-vi.mock('@/components/ui/stat-tile', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/components/ui/stat-tile')>()),
-  StatTile: (props: Record<string, unknown>) => React.createElement('StatTile', props),
-}))
 vi.mock('@/components/ui/confirm-sheet', () => ({
   ConfirmSheet: ({ open, title, confirmLabel, onConfirm }: { open: boolean; title: string; confirmLabel: string; onConfirm: () => void }) => open
     ? React.createElement('ConfirmSheet', { title, confirmLabel, onConfirm })

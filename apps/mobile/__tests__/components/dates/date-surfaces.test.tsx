@@ -3,7 +3,6 @@ import { StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle 
 import { describe, expect, it, vi } from 'vitest'
 import type { DayCellWords } from '@orbit/shared/contracts/dates'
 import { DayCell } from '@/components/dates/day-cell'
-import { DayStrip } from '@/components/dates/day-strip'
 import { EventRow } from '@/components/dates/event-row'
 import { MonthGrid } from '@/components/dates/month-grid'
 import { measureDaySurface, type GeometryHost } from '@/__tests__/support/calendar-grid-geometry'
@@ -50,49 +49,6 @@ function render(element: React.ReactNode): TestTree {
   })
   return tree
 }
-
-describe('DayStrip', () => {
-  it('renders habit entries in order with caller words and the strip label', () => {
-    const tree = render(
-      <DayStrip
-        scope="habit"
-        days={['done', 'missed', 'not-scheduled']}
-        labels={['Mon 1', 'Tue 2', 'Wed 3']}
-        words={{ done: 'complete', missed: 'missed', notScheduled: 'rest' }}
-        label="Habit history"
-      />,
-    )
-    const strip = tree.root.findByProps({ testID: 'day-strip-habit' })
-    expect(strip.props.accessibilityLabel).toBe('Habit history')
-    expect(tree.root.findByProps({ accessibilityLabel: 'Mon 1, complete' })).toBeTruthy()
-    expect(tree.root.findByProps({ accessibilityLabel: 'Wed 3, rest' })).toBeTruthy()
-    expect(tree.root.findByProps({ testID: 'day-strip-cell-done' })).toBeTruthy()
-    expect(StyleSheet.flatten(tree.root.findByProps({ testID: 'day-strip-cell-missed' }).props.style as StyleProp<ViewStyle>).borderColor).toBe(
-      createTokensV2('purple', 'dark').statusEmpty,
-    )
-    expect(tree.root.findByProps({ testID: 'day-strip-cell-not-scheduled' })).toBeTruthy()
-  })
-
-  it('marks only the account today entry as current', () => {
-    const tree = render(
-      <DayStrip
-        scope="account"
-        days={['not-scheduled', 'active', 'frozen', 'missed', 'today']}
-        words={{ notScheduled: 'nothing due', active: 'active', frozen: 'protected', missed: 'missed', today: 'today' }}
-        label="Account streak"
-      />,
-    )
-    const neutral = tree.root.findByProps({ testID: 'day-strip-cell-not-scheduled' })
-    expect(neutral.props.accessibilityLabel).toBe('1, nothing due')
-    expect(StyleSheet.flatten(neutral.props.style as StyleProp<ViewStyle>)).toMatchObject({ backgroundColor: createTokensV2('purple', 'dark').bgWell, borderWidth: 0 })
-    const today = tree.root.findByProps({ testID: 'day-strip-cell-today' })
-    expect(today.props.accessibilityState).toEqual({ selected: true })
-    expect(tree.root.findByProps({ testID: 'day-strip-cell-active' }).props.accessibilityState).toEqual({ selected: false })
-    const frozen = tree.root.findByProps({ testID: 'day-strip-cell-frozen' })
-    const frozenStyle = StyleSheet.flatten(frozen.props.style as StyleProp<ViewStyle>)
-    expect(frozenStyle.backgroundColor).toBe(createTokensV2('purple', 'dark').statusFrozen)
-  })
-})
 
 describe('DayCell', () => {
   it.each([false, true].flatMap((selected) => ['press', 'hover'].map((phase) => ({ selected, phase }))))('replaces the well on $phase with selected=$selected', ({ selected, phase }) => {

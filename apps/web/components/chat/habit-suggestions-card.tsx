@@ -45,7 +45,7 @@ function SuggestionRow({ draft, view, isOnline }: Readonly<{ draft: HabitSuggest
       {current.isError ? <IconButton edge="start" label={t('common.retry')} disabled={!isOnline} onClick={() => void current.refetch()}><RefreshCw size={20} /></IconButton> : null}
     </div> : null}
     <div className="cv-actions">
-      <IconButton label={t('chat.habitSuggestions.editNamed', { name: draft.title })} disabled={disabled || Boolean(draft.existingHabitId && !current.data)} onClick={() => view.edit(draft.id)}><Pencil size={20} strokeWidth={2} /></IconButton>
+      <IconButton edge="start" label={t('chat.habitSuggestions.editNamed', { name: draft.title })} disabled={disabled || Boolean(draft.existingHabitId && !current.data)} onClick={() => view.edit(draft.id)}><Pencil size={20} strokeWidth={2} /></IconButton>
       <button type="button" className="k-quiet" aria-label={t('chat.habitSuggestions.tweakNamed', { name: draft.title })} disabled={disabled} aria-expanded={view.state.tweaking === draft.id} onClick={() => view.controller.tweak(draft.id)}>{t('chat.habitSuggestions.tweak')}</button>
       <button type="button" className="k-quiet" aria-label={t('chat.habitSuggestions.swapNamed', { name: draft.title })} disabled={disabled || (view.state.busy === draft.id && view.state.phase === 'refine' && view.state.tweaking !== draft.id)} onClick={() => void view.refine(draft.id, t('chat.habitSuggestions.swapInstruction'))}>{t('chat.habitSuggestions.swap')}</button>
       {!view.available(draft.id) ? <span className="cv-sub">{t('chat.habitSuggestions.review')}</span> : null}

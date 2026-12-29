@@ -116,7 +116,9 @@ describe('gamification reads', () => {
       isEarned: index === 0, progressCurrent: index === 1 ? 2 : null, progressTarget: index === 1 ? 7 : null,
     }))
     const tree = await mount({ kind: 'gamification', block: { ...gamificationCardFixture, state: { profile: null, achievements: { achievements }, streak: null } } })
-    for (const achievement of achievements) expect(tree.root.findAll(node => node.props.testID === `achievement-tile-${achievement.id}`).length).toBeGreaterThan(0)
+    expect(tree.root.findAll(node => typeof node.type === 'string' && node.props.testID === 'achievement-medal')).toHaveLength(1)
+    for (const achievement of achievements.slice(1)) expect(renderedText(tree.toJSON())).toContain(`gamification.achievements.${achievement.id}.name`)
+    expect(renderedText(tree.toJSON())).not.toContain('progressScreen.achievements.earnedLabel')
     expect(renderedText(tree.toJSON())).toContain('progressScreen.achievements.progress')
     await act(() => tree.unmount())
   })

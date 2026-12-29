@@ -62,7 +62,7 @@ describe('Orbit status cards on mobile', () => {
   it('shows at most six earned and unearned discs', () => {
     const tree = render(<StreakCard streakCard={{ currentStreak: 0, longestStreak: 4, level: 11, totalXp: 12200, xpForNextLevel: 14400, lastActiveDate: null, isFrozenToday: false, recentFreezeDates: [], recentAchievements: [], achievementDiscs: Array.from({ length: 8 }, (_, index) => ({ id: `achievement-${index}`, iconKey: 'satellite', earnedAt: index % 2 ? null : '2026-09-26T10:00:00Z' })), surfaceId: 'progress' }} />)
     expect(tree.root.findByProps({ accessibilityRole: 'progressbar', accessibilityLabel: 'progressScreen.achievements.xpProgress' }).props.accessibilityValue).toEqual({ min: 0, max: 2300, now: 100 })
-    expect(tree.root.findAll((node: any) => node.type === View && String(node.props?.testID).startsWith('achievement-mark-'))).toHaveLength(6)
+    expect(tree.root.findAll((node: any) => node.type === View && String(node.props?.testID).startsWith('medal-mark-'))).toHaveLength(6)
     expect(mocks.push).not.toHaveBeenCalled()
   })
 
@@ -73,7 +73,7 @@ describe('Orbit status cards on mobile', () => {
       const card = streakCardSchema.parse({ currentStreak: 1, longestStreak: 1, level: 1, totalXp: 10, xpForNextLevel: 100, lastActiveDate: '2026-09-25', isFrozenToday: false, recentFreezeDates: [], recentAchievements: [], surfaceId: 'progress', firstEligibleDate: '2026-09-24' })
       const tree = render(<StreakCard streakCard={card} />)
       const cells = tree.root.findAll((node: { type: unknown; props: { accessibilityRole?: string } }) => node.type === View && node.props.accessibilityRole === 'image')
-      expect(cells.map((cell: { props: { testID: string } }) => cell.props.testID)).toEqual([...Array(12).fill('day-strip-cell-not-scheduled'), 'day-strip-cell-missed', 'day-strip-cell-active'])
+      expect(cells.map((cell: { props: { testID: string } }) => cell.props.testID)).toEqual([...Array(12).fill('streak-day-not-scheduled'), 'streak-day-missed', 'streak-day-active'])
       expect(cells[0].props.accessibilityLabel).toContain('calendar.dayCell.notScheduled')
     } finally {
       vi.useRealTimers()
@@ -87,7 +87,7 @@ describe('Orbit status cards on mobile', () => {
       vi.setSystemTime(new Date('2026-09-26T06:00:00Z'))
       const tree = render(<StreakCard streakCard={{ currentStreak: 1, longestStreak: 1, level: 1, totalXp: 10, xpForNextLevel: 100, lastActiveDate: '2026-09-25', isFrozenToday: false, recentFreezeDates: [], recentAchievements: [], surfaceId: 'progress' }} />)
       const cells = tree.root.findAll((node: any) => node.props?.accessibilityRole === 'image')
-      expect(cells.at(-1).props.testID).toBe('day-strip-cell-active')
+      expect(cells.at(-1).props.testID).toBe('streak-day-active')
       expect(cells.at(-1).props.accessibilityLabel).toContain('25')
     } finally {
       vi.useRealTimers()

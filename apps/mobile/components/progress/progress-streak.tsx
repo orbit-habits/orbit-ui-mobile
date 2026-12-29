@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import {
   buildProtectedDayLabels, buildStreakWeekDays, deriveStreakRepairState, extractBackendStatus, formatStreakDate, formatStreakRepairDates,
-  getDateTimeFormat, getStreakRepairErrorMessageKey, getStreakTierLabelKey, resolveStreakOrbitLine,
+  getStreakRepairErrorMessageKey, getStreakTierLabelKey, resolveStreakOrbitLine,
 } from '@orbit/shared/utils'
 import { STREAK_FROZEN_SCENE } from '@orbit/shared/utils/streak-scenes'
 import { BigTitle } from '@/components/kit/big-title'
@@ -15,6 +15,7 @@ import { Paper, usePaperTokens } from '@/components/kit/paper'
 import { MomentScreen, PageScreen } from '@/components/kit/screens'
 import { TopBar } from '@/components/kit/top-bar'
 import { Caption, ErrorText, Lead } from '@/components/kit/words'
+import { DayStrip, LegendKeys } from '@/components/progress/streak-strip'
 import { ShareCardEntryButton } from '@/components/share/share-card-entry-button'
 import { ListRow } from '@/components/ui/list-row'
 import { PillButton } from '@/components/ui/pill-button'
@@ -38,44 +39,13 @@ function useStreakScreen({ account, available, gamification }: GamificationAcces
 
 type StreakScreen = ReturnType<typeof useStreakScreen>
 
-function DayDot({ status, last = false }: Readonly<{ status: string; last?: boolean }>) {
-  const tokens = usePaperTokens()
-  const size = last ? 18 : 14
-  const base = { width: size, height: size, borderRadius: size / 2 }
-  if (last) return <View style={[base, { backgroundColor: '#33150A' }]} />
-  if (status === 'frozen') return <View style={[base, { backgroundColor: '#CFE6FA', borderWidth: 4, borderColor: '#4F86C6' }]} />
-  return <View style={[base, status === 'active' ? { backgroundColor: tokens.fg1 } : { borderWidth: 2, borderColor: tokens.trackEmpty }]} />
-}
-
-function DayStrip({ streak }: Readonly<{ streak: StreakScreen }>) {
+function StreakDays({ streak }: Readonly<{ streak: StreakScreen }>) {
   'use no memo' // WHY: React Compiler would cache the clock, so the strip would not move at midnight. https://react.dev/reference/react-compiler/directives/use-no-memo
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const { freeze, current, timeZone } = streak
   const days = buildStreakWeekDays(freeze.streakInfo, current, freeze.isFrozenToday, new Date(), 14, timeZone ?? undefined, freeze.streakInfo?.firstEligibleDate)
   const words = { active: t('progressScreen.streak.active'), frozen: t('progressScreen.streak.frozen'), missed: t('progressScreen.streak.missed'), today: t('progressScreen.streak.today'), 'not-scheduled': t('calendar.dayCell.notScheduled') }
-  return (
-    <View accessible={false} accessibilityLabel={t('progressScreen.streak.stripWindow', { count: days.length })} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-      {days.map((day, index) => {
-        const date = getDateTimeFormat(i18n.language, { month: 'short', day: 'numeric' }).format(day.date)
-        return <View key={day.dateStr} accessible accessibilityRole="image" accessibilityLabel={`${date}, ${words[day.status]}`}><DayDot status={day.status} last={index === days.length - 1} /></View>
-      })}
-    </View>
-  )
-}
-
-function LegendKeys() {
-  const { t } = useTranslation()
-  const tokens = usePaperTokens()
-  return (
-    <View accessibilityLabel={t('progressScreen.streak.legend')} style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 24 }}>
-      {(['active', 'frozen', 'missed'] as const).map((name) => (
-        <View key={name} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40 }}>
-          <DayDot status={name} />
-          <Text style={[kitType.lead, { color: tokens.fg1 }]}>{t(`progressScreen.streak.${name}`)}</Text>
-        </View>
-      ))}
-    </View>
-  )
+  return <DayStrip paper="moment" days={days} words={words} label={t('progressScreen.streak.stripWindow', { count: days.length })} />
 }
 
 function Legend({ streak, bankFull, onClose }: Readonly<{ streak: StreakScreen; bankFull: boolean; onClose: () => void }>) {
@@ -226,7 +196,7 @@ export function StreakPage({ access }: Readonly<{ access: GamificationAccess }>)
         <Space size="near" />
         <BigTitle level={2} max={26}>{t('progressScreen.streak.currentLabel', { count: current }).replace(' ', '|')}</BigTitle>
         <Space size="medium" />
-        <DayStrip streak={streak} />
+        <StreakDays streak={streak} />
         <Space size="medium" />
         <Figures streak={streak} available={access.available} />
         <Space size="medium" />

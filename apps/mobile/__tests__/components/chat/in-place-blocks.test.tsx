@@ -126,7 +126,7 @@ it.each([
 
 it('retains freeze facts under a compact streak without shell navigation', () => {
   const tree = render(<StreakCard streakCard={{ currentStreak: 3, longestStreak: 9, level: 1, totalXp: 20, xpForNextLevel: 100, lastActiveDate: null, isFrozenToday: false, recentFreezeDates: [], recentAchievements: [], surfaceId: 'progress' }} />)
-  expect(tree.root.findAll(node => node.props.testID === 'freeze-bank').length).toBeGreaterThan(0)
+  expect(tree.root.findAll(node => node.props.testID === 'streak-facts').length).toBeGreaterThan(0)
   for (const key of ['progressScreen.streak.longest', 'streakDisplay.detail.tierTileLabel', 'progressScreen.streak.banked', 'progressScreen.streak.protectedDays']) expect(renderedText(tree.toJSON())).toContain(key)
   expect(tree.root.findAll(node => node.props.testID === 'compact-figure').length).toBeGreaterThan(0)
   expect(tree.root.findAll(node => node.props.accessibilityLabel === 'chat.streakCard.open')).toHaveLength(0)

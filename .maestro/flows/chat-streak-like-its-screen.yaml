@@ -1,0 +1,82 @@
+# Ticket 3148: the streak and the achievements in the conversation have the drawing of Sequência and Conquistas.
+# The streak answer shows the 14 days as circles with their keys in one line and the colored mark of each earned medal.
+# The achievements answer shows each earned one as its medal with no box and no "Earned" shape, and the others as plain rows.
+appId: org.useorbit.app
+---
+- runScript:
+    file: parts/seed-habits.js
+    env:
+      COUNT: 1
+      TITLE: Read
+      LOGGED: 1
+      THEME: dark
+      EMAIL: ${PRO_EMAIL}
+- runFlow:
+    file: parts/sign-in.yaml
+    env:
+      EMAIL: ${PRO_EMAIL}
+- tapOn:
+    id: "conversation-entry-button"
+- extendedWaitUntil:
+    visible: "What would you like to do.|O que você quer fazer."
+    timeout: 60000
+- tapOn: "What would you like to do.|O que você quer fazer."
+- inputText: Show my streak
+- tapOn: "Send|Enviar"
+- extendedWaitUntil:
+    visible: "Here is your streak."
+    timeout: 120000
+# The person closes the keyboard: Back on Android, a tap on the answer on the iPhone.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: "Here is your streak."
+- scrollUntilVisible:
+    element:
+      id: "streak-strip"
+    direction: DOWN
+    centerElement: true
+- scrollUntilVisible:
+    element:
+      id: "streak-legend"
+    direction: DOWN
+- assertVisible: "day active|dia ativo"
+- assertVisible: "day frozen|dia congelado"
+- assertVisible: "day not logged|dia sem registro"
+- takeScreenshot: chat-streak
+- scrollUntilVisible:
+    element:
+      id: "medal-mark-earned"
+    direction: DOWN
+- takeScreenshot: chat-streak-medals
+- tapOn: "What would you like to do.|O que você quer fazer."
+- inputText: Show my achievements
+- tapOn: "Send|Enviar"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+# The answer is long, and the conversation follows it to its end, so the medals stand above.
+# The iPhone reads a medal as one element, "{name}, earned. {description}".
+- scrollUntilVisible:
+    element:
+      text: "First Orbit.*|Primeira órbita.*"
+    direction: UP
+    centerElement: true
+    timeout: 120000
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: "First Orbit.*|Primeira órbita.*"
+- assertVisible:
+    id: "achievement-medal"
+- assertNotVisible: "Earned|Conquistada"
+- takeScreenshot: chat-achievements

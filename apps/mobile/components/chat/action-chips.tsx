@@ -26,7 +26,7 @@ export function ActionChips({ actions, onChipClick }: Readonly<ActionChipsProps>
   if (model.conflicts.length === 0 && rows.every((row) => row.status !== 'failed')) {
     return <View style={{ gap: 4 }}>
       {rows.map((row) => { const nav = row.navigation; return <View key={row.id} testID="operation-outcome-done" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 28 }}>
-        <Check size={16} strokeWidth={3} color={tokens.primaryText} />
+        <Check size={16} strokeWidth={3} color={tokens.statusDone} />
         <Text style={{ flex: 1, color: tokens.fg1, fontFamily: 'Geist_500Medium', fontSize: 17 }}>{row.personal ? <PersonalTextDetails outset>{row.label}</PersonalTextDetails> : row.label}</Text>
         {nav.navigable ? <Button size="sm" variant="ghost" onClick={() => onChipClick?.(nav.entityId, nav.actionType)}>{t('chat.action.open')}</Button> : null}
       </View> })}

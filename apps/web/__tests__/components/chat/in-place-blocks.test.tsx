@@ -131,7 +131,7 @@ it.each([
 
 it('retains freeze facts under a compact streak without shell navigation', () => {
   const view = render(<StreakCard streakCard={{ currentStreak: 3, longestStreak: 9, level: 1, totalXp: 20, xpForNextLevel: 100, lastActiveDate: null, isFrozenToday: false, recentFreezeDates: [], recentAchievements: [], surfaceId: 'progress' }} />)
-  expect(view.container.querySelector('[data-component="freeze-bank"]')).toHaveTextContent('progressScreen.streak.banked')
+  expect(view.container.querySelector('[data-streak-facts]')).toHaveTextContent('progressScreen.streak.banked')
   expect(screen.getByText('progressScreen.streak.longest')).toBeInTheDocument()
   expect(screen.getByText('streakDisplay.detail.tierTileLabel')).toBeInTheDocument()
   expect(screen.getByText('progressScreen.streak.protectedDays')).toBeInTheDocument()

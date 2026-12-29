@@ -54,7 +54,7 @@ describe('gamification reads', () => {
       const messages = locale === 'en' ? en : pt
       mount({ kind: 'gamification', block }, locale)
       expect(screen.queryByTestId('progress-xp-summary') !== null).toBe(block.state.profile !== null)
-      expect(screen.queryByRole('img', { name: /First Orbit|Primeira órbita/ }) !== null).toBe(Boolean(block.state.achievements?.achievements.length))
+      expect(screen.queryByText(/^(First Orbit|Primeira órbita)$/) !== null).toBe(Boolean(block.state.achievements?.achievements.length))
       if (block.state.achievements?.achievements.length === 0) expect(screen.getByText(messages.progressScreen.achievements.empty)).toBeVisible()
       expect(screen.queryByText(messages.chat.streakCard.current)).not.toBeInTheDocument()
       expect(screen.queryByText(messages.progressScreen.streak.longest) !== null).toBe(block.state.streak !== null)
@@ -102,9 +102,12 @@ describe('gamification reads', () => {
       isEarned: index === 0, progressCurrent: index === 1 ? 2 : null, progressTarget: index === 1 ? 7 : null,
     }))
     mount({ kind: 'gamification', block: { ...gamificationCardFixture, state: { profile: null, achievements: { achievements }, streak: null } } })
-    expect(screen.getAllByRole('img')).toHaveLength(8)
-    expect(screen.getAllByRole('progressbar')).toHaveLength(1)
-    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '2')
+    const earnedName = en.gamification.achievements[achievements[0]!.id as keyof typeof en.gamification.achievements].name
+    expect(screen.getByRole('group', { name: `${earnedName}, earned` })).toBeVisible()
+    expect(document.querySelectorAll('[data-scene="medal"]')).toHaveLength(1)
+    expect(document.querySelectorAll('[data-slot="list-row"]')).toHaveLength(7)
+    expect(screen.getByText('2 of 7')).toBeVisible()
+    expect(screen.queryByText(en.progressScreen.achievements.earnedLabel)).not.toBeInTheDocument()
   })
 
   it('guards duplicate refreshes and discards a response after an account change', async () => {

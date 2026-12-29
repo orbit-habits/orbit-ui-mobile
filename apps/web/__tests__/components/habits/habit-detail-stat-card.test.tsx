@@ -13,7 +13,6 @@ import ptBR from '@orbit/shared/i18n/pt-BR.json'
 import { makeHabitDetail, resetHabitDetailStatCardMocks, type HabitDetailStatCardMockState } from '@orbit/shared/test-support/habit-detail-fixtures'
 import { habitMetricsSchema, type HabitMetrics, type NormalizedHabit } from '@orbit/shared/types/habit'
 import { HabitDetailScreen } from '@/components/habits/habit-detail-screen'
-import { StatTile } from '@/components/ui/stat-tile'
 
 vi.mock('@/hooks/use-duplicate-habit', () => ({ useDuplicateHabit: () => ({ mutateAsync: vi.fn(), isPending: false }) }))
 vi.mock('next-intl', () => ({
@@ -22,10 +21,6 @@ vi.mock('next-intl', () => ({
 }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), back: vi.fn() }) }))
 vi.mock('@/app/(app)/today-provider', () => ({ useToday: () => '2026-08-29' }))
-vi.mock('@/components/ui/stat-tile', async (original) => ({
-  ...(await original<typeof import('@/components/ui/stat-tile')>()),
-  StatTile: vi.fn((props: React.ComponentProps<typeof StatTile>) => <output>{props.label}{'value' in props ? props.value : ''}</output>),
-}))
 const mocks = vi.hoisted(() => ({
   detail: null as HabitDetailStatCardMockState['detail'],
   metrics: undefined as HabitMetrics | undefined,
@@ -80,7 +75,7 @@ beforeEach(() => {
   mocks.habitsById = new Map()
 })
 
-afterEach(() => { cleanup(); vi.mocked(StatTile).mockClear() })
+afterEach(() => { cleanup() })
 
 function renderDetail() {
   const view = render(<HabitDetailScreen habitId="habit-1" />)
@@ -100,7 +95,6 @@ describe('habit detail stat card', () => {
       `${translate('habits.detail.longestStreak')}4`,
       `${translate('habits.detail.monthlyRate')}75%`,
     ])
-    expect(StatTile).not.toHaveBeenCalled()
   })
 
   it('shows the figures under the sub-habits of a habit that has some, and they open the history', () => {
@@ -137,7 +131,6 @@ describe('habit detail stat card', () => {
     expect(card).toHaveAttribute('aria-label', en.common.loading)
     for (const row of rows) expect(row.querySelector('dd')).toHaveTextContent('...')
     expect(within(card as HTMLElement).queryByText(en.common.loading)).not.toBeInTheDocument()
-    expect(StatTile).not.toHaveBeenCalled()
     mocks.loading = false
     mocks.metrics = habitMetricsSchema.parse({ currentStreak: 2, longestStreak: 4, weeklyCompletionRate: 80, monthlyCompletionRate: 75, totalCompletions: 2, lastCompletedDate: null })
     view.rerenderDetail()

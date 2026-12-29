@@ -1,6 +1,6 @@
 import { useComposedRefs } from '@rn-primitives/hooks'
 import { cloneElement, isValidElement, useContext, useState, type Ref } from 'react'
-import { ActionRowContext } from './action-row'
+import { ActionRowContext } from './action-row-context'
 import type { ButtonProps } from '@orbit/shared/contracts/actions'
 import {
   StyleSheet,

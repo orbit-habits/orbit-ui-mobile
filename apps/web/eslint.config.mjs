@@ -12,6 +12,7 @@ import noArbitraryZindex from "../../eslint-rules/no-arbitrary-zindex.cjs"
 import noCalcPercentageWidth from "../../eslint-rules/no-calc-percentage-width.cjs"
 import noDeadHref from "../../eslint-rules/no-dead-href.cjs"
 import noDecorativeGlow from "../../eslint-rules/no-decorative-glow.cjs"
+import noRawHexColour from "../../eslint-rules/no-raw-hex-colour.cjs"
 import noRejectingAnimationWait from "../../eslint-rules/no-rejecting-animation-wait.cjs"
 import noDoubleAssertion from "../../eslint-rules/no-double-assertion.cjs"
 import noFeatureKeyAssertion from "../../eslint-rules/no-feature-key-assertion.cjs"
@@ -120,6 +121,7 @@ export default [
           "no-calc-percentage-width": noCalcPercentageWidth,
           "no-dead-href": noDeadHref,
           "no-decorative-glow": noDecorativeGlow,
+          "no-raw-hex-colour": noRawHexColour,
           "no-double-assertion": noDoubleAssertion,
           "no-feature-key-assertion": noFeatureKeyAssertion,
           "no-constant-echo-test": noConstantEchoTest,
@@ -190,6 +192,7 @@ export default [
       "local/will-change-discipline": "error",
 
       "local/no-decorative-glow": "error",
+      "local/no-raw-hex-colour": "error",
       "local/no-raw-gradient": "error",
 
       // Local rules fail immediately when violated.
