@@ -400,8 +400,8 @@ const evaluationKeyOf = () => {
 /** The intake reads untrusted text in a new thread without tools. */
 export const intakeModel = () => async (prompt) => {
   const current = config()
-  const account = current.accounts.find(({ engine }) => engine === "codex")
-  if (!account) throw new Error("the intake needs a Codex account in config.json")
+  const account = current.accounts.find(({ engine }) => engine === "codex" || engine === "claude")
+  if (!account) throw new Error("the intake needs a tool-free runner in config.json")
   return await modelOf({ account, ...modelsOf(current, account)[0] })(prompt)
 }
 

@@ -29,7 +29,7 @@ A lost network or a restart loses no work: the factory waits, and each agent goe
 
 `config.json` holds the number of places, the accounts and the models. One place with its app and phones takes about 12 GB of memory, so the number of places leaves at least half of the memory of the Mac free. The running factory reads it again for each agent. `agent.mjs` is the only file that starts a model. The first account with room takes the work, so the order of the accounts is the order of their use. An account or an engine lists one model for each attempt, and the second model also reviews. An account with one model takes only first attempts.
 
-The intake runs on the Codex app server. It starts a fresh ephemeral thread without tools or inherited instructions.
+The provider switch in Ecliptic selects the accounts for the next call. The default is Codex. Each provider resumes only its own sessions. The intake starts a fresh session without tools.
 
 An account with `dayLine` spends at most one seventh of its week for each day that began, and then it rests until the next day. Its work goes on with another account. `chat` names the file where the chats of the owner write the use of the same account. Every account whose saved week in `state/weeks.json` is full rests until the reset of that week, also after a restart.
 
