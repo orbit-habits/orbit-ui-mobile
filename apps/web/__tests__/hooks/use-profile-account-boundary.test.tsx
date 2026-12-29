@@ -6,6 +6,7 @@ import { createMockProfile } from '@orbit/shared/__tests__/factories'
 import { API } from '@orbit/shared/api'
 import { useProfile } from '@/hooks/use-profile'
 import { getQueryClient } from '@/lib/query-client'
+import { SessionCookieProvider } from '@/lib/session-cookie-provider'
 import { useAuthStore } from '@/stores/auth-store'
 import { holdAccount, replaceAccountWith, retireHeldAccount } from '@/__tests__/support/account-change'
 
@@ -61,6 +62,25 @@ describe('profile fetch across the first session check', () => {
     await waitFor(() => expect(result.current.profile?.name).toBe('Answered'))
     expect(result.current.isLoading).toBe(false)
     expect(fetchMock).toHaveBeenCalledWith(API.profile.get, expect.anything())
+  })
+
+  it('asks no profile in a browser with no session', async () => {
+    const queryClient = getQueryClient()
+    queryClient.clear()
+    vi.stubGlobal('fetch', vi.fn())
+    await retireHeldAccount()
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>
+        <SessionCookieProvider hasSessionCookie={false}>{children}</SessionCookieProvider>
+      </QueryClientProvider>
+    )
+
+    const { result } = renderHook(() => useProfile(), { wrapper })
+
+    expect(result.current.isLoading).toBe(false)
+    expect(result.current.profile).toBeUndefined()
+    expect(queryClient.isFetching()).toBe(0)
+    expect(fetch).not.toHaveBeenCalled()
   })
 
   it('keeps an explicitly disabled query out of loading before session validation', async () => {
