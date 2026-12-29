@@ -80,10 +80,11 @@ export async function settleFocusAnimations(target: Locator, rootSelector?: stri
     if (activeCell) owners.add(activeCell)
     if (settings.includeDescendants) root.querySelectorAll('*').forEach((owner) => owners.add(owner))
     // WHY: `getAnimations({ subtree: false })` leaves out the `::before` and `::after` of an owner, and a habit row draws its ring on its `::before`. With reduced motion that ring starts a 0.01ms transition at opacity 0, which a slow runner reads before its next frame. https://drafts.csswg.org/web-animations-1/#dom-animatable-getanimations
-    const animations = new Set(document.getAnimations().filter((animation) => {
-      const effect = animation.effect
-      return effect instanceof KeyframeEffect && effect.target !== null && owners.has(effect.target)
-    }))
+    const pseudoAnimations = document.getAnimations().filter((animation) => {
+      const effect = animation.effect as KeyframeEffect | null
+      return Boolean(effect?.pseudoElement) && effect?.target != null && owners.has(effect.target)
+    })
+    const animations = new Set([...[...owners].flatMap((owner) => owner.getAnimations({ subtree: false })), ...pseudoAnimations])
     for (const animation of animations) {
       const endTime = animation.effect?.getComputedTiming().endTime
       if (typeof endTime !== 'number' || !Number.isFinite(endTime)) {
