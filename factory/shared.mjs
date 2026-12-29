@@ -20,6 +20,7 @@ export function config(root = process.env.FACTORY_STATE_ROOT || join(homedir(), 
   const { provider } = readJson(join(root, "ai-provider.json"), { provider: "codex" })
   if (provider === "claude") settings.accounts = settings.claudeAccounts
   else if (provider !== "codex") throw new Error("Invalid AI provider")
+  else if (readJson(join(root, "codex-budget.json"))?.conserveUntil > Date.now()) settings.models.codex[0].model = settings.economyModel
   return settings
 }
 export const readJson = (file, missing = null) => (existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : missing)
