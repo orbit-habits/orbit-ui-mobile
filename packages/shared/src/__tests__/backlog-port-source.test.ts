@@ -71,7 +71,14 @@ describe('main backlog ports', () => {
       : [path]
     const source = sources.map((owner) => readFileSync(join(repositoryRoot, owner), 'utf8')).join('\n')
     expect(source).toMatch(/const dndContextId = useId\(\)/)
-    expect(source).toMatch(/<DndContext\s+id=\{dndContextId\}/)
+    if (!path.endsWith('/habit-list.tsx')) {
+      expect(source).toMatch(/<DndContext\s+id=\{dndContextId\}/)
+      return
+    }
+    // WHY: the habit list loads its drag engine on first use, so its DndContext lives in sortable-list.tsx and gets the id as a prop. https://github.com/orbit-habits/orbit-tickets/issues/3230
+    const engine = readFileSync(join(repositoryRoot, 'apps/web/components/habits/habit-list/sortable-list.tsx'), 'utf8')
+    expect(source).toMatch(/<SortableHabitList\s+id=\{dndContextId\}/)
+    expect(engine).toMatch(/<DndContext\s+id=\{id\}/)
   })
 
   it('contains no decorative gradient implementation', () => {
