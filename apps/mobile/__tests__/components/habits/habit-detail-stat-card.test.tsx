@@ -24,7 +24,7 @@ vi.mock('react-i18next', async (original) => ({
   ...(await original<typeof import('react-i18next')>()),
   useTranslation: () => ({ t: translate, i18n: { language: mocks.language } }),
 }))
-vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn(), back: vi.fn() }), useIsFocused: () => true }))
+vi.mock('expo-router', () => ({ useRootNavigationState: () => undefined, useRouter: () => ({ push: vi.fn(), back: vi.fn() }), useIsFocused: () => true }))
 vi.mock('@/app/(tabs)/use-today-date', () => ({ useCurrentDate: () => '2026-08-29' }))
 vi.mock('@/components/shell/flow-shell', () => ({ FlowShell: ({ children }: { children: React.ReactNode }) => <>{children}</> }))
 vi.mock('@/components/ui/stat-tile', async (original) => ({

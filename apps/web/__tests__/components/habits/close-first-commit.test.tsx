@@ -8,6 +8,7 @@ import { waitForLazyContent } from '@/__tests__/support/lazy-content'
 import AppLayout from '@/app/(app)/layout'
 import HabitCreatePage from '@/app/(app)/habits/new/page'
 import HabitDetailPage from '@/app/(app)/habits/[id]/page'
+import { clearAppNavigationHistory, updateAppNavigationHistory } from '@/lib/app-navigation-history'
 import { useAuthStore } from '@/stores/auth-store'
 import { useUIStore } from '@/stores/ui-store'
 
@@ -58,9 +59,12 @@ beforeEach(() => {
   })
   useAuthStore.getState().setAuth({ userId: 'account-a', name: 'Ada', email: 'ada@example.com' })
   useUIStore.setState(useUIStore.getInitialState())
-  next.search = new URLSearchParams({ from: 'today', date: today })
+  next.search = new URLSearchParams({ date: today })
+  globalThis.history.replaceState(null, '', `/habits/habit-1?date=${today}`)
+  updateAppNavigationHistory(`/?date=${today}`, 'init')
+  updateAppNavigationHistory(`/habits/habit-1?date=${today}`, 'push')
 })
-afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); useAuthStore.setState(useAuthStore.getInitialState()) })
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); useAuthStore.setState(useAuthStore.getInitialState()); clearAppNavigationHistory(); globalThis.history.replaceState(null, '', '/') })
 
 const shellRenders = () => { const { HabitDetailContent: _detail, CreateHabitModal: _create, ...shell } = renders.counts; return shell }
 
