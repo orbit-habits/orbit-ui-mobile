@@ -925,7 +925,7 @@ describe('DestinationShell', () => {
     })
     expect(screen.getAllByRole('heading', { level: 1, name: /^notifications.title/ })).toHaveLength(1)
     expect(screen.getByRole('button', { name: 'notifications.options' }).closest('.k-top')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'common.back' }))
+    fireEvent.click(screen.getByRole('button', { name: 'common.backToToday' }))
     expect(mocks.push).toHaveBeenCalledWith('/profile')
     mocks.pathname = '/profile'
     view.rerender(<QueryClientProvider client={queryClient}><App /></QueryClientProvider>)

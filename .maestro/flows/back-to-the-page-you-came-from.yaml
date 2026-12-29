@@ -1,9 +1,10 @@
 # A person opens the habit "Correr" from Today, Progress, a goal, the Calendar and the search: the arrow of the habit names that page and gives it back, where the person left it.
-# The import of the calendar opened from Profile gives Profile back, and the Calendar tab then shows the month. Notices keep the Calendar lit.
+# The import of the calendar opened from Profile gives Profile back, and the Calendar tab then shows the month. Notices keep the Calendar lit, and their arrow names the Calendar or Support.
 # Over Support, a link opens its page, and back gives Support with the line that the person wrote.
 appId: org.useorbit.app
 tags:
   - regression-android
+  - regression-ios
 ---
 - runScript:
     file: parts/seed-back-habit.js
@@ -153,9 +154,10 @@ tags:
     visible: "Alert options"
     timeout: 60000
 - takeScreenshot: notices-from-calendar
+- assertNotVisible: "Go back"
 - waitForAnimationToEnd:
     timeout: 10000
-- tapOn: "Go back"
+- tapOn: "Back to Calendar"
 - extendedWaitUntil:
     visible:
       id: "tab-calendario-current"
@@ -238,7 +240,19 @@ tags:
       id: "input-control"
     timeout: 30000
 - inputText: "The list froze"
-- hideKeyboard
+# On Android hideKeyboard presses the system back, which closes Support when the keyboard is already down, so it runs only while the keyboard covers the tab bar.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - hideKeyboard
+- runFlow:
+    when:
+      platform: Android
+      notVisible:
+        id: "tab-.*-current"
+    commands:
+      - hideKeyboard
 - openLink: orbit://upgrade
 - extendedWaitUntil:
     visible: "Back to Support"
@@ -262,13 +276,25 @@ tags:
 - extendedWaitUntil:
     visible: "Alert options"
     timeout: 60000
+- assertNotVisible: "Go back"
 - waitForAnimationToEnd:
     timeout: 10000
-- tapOn: "Go back"
+- tapOn: "Back to Support"
 - extendedWaitUntil:
     visible: "The list froze"
     timeout: 30000
 - openLink: orbit://calendar
+# Back to Support gives the field its focus again, and on Android its keyboard can stay over the Calendar and cover the tab bar.
+- extendedWaitUntil:
+    visible: "Month"
+    timeout: 60000
+- runFlow:
+    when:
+      platform: Android
+      notVisible:
+        id: "tab-calendario-current"
+    commands:
+      - hideKeyboard
 - extendedWaitUntil:
     visible:
       id: "tab-calendario-current"

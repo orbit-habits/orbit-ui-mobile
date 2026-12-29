@@ -28,7 +28,7 @@ vi.mock('react-i18next', async () => {
   const actual = await vi.importActual<typeof import('react-i18next')>('react-i18next')
   return { ...actual, useTranslation: () => ({ t: translation.t }) }
 })
-vi.mock('expo-router', () => ({ useRouter: () => ({ push: view.push, replace: vi.fn() }), usePathname: () => view.pathname }))
+vi.mock('expo-router', () => ({ useRootNavigationState: () => undefined, useRouter: () => ({ push: view.push, replace: vi.fn() }), usePathname: () => view.pathname }))
 vi.mock('@/hooks/use-go-back-or-fallback', () => ({ useGoBackOrFallback: () => view.goBack }))
 vi.mock('react-native-safe-area-context', async (original) => {
   const { View } = await import('react-native')

@@ -288,7 +288,7 @@ describe('alerts', () => {
     expect(screen.queryByText(en.notifications.markAllReadMenu)).toBeNull()
     expect(screen.queryByRole('list')).toBeNull()
     expect(screen.queryByRole('button', { name: en.notifications.options })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: en.common.back }))
+    fireEvent.click(screen.getByRole('button', { name: en.common.backToToday }))
     expect(state.back).toHaveBeenCalledWith('/')
   })
 

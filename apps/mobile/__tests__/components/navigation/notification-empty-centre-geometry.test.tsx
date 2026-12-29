@@ -28,7 +28,7 @@ vi.mock('@/hooks/use-notification-inbox', () => ({ useVisibleUnreadCount: () => 
   notifications: [], visibleNotifications: [], visibleUnreadCount: 0,
   isLoading: false, isError: inbox.state === 'error', pendingDeleteIds: [], refetch: vi.fn(),
 }) }))
-vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => '/notifications' }))
+vi.mock('expo-router', () => ({ useRootNavigationState: () => undefined, useRouter: () => ({ push: vi.fn() }), usePathname: () => '/notifications' }))
 
 const HEIGHT = 640
 type Host = ReturnType<GeometryTree['toJSON']>

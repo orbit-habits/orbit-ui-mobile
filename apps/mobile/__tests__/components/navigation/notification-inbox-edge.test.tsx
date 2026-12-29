@@ -27,7 +27,7 @@ vi.mock('@/hooks/use-notification-inbox', () => ({ useVisibleUnreadCount: () => 
   notifications: inbox.items, visibleNotifications: inbox.items, visibleUnreadCount: inbox.items.length,
   isLoading: inbox.state === 'loading' || inbox.state === 'retrying', isError: inbox.state === 'error', data: inbox.total ? { totalCount: inbox.total } : undefined, errorUpdateCount: inbox.state === 'retrying' ? 1 : 0, pendingDeleteIds: inbox.deleting, refetch: vi.fn(),
 }) }))
-vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => '/notifications' }))
+vi.mock('expo-router', () => ({ useRootNavigationState: () => undefined, useRouter: () => ({ push: vi.fn() }), usePathname: () => '/notifications' }))
 vi.mock('react-native-safe-area-context', async (original) => ({ ...await original<typeof import('react-native-safe-area-context')>(), SafeAreaView: (await import('react-native')).View }))
 
 afterEach(() => __setWindowDimensions({ width: 412, height: 915, scale: 1, fontScale: 1 }))

@@ -49,7 +49,7 @@ vi.mock('react-native', async (original) => {
   const { renderedFlatList } = await import('@/__tests__/support/rendered-flat-list')
   return { ...native, FlatList: renderedFlatList(native.View) }
 })
-vi.mock('expo-router', () => ({ useRouter: () => ({ push: state.push, replace: state.replace }), usePathname: () => state.pathname }))
+vi.mock('expo-router', () => ({ useRootNavigationState: () => undefined, useRouter: () => ({ push: state.push, replace: state.replace }), usePathname: () => state.pathname }))
 vi.mock('@/hooks/use-go-back-or-fallback', () => ({ useGoBackOrFallback: () => state.back }))
 vi.mock('react-native-safe-area-context', async (original) => {
   const { View } = await import('react-native')
@@ -383,7 +383,7 @@ describe('mobile alerts', () => {
     expect(heading(tree, 'Nothing to see here')).toHaveLength(1)
     expect(hosts(tree, 'Pressable', 'Delete all')).toHaveLength(0)
     expect(hosts(tree, 'Pressable', en.notifications.markAllReadMenu)).toHaveLength(0)
-    press(tree, en.common.back)
+    press(tree, en.common.backToToday)
     expect(state.back).toHaveBeenCalledWith('/')
   })
   it('draws one list skeleton while the inbox loads, with no empty sentence', () => {

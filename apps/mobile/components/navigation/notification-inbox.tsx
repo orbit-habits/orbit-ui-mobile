@@ -4,6 +4,7 @@ import type { NotificationItem } from '@orbit/shared/types/notification'
 import { useNotificationInbox } from '@/hooks/use-notification-inbox'
 import { useMarkNotificationRead, useMarkAllNotificationsRead, useDeleteNotification, useDeleteAllNotifications } from '@/hooks/use-notifications'
 import { useGoBackOrFallback } from '@/hooks/use-go-back-or-fallback'
+import { useBackLabel } from '@/hooks/use-back-label'
 import { cancelPendingNotificationDelete, clearFailedNotificationDeletes, queuePendingNotificationDelete } from '@orbit/shared/utils/pending-notification-deletes'
 import { Press } from '@/components/kit/press'
 import { usePaperTokens } from '@/components/kit/paper'
@@ -28,6 +29,7 @@ function NoAlerts({ top, failed, retrying, onRetry }: Readonly<{ top: ReactNode;
 export function NotificationInbox() {
   const { t } = useTranslation()
   const goBack = useGoBackOrFallback()
+  const backLabel = useBackLabel('/')
   const tokens = usePaperTokens()
   const inbox = useNotificationInbox()
   const markAsRead = useMarkNotificationRead()
@@ -45,7 +47,7 @@ export function NotificationInbox() {
   }, [deleteMutate])
   const openNotification = useCallback((item: NotificationItem) => { setSelected(item); setDetailOpen(true) }, [])
 
-  const back = <TopBar onBack={() => goBack('/')} backLabel={t('common.back')} />
+  const back = <TopBar onBack={() => goBack('/')} backLabel={backLabel} />
   // WHY: A read that fails and starts again sets the query back to pending, so the skeleton would return in a loop and the error would never stay. https://tanstack.com/query/v5/docs/framework/react/guides/query-retries
   const failedBefore = !inbox.data && inbox.errorUpdateCount > 0
   if (inbox.isLoading && !failedBefore) return <PageSkeleton shape="list" label={t('common.loading')} top={back} />
@@ -60,7 +62,7 @@ export function NotificationInbox() {
 
   return (
     <Menu.Root open={menuOpen} onOpenChange={setMenuOpen}>
-      <PageScreen long title={title} scene={{ act: 'home' }} top={<TopBar onBack={() => goBack('/')} backLabel={t('common.back')} tools={menu} />}>
+      <PageScreen long title={title} scene={{ act: 'home' }} top={<TopBar onBack={() => goBack('/')} backLabel={backLabel} tools={menu} />}>
         <NotificationList items={inbox.visibleNotifications} hasMore={inbox.hasMore} isLoadingMore={inbox.isLoadingMore} loadMoreFailed={inbox.loadMoreFailed} onLoadMore={inbox.loadMore} onDelete={requestDeleteNotification} onOpen={openNotification} />
       </PageScreen>
       <Menu.Content title={t('notifications.title')} shortTitle={t('notifications.title')}

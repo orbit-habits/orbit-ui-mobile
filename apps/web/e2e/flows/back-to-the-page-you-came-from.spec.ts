@@ -90,17 +90,34 @@ test.describe('the arrow of a habit gives back the page that opened it', () => {
     expect((await page.request.put('/api/profile/language', { data: { language: 'en' } })).ok()).toBe(true)
   })
 
-  test('Notices keep the lit place of Calendar, Progress and Profile', async ({ page }) => {
+  test('Notices keep the lit place of Calendar, Progress and Profile, and the arrow names that page and gives it back', async ({ page }) => {
     test.setTimeout(600_000)
     expect((await page.request.put('/api/calendar/dismiss')).ok()).toBe(true)
     const tabBar = page.locator('[data-shell-tab-bar]')
-    for (const [path, tab] of [['/calendar', 'Calendar'], ['/progress', 'Progress'], ['/profile', 'Profile']] as const) {
+    for (const [path, tab, label] of [['/calendar', 'Calendar', 'Back to Calendar'], ['/progress', 'Progress', 'Back to Progress'], ['/profile', 'Profile', 'Back to Profile']] as const) {
       await page.goto(path)
       await expect(tabBar.getByRole('link', { name: tab, exact: true })).toHaveAttribute('aria-current', 'page', SLOW)
       await page.getByRole('button', { name: /^Alerts/ }).first().click(SLOW)
       await expect(page).toHaveURL(/\/notifications$/, SLOW)
       await expect(tabBar.getByRole('link', { name: tab, exact: true })).toHaveAttribute('aria-current', 'page')
+      await expect(page.getByRole('button', { name: 'Go back', exact: true })).toHaveCount(0)
+      await page.getByRole('button', { name: label, exact: true }).click(SLOW)
+      await expect(page).toHaveURL(new RegExp(`${path}$`), SLOW)
     }
+
+    const direct = await page.context().newPage()
+    await direct.goto('/notifications')
+    await direct.getByRole('button', { name: 'Back to Today', exact: true }).click(SLOW)
+    await expect(direct).toHaveURL(/\/(\?.*)?$/, SLOW)
+    await direct.close()
+
+    expect((await page.request.put('/api/profile/language', { data: { language: 'pt-BR' } })).ok()).toBe(true)
+    await page.goto('/calendar').catch(() => page.goto('/calendar'))
+    await page.getByRole('button', { name: /^Avisos/ }).first().click(SLOW)
+    await expect(page).toHaveURL(/\/notifications$/, SLOW)
+    await page.getByRole('button', { name: 'Voltar para Calendário', exact: true }).click(SLOW)
+    await expect(page).toHaveURL(/\/calendar$/, SLOW)
+    expect((await page.request.put('/api/profile/language', { data: { language: 'en' } })).ok()).toBe(true)
   })
 
   test('the import of the calendar gives back Profile and Orbit', async ({ page }) => {
@@ -118,6 +135,17 @@ test.describe('the arrow of a habit gives back the page that opened it', () => {
 
 test.describe('at 1280 wide', () => {
   test.use({ viewport: { width: 1280, height: 800 } })
+
+  test('Notices opened from Support by the bell of the side column name Support and give it back', async ({ page }) => {
+    test.setTimeout(600_000)
+    expect((await page.request.put('/api/calendar/dismiss')).ok()).toBe(true)
+    await page.goto('/support')
+    await expect(page).toHaveURL(/\/support$/, SLOW)
+    await page.getByRole('button', { name: /^Alerts/ }).first().click(SLOW)
+    await expect(page).toHaveURL(/\/notifications$/, SLOW)
+    await page.getByRole('button', { name: 'Back to Support', exact: true }).click(SLOW)
+    await expect(page).toHaveURL(/\/support$/, SLOW)
+  })
 
   test('a habit keeps the lit place of Progress and the Calendar in the side column', async ({ page }) => {
     test.setTimeout(600_000)
