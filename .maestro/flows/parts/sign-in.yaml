@@ -34,9 +34,22 @@ appId: org.useorbit.app
           commands:
             - stopApp
             - openLink: ${output.link}
-      - extendedWaitUntil:
-          visible: "Skip intro|Pular introdução|Don.t Allow|Não Permitir"
-          timeout: 60000
+      # Android uses the sign-in link. Its first screen can stay blank after the development client reloads.
+      - runFlow:
+          when:
+            platform: Android
+          commands:
+            - openLink: orbit://login
+            - extendedWaitUntil:
+                visible: "What is your email.|Qual é o seu e-mail.|Skip intro|Pular introdução|Don.t Allow|Não Permitir"
+                timeout: 60000
+      - runFlow:
+          when:
+            platform: iOS
+          commands:
+            - extendedWaitUntil:
+                visible: "Skip intro|Pular introdução|Don.t Allow|Não Permitir"
+                timeout: 60000
 - runFlow:
     when:
       visible: "Don.t Allow|Não Permitir"
@@ -45,6 +58,7 @@ appId: org.useorbit.app
 - runFlow:
     when:
       platform: Android
+      notVisible: "What is your email.|Qual é o seu e-mail."
     commands:
       - openLink: orbit://login
 - runFlow:
