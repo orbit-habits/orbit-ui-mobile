@@ -12,6 +12,8 @@ interface OnDemandState<T> {
 export interface OnDemand<T> {
   useModule: (wanted: boolean) => OnDemandState<T> & { retry: () => void }
   load: () => Promise<T>
+  /** The module when a load ended with it, or null. */
+  loaded: () => T | null
 }
 
 const everyLoad = new Set<() => Promise<unknown>>()
@@ -62,7 +64,7 @@ export function onDemand<T>(importModule: () => Promise<T>): OnDemand<T> {
     }, [missing])
     return { ...current, retry }
   }
-  return { useModule, load }
+  return { useModule, load, loaded: () => state.module }
 }
 
 /** Loads every module that a screen loads on demand, for a test that starts with a warm page. */

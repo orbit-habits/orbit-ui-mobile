@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process'
 import { expect, it } from 'vitest'
 
-it('keeps Toast presentation outside the Today first-load graph with application aliases resolved', () => {
+it('keeps Toast presentation and the drag engine of the habit list outside the Today first-load graph with application aliases resolved', () => {
   const outputs: { entryPoint?: string; path: string; inputs: string[]; imports: { path: string; kind: string }[] }[] = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', `
     import { build, stop } from 'esbuild';
     const { metafile } = await build({
@@ -28,7 +28,7 @@ it('keeps Toast presentation outside the Today first-load graph with application
       if (dependency.kind !== 'dynamic-import' && outputs.some(output => output.path === dependency.path)) initial.add(dependency.path)
     }
   }
-  for (const presentation of ['components/ui/toast.tsx', '/@radix-ui/react-toast/']) {
+  for (const presentation of ['components/ui/toast.tsx', '/@radix-ui/react-toast/', '/@dnd-kit/']) {
     expect(outputs.filter(output => initial.has(output.path)).flatMap(output => output.inputs).filter(path => path.includes(presentation))).toEqual([])
     expect(outputs.filter(output => !initial.has(output.path)).some(output => output.inputs.some(path => path.includes(presentation)))).toBe(true)
   }

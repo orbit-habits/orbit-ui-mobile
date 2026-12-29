@@ -3,7 +3,7 @@
 import { ContentFade } from '@/components/motion/list-motion'
 import { BulkMotionScope } from './habit-list/bulk-motion-scope'
 import { TodayLaunchContent } from '@/components/today/today-launch-content'
-import { memo,Suspense,useDeferredValue,useEffect,useLayoutEffect,useMemo,useRef,type ComponentProps,type ReactNode,type Ref } from 'react'
+import { lazy,memo,Suspense,useDeferredValue,useEffect,useLayoutEffect,useMemo,useRef,type ComponentProps,type ComponentType,type ReactNode,type Ref } from 'react'
 import dynamic from 'next/dynamic'
 import { asNextOccurrence,buildDialFacts,buildHabitRowDateModel,canSkipHabitOnDate,computeHabitCardStatus,computeHabitRowNextDueHint,isHabitDoneForRange,isRescheduleReadOnly,rescheduleWay,type HabitFlowStepKey,type HabitResolution } from '@orbit/shared/utils'
 import { HabitRow,type HabitRowActions,type HabitRowMetaToken } from './habit-row'
@@ -21,9 +21,9 @@ import type { HabitListRow,HabitView } from './habit-list/tree-helpers'
 import { LateRows, useEarlyRows } from '@/components/ui/late-rows'
 import { habitRowHeight } from '@/lib/row-heights'
 import type { HabitStatus } from '@orbit/shared/contracts/lists'
-import { DndContext,closestCenter } from '@dnd-kit/core'
-import { SortableContext,verticalListSortingStrategy } from '@dnd-kit/sortable'
-import { SortableHabitItem } from './habit-list/sortable-habit-item'
+import type { SortableHabitListProps } from './habit-list/sortable-list'
+import type { SortableHabitItem as LoadedSortableHabitItem } from './habit-list/sortable-habit-item'
+import { reportModuleLoadError } from '@/lib/report-module-load-error'
 import type { NormalizedHabit,HabitsFilter,BulkMoveHabitParentResult } from '@orbit/shared/types/habit'
 import type { TodayLayout } from '@orbit/shared/stores'
 import { OfflineRefusal } from '@/components/ui/offline-refusal'
@@ -61,6 +61,26 @@ const MoveParentController = dynamic(() =>
 /* WHY: the drill of a parent shows only after a press on the parent, so it stays out of the first script of Today. A list with a parent
    loads it at once, while the page is still online. https://webpack.js.org/guides/code-splitting/#dynamic-imports */
 const { useModule: useHabitDrillModule } = onDemand(() => import('./habit-list/habit-drill'))
+
+/* WHY: a person drags a habit only after the list shows its rows, and the empty Today and the dial show none, so the drag engine stays out of
+   the first script of Today (apps/web/perf/config.json). React.lazy lets the server draw it and lets hydration wait for it, so the rows that
+   the server drew stay the same nodes. A loaded engine resolves at once. https://react.dev/reference/react/lazy */
+const sortableEngine = onDemand(() => import('./habit-list/sortable-list'))
+const StillHabitList = ({ children }: Readonly<SortableHabitListProps>) => children(null)
+type SortableEngine = { default: ComponentType<SortableHabitListProps> }
+const resolvedNow = (engine: SortableEngine) => {
+  const ready = Promise.resolve(engine)
+  ready.then = ((onFulfilled?: (value: SortableEngine) => unknown) => { onFulfilled?.(engine); return ready }) as typeof ready.then
+  return ready
+}
+const SortableHabitList = lazy(() => {
+  const loaded = sortableEngine.loaded()
+  if (loaded) return resolvedNow({ default: loaded.SortableHabitList })
+  return sortableEngine.load().then((module): SortableEngine => ({ default: module.SortableHabitList }), (error: unknown): SortableEngine => {
+    reportModuleLoadError(error)
+    return { default: StillHabitList }
+  })
+})
 
 function HabitDrill(props: Readonly<ComponentProps<typeof LoadedHabitDrill>>) {
   const { module: drill, failed, retry } = useHabitDrillModule(true)
@@ -448,19 +468,19 @@ function dialFactsOf({ selectedDateStr, todayStr, locale, displayTime, t }: Habi
   return buildDialFacts(habit, { done, hasChildren, partsLabel, selectedDate: selectedDateStr, today: todayStr, locale, displayTime, t })
 }
 
-function renderListRow(context: HabitListRenderingContext, sortable: boolean, { item, heading, gap }: HabitListRow): React.ReactNode {
+function renderListRow(context: HabitListRenderingContext, sortable: boolean, Sortable: typeof LoadedSortableHabitItem | null, { item, heading, gap }: HabitListRow): React.ReactNode {
   const { reorderInstructionsId, moveHabitByKeyboard } = context
   if (!item) return <h2 className="m-0 text-[13px] font-normal text-[var(--fg-3)]" style={{ paddingTop: gap }}>{heading}</h2>
   const row = renderHabitCard(context, item.habit, item.depth, item.hasChildren, item.hasSubHabits, sortable ? {
     reorderInstructionsId, onReorder: (direction) => moveHabitByKeyboard(item.habit, direction),
   } : undefined)
-  return <div style={{ paddingTop: gap }}>{sortable ? <SortableHabitItem id={item.id}>{row}</SortableHabitItem> : row}</div>
+  return <div style={{ paddingTop: gap }}>{sortable && Sortable ? <Sortable id={item.id}>{row}</Sortable> : row}</div>
 }
 
-function renderRows(context: HabitListRenderingContext, sortable: boolean): React.ReactNode {
+function renderRows(context: HabitListRenderingContext, sortable: boolean, Sortable: typeof LoadedSortableHabitItem | null): React.ReactNode {
   const { rows, isDragging, activeId } = context.drag
   return <Suspense fallback={<HabitListSkeleton />}>
-    <LateRows rows={rows} estimate={habitRowHeight} renderRow={renderListRow.bind(null, context, sortable) as (row: HabitListRow) => React.ReactNode}
+    <LateRows rows={rows} estimate={habitRowHeight} renderRow={renderListRow.bind(null, context, sortable, Sortable) as (row: HabitListRow) => React.ReactNode}
       still={sortable || isDragging} keepKey={activeId} edgeControl="[data-habit-row-body]" />
   </Suspense>
 }
@@ -486,8 +506,7 @@ function renderEmptyList(context: HabitListRenderingContext): React.ReactNode {
 }
 
 function renderMainContent(context: HabitListRenderingContext): React.ReactNode {
-  const { drill, t, startAddSubHabit, refusedSubHabitParentId, isOnline, onShowCompleted, habits, dndContextId, dragAccessibility } = context
-  const { sensors, handleDragStart, handleDragEnd, restoreAfterDrag, activeDragItems, isDragging, isDndEnabled } = context.drag
+  const { drill, t, startAddSubHabit, refusedSubHabitParentId, isOnline, onShowCompleted } = context
 
   if (drill.currentParent) {
     return (
@@ -502,26 +521,30 @@ function renderMainContent(context: HabitListRenderingContext): React.ReactNode 
     )
   }
 
-  const list = <>{habits.length === 0 ? renderEmptyList(context) : null}{renderRows(context, isDndEnabled)}</>
-  if (!isDndEnabled) return list
+  return <SortableRows context={context} />
+}
+
+function SortableRows({ context }: Readonly<{ context: HabitListRenderingContext }>) {
+  const { habits, dndContextId, dragAccessibility, view, todayLayout } = context
+  const { handleDragStart, handleDragEnd, restoreAfterDrag, activeDragItems, isDragging, isDndEnabled } = context.drag
+  const draw = (Item: typeof LoadedSortableHabitItem | null) => <>{habits.length === 0 ? renderEmptyList(context) : null}{renderRows(context, isDndEnabled, Item)}</>
+  if (!isDndEnabled) return draw(null)
+  const list = (Item: typeof LoadedSortableHabitItem | null) => <div className={isDragging ? 'is-dragging' : undefined}>{draw(Item)}</div>
+  if (habits.length === 0 && view === 'today' && todayLayout !== 'list') return list(null)
 
   return (
-    <DndContext
-      id={dndContextId}
-      accessibility={dragAccessibility}
-      sensors={sensors}
-      collisionDetection={closestCenter}
-      onDragStart={handleDragStart}
-      onDragEnd={handleDragEnd}
-      onDragCancel={restoreAfterDrag}
-    >
-      <SortableContext
+    <Suspense fallback={list(null)}>
+      <SortableHabitList
+        id={dndContextId}
+        accessibility={dragAccessibility}
         items={activeDragItems.map((item) => item.id)}
-        strategy={verticalListSortingStrategy}
+        onDragStart={handleDragStart}
+        onDragEnd={handleDragEnd}
+        onDragCancel={restoreAfterDrag}
       >
-        <div className={isDragging ? 'is-dragging' : undefined}>{list}</div>
-      </SortableContext>
-    </DndContext>
+        {list}
+      </SortableHabitList>
+    </Suspense>
   )
 }
 
