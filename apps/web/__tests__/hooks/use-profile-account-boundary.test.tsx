@@ -48,11 +48,8 @@ describe('profile fetch across the first session check', () => {
       throw new Error(`Unexpected fetch: ${input}`)
     })
     vi.stubGlobal('fetch', fetchMock)
-    const wrapper = ({ children }: { children: ReactNode }) => (
-      <QueryClientProvider client={queryClient}>
-        <SessionCookieProvider hasSessionCookie>{children}</SessionCookieProvider>
-      </QueryClientProvider>
-    )
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
 
     const { result } = renderHook(() => useProfile(), { wrapper })
     expect(queryClient.isFetching()).toBe(1)

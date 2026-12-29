@@ -9,7 +9,6 @@ import ProfilePage from '@/app/(app)/profile/(overview)/page'
 import CalendarPage from '@/app/(app)/calendar/page'
 import { RenderedAccountSeed } from '@/app/(app)/rendered-account-seed'
 import { getQueryClient } from '@/lib/query-client'
-import { SessionCookieProvider } from '@/lib/session-cookie-provider'
 import { respondWithAccount, retireHeldAccount } from '@/__tests__/support/account-change'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -80,9 +79,7 @@ vi.mock('@/components/ui/skeleton', () => ({ Skeleton: () => null }))
 function renderPage(page: React.ReactNode) {
   return render(
     <QueryClientProvider client={getQueryClient()}>
-      <SessionCookieProvider hasSessionCookie>
-        <RenderedAccountSeed accountId="user-1">{page}</RenderedAccountSeed>
-      </SessionCookieProvider>
+      <RenderedAccountSeed accountId="user-1">{page}</RenderedAccountSeed>
     </QueryClientProvider>,
   )
 }
