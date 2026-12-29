@@ -30,8 +30,6 @@ export interface HabitPhraseRead {
 /** How the phrase reads a weekday with no repeat word. A step where the type is already a habit reads it as a repeat. */
 export interface HabitPhraseReadOptions {
   loneWeekdayRepeats?: boolean
-  /** A step with no start date (the first steps) leaves a yearly date unread. */
-  noYearDay?: boolean
 }
 export interface HabitPhraseSegment { text: string; consumed: boolean }
 
@@ -1012,9 +1010,9 @@ function readDayRepeat(
   remaining: string,
   phrase: NormalizedPhrase,
   patterns: LocalePatterns,
-  { dueTime, consumed, options }: { dueTime: string | null; consumed: HabitPhraseToken[]; options: HabitPhraseReadOptions },
+  { dueTime, consumed }: { dueTime: string | null; consumed: HabitPhraseToken[] },
 ): HabitPhraseRead | null {
-  const yearDay = options.noYearDay ? null : extractYearDay(remaining, phrase, patterns)
+  const yearDay = extractYearDay(remaining, phrase, patterns)
   if (yearDay) return buildYearDayRead(yearDay, patterns, dueTime, consumed, phrase)
   const monthDays = extractMonthDays(remaining, phrase, patterns)
   return monthDays ? buildMonthDayRead(monthDays, patterns, dueTime, consumed, phrase) : null
@@ -1033,7 +1031,7 @@ function readSchedule(
   let remaining = time.remaining
   const refuse = () => buildWeekdayExclusionRead('unresolved', dueTime, consumed, heldWeekdays(remaining, phrase, patterns))
 
-  const dayRead = readDayRepeat(remaining, phrase, patterns, { dueTime, consumed, options })
+  const dayRead = readDayRepeat(remaining, phrase, patterns, { dueTime, consumed })
   if (dayRead) return dayRead
 
   const alternating = extractAlternatingWeekdays(remaining, phrase, patterns, locale)

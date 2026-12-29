@@ -77,7 +77,7 @@ function editSchedule(
     case 'mode':
       return changeOnboardingScheduleMode(schedule, edit.mode)
     case 'frequencyUnit':
-      return { ...schedule, frequencyUnit: edit.frequencyUnit, days: [], monthDays: undefined, isGeneral: false }
+      return { ...schedule, frequencyUnit: edit.frequencyUnit, days: [], monthDays: undefined, dueDate: edit.frequencyUnit === 'Year' ? schedule.dueDate : undefined, isGeneral: false }
     case 'quantity':
       return { ...schedule, frequencyQuantity: edit.frequencyQuantity }
     case 'intervalWeeks':
@@ -143,6 +143,7 @@ export function createOnboardingPhraseActions({
   atLimit,
   setSentence,
   onFinishPhraseRead,
+  today,
 }: {
   suggestionState: OnboardingSuggestionState
   dispatchSuggestion: (event: OnboardingSuggestionEvent) => void
@@ -156,10 +157,12 @@ export function createOnboardingPhraseActions({
   atLimit: boolean
   setSentence: (phrase: string) => void
   onFinishPhraseRead: () => void
+  today?: () => string
 }) {
   async function continueFromWhat(phrase: string, from: OnboardingSuggestionState = suggestionState) {
     if (!phrase.trim()) return
-    const ask = { type: 'ask', phrase, schedule: clampOnboardingRepeatWeeks(buildOnboardingScheduleFromPhrase(phrase, locale), isLive) } as const
+    const accountDate = today?.()
+    const ask = { type: 'ask', phrase, schedule: clampOnboardingRepeatWeeks(buildOnboardingScheduleFromPhrase(phrase, locale, accountDate), isLive) } as const
     const { revision } = onboardingSuggestionReducer(from, ask)
     const requested = shouldRequestOnboardingSuggestion({ isLive, atLimit, available: suggestion.available })
     dispatchSuggestion(ask)
@@ -171,7 +174,7 @@ export function createOnboardingPhraseActions({
     }
     try {
       const result = await suggestion.mutateAsync({ title: phrase, language: locale })
-      const proposal = buildOnboardingProposal(result, phrase, locale)
+      const proposal = buildOnboardingProposal(result, phrase, locale, accountDate)
       dispatchSuggestion({ type: 'answer', revision, proposal: { ...proposal, schedule: clampOnboardingRepeatWeeks(proposal.schedule, isLive) } })
     } catch {
       dispatchSuggestion({ type: 'fail', revision })

@@ -1,0 +1,48 @@
+# Ticket 3232: in the first steps, a person writes "todo dia 30 de janeiro pagar IPVA". Orbit proposes a habit that comes back on 30 January each year, named "pagar IPVA".
+appId: org.useorbit.app
+tags:
+  - regression-android
+  - regression-ios
+---
+- runFlow: parts/sign-in.yaml
+- runScript:
+    file: parts/new-account-pt.js
+- stopApp
+- retry:
+    maxRetries: 2
+    commands:
+      - openLink: ${output.link}
+      - extendedWaitUntil:
+          visible: "Pular introdução|Que hábito.*"
+          timeout: 120000
+- runFlow:
+    when:
+      visible: "Pular introdução"
+    commands:
+      - tapOn: "Pular introdução"
+- extendedWaitUntil:
+    visible:
+      id: "input-control"
+    timeout: 30000
+- tapOn:
+    id: "input-control"
+- inputText: todo dia 30 de janeiro pagar IPVA
+- extendedWaitUntil:
+    visible: "todo dia 30 de janeiro"
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn: "Continuar"
+- extendedWaitUntil:
+    visible: ".*todo ano em 30 de janeiro.*"
+    timeout: 30000
+- assertNotVisible: ".*30 de janeiro pagar.*"
+- assertVisible: ".*pagar IPVA.*"
+- takeScreenshot: onboarding-year-day-phrase
+- tapOn: "Criar hábito"
+- extendedWaitUntil:
+    visible: "Continuar"
+    timeout: 30000
+- runScript:
+    file: parts/year-day-habit.js
+    env:
+      STEP: after

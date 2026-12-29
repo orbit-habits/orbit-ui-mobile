@@ -2,6 +2,7 @@ import type { FrequencyUnit } from '../types/habit'
 import type { ApplyOnboardingHabit } from '../types/onboarding'
 import type { FlowValueFormat } from './habit-flow'
 import { agreeHourArticle } from './hour-article'
+import { formatLocaleDayMonth } from './locale-format'
 import { formatHabitMonthDaySchedule } from './month-days'
 import { formatWeekdaySchedule } from './weekday-schedule'
 import type { AiAllowance } from './ai-allowance'
@@ -101,7 +102,7 @@ export interface OnboardingSavedHabit {
   dueDate?: string | null
 }
 
-/** The schedule of a saved habit. A monthly habit that waits on this device holds its day in the due date. A field the record does not hold takes the value of a habit with no repeat, no day and no time. */
+/** The schedule of a saved habit. A monthly habit that waits on this device holds its day in the due date, and a yearly habit repeats from its due date. A field the record does not hold takes the value of a habit with no repeat, no day and no time. */
 export function onboardingScheduleFromSaved(saved: OnboardingSavedHabit): OnboardingSchedule {
   const monthDays = saved.monthDays ?? (saved.frequencyUnit === 'Month' && saved.dueDate ? [Number(saved.dueDate.slice(8, 10))] : undefined)
   return {
@@ -110,6 +111,7 @@ export function onboardingScheduleFromSaved(saved: OnboardingSavedHabit): Onboar
     intervalWeeks: saved.intervalWeeks ?? 1,
     days: [...(saved.days ?? [])],
     ...(monthDays?.length ? { monthDays: [...monthDays] } : {}),
+    ...(saved.frequencyUnit === 'Year' && saved.dueDate ? { dueDate: saved.dueDate } : {}),
     isGeneral: saved.isGeneral ?? false,
     isFlexible: saved.isFlexible ?? false,
     dueTime: saved.dueTime ?? '',
@@ -195,6 +197,10 @@ export function onboardingRunningStatusKey(state: { suggestionPending: boolean; 
 /** The cadence of the onboarding schedule as one sentence, with the time when `timed` and the schedule has one. */
 export function formatOnboardingCadence(schedule: OnboardingSchedule, timed: boolean, { translate, locale, displayTime }: FlowValueFormat): string {
   const showsTime = timed && Boolean(schedule.dueTime)
+  if (schedule.dueDate && schedule.frequencyUnit === 'Year' && (schedule.frequencyQuantity ?? 1) === 1 && !schedule.isFlexible) {
+    const yearly = translate('result.cadence.yearOn', { date: formatLocaleDayMonth(schedule.dueDate, locale) })
+    return showsTime ? agreeHourArticle(translate('habits.form.understoodMonthDaysAt', { schedule: yearly, time: displayTime(schedule.dueTime) })) : yearly
+  }
   if (schedule.monthDays?.length) {
     const words = formatHabitMonthDaySchedule(schedule.monthDays, schedule.frequencyQuantity ?? 1, translate)
     const monthly = `${words.charAt(0).toLocaleLowerCase(locale)}${words.slice(1)}`
