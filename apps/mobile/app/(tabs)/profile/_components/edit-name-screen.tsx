@@ -73,31 +73,30 @@ export function EditNameScreen({ open, onClose }: Readonly<EditNameScreenProps>)
   const handleSave = () => controller.validateAndSave((nextName) => mutation.mutate(nextName))
 
   return open ? (
-    <>
-      <FlowScreen label={t('profile.editName.title')} onDismiss={requestDismiss}>
-        <SentenceScreen
-          top={<TopBar onBack={requestDismiss} backLabel={t('common.back')} />}
-          scene={PROFILE_SCENES.name}
-          sentence={<Sentence>{t('profile.name.sentence')} <SentenceWord label={t('profile.editName.label')} active end="." onPress={() => undefined}>{controller.word}</SentenceWord></Sentence>}
-          desk={(
-            <Desk
-              note={t('profile.editName.label')}
-              ways={(
-                <>
-                  <PillButton onPress={handleSave} disabled={mutation.isPending} loading={mutation.isPending}>{t('common.save')}</PillButton>
-                  <PillButton variant="ghost" disabled={mutation.isPending} onPress={requestDismiss}>{t('common.cancel')}</PillButton>
-                </>
-              )}
-            >
-              {kept.restored ? <DraftBackLine onDiscard={() => { kept.discard(); controller.handleNameChange(controller.initialName) }} /> : null}
-              <Input label={t('profile.editName.label')} hideLabel name="name" value={controller.name} onChange={controller.handleNameChange} autoComplete="name" autoCapitalize="words" enterKeyHint="done" maxLength={MAX_PROFILE_NAME_LENGTH} autoFocus error={controller.fieldError || undefined} focusRequest={controller.focusRequest} onSubmit={handleSave} />
-              {profile?.email ? <PersonalText expanded selectable size="sm" weight={500} tone="fg2">{profile.email}</PersonalText> : null}
-              {controller.saveError ? <ErrorText>{controller.saveError}</ErrorText> : null}
-            </Desk>
-          )}
-        />
-      </FlowScreen>
+    <FlowScreen label={t('profile.editName.title')} onDismiss={requestDismiss}>
+      <SentenceScreen
+        top={<TopBar onBack={requestDismiss} backLabel={t('common.back')} />}
+        scene={PROFILE_SCENES.name}
+        sentence={<Sentence>{t('profile.name.sentence')} <SentenceWord label={t('profile.editName.label')} active end="." onPress={() => undefined}>{controller.word}</SentenceWord></Sentence>}
+        desk={(
+          <Desk
+            note={t('profile.editName.label')}
+            ways={(
+              <>
+                <PillButton onPress={handleSave} disabled={mutation.isPending} loading={mutation.isPending}>{t('common.save')}</PillButton>
+                <PillButton variant="ghost" disabled={mutation.isPending} onPress={requestDismiss}>{t('common.cancel')}</PillButton>
+              </>
+            )}
+          >
+            {kept.restored ? <DraftBackLine onDiscard={() => { kept.discard(); controller.handleNameChange(controller.initialName) }} /> : null}
+            <Input label={t('profile.editName.label')} hideLabel name="name" value={controller.name} onChange={controller.handleNameChange} autoComplete="name" autoCapitalize="words" enterKeyHint="done" maxLength={MAX_PROFILE_NAME_LENGTH} autoFocus error={controller.fieldError || undefined} focusRequest={controller.focusRequest} onSubmit={handleSave} />
+            {profile?.email ? <PersonalText expanded selectable size="sm" weight={500} tone="fg2">{profile.email}</PersonalText> : null}
+            {controller.saveError ? <ErrorText>{controller.saveError}</ErrorText> : null}
+          </Desk>
+        )}
+      />
+      {/* WHY: iOS presents no Modal beside a Modal that is open, so the question lives inside the window of the flow. https://reactnative.dev/docs/modal */}
       <DiscardChangesSheet open={controller.dismiss.showDiscardDialog} onKeepEditing={controller.dismiss.cancelDismiss} onDiscard={controller.dismiss.confirmDismiss} />
-    </>
+    </FlowScreen>
   ) : null
 }
