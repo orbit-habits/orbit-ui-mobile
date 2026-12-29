@@ -19,6 +19,7 @@ import { readPendingState } from '@/lib/pending-oauth-state'
 import { getGoogleAuthAppIntent } from '@/lib/google-auth-app-intent'
 import { desktopAttemptSchema } from '@/lib/desktop-auth'
 import { mightBeServerReferenceId } from 'next/dist/shared/lib/server-reference-info'
+import { ONBOARDING_DONE_COOKIE } from '@/lib/client-cookie'
 
 const CONTENT_SECURITY_POLICY = 'Content-Security-Policy'
 const STATIC_IMAGE_PATH = /\.(?:svg|png|jpg|jpeg|gif|webp|ico)$/
@@ -75,6 +76,28 @@ function buildSignInRedirect(request: NextRequest, pathname: string): URL {
     url.searchParams.set('returnUrl', pathname + request.nextUrl.search)
   }
   if (request.cookies.has(AUTH_COOKIE) || request.cookies.has(REFRESH_COOKIE)) url.searchParams.set('signedOut', '1')
+  return url
+}
+
+function publicUrl(pathname: string): URL {
+  return new URL(pathname, process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000')
+}
+
+function opensFirstUse(request: NextRequest): boolean {
+  return (request.method === 'GET' || request.method === 'HEAD') && request.cookies.get(ONBOARDING_DONE_COOKIE)?.value !== '1' && !request.cookies.has(AUTH_COOKIE) && !request.cookies.has(REFRESH_COOKIE)
+}
+
+function signInInProgress(params: URLSearchParams): boolean {
+  return (params.has('email') && params.has('code')) || params.has('error') || params.get('googleError') === '1'
+}
+
+// WHY: a browser with no session that never finished nor skipped the first use gets the first slide as finished HTML, with one redirect and no empty page: https://web.dev/articles/rendering-on-the-web
+function redirectToFirstUse(request: NextRequest, pathname: string): URL | null {
+  if (!opensFirstUse(request)) return null
+  if (pathname === '/' && !request.nextUrl.search) return publicUrl('/onboarding')
+  if (pathname !== '/login' || signInInProgress(request.nextUrl.searchParams)) return null
+  const url = publicUrl('/onboarding')
+  url.search = request.nextUrl.search
   return url
 }
 
@@ -259,8 +282,11 @@ export async function proxy(request: NextRequest) {
   if (accountId) requestHeaders.set(ACCOUNT_ID_HEADER, accountId)
 
   if (!session.token && !isPublic) {
-    return secureResponse(NextResponse.redirect(buildSignInRedirect(request, pathname)), contentSecurityPolicy)
+    return secureResponse(NextResponse.redirect(redirectToFirstUse(request, pathname) ?? buildSignInRedirect(request, pathname)), contentSecurityPolicy)
   }
+
+  const firstUse = session.token ? null : redirectToFirstUse(request, pathname)
+  if (firstUse) return secureResponse(NextResponse.redirect(firstUse), contentSecurityPolicy)
 
   if (session.token && pathname === '/login' && request.nextUrl.searchParams.get('googleError') !== '1') {
     const url = new URL('/', process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000')

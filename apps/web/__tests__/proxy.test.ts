@@ -11,6 +11,7 @@ import {
 import nextConfig from '../next.config'
 import { createManifest } from '@/lib/manifest'
 import { SENTRY_TUNNEL_ROUTE } from '@/lib/public-paths'
+import { ONBOARDING_DONE_COOKIE } from '@/lib/client-cookie'
 
 vi.mock('next-intl/server', () => ({ getTranslations: async () => (key: string) => key }))
 import { POST as issueEventTicket } from '@/app/api/events/ticket/route'
@@ -48,6 +49,8 @@ vi.mock('next/server', async () => {
     },
   }
 })
+
+const FIRST_USE_DONE = { [ONBOARDING_DONE_COOKIE]: '1' }
 
 function createRequest(path: string, options: {
   cookies?: Record<string, string>
@@ -139,12 +142,37 @@ describe('proxy', () => {
       refreshFailed: false,
     })
 
-    const response = await proxy(createRequest(path))
+    const response = await proxy(createRequest(path, { cookies: FIRST_USE_DONE }))
     const destination = new URL('/login', 'https://app.useorbit.org')
     destination.searchParams.set('returnUrl', returnUrl)
 
     expect(response.status).toBe(307)
     expect(response.headers.get('location')).toBe(destination.toString())
+  })
+
+  it.each([
+    ['/', undefined, '/onboarding'],
+    ['/login', undefined, '/onboarding'],
+    ['/login?ref=ABC123&returnUrl=%2Fprofile', undefined, '/onboarding?ref=ABC123&returnUrl=%2Fprofile'],
+    ['/', FIRST_USE_DONE, '/login?returnUrl=%2F'],
+    ['/', { refresh_token: 'stale' }, '/login?returnUrl=%2F&signedOut=1'],
+  ])('sends a signed-out GET %s with cookies %o to %s in one redirect', async (path, cookies, destination) => {
+    vi.mocked(resolveSessionTokens).mockResolvedValue({ token: null, expiresAt: null, refreshed: false, refreshFailed: false })
+    await proxy(createRequest(path, { cookies }))
+    expect(NextResponse.redirect).toHaveBeenCalledOnce()
+    expect(vi.mocked(NextResponse.redirect).mock.calls[0]![0]).toEqual(new URL(destination, 'https://app.useorbit.org'))
+  })
+
+  it.each([
+    ['/login', FIRST_USE_DONE, 'GET'],
+    ['/login?email=person%40example.com&code=424242', undefined, 'GET'],
+    ['/login?error=access_denied', undefined, 'GET'],
+    ['/login?googleError=1', undefined, 'GET'],
+    ['/login', undefined, 'POST'],
+  ])('serves the sign-in of %s with cookies %o on %s with no redirect', async (path, cookies, method) => {
+    vi.mocked(resolveSessionTokens).mockResolvedValue({ token: null, expiresAt: null, refreshed: false, refreshFailed: false })
+    expect(await proxy(createRequest(path, { cookies, method }))).toMatchObject({ type: 'next' })
+    expect(NextResponse.redirect).not.toHaveBeenCalled()
   })
 
   it('passes signed-out PostHog assets and capture requests through the proxy', async () => {
@@ -257,6 +285,7 @@ describe('proxy', () => {
     vi.mocked(resolveSessionTokens).mockResolvedValue({ token: null, expiresAt: null, refreshed: false, refreshFailed: false })
     const response = await proxy(createRequest(path, {
       method,
+      cookies: FIRST_USE_DONE,
       headers: { 'x-deployment-id': 'previous-build', ...(action ? { 'next-action': '00' + 'a'.repeat(40) } : {}) },
     }))
     expect(response.headers.has('x-nextjs-action-not-found')).toBe(false)
@@ -490,6 +519,7 @@ describe('proxy', () => {
     const response = await proxy(createRequest(`https://0.0.0.0:10000${path}`, {
       host: 'orbit-web-staging-eakn.onrender.com',
       method,
+      cookies: FIRST_USE_DONE,
       headers: {
         'x-forwarded-host': 'app.useorbit.org',
         'x-forwarded-proto': 'https',

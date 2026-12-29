@@ -53,6 +53,7 @@ import { useViewportMatch } from '@/hooks/use-viewport-match'
 import { useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
 import { OnboardingBrand, OnboardingRemindScreen } from './onboarding-moments'
 import { HabitSentence, useSentenceText } from './onboarding-sentence'
+import { clearFirstSlidePresses, readFirstSlidePresses } from '@/lib/early-press'
 
 const useAfterDelay = createUseAfterDelay({ useState, useEffect })
 const useGuidedSteps = createUseGuidedOnboardingSteps({ useState, useRef, useEffect })
@@ -182,6 +183,25 @@ export function GuidedOnboardingFlow(props: Readonly<GuidedOnboardingProps>) {
   const [invited, setInvited] = useState(() => !props.isLive && isValidReferralCode(searchParams.get('ref')))
   const showCreating = useAfterDelay(props.creating, SHOW_CREATING_AFTER)
   const intro = isOnboardingIntroScreen(view)
+  const [presses] = useState(readFirstSlidePresses)
+  const replay = useRef({ next: 0, at: '' })
+  const { onAccount } = props
+  useEffect(() => { clearFirstSlidePresses() }, [])
+  useEffect(() => {
+    const at = `${invited}:${view}`
+    const press = presses[replay.current.next]
+    if (!press || replay.current.at === at || (!invited && !intro)) return
+    const replayLater = setTimeout(() => {
+      replay.current = { next: replay.current.next + 1, at }
+      if (press === 'other') {
+        if (invited || wide) onAccount()
+        else leaveIntro()
+      } else if (invited) setInvited(false)
+      else if (wide) leaveIntro()
+      else if (isOnboardingIntroScreen(view)) nextIntro(view)
+    }, 0)
+    return () => clearTimeout(replayLater)
+  }, [presses, invited, intro, wide, view, onAccount, leaveIntro, nextIntro])
   useGuidedRunTracking('onboarding', view, getOnboardingDisplayTotal())
   const top = <FlowTop position={1} total={1} progressLabel={t('habits.flow.progress', progress)} backLabel={t('onboarding.flow.back')} closeLabel={t('onboarding.flow.skip')} onBack={back} onClose={close} />
   const sentence = <HabitSentence view={view} schedule={props.schedule} text={text} proposed={props.proposed} onOpen={open} />
@@ -219,7 +239,7 @@ export function GuidedOnboardingFlow(props: Readonly<GuidedOnboardingProps>) {
   )
 }
 
-function IntroScreen({ screen, t, onNext, onSkip, onBack }: Readonly<{ screen: OnboardingIntroScreen; t: Translate; onNext: () => void; onSkip: () => void; onBack?: () => void }>) {
+export function IntroScreen({ screen, t, onNext, onSkip, onBack }: Readonly<{ screen: OnboardingIntroScreen; t: Translate; onNext: () => void; onSkip: () => void; onBack?: () => void }>) {
   const ways = <>
     <PillButton onClick={onNext}>{t('onboarding.flow.continue')}</PillButton>
     <PillButton variant="ghost" onClick={onSkip}>{t('onboarding.flow.guided.intro.skip')}</PillButton>
@@ -228,7 +248,7 @@ function IntroScreen({ screen, t, onNext, onSkip, onBack }: Readonly<{ screen: O
   return <MomentScreen top={top} paper={screen === 'restart' ? 'moment' : 'page'} max={46} title={t(`onboarding.flow.guided.intro.${screen}.title`)} line={t(`onboarding.flow.guided.intro.${screen}.body`)} ways={ways} scene={ONBOARDING_INTRO_SCENES[screen]} />
 }
 
-function WideIntro({ t, onContinue, onAccount, signedOut }: Readonly<{ t: Translate; onContinue: () => void; onAccount: () => void; signedOut: boolean }>) {
+export function WideIntro({ t, onContinue, onAccount, signedOut }: Readonly<{ t: Translate; onContinue: () => void; onAccount: () => void; signedOut: boolean }>) {
   const ways = <>
     <PillButton onClick={onContinue}>{t('onboarding.flow.continue')}</PillButton>
     {signedOut ? (
@@ -238,7 +258,7 @@ function WideIntro({ t, onContinue, onAccount, signedOut }: Readonly<{ t: Transl
   return <MomentScreen top={<OnboardingBrand />} paper="moment" max={72} title={t('onboarding.flow.sentence.wideTitle')} ways={ways} scene={{ act: 'lift', options: { target: 'sky', name: 'book', thing: 2.4, size: 1.4, fy: 0.68 } }} />
 }
 
-function InviteScreen({ t, onContinue, onAccount }: Readonly<{ t: Translate; onContinue: () => void; onAccount: () => void }>) {
+export function InviteScreen({ t, onContinue, onAccount }: Readonly<{ t: Translate; onContinue: () => void; onAccount: () => void }>) {
   const ways = <>
     <PillButton onClick={onContinue}>{t('onboarding.flow.continue')}</PillButton>
     <PillButton variant="ghost" onClick={onAccount}>{t('onboarding.flow.what.haveAccount')}</PillButton>

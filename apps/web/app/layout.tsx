@@ -14,6 +14,8 @@ import { NavigationHistoryTracker } from '@/components/navigation/navigation-his
 import { RouteContext } from '@/components/navigation/route-context'
 import { resolveInitialTheme, resolveWebPaperCss, resolveWebThemeVariables } from '@/lib/theme-dom'
 import { buildThemeBootstrapScript } from '@/lib/theme-bootstrap'
+import { EARLY_PRESS_SCRIPT } from '@/lib/early-press'
+import { FIRST_PAGE_END_ID, holdsPaintForWholePage } from '@/lib/first-page-paint'
 import { readRenderProfile } from '@/lib/server-profile'
 import { ThrottleScreen } from '@/components/ui/throttle-screen'
 import { DesktopWindowBar } from '@/components/desktop-window-bar'
@@ -202,6 +204,8 @@ export default async function RootLayout({
             __html: themeBootstrapScript,
           }}
         />
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: EARLY_PRESS_SCRIPT }} />
+        {holdsPaintForWholePage(requestHeaders.get(RENDER_PATHNAME_HEADER)) ? <link rel="expect" href={`#${FIRST_PAGE_END_ID}`} blocking="render" /> : null}
       </head>
       <body className="bg-[var(--bg)] text-[var(--fg-1)] font-sans antialiased">
         <PostHogProvider>
@@ -219,6 +223,7 @@ export default async function RootLayout({
                     <NotificationsPreload initialNotifications={initialNotifications}>
                       <AccountPreload initialAccount={initialAccount.preloadedAccount}>
                         <AccountClock now={initialNow} timeZone={initialAccount.timeZone}>{children}</AccountClock>
+                        <span id={FIRST_PAGE_END_ID} hidden />
                       </AccountPreload>
                     </NotificationsPreload>
                   </SidebarPreferenceProvider>

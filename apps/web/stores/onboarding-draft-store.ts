@@ -14,6 +14,7 @@ import {
 } from '@orbit/shared/stores'
 import { getPersistStorage } from '@/lib/persist-storage'
 import { getAccountId } from '@/lib/account-scope'
+import { ONBOARDING_DONE_COOKIE, readClientCookie, writeClientCookie } from '@/lib/client-cookie'
 
 export const useOnboardingDraftStore = create<OnboardingDraftState>()(
   persist(
@@ -29,10 +30,19 @@ export const useOnboardingDraftStore = create<OnboardingDraftState>()(
       migrate: migrateOnboardingDraft,
       partialize: getPersistedOnboardingDraft,
       skipHydration: true,
-      merge: (persisted, current) => ({ ...current, ...mergeOnboardingDraft(persisted, current, getAccountId()) }),
+      merge: (persisted, current) => ({
+        ...current,
+        ...mergeOnboardingDraft(persisted, current, getAccountId()),
+        ...(persisted === undefined && readClientCookie(ONBOARDING_DONE_COOKIE) === '1' ? { onboardingLocallyDone: true } : {}),
+      }),
     },
   ),
 )
+
+// WHY: the proxy reads this cookie to send the first slide or the sign-in page as finished HTML. The browser storage is the older record, so a browser from before the cookie gets it on its next visit, and a browser with the cookie and no saved draft keeps the sign-in that the server sent: https://github.com/orbit-habits/orbit-tickets/issues/3155
+useOnboardingDraftStore.subscribe((state, previous) => {
+  if (state.onboardingLocallyDone && !previous.onboardingLocallyDone) writeClientCookie(ONBOARDING_DONE_COOKIE, '1')
+})
 
 /** Reactive selector: true once the onboarding draft store has rehydrated from localStorage. */
 export function useOnboardingDraftHydrated(): boolean {

@@ -17,6 +17,7 @@ import { PillButton } from '@/components/ui/pill-button'
 import { OnboardingBrand } from '@/components/onboarding/onboarding-moments'
 import { useRouter } from 'next/navigation'
 import { useViewportMatch } from '@/hooks/use-viewport-match'
+import { useIsClient } from '@/hooks/use-is-client'
 import { captureGuidedFlowCompleted } from '@/lib/posthog'
 import { LoginCodeField, LoginResend, LoginWrongCodeCountdown } from './code-step'
 import { LoginLegalConsent, LoginProviderActions } from './email-step'
@@ -171,6 +172,7 @@ function SignIn(props: Readonly<SignInProps>) {
 export function LoginContent({ callback }: Readonly<{ callback?: LoginCallback }>) {
   const flow = useLoginFlow(Boolean(callback))
   const wide = useViewportMatch('(min-width: 1024px)')
+  const widthKnown = useIsClient()
   const router = useRouter()
   // WHY: a page opened with no earlier page has nothing to go back to, so the close leads to the start page. https://developer.mozilla.org/docs/Web/API/History/length
   const close = () => { if (window.history.length > 1) router.back(); else router.replace('/') }
@@ -187,7 +189,8 @@ export function LoginContent({ callback }: Readonly<{ callback?: LoginCallback }
   return (
     <LazyMotion features={domMin}>
       <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">{flow.successMessage}</p>
-      <div data-login="" className="flex h-[calc(100dvh-var(--safe-top)-var(--safe-bottom))] min-h-0 w-full flex-col">
+      {/* WHY: the server draws the phone layout, as it does not know the width, so a window keeps it unseen until the scripts draw its own layout, and nothing moves: https://web.dev/articles/cls */}
+      <div data-login="" className={`flex h-[calc(100dvh-var(--safe-top)-var(--safe-bottom))] min-h-0 w-full flex-col${widthKnown ? '' : ' min-[1024px]:invisible'}`}>
         {account ? (
           <MomentScreen title={flow.t('auth.accountBack.title')} line={flow.t('auth.accountBack.body')} scene={{ act: 'hello', options: { target: 'sky', size: 2 } }}
             ways={<PillButton onClick={continueAccount} loading={flow.isSubmitting || callback?.loading}>{flow.t('auth.accountBack.action')}</PillButton>}>

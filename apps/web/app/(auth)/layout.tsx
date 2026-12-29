@@ -32,7 +32,7 @@ export default function AuthLayout({ children }: Readonly<{ children: React.Reac
   useEffect(() => {
     if (hydrated && showOnboarding) router.replace(query ? `/onboarding?${query}` : '/onboarding')
   }, [hydrated, query, router, showOnboarding])
-  if (!hydrated || showOnboarding) return null
+  if (hydrated && showOnboarding) return null
   return <DesktopReleaseBoundary monitor signIn>
     <DesktopAuthBridge />
     <QueryClientProvider client={getQueryClient()}>
