@@ -11,6 +11,7 @@ import { fetchJson } from '@/lib/api-fetch'
 import { PreloadedAccountContext, PreloadedProfileContext } from '@/lib/account-preload'
 import { getQueryGcTime } from '@/lib/query-gc-time'
 import { useIsClient } from '@/hooks/use-is-client'
+import { useHasSessionCookie } from '@/lib/session-cookie-provider'
 import { useAccountGeneration } from '@/hooks/use-session-reset'
 import { useAuthStore, useHeldAccountId } from '@/stores/auth-store'
 
@@ -29,6 +30,9 @@ export function useProfile(options?: { enabled?: boolean; initialData?: Profile;
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
   const heldAccountId = useHeldAccountId()
   const accountReady = isAuthenticated && heldAccountId !== null
+  const hasSessionCookie = useHasSessionCookie()
+  // WHY: a browser with no session gets only a 401 for the profile, and Chrome logs it on the first use and the sign-in: https://github.com/orbit-habits/orbit-tickets/issues/3237
+  const mayHoldSession = isAuthenticated || hasSessionCookie
   const preloadedAccount = useContext(PreloadedAccountContext)
   const contextProfile = useContext(PreloadedProfileContext)
   const accountGeneration = useAccountGeneration()
@@ -48,7 +52,7 @@ export function useProfile(options?: { enabled?: boolean; initialData?: Profile;
     initialDataUpdatedAt,
     staleTime: QUERY_STALE_TIMES.profile,
     gcTime: getQueryGcTime(24 * 60 * 60 * 1000),
-    enabled: options?.enabled ?? true,
+    enabled: (options?.enabled ?? true) && mayHoldSession,
   })
 
   const profile = isClient ? query.data : initialData

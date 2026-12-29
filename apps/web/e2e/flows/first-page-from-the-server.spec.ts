@@ -58,6 +58,31 @@ test.describe('with scripts on', () => {
   const intro = words.onboarding.flow.guided.intro
   test.use({ person: 'signed-out', language: 'en' })
 
+  test('a new browser walks the first use to the sign-in and never asks for a profile', async ({ page }) => {
+    const flow = words.onboarding.flow
+    const profileAsks: string[] = []
+    const refusals: string[] = []
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname.startsWith('/api/profile')) profileAsks.push(`${request.method()} ${request.url()}`)
+    })
+    page.on('console', (message) => {
+      if (message.type() === 'error' && message.text().includes('401')) refusals.push(`${message.text()} ${message.location().url}`)
+    })
+    await page.setViewportSize({ width: 360, height: 640 })
+    await page.goto('/')
+    await expect(page).toHaveURL(/\/onboarding$/)
+    await expect(title(page, intro.talk.title)).toBeVisible()
+    for (let step = 0; step < 3; step += 1) await button(page, flow.continue).click()
+    await page.getByRole('button', { name: flow.what.starterLabels.water }).click()
+    await button(page, flow.create).click()
+    await button(page, flow.continue).click()
+    await button(page, flow.done.signIn).click()
+    await expect(page.getByPlaceholder(words.auth.emailPlaceholder)).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    expect(profileAsks).toEqual([])
+    expect(refusals).toEqual([])
+  })
+
   test('an invitation link opens the invitation, then the first slide', async ({ page }) => {
     await page.goto(`/login?ref=${INVITATION}`)
     await expect(page).toHaveURL(new RegExp(`/onboarding\\?ref=${INVITATION}$`))
