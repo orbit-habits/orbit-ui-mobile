@@ -1,7 +1,9 @@
-# A person opens the habit "Correr" from Today, Progress, a goal, the Calendar and the search: the arrow of the habit names that page and gives it back.
+# A person opens the habit "Correr" from Today, Progress, a goal, the Calendar and the search: the arrow of the habit names that page and gives it back, where the person left it.
 # The import of the calendar opened from Profile gives Profile back, and the Calendar tab then shows the month. Notices keep the Calendar lit.
 # Over Support, a link opens its page, and back gives Support with the line that the person wrote.
 appId: org.useorbit.app
+tags:
+  - regression-android
 ---
 - runScript:
     file: parts/seed-back-habit.js
@@ -48,6 +50,10 @@ appId: org.useorbit.app
     visible:
       id: "tab-progresso-current"
     timeout: 30000
+# Progress comes back where the person left it, with the top habit in view: https://github.com/orbit-habits/orbit-tickets/issues/3233
+- waitForAnimationToEnd:
+    timeout: 10000
+- assertVisible: "Top habit, Correr"
 
 # Goals, the goal, its habit, back to the goal, then the goal names the list of goals.
 - scrollUntilVisible:
