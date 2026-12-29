@@ -1,4 +1,5 @@
 import type { HabitFrequencyFilter } from '../stores/ui-store'
+import type { NormalizedHabit } from '../types/habit'
 
 export const HABIT_FREQUENCY_FILTER_OPTIONS = [
   { id: 'all', value: undefined, labelKey: 'common.all' },
@@ -16,4 +17,10 @@ export function toggleHabitFrequencyFilter(
   const option = HABIT_FREQUENCY_FILTER_OPTIONS.find(({ id }) => id === selectedId)
   if (!option) return current
   return option.value === current ? undefined : option.value
+}
+
+export function matchesHabitFrequency(habit: NormalizedHabit, frequency: HabitFrequencyFilter | undefined): boolean {
+  if (frequency === undefined) return true
+  if (frequency === 'none') return habit.schedule === 'OneTime' || habit.isGeneral || (habit.schedule === undefined && habit.frequencyUnit === null)
+  return habit.frequencyUnit === frequency
 }

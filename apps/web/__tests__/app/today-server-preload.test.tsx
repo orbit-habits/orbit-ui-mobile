@@ -82,8 +82,6 @@ function createTodayTree(client: QueryClient, items: HabitScheduleItem[] = [], a
   const filters = buildTodayFilters({
     dateStr: initialToday,
     isTodayDate: true,
-    searchQuery: '',
-    selectedFrequency: null,
     selectedTagIds: [],
     showGeneralOnToday: false,
   })

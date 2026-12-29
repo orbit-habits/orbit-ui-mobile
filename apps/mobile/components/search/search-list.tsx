@@ -48,7 +48,7 @@ function SearchSections({ model }: Readonly<{ model: SearchScreenModel }>) {
   const open = useCallback((id: string) => latestOpen.current(id), [])
   return drawn.map((section) => <View key={section.id}>
     {section.id === 'completed' && <Text accessibilityRole="header" style={[kitType.note, styles.heading, { color: tokens.fg3 }]}>{t(section.headingKey)}</Text>}
-    {section.pieces.map((entries, piece) => <SearchRows key={entries[0]!.habit.id} entries={entries} first={piece * DRAWN_ROWS} today={model.search.today} query={model.search.query} disabled={model.actionPending} named={model.commandPage !== null} onOpen={open} />)}
+    {section.pieces.map((entries, piece) => <SearchRows key={entries[0]!.habit.id} entries={entries} first={piece * DRAWN_ROWS} today={model.search.today} query={model.search.resultQuery} disabled={model.actionPending} named={model.commandPage !== null} onOpen={open} />)}
   </View>)
 }
 
@@ -60,10 +60,10 @@ export function SearchList({ model }: Readonly<{ model: SearchScreenModel }>) {
   const showHabits = commandPage !== null || search.text.trim() !== ''
   return <>
     <SearchStatus model={model} />
-    {showHabits && search.showLoading ? <Searching /> : null}
+    {showHabits && search.showLoading && entries.length === 0 ? <Searching /> : null}
     {showHabits && search.isError && <InlineLoadError message={t('habits.search.loadError')} onRetry={() => void search.refetch()} />}
+    {showHabits && entries.length > 0 && <SearchSections model={model} />}
     {showHabits && !search.busy && !search.isError && <>
-      <SearchSections key={`${commandPage} ${search.page} ${search.query}`} model={model} />
       {entries.length === 0 && (commandPage || !search.query) && model.commands.length === 0 && <Text style={[kitType.note, { color: tokens.fg3 }]}>{t('command.empty')}</Text>}
       {entries.length === 0 && search.query.length > 0 && commandPage === null && <SearchEmpty query={search.query} onCreate={() => model.createHabit(search.query)} showTitle={false} />}
     </>}

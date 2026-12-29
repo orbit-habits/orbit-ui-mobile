@@ -799,6 +799,8 @@ p.k-note, .k-note > .k-note-words { padding-block: 12px; }
 /* The search: on a phone the field stands near the thumb. In a window it is one column in the middle of the page: Orbit, the field with its line, then the results. */
 .k-search-sky { flex: 1 1 0; min-height: 84px; }
 .k-search-list { flex: 0 1 auto; max-height: 55%; padding-bottom: 12px; }
+[data-search-found] > .k-search-sky { flex: 0 0 84px; }
+[data-search-found] > .k-search-list { flex: 1 1 0; max-height: none; }
 .k-search-field { padding-top: 8px; padding-bottom: 32px; }
 [data-search-page] > .k-search-field { margin-inline: var(--screen-margin); margin-bottom: 32px; padding: 0; border-bottom: 1.5px solid var(--hairline-strong); }
 [data-search-page] > .k-search-field:focus-within { border-color: var(--fg-1); }

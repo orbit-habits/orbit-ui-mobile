@@ -57,8 +57,6 @@ export function describeTodayDayCacheSuite<
     const filters = buildHabitViewFilters({
       dateStr: date,
       isTodayDate: date === today,
-      searchQuery: '',
-      selectedFrequency: null,
       selectedTagIds: [],
       showGeneralOnToday: false,
     })

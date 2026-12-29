@@ -27,6 +27,7 @@ export interface HabitVisibilityOptions {
   childrenByParent: Map<string, string[]>
   selectedDate: string
   searchQuery: string
+  searchMatchesComplete?: boolean
   showCompleted: boolean
   recentlyCompletedIds: Set<string>
   recentlyCompletedDates?: ReadonlyMap<string, ReadonlySet<string>>
@@ -72,8 +73,8 @@ export function filterHabitViewRoots(
   recentlyCompletedIds: ReadonlySet<string>,
   visibility: HabitVisibilityHelpers,
 ): NormalizedHabit[] {
-  if (view === 'all') return habits.filter((habit) => isHabitVisibleInAllView(habit, showCompleted))
-  if (view === 'general') return habits.filter((habit) => habit.isGeneral &&
+  if (view === 'all') return habits.filter((habit) => isHabitVisibleInAllView(habit, showCompleted) && visibility.hasSearchMatch(habit))
+  if (view === 'general') return habits.filter((habit) => habit.isGeneral && visibility.hasSearchMatch(habit) &&
     (showCompleted || !habit.isCompleted || recentlyCompletedIds.has(habit.id)))
   return habits.filter((habit) => visibility.hasSearchMatch(habit) && visibility.hasVisibleContent(habit))
 }
@@ -176,6 +177,7 @@ export function createHabitVisibilityHelpers({
   childrenByParent,
   selectedDate,
   searchQuery,
+  searchMatchesComplete,
   showCompleted,
   recentlyCompletedIds,
 }: HabitVisibilityOptions): HabitVisibilityHelpers {
@@ -212,7 +214,7 @@ export function createHabitVisibilityHelpers({
 
   const hasSearchMatch = (habit: NormalizedHabit): boolean => {
     if (!searchQuery.trim()) return true
-    if (habit.searchMatches && habit.searchMatches.length > 0) return true
+    if (searchMatchesComplete || habit.searchMatches?.length) return Boolean(habit.searchMatches?.length)
     const children = getChildrenFromIndex(habit.id, habitsById, childrenByParent)
     return children.some((child) => hasSearchMatch(child))
   }

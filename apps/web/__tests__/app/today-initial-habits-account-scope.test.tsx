@@ -44,8 +44,6 @@ function initialHabitsFor(item: HabitScheduleItem) {
   const filters = buildTodayFilters({
     dateStr: DATE,
     isTodayDate: true,
-    searchQuery: '',
-    selectedFrequency: null,
     selectedTagIds: [],
     showGeneralOnToday: false,
   })

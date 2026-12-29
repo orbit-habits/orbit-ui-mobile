@@ -23,13 +23,13 @@ export default function SearchScreen() {
   const field = useRef<TextInput>(null)
   useEffect(() => { field.current?.focus() }, [commandPage])
   const hasQuery = search.text.trim().length > 0
-  const found = hasQuery && !search.busy && !search.isError && entries.length > 0
+  const found = (hasQuery || commandPage !== null) && entries.length > 0
   const clear = hasQuery ? <TopTool label={t('common.clear')} onPress={() => search.changeText('')}><X size={20} color={tokens.fg2} /></TopTool> : undefined
   return (
     <PageScreen fill scene={{ act: found ? 'guide' : 'search', options: { target: 'sky', size: 1.6 } }} top={<TopBar onBack={model.back} backLabel={t('common.back')} tools={clear} />}>
       <View style={styles.page}>
-        <View ref={sky} collapsable={false} pointerEvents="none" style={styles.sky} />
-        <ScrollView role="list" keyboardShouldPersistTaps="handled" style={styles.results} contentContainerStyle={{ paddingHorizontal: margin }} accessibilityState={{ busy: search.busy }}>
+        <View ref={sky} collapsable={false} pointerEvents="none" style={found ? styles.resultsSky : styles.sky} />
+        <ScrollView role="list" keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" style={found ? styles.resultsWithRows : styles.results} contentContainerStyle={{ paddingHorizontal: margin }} accessibilityState={{ busy: search.busy }}>
           <SearchList model={model} />
         </ScrollView>
         <View style={[styles.field, { paddingHorizontal: margin }]}>
@@ -46,7 +46,9 @@ export default function SearchScreen() {
 const styles = StyleSheet.create({
   page: { flex: 1 },
   sky: { flex: 1, minHeight: 84 },
+  resultsSky: { height: 84 },
   results: { flexGrow: 0, flexShrink: 1, maxHeight: '55%' },
+  resultsWithRows: { flex: 1 },
   field: { paddingTop: 8, paddingBottom: 24 },
   input: { padding: 0, minHeight: 48 },
 })

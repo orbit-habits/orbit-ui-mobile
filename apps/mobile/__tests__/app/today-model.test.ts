@@ -8,8 +8,6 @@ function inputOf(overrides: Partial<TodayFiltersInput> = {}): TodayFiltersInput 
   return {
     dateStr: "2026-07-08",
     isTodayDate: true,
-    searchQuery: "",
-    selectedFrequency: null,
     selectedTagIds: [],
     showGeneralOnToday: false,
     ...overrides,
@@ -46,12 +44,10 @@ describe("buildTodayFilters", () => {
     ).toBe(false);
   });
 
-  it("applies search, frequency, and tags to a today-view filter", () => {
+  it("applies tags to a today-view filter", () => {
     expect(
       buildTodayFilters(
         inputOf({
-          searchQuery: "walk",
-          selectedFrequency: "Week",
           selectedTagIds: ["a"],
         }),
       ),
@@ -60,25 +56,23 @@ describe("buildTodayFilters", () => {
       dateTo: "2026-07-08",
       includeOverdue: true,
       includeGeneral: undefined,
-      search: "walk",
-      frequencyUnit: "Week",
       tagIds: ["a"],
     });
   });
 
-  it("drops whitespace-only search", () => {
+  it("leaves search out of the default request", () => {
     expect(
-      buildTodayFilters(inputOf({ searchQuery: "   " })).search,
+      buildTodayFilters(inputOf({})).search,
     ).toBeUndefined();
   });
 });
 
 
 describe('restored habit view filters', () => {
-  it('lists all dates in Todos while retaining search, frequency and tags', () => {
-    expect(buildTodayFilters({ ...inputOf({ searchQuery: '  walk  ', selectedFrequency: 'Week', selectedTagIds: ['tag'] }), view: 'all' })).toEqual({ search: 'walk', frequencyUnit: 'Week', tagIds: ['tag'] })
+  it('lists all dates in Todos while retaining tags', () => {
+    expect(buildTodayFilters({ ...inputOf({ selectedTagIds: ['tag'] }), view: 'all' })).toEqual({ tagIds: ['tag'] })
   })
-  it('requests Geral independently of the Hoje preference and frequency', () => {
-    expect(buildTodayFilters({ ...inputOf({ searchQuery: ' walk ', selectedFrequency: 'Day', selectedTagIds: ['tag'], showGeneralOnToday: false }), view: 'general' })).toEqual({ isGeneral: true, search: 'walk', tagIds: ['tag'] })
+  it('requests Geral independently of the Hoje preference', () => {
+    expect(buildTodayFilters({ ...inputOf({ selectedTagIds: ['tag'], showGeneralOnToday: false }), view: 'general' })).toEqual({ isGeneral: true, tagIds: ['tag'] })
   })
 })

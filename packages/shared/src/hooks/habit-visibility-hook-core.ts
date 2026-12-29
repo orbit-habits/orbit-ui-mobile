@@ -14,6 +14,7 @@ export function createUseHabitVisibility({
     childrenByParent,
     selectedDate,
     searchQuery,
+    searchMatchesComplete,
     showCompleted,
     recentlyCompletedIds,
   }: HabitVisibilityOptions): HabitVisibilityHelpers {
@@ -25,6 +26,7 @@ export function createUseHabitVisibility({
           childrenByParent,
           selectedDate,
           searchQuery,
+          searchMatchesComplete,
           showCompleted,
           recentlyCompletedIds,
         }),
@@ -33,6 +35,7 @@ export function createUseHabitVisibility({
         childrenByParent,
         selectedDate,
         searchQuery,
+        searchMatchesComplete,
         showCompleted,
         recentlyCompletedIds,
       ],

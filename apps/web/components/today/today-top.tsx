@@ -20,6 +20,8 @@ import { NotificationBell } from '@/components/navigation/notification-bell'
 import { useColorScheme } from '@/hooks/use-color-scheme'
 import { useResetOnTodayReset } from '@/hooks/use-reset-on-today-reset'
 import { useUIStore } from '@/stores/ui-store'
+import { HABIT_FREQUENCY_FILTER_OPTIONS } from '@orbit/shared/utils/habit-frequency-filter'
+import { clearHabitViewFrequency } from '@/hooks/use-habit-view-search'
 import { useIsWideDesktop } from '@/hooks/use-is-desktop'
 
 /** The views of the page as words: Today, All and General. */
@@ -111,13 +113,20 @@ function TodayLayoutSwitch({ layout }: Readonly<{ layout: TodayLayout }>) {
 /** The field that filters the habits of the list in place. Each view of the list shows it at all times. On Today it ends with the switch of the view, which leaves while the field has text. */
 export function ListFilter({ field, layout }: Readonly<{ field: HabitViewSearchField; layout?: TodayLayout }>) {
   const text = useStore(field.store, (state) => state.text)
+  const focusRequest = useStore(field.store, (state) => state.focusRequest)
+  const frequency = useUIStore((state) => state.activeFilters.frequencyUnit)
+  const labelKey = frequency && HABIT_FREQUENCY_FILTER_OPTIONS.find((option) => option.value === frequency)?.labelKey
   const t = useTranslations()
+  const label = labelKey && t(labelKey)
   return (
-    <div className="k-daytop k-list-filter" data-list-filter="">
-      <div className="min-w-0 flex-1">
-        <Input label={t('habits.search.title')} hideLabel placeholder={t('habits.search.title')} value={text} onChange={field.changeText} onCancel={field.clear} autoComplete="off"
+    <div className={`k-daytop k-list-filter${label ? ' flex-wrap' : ''}`} data-list-filter="">
+      <div className={label ? 'min-w-0 flex-1 basis-[128px]' : 'min-w-0 flex-1'}>
+        <Input label={t('habits.search.title')} hideLabel placeholder={t('habits.search.title')} value={text} focusRequest={focusRequest} onChange={field.changeText} onCancel={field.clear} autoComplete="off"
           trailing={text ? <button type="button" className="k-ib" aria-label={t('common.clear')} onClick={field.clear}><X size={16} strokeWidth={2} aria-hidden="true" /></button> : null} />
       </div>
+      {label ? <button type="button" className="k-quiet inline-flex min-h-11 max-w-full items-center gap-2 px-2 text-[13px] text-[var(--fg-2)]" aria-label={t('habits.filter.clearNamed', { filter: label })} onClick={() => clearHabitViewFrequency(field)}>
+        {label}<X size={16} strokeWidth={2} aria-hidden="true" />
+      </button> : null}
       {layout && !text ? <TodayLayoutSwitch layout={layout} /> : null}
     </div>
   )

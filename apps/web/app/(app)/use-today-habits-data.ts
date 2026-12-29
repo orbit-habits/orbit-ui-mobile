@@ -28,7 +28,6 @@ function getShowGeneralServerSnapshot() {
 
 interface TodayHabitsDataParams {
   activeView: ActiveView
-  searchQuery?: string
   dateStr: string
   today: string
   isTodayDate: boolean
@@ -37,6 +36,7 @@ interface TodayHabitsDataParams {
 
 export interface TodayHabitsData {
   filters: HabitsFilter
+  frequencyUnit?: HabitsFilter['frequencyUnit']
   habitsById: Map<string, NormalizedHabit>
   childrenByParent: Map<string, string[]>
   habitsCount: number
@@ -53,13 +53,12 @@ export interface TodayHabitsData {
  */
 export function useTodayHabitsData({
   activeView,
-  searchQuery = '',
   dateStr,
   today,
   isTodayDate,
   initialHabits,
 }: TodayHabitsDataParams): TodayHabitsData {
-  const selectedFrequency = useUIStore((state) => state.activeFilters.frequencyUnit ?? null)
+  const frequencyUnit = useUIStore((state) => state.activeFilters.frequencyUnit)
   const showGeneralOnToday = useSyncExternalStore(
     subscribeToShowGeneral,
     getShowGeneralClientSnapshot,
@@ -72,12 +71,10 @@ export function useTodayHabitsData({
         view: activeView,
         dateStr,
         isTodayDate,
-        searchQuery,
-        selectedFrequency,
         selectedTagIds: [],
         showGeneralOnToday,
       }),
-    [activeView, dateStr, isTodayDate, selectedFrequency, showGeneralOnToday, searchQuery],
+    [activeView, dateStr, isTodayDate, showGeneralOnToday],
   )
 
   const queryOptions = habitViewQueryOptions(activeView, today)
@@ -114,6 +111,7 @@ export function useTodayHabitsData({
 
   return {
     filters,
+    frequencyUnit,
     habitsById,
     childrenByParent,
     habitsCount,

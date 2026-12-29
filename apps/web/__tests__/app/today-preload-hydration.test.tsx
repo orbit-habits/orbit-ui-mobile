@@ -84,8 +84,6 @@ function todayQueryKey(dateStr: string, includeOverdue: boolean) {
   const filters = buildTodayFilters({
     dateStr,
     isTodayDate: includeOverdue,
-    searchQuery: '',
-    selectedFrequency: null,
     selectedTagIds: [],
     showGeneralOnToday: false,
   })
@@ -111,7 +109,7 @@ function TodayHydrationSurface({
   const titles = Array.from(habits.habitsById.values(), (habit) => habit.title)
 
   return (
-    <div data-testid="today-content" data-load-error={habits.showLoadError}>
+    <div data-testid="today-content" data-load-error={habits.showLoadError} data-frequency={habits.frequencyUnit}>
       {titles.length > 0 ? titles.join(', ') : t('habits.noHabitsBody')}
     </div>
   )
@@ -198,27 +196,26 @@ describe('Today preload hydration', () => {
     useUIStore.setState({ activeFilters: {} })
   })
 
-  it('uses the selected frequency instead of the unfiltered server preload', async () => {
+  it('keeps the full server preload and the saved frequency on hydration', async () => {
     useUIStore.getState().setFilters({ frequencyUnit: 'Month' })
     const monthlyHabit = makeHabit({ id: 'monthly', title: 'Monthly result', frequencyUnit: 'Month' })
-    fetchMock.mockResolvedValue({ ok: true, json: async () => paginated([monthlyHabit]) })
+    const initialHabits = {
+      queryKey: todayQueryKey('2026-08-29', true),
+      items: [makeHabit({ title: 'Unfiltered seed' }), monthlyHabit],
+      totalCount: 2,
+    }
     const hydrated = await hydrateAcrossDays({
       serverNow: new Date('2026-08-29T12:00:00'),
       browserNow: new Date('2026-08-29T12:00:00'),
       initialToday: '2026-08-29',
-      initialHabits: {
-        queryKey: todayQueryKey('2026-08-29', true),
-        items: [makeHabit({ title: 'Unfiltered seed' })],
-        totalCount: 1,
-      },
+      initialHabits,
     })
     await act(async () => { await vi.dynamicImportSettled(); await vi.advanceTimersByTimeAsync(1) })
     expect(hydrated.recoverableError).not.toHaveBeenCalled()
-    expect(hydrated.container).toHaveTextContent('Monthly result')
-    expect(hydrated.container).not.toHaveTextContent('Unfiltered seed')
-    const selectedReads = fetchMock.mock.calls.filter(([url]) => String(url).includes('dateFrom=2026-08-29'))
-    expect(selectedReads).toHaveLength(1)
-    expect(selectedReads[0]?.[0]).toContain('frequencyUnit=Month')
+    expect(hydrated.container.firstElementChild).toHaveAttribute('data-frequency', 'Month')
+    expect(hydrated.container).toHaveTextContent('Unfiltered seed, Monthly result')
+    expect(hydrated.queryClient.getQueryData(initialHabits.queryKey)).toEqual(initialHabits.items)
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('frequencyUnit='))).toEqual([])
     await act(async () => hydrated.root.unmount())
   })
 
@@ -230,8 +227,6 @@ describe('Today preload hydration', () => {
     const countKey = habitKeys.listTotalCount(buildTodayFilters({
       dateStr: today,
       isTodayDate: true,
-      searchQuery: '',
-      selectedFrequency: null,
       selectedTagIds: [],
       showGeneralOnToday: false,
     }))
@@ -266,7 +261,7 @@ describe('Today preload hydration', () => {
     }
   })
 
-  it('recovers an unsuccessful filtered query by returning to all frequencies', async () => {
+  it('clears the frequency with the original preload when the network is down', async () => {
     useUIStore.getState().setFilters({ frequencyUnit: 'Week' })
     fetchMock.mockRejectedValue(new Error('Request failed'))
     const hydrated = await hydrateAcrossDays({
@@ -280,9 +275,11 @@ describe('Today preload hydration', () => {
       },
     })
     await act(async () => { await vi.advanceTimersByTimeAsync(1) })
-    expect(hydrated.container.firstElementChild).toHaveAttribute('data-load-error', 'true')
+    expect(hydrated.container.firstElementChild).toHaveAttribute('data-frequency', 'Week')
     await act(async () => { useUIStore.getState().setFilters({ frequencyUnit: undefined }) })
+    expect(hydrated.container.firstElementChild).not.toHaveAttribute('data-frequency')
     expect(hydrated.container).toHaveTextContent('Unfiltered seed')
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('frequencyUnit='))).toEqual([])
     expect(hydrated.container.firstElementChild).toHaveAttribute('data-load-error', 'false')
     await act(async () => hydrated.root.unmount())
   })

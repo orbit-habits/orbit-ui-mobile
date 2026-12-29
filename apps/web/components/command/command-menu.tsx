@@ -55,12 +55,12 @@ export function CommandMenu({ navItems, onCreateHabit, onClose }: Readonly<Comma
   const { createRefusal, createHabit } = useCreateRefusal(onCreateHabit, onClose)
   const logHabit = useLogHabit()
   const skipHabit = useSkipWithQuestion()
-  const { data, query, today } = search
-  const entries = useMemo(() => buildSearchEntries(data, query, page, today), [data, query, page, today])
+  const { data, resultQuery, today } = search
+  const entries = useMemo(() => buildSearchEntries(resultQuery || page ? data : undefined, resultQuery, page, today), [data, resultQuery, page, today])
   const sections = useMemo(() => buildSearchSections(entries), [entries])
   const pageLabel = page === 'log' ? t('command.page.log') : t('command.page.skip')
   const showHabits = page !== null || search.text.trim() !== ''
-  const visibleEntries = showHabits && !search.busy && !search.isError ? entries : []
+  const visibleEntries = showHabits ? entries : []
   const found = page === null ? searchCommands(search.text, null, t) : []
   const commands = [...found.filter((command) => command.group === 'actions'), ...found.filter((command) => command.group === 'create')]
   const destinations = page === null ? navItems.filter((item) => item.label.toLocaleLowerCase().includes(search.text.trim().toLocaleLowerCase())) : []
@@ -98,8 +98,8 @@ export function CommandMenu({ navItems, onCreateHabit, onClose }: Readonly<Comma
     <CommandList label={t('command.title')} aria-busy={search.busy} className="max-h-[min(60vh,400px)] min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain py-2 lg:[&_[cmdk-list-sizer]]:grid lg:[&_[cmdk-list-sizer]]:grid-cols-2 lg:[&_[cmdk-list-sizer]]:items-start lg:[&_[cmdk-list-sizer]]:gap-x-8">
       {showHabits && search.isSuccess && !search.busy && <CommandEmpty className="py-3 text-[13px] text-[var(--fg-3)] lg:col-span-2">{t('command.empty')}</CommandEmpty>}
       {showHabits && search.isError && <div className="px-4 py-3"><InlineLoadError message={t('habits.search.loadError')} onRetry={() => void search.refetch()} /></div>}
-      <HabitSearchLoading show={showHabits && search.showLoading} text={search.text} heading={t('command.groups.search')} />
-      {showHabits && !search.busy && !search.isError && <CommandHabitSections key={`${page} ${search.page} ${query}`} sections={sections} today={today} disclose={page !== null} disabled={logHabit.isPending || skipHabit.isPending} query={query} onSelectHabit={(habit) => chooseHabit(habit.id)} />}
+      <HabitSearchLoading show={showHabits && search.showLoading && visibleEntries.length === 0} text={search.text} heading={t('command.groups.search')} />
+      {visibleEntries.length > 0 && <CommandHabitSections sections={sections} today={today} disclose={page !== null} disabled={logHabit.isPending || skipHabit.isPending} query={resultQuery} onSelectHabit={(habit) => chooseHabit(habit.id)} />}
       {page === null && <CommandGroups query={search.text} navItems={navItems} onSelect={chooseCommand} onNavigate={run} createRefusal={createRefusal} />}
       {showHabits && <div className="flex gap-3"><ActionRow>
         {search.page > 1 && <IconButton label={t('habits.search.previous')} disabled={search.busy} onClick={() => search.setPage(search.page - 1)}><ChevronLeft size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton>}

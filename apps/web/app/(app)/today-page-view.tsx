@@ -121,6 +121,7 @@ export function TodayHabitsPanel({ view, steps = true, layout = 'orbit', onDialS
       todayLayout={layout}
       searchQuery={view.search.query}
       onClearSearch={view.search.clear}
+      onClearFrequency={view.search.clearFrequency}
       selectedDate={view.activeView === 'today' ? nav.selectedDate : undefined}
       showCompleted={showsCompletedHabits(view.activeView, showCompleted, isSelectMode)}
       onShowCompleted={() => setShowCompleted(true)}

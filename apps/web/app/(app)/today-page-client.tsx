@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { useSearchParams } from 'next/navigation'
-import { getAllDoneOnDate, getOpenReturn, getTodayBoundary, hasOpenHabitOnDate, isHabitDoneForRange, resolveHabitDetailRouteDate, type ReturningInterval } from '@orbit/shared/utils'
+import { getAllDoneOnDate, getOpenReturn, getTodayBoundary, hasOpenHabitOnDate, isHabitDoneForRange, matchesHabitFrequency, resolveHabitDetailRouteDate, type ReturningInterval } from '@orbit/shared/utils'
 import type { SceneSpec } from '@orbit/shared/contracts/kit'
 import type { TodayDateControlProps } from '@orbit/shared/utils/today-header-menu'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
@@ -115,7 +115,7 @@ export function TodayPageClient({
 }
 
 function findReturning(view: TodayView, profile: Profile | undefined, state: Readonly<{ completedDay: boolean; answeredOn: string; hasHabits: boolean }>) {
-  const onToday = view.activeView === 'today' && view.nav.dateStr === view.nav.today && !view.data.filters.frequencyUnit
+  const onToday = view.activeView === 'today' && view.nav.dateStr === view.nav.today && !view.data.frequencyUnit
   if (!onToday || view.isSelectMode || view.search.filtering || state.completedDay || !state.hasHabits) return null
   return getOpenReturn(profile, state.answeredOn)
 }
@@ -151,7 +151,7 @@ export function todayTopOf(view: ReturnType<typeof useTodayPage>, menu: TodayDat
 function emptyWords(account: Readonly<{ isLoaded: boolean; count: number }>, view: TodayView): Readonly<{ title: string; line: string }> | null {
   if (view.isSelectMode || view.search.filtering || view.data.showLoadError || view.data.habitsById.size > 0) return null
   if (account.isLoaded && account.count === 0) return { title: 'habits.emptyState', line: 'habits.noHabitsBody' }
-  return view.activeView === 'general' && !view.data.filters.frequencyUnit ? { title: 'habits.emptyGeneral', line: 'habits.emptyGeneralBody' } : null
+  return view.activeView === 'general' && !view.data.frequencyUnit ? { title: 'habits.emptyGeneral', line: 'habits.emptyGeneralBody' } : null
 }
 
 function mayHaveNoHabitYet(countPending: boolean, profile: Profile | undefined) {
@@ -224,10 +224,10 @@ function TodayPageContent({ initialToday, initialHabits, preloadedProfile }: Rea
   const [dayScene] = useState(createDayScene)
   const [showDayScene] = useState(() => (scene: SceneSpec | null) => { dayScene.setState({ scene }) })
   const filtering = view.search.filtering
-  const completedDay = !filtering && view.activeView === 'today' && !view.data.filters.frequencyUnit && view.nav.dateStr === view.nav.today &&
+  const completedDay = !filtering && view.activeView === 'today' && !view.data.frequencyUnit && view.nav.dateStr === view.nav.today &&
     getAllDoneOnDate(view.data.habitsById, view.data.childrenByParent, view.nav.dateStr).allDone
   const [doneSeen, seeDone] = useDoneSeen(completedDay || filtering)
-  const roots = Array.from(view.data.habitsById.values()).filter((habit) => !habit.parentId)
+  const roots = Array.from(view.data.habitsById.values()).filter((habit) => !habit.parentId && matchesHabitFrequency(habit, view.data.frequencyUnit))
   const menu = todayMenuProps(view, t)
   const top = todayTopOf(view, menu)
 

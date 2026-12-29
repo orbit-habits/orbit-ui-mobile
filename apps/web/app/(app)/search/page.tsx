@@ -47,9 +47,9 @@ function SearchOutcome({ search, sections, found, miss, onOpen, onCreate, create
 }>) {
   const t = useTranslations()
   return <CommandList label={t('habits.search.title')} aria-busy={search.busy} className="k-scroll k-bare k-search-list">
-    {search.showLoading ? <Searching /> : null}
+    {search.showLoading && !found ? <Searching /> : null}
     {search.isError ? <InlineLoadError message={t('habits.search.loadError')} onRetry={() => void search.refetch()} /> : null}
-    {found ? <SearchResults key={`${search.page} ${search.query}`} today={search.today} sections={sections} query={search.query} onOpen={onOpen} /> : null}
+    {found ? <SearchResults today={search.today} sections={sections} query={search.resultQuery} onOpen={onOpen} /> : null}
     {miss ? <SearchEmpty query={search.query} onCreate={onCreate} createRefusal={createRefusal} showTitle={false} /> : null}
     <div className="flex gap-3">
       {search.page > 1 ? <IconButton label={t('habits.search.previous')} disabled={search.busy} onClick={() => search.setPage(search.page - 1)}><ChevronLeft size={20} strokeWidth={1.5} aria-hidden="true" /></IconButton> : null}
@@ -68,16 +68,16 @@ export default function SearchPage() {
   const { isOnline } = useOffline()
   const [createRefusal, setCreateRefusal] = useAccountScopedState(false)
   useOverlayEscape({ open: true, onDismiss: () => goBack('/', { dismissFirst: false }), restoreFocus: false })
-  const { data, query, today } = search
-  const entries = useMemo(() => buildSearchEntries(data, query, null, today), [data, query, today])
+  const { data, resultQuery, today } = search
+  const entries = useMemo(() => buildSearchEntries(resultQuery ? data : undefined, resultQuery, null, today), [data, resultQuery, today])
   const sections = useMemo(() => buildSearchSections(entries), [entries])
   const open = useCallback((id: string) => router.push(`/habits/${id}`), [router])
   const hasQuery = search.text.trim().length > 0
   const settled = hasQuery && !search.busy && !search.isError
-  const found = settled && entries.length > 0
+  const found = hasQuery && entries.length > 0
   const miss = settled && entries.length === 0
   const count = t('habits.search.line.count', { count: countSearchResults(entries, search.data) })
-  const spoken = found ? count : miss ? t.markup('habits.search.emptyTitle', { query: search.query, queryText: (chunks) => chunks }) : null
+  const spoken = settled && found ? count : miss ? t.markup('habits.search.emptyTitle', { query: search.query, queryText: (chunks) => chunks }) : null
   const announcement = useFlowAnnouncement(spoken, 'search')
   const scene: SceneSpec = { act: found ? 'guide' : 'search', options: SKY }
   const createHabit = () => {
@@ -90,7 +90,7 @@ export default function SearchPage() {
 
   return (
     <PageScreen fill scene={scene} top={<TopBar onBack={() => goBack('/', { dismissFirst: false })} backLabel={t('common.back')} tools={clear} />}>
-      <Command shouldFilter={false} disablePointerSelection ref={root} value={selected} onValueChange={select} label={t('habits.search.question')} data-search-page className="flex min-h-0 flex-1 flex-col">
+      <Command shouldFilter={false} disablePointerSelection ref={root} value={selected} onValueChange={select} label={t('habits.search.question')} data-search-page data-search-found={found ? '' : undefined} className="flex min-h-0 flex-1 flex-col">
         <h1 className="sr-only" tabIndex={-1}>{t('habits.search.title')}</h1>
         <div data-scene="sky" className="k-sky k-search-sky" />
         <p role="status" className="sr-only">{announcement}</p>

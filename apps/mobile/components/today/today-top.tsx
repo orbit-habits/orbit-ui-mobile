@@ -19,6 +19,8 @@ import { Press } from '@/components/kit/press'
 import { SIZES } from '@/components/kit/sizes'
 import { useScreen } from '@/components/kit/use-screen'
 import { TopBar, TopTool } from '@/components/kit/top-bar'
+import { HABIT_FREQUENCY_FILTER_OPTIONS } from '@orbit/shared/utils/habit-frequency-filter'
+import { clearHabitViewFrequency } from '@/hooks/use-habit-view-search'
 import { useCurrentDate } from '@/app/(tabs)/use-today-date'
 
 type MenuProps = Pick<TodayDateControlProps, 'selectLabel' | 'collapseLabel' | 'refreshLabel' | 'completedLabel' | 'allCollapsed' | 'showCompleted' | 'isFetching' | 'nothingToSelect' | 'onToggleSelect' | 'onToggleCollapse' | 'onRefresh' | 'onToggleCompleted' | 'moreLabel' | 'menuHeading'>
@@ -102,15 +104,22 @@ function TodayLayoutSwitch({ layout }: Readonly<{ layout: TodayLayout }>) {
 /** The field that filters the habits of the list in place. Each view of the list shows it at all times. On Today it ends with the switch of the view, which leaves while the field has text. */
 export function ListFilter({ field, layout }: Readonly<{ field: HabitViewSearchField; layout?: TodayLayout }>) {
   const text = useStore(field.store, (state) => state.text)
+  const focusRequest = useStore(field.store, (state) => state.focusRequest)
+  const frequency = useUIStore((state) => state.activeFilters.frequencyUnit)
+  const labelKey = frequency && HABIT_FREQUENCY_FILTER_OPTIONS.find((option) => option.value === frequency)?.labelKey
   const { t } = useTranslation()
+  const label = labelKey && t(labelKey)
   const tokens = usePaperTokens()
   const { left, right } = useScreen()
   return (
-    <View testID="list-filter" style={[styles.filter, styles.filterLine, { paddingLeft: left, paddingRight: right }]}>
-      <View style={styles.fieldRoom}>
-        <Input label={t('habits.search.title')} hideLabel placeholder={t('habits.search.title')} value={text} onChange={field.changeText} onCancel={field.clear} autoComplete="off"
+    <View testID="list-filter" style={[styles.filter, styles.filterLine, label ? styles.wrapFilter : null, { paddingLeft: left, paddingRight: right }]}>
+      <View style={[styles.fieldRoom, label ? styles.frequencyField : null]}>
+        <Input label={t('habits.search.title')} hideLabel placeholder={t('habits.search.title')} value={text} focusRequest={focusRequest} onChange={field.changeText} onCancel={field.clear} autoComplete="off"
           trailing={text ? <Press testID="list-filter-clear" pressScale={0.86} accessibilityRole="button" accessibilityLabel={t('common.clear')} onPress={field.clear} style={styles.step}><X size={16} strokeWidth={2} color={tokens.fg3} /></Press> : null} />
       </View>
+      {label ? <Press accessibilityRole="button" accessibilityLabel={t('habits.filter.clearNamed', { filter: label })} onPress={() => clearHabitViewFrequency(field)} style={styles.frequencyFilter}>
+        <Text style={[kitType.note, { color: tokens.fg2 }]}>{label}</Text><X size={16} strokeWidth={2} color={tokens.fg3} />
+      </Press> : null}
       {layout && !text ? <TodayLayoutSwitch layout={layout} /> : null}
     </View>
   )
@@ -185,6 +194,9 @@ const styles = StyleSheet.create({
   filter: { paddingBottom: 8 },
   filterLine: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   fieldRoom: { flex: 1, minWidth: 0 },
+  wrapFilter: { flexWrap: 'wrap' },
+  frequencyField: { flexBasis: 128 },
+  frequencyFilter: { minHeight: 48, maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8 },
   layoutSwitch: { width: 48, height: 48, marginRight: -12, alignItems: 'center', justifyContent: 'center' },
   field: { minHeight: 48 + SIZES.field.line, justifyContent: 'center', borderBottomWidth: SIZES.field.line },
   fieldWords: { fontFamily: 'Geist_400Regular', fontSize: 17, lineHeight: 24 },

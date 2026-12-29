@@ -1,7 +1,7 @@
 import { ConversationComposerMotionProvider } from './conversation-composer-motion'
 import { OrbitOverlayLayer } from '@/components/ui/orbit-overlay-layer'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Keyboard, ScrollView, StyleSheet, View, type HostInstance } from 'react-native'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { ScrollView, StyleSheet, View, type HostInstance } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Shell412Props } from '@orbit/shared/contracts/shell'
 import { SPACING, TOUCH_TARGET_MIN, BUTTON_SIZES, zLayers, SHELL_CONTENT_MAX_WIDTH, resolvePaper } from '@orbit/shared/theme'
@@ -20,6 +20,7 @@ import { useScreen } from '@/components/kit/use-screen'
 import { useShellContentStyle } from './shell-side-insets'
 import { ShellContent } from './shell-content'
 import { RootScrollProvider } from './root-scroll-context'
+import { useKeyboardVisible } from '@/hooks/use-keyboard-visible'
 import { SHELL_SCROLLER_CLEARANCE, ShellScrollerClearanceContext } from './shell-scroller-clearance'
 
 function ShellBottomViewport({ minimumHeight, children }: Readonly<{ minimumHeight: number; children: ReactNode }>) {
@@ -166,17 +167,9 @@ export function Shell412(props: Readonly<Shell412Props & { safeAreaTop?: boolean
   }
   const insets = useSafeAreaInsets()
   const safeTop = (props.safeAreaTop ?? navigationEnabled) ? insets.top : 0
-  const [keyboardVisible, setKeyboardVisible] = useState(false)
+  const keyboardVisible = useKeyboardVisible()
   const safeBottom = keyboardVisible ? 0 : insets.bottom
   const viewport = useShellViewport(navigationEnabled, safeTop, safeBottom)
-  useEffect(() => {
-    const show = Keyboard.addListener('keyboardDidShow', () => setKeyboardVisible(true))
-    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardVisible(false))
-    return () => {
-      show.remove()
-      hide.remove()
-    }
-  }, [])
   const scrollToTop = registeredScrollToTop.content ?? props.scrollToTop
   const momentPage = useHasMomentPage()
   const { currentScheme, currentTheme, savedTheme } = useAppTheme()
