@@ -373,10 +373,11 @@ function createRowActions(latest: RowLatest, { canReorder, canSkip, canReschedul
 
 function HabitCard({ context, habit, depth, hasChildren, hasSubHabits, options }: Readonly<HabitCardProps>) {
   const { getChildrenProgress, recentlyCompletedIds, selectedDateStr, todayStr, t, isSelectMode, selectedHabitIds, collapsedIds, refusedSubHabitParentId, isOnline, drill } = context
-  const leadCheck = context.view === 'today' && context.todayLayout === 'list' && !isSelectMode
-  const canMoveEarlier = leadCheck && context.canMoveHabit(habit, -1)
-  const canMoveLater = leadCheck && context.canMoveHabit(habit, 1)
-  const moves = useMemo(() => leadCheck ? { earlier: canMoveEarlier, later: canMoveLater } : undefined, [leadCheck, canMoveEarlier, canMoveLater])
+  const todayList = context.view === 'today' && context.todayLayout === 'list'
+  const offersMoves = todayList && !isSelectMode
+  const canMoveEarlier = offersMoves && context.canMoveHabit(habit, -1)
+  const canMoveLater = offersMoves && context.canMoveHabit(habit, 1)
+  const moves = useMemo(() => offersMoves ? { earlier: canMoveEarlier, later: canMoveLater } : undefined, [offersMoves, canMoveEarlier, canMoveLater])
   const waitsForNextDate = context.waitsForNextDate(habit)
   const shown = useMemo(() => waitsForNextDate ? asNextOccurrence(habit) : habit, [waitsForNextDate, habit])
   const { maxInlineDepth } = context.drag
@@ -424,7 +425,7 @@ function HabitCard({ context, habit, depth, hasChildren, hasSubHabits, options }
         child={depth > 0}
         depth={depth}
         selectMode={isSelectMode}
-        leadCheck={leadCheck}
+        leadCheck={todayList}
         moves={moves}
         selected={selectedHabitIds?.has(habit.id) ?? false}
         hasChildren={hasChildren}

@@ -131,7 +131,7 @@ export function HabitRowTrailing(props: Readonly<HabitRowTrailingProps & { leadC
               onClick={(event) => {
                 event.stopPropagation()
               }}
-              className={leadCheck ? 'k-ib text-[var(--fg-3)]' : 'sr-only'}
+              className={leadCheck ? 'flex size-12 shrink-0 cursor-pointer appearance-none items-center justify-center rounded-full border-0 bg-transparent text-[var(--fg-3)] motion-safe:active:scale-[0.96]' : 'sr-only'}
             >
               {leadCheck ? <MoreVertical size={20} strokeWidth={2} aria-hidden="true" /> : null}
             </button>
