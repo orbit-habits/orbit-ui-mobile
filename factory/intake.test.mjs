@@ -240,11 +240,14 @@ test("an answer of the model that breaks the rules files nothing and the items w
   }
 })
 
-test("the intake model runs on Claude with no tools, and a reply draft never enters the queue", () => {
+test("the intake model runs without tools, and a reply draft never enters the queue", () => {
   const { args } = commandOf({ engine: "claude", home: "~/x", model: "m", effort: "high", cwd: "/w", session: null, tools: false })
   assert.deepEqual(args.slice(args.indexOf("--tools"), args.indexOf("--tools") + 2), ["--tools", ""])
   assert.ok(!args.includes("--disallowedTools"))
-  assert.throws(() => commandOf({ engine: "agy", model: "m", cwd: "/w", tools: false }), /needs the claude engine/)
+  const isolated = commandOf({ engine: "codex", home: "~/x", tools: false })
+  assert.equal(isolated.program, "codex")
+  assert.deepEqual(isolated.args, ["app-server"])
+  assert.throws(() => commandOf({ engine: "agy", model: "m", cwd: "/w", tools: false }), /no isolated intake/)
   const draft = { number: 2301, title: "Reply draft", body: "", labels: [{ name: DRAFT_LABEL }] }
   assert.deepEqual(queueOf([draft]), [])
 })

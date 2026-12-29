@@ -13,7 +13,29 @@ const weeksFile = join(root, "state", "weeks.json")
 const { agyQuota, commandOf, home } = await import("./agent.mjs")
 const { modelsOf, poolOf } = await import("./run.mjs")
 
-const config = JSON.parse(readFileSync(new URL("./config.json", import.meta.url), "utf8"))
+const config = {
+  accounts: [
+    { name: "agy-gemini", engine: "agy", agents: 2 },
+    { name: "agy-claude", engine: "agy", agents: 2 },
+    { name: "secondary", engine: "claude", agents: 2, home: join(root, "secondary") },
+  ],
+  models: {
+    "agy-gemini": [{ model: "gemini-4-carbon-medium" }],
+    "agy-claude": Array(2).fill({ model: "claude-opus-5-5-high" }),
+    claude: Array(2).fill({ model: "claude-opus-5-5" }),
+  },
+}
+test("the active pool uses the weekly line for each Codex level", async () => {
+  const active = JSON.parse(readFileSync(new URL("./config.json", import.meta.url), "utf8"))
+  const pool = poolOf(() => active, () => {})
+  assert.deepEqual(active.accounts.map(account => account.engine), ["codex"])
+  for (const level of [0, 1]) {
+    const account = await pool.take(undefined, level)
+    assert.equal(account.dayLine, true)
+    assert.ok(modelsOf(active, account)[level].model)
+    pool.give(account)
+  }
+})
 const agyAccounts = config.accounts.filter((account) => account.engine === "agy")
 const run = (args) => execFileSync("agy", args, { encoding: "utf8", timeout: 30_000, stdio: ["ignore", "pipe", "ignore"] })
 const hasAgy = (() => {
@@ -87,11 +109,13 @@ test("each quota of agy runs its own models, and no factory account uses the pri
   assert.ok(!homes.includes(home("~/.claude")))
 })
 
-test("the installed agy knows each model of the factory, and its usage gives a week for each of the two quotas", { skip: !hasAgy && "agy is not installed on this machine" }, () => {
+const live = JSON.parse(readFileSync(new URL("./config.json", import.meta.url), "utf8"))
+const installed = live.accounts.filter(account => account.engine === "agy")
+test("the installed agy knows each configured model and its weekly quota", { skip: !installed.length || !hasAgy }, () => {
   const known = run(["models"])
   const usage = run(["usage", "--json"])
-  for (const account of agyAccounts) {
-    for (const { model } of modelsOf(config, account)) {
+  for (const account of installed) {
+    for (const { model } of modelsOf(live, account)) {
       assert.match(known, new RegExp(`^${model}\\t`, "m"), `${account.name} runs ${model}, which agy does not list`)
       const quota = agyQuota(usage, model)
       assert.ok(quota.week, `agy gives no weekly reading for ${account.name}`)
