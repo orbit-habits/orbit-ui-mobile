@@ -133,11 +133,17 @@ for (const language of ['en', 'pt-BR'] as const) {
         await page.setViewportSize({ width: firstWidth, height: firstHeight })
         await page.goto('/')
         const radio = page.getByRole('radio', { name: view, exact: true })
-        await radio.press('Enter')
-        await expect(radio).toBeChecked()
-        await page.evaluate(() => document.fonts.ready)
+        const today = page.getByRole('radio', { name: WORDS[language].habits.viewToday, exact: true })
         for (const [index, [width, height]] of sizes.entries()) {
-          if (index > 0) await page.setViewportSize({ width, height })
+          if (index > 0) {
+            await page.setViewportSize({ width, height })
+            await today.press('Enter')
+          }
+          await expect(page.locator('[data-today-date-row]')).toBeVisible()
+          await expect(radio).not.toBeChecked()
+          await radio.click()
+          await expect(radio).toBeChecked()
+          if (index === 0) await page.evaluate(() => document.fonts.ready)
           const row = page.getByTestId('habit-row').filter({ has: page.getByText(shown, { exact: true }), visible: true }).first()
           await expect(async () => {
             await expect(row).toBeVisible()
