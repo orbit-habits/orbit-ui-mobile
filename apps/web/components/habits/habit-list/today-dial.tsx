@@ -4,7 +4,6 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import type { DialAction, DialHabit, DialMoon, SceneSpec } from '@orbit/shared/contracts/kit'
 import type { HabitStatus } from '@orbit/shared/contracts/lists'
-import type { MenuItem } from '@orbit/shared/contracts/overlay'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import { buildHabitRowMenuItems, dialFrontAfterCheck, dialFrontAfterSkip, flattenDialRows, getHabitCheckLabelKeys, keepById, keepDialFront, runHabitRowMenuAction, sceneObjectOf, type buildDialFacts, type DialItem } from '@orbit/shared/utils'
 import { DayDial } from '@/components/kit/day-dial'
@@ -60,13 +59,6 @@ const Roster = memo(function Roster({ label, entries, count, onPick, onReach }: 
     </ul>
   )
 })
-
-const EXTRA_MENU = { earlier: 'dial-earlier', later: 'dial-later', open: 'dial-open' } as const
-
-function beforeDelete(items: MenuItem[], extra: MenuItem[]): MenuItem[] {
-  const at = items.findIndex((item) => item.id === 'delete')
-  return at < 0 ? [...items, ...extra] : [...items.slice(0, at), ...extra, ...items.slice(at)]
-}
 
 export function TodayDial({ roots, getVisibleChildren, open, onToggleOpen, doneOf, rowOf, factsOf, canMove, refusedId, onScene, stepsEnabled }: Readonly<TodayDialProps>) {
   const t = useTranslations()
@@ -180,18 +172,14 @@ export function TodayDial({ roots, getVisibleChildren, open, onToggleOpen, doneO
   }
 
   const menuRow = menuFor ? infoOf(menuFor) : undefined
-  const menuItems: MenuItem[] = menuRow
-    ? beforeDelete(buildHabitRowMenuItems(t, { actions: menuRow.actions, completionReadOnly: menuRow.readOnly, isGeneral: menuRow.habit.isGeneral, isDone: menuRow.state === 'done', canDrillInto: menuRow.canDrill }), [
-        ...(menuRow.actions.onDetail ? [{ id: EXTRA_MENU.open, label: t('today.dial.openHabit'), icon: 'eye' } as MenuItem] : []),
-        ...(menuRow.actions.onReorder ? [{ id: EXTRA_MENU.earlier, label: t('today.dial.moveEarlier'), icon: 'chevrons-up', disabled: !canMove(menuRow.habit, -1) } as MenuItem, { id: EXTRA_MENU.later, label: t('today.dial.moveLater'), icon: 'chevrons-down', disabled: !canMove(menuRow.habit, 1) } as MenuItem] : []),
-      ])
-    : []
+  const menuItems = menuRow ? buildHabitRowMenuItems(t, {
+    actions: menuRow.actions, completionReadOnly: menuRow.readOnly, isGeneral: menuRow.habit.isGeneral,
+    isDone: menuRow.state === 'done', canDrillInto: menuRow.canDrill, today: true,
+    moves: { earlier: canMove(menuRow.habit, -1), later: canMove(menuRow.habit, 1) },
+  }) : []
   const onMenuSelect = (id: string) => {
     if (!menuRow) return
-    if (id === EXTRA_MENU.open) menuRow.actions.onDetail?.()
-    else if (id === 'skip') skip(menuRow)
-    else if (id === EXTRA_MENU.earlier) menuRow.actions.onReorder?.(-1)
-    else if (id === EXTRA_MENU.later) menuRow.actions.onReorder?.(1)
+    if (id === 'skip') skip(menuRow)
     else runHabitRowMenuAction(menuRow.actions, id)
   }
 

@@ -459,7 +459,7 @@ function dialRowInfo(context: HabitListRenderingContext, habit: NormalizedHabit,
     progress,
     loggable: !completionReadOnly && canLog && !completionStatusUnavailable,
     readOnly: completionReadOnly,
-    canDrill: habit.hasSubHabits && depth >= context.drag.maxInlineDepth,
+    canDrill: habit.hasSubHabits,
     actions,
   }
 }
