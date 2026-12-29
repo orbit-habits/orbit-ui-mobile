@@ -23,7 +23,7 @@ describe('the quiet line of a habit on the wheel', () => {
   it('shows the clean days of a habit to avoid, and the slip in their place at the press', async () => {
     server.habits = [habit(0, { isBadHabit: true, cleanDays: 12 }), habit(1)]
     await renderHabitList({ view: 'today', showCompleted: true })
-    await waitFor(() => expect(facts(ids[0])).toEqual([['clean', 'today.dial.cleanDays({"count":12})']]))
+    await waitFor(() => expect(facts(ids[0])).toEqual([['clean', 'habits.cleanDays({"count":12})']]))
     fireEvent.click(document.querySelector(`[data-habit-id="${ids[0]}"] [data-habit-row-control="check"]`)!)
     expect(facts(ids[0])[0]).toEqual(['slip', 'habits.statusDot.bad'])
   })

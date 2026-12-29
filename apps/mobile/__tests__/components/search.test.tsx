@@ -566,7 +566,7 @@ describe('mobile search', () => {
     mocks.query.mockReturnValue(result([], false, true))
     await mount()
     await type('walk')
-    await pressText('Retry')
+    await pressText('Try again')
     expect(mocks.retry).toHaveBeenCalled()
     expect(input().props.value).toBe('walk')
   })

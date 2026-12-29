@@ -715,7 +715,7 @@ describe('habit search', () => {
     mocks.query.mockReturnValue(result([], false, true))
     mount(true)
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'walk' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(mocks.retry).toHaveBeenCalled()
     expect(screen.getByRole('combobox')).toHaveValue('walk')
   })

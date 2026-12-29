@@ -1,0 +1,50 @@
+# A person with a habit to avoid reads the same name for its days with no slip on the wheel of Hoje and on its page, in Portuguese.
+# On the page Sequência the tier is "Ritmo", so "Nível" stays the level of the points, and the row that opens the sheet Congelamentos has that name.
+appId: org.useorbit.app
+tags:
+  - regression-android
+  - regression-ios
+---
+- runScript:
+    file: parts/seed-habit-to-avoid.js
+    env:
+      EMAIL: ${PRO_EMAIL}
+      LANGUAGE: pt-BR
+- runFlow:
+    when:
+      visible: ".*isn.t responding.*"
+    commands:
+      - tapOn: "Wait"
+- extendedWaitUntil:
+    visible: "Skip intro|Pular introdução|Don.t Allow|Não Permitir"
+    timeout: 300000
+- runFlow:
+    file: parts/sign-in.yaml
+    env:
+      EMAIL: ${PRO_EMAIL}
+- extendedWaitUntil:
+    visible: ".*Doces.*"
+    timeout: 60000
+- extendedWaitUntil:
+    visible: ".*0 dias sem deslize.*"
+    timeout: 30000
+- assertNotVisible: ".*dias limpos.*"
+- takeScreenshot: one-name-wheel
+- tapOn: "Progresso"
+- tapOn: "Sequência"
+- extendedWaitUntil:
+    visible: ".*Recorde.*"
+    timeout: 30000
+- scrollUntilVisible:
+    element: "Congelamentos, .*"
+    timeout: 20000
+- assertVisible: ".*Ritmo.*"
+- assertNotVisible: ".*Nível.*"
+- assertNotVisible: ".*Legenda.*"
+- takeScreenshot: one-name-streak
+- tapOn: "Congelamentos, .*"
+- extendedWaitUntil:
+    visible: "Cada congelamento cobre um dia sem registro.*"
+    timeout: 20000
+- assertVisible: "Congelamentos"
+- takeScreenshot: one-name-freezes-sheet

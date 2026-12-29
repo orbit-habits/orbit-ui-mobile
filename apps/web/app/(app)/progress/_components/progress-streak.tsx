@@ -113,7 +113,7 @@ function Rows({ streak, countsNext, onLegend }: Readonly<{ streak: StreakScreen;
     <SettingsGroup>
       <ListRow placement="column" textMode="label" readOnly title={t('progressScreen.streak.tier')} value={t(getStreakTierLabelKey(streak.current))} />
       <ListRow placement="column" textMode="label" readOnly title={t('progressScreen.streak.protectedDays')} value={protectedDays.length ? protectedDays.map((day) => day.dateLabel).join(', ') : t('progressScreen.streak.protectedEmpty')} />
-      <ListRow placement="column" textMode="label" title={t('progressScreen.streak.legendTitle')} accessibilityLabel={t('progressScreen.streak.freezesCount', { banked: freeze.streakFreezesAccumulated, ceiling: freeze.maxStreakFreezesAccumulated })} onClick={onLegend} />
+      <ListRow placement="column" textMode="label" title={t('progressScreen.streak.freezes')} accessibilityLabel={t('progressScreen.streak.freezesCount', { banked: freeze.streakFreezesAccumulated, ceiling: freeze.maxStreakFreezesAccumulated })} onClick={onLegend} />
     </SettingsGroup>
     {countsNext ? <Caption>{t('progressScreen.streak.nextOf', { current: next, total: 7 })}</Caption> : null}
     </>

@@ -110,7 +110,7 @@ describe('habit suggestion actions on Android', () => {
       await renderer.act(() => { (field.props.onChangeText as (value: string) => void)('one page') })
       await press('Apply')
     }
-    await press('Retry')
+    await press('Try again')
     expect(mocks.preview.mock.lastCall?.[0][0]).toEqual({ ...draft, title: 'Read one page' })
   })
   it.each([['en', ['Add', 'Edit', 'Tweak', 'Swap']], ['pt-BR', ['Adicionar', 'Editar', 'Ajustar', 'Trocar']]] as const)('names the habit in each action of an idea in %s', async (locale, words) => {
@@ -157,7 +157,7 @@ describe('habit suggestion actions on Android', () => {
       expect(tree.root.findAll(node => String(node.type) === 'Text' && node.props.children === en.common.loading)).toHaveLength(0)
     }
     expect(buttons('Edit')[0]?.props.accessibilityState).toMatchObject({ disabled: true })
-    if (isError) { await press('Retry'); expect(mocks.refetch).toHaveBeenCalledOnce() }
+    if (isError) { await press('Try again'); expect(mocks.refetch).toHaveBeenCalledOnce() }
   })
   it('Tweak sends the inline instruction and replaces only that card', async () => {
     await mount(); const other = buttons('Stretch')[0]
@@ -179,7 +179,7 @@ describe('habit suggestion actions on Android', () => {
     await mount(); await press('Swap')
     expect(content()).toContain(en.chat.habitSuggestions.refineError)
     expect(buttons('Read')).toHaveLength(1)
-    await press('Retry')
+    await press('Try again')
     expect(buttons('Read one page')).toHaveLength(1)
   })
   it('places an add-all conflict under the failed card and retries', async () => {
@@ -188,7 +188,7 @@ describe('habit suggestion actions on Android', () => {
     expect(content()).toContain(en.chat.habitSuggestions.conflictError)
     expect(useChatStore.getState().messages[0]?.pendingOperations).toBeUndefined()
     expect(buttons('Read')).toHaveLength(1)
-    await press('Retry'); expect(mocks.preview).toHaveBeenCalledTimes(2)
+    await press('Try again'); expect(mocks.preview).toHaveBeenCalledTimes(2)
   })
   it('shows the current and proposed schedules and edits the existing habit', async () => {
     const message = makeHabitSuggestionMessage()
