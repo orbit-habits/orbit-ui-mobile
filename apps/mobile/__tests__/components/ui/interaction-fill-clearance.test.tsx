@@ -33,7 +33,7 @@ import { __setWindowDimensions } from '../../../test-mocks/react-native'
 vi.unmock('@/components/ui/icons')
 vi.mock('@/components/habits/edit-habit-modal', () => ({ EditHabitModal: () => null }))
 vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn().mockResolvedValue(true), getStringAsync: vi.fn().mockResolvedValue('') }))
-vi.mock('expo-router', () => ({ useIsFocused: () => true, useRouter: () => ({ back: vi.fn(), replace: vi.fn(), push: vi.fn() }) }))
+vi.mock('expo-router', () => ({ useRootNavigationState: () => undefined, useIsFocused: () => true, useRouter: () => ({ back: vi.fn(), replace: vi.fn(), push: vi.fn() }) }))
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: createMockProfile() }) }))
 const detailFixture = vi.hoisted(() => ({ summary: true }))
 vi.mock('@/hooks/use-habit-queries', () => ({

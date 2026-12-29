@@ -43,6 +43,7 @@ import { readExpandedControlGeometry } from '@/e2e/layout/expanded-control-geome
 import { readFieldIndicators, readOutlineVisibility } from '@/e2e/layout/focus-indicators'
 import { inspectInteractionFill } from '@/e2e/layout/interaction-fill-geometry'
 import { INTERACTION_FILL_CLEARANCE } from '@orbit/shared/theme'
+import { clearAppNavigationHistory, updateAppNavigationHistory } from '@/lib/app-navigation-history'
 
 vi.mock('@/hooks/use-correct-habit-dose', () => ({ useCorrectHabitDose: () => ({ mutateAsync: vi.fn(), isPending: false }) }))
 
@@ -338,6 +339,10 @@ function openRescueGate() {
 }
 
 beforeEach(() => measureClampedPersonalText())
+afterEach(() => {
+  clearAppNavigationHistory()
+  globalThis.history.replaceState(null, '', '/')
+})
 
 const TWO_FAKE_ANIMATION_FRAMES_WITH_SLACK_MS = 100
 const openHistory = () => fireEvent.click(screen.getAllByRole('button', { name: 'history' })[0]!)
@@ -596,11 +601,11 @@ describe('HabitDetailScreen', () => {
     screen.getByRole('button', { name: 'Open habit' }).focus()
     mocks.pathname = '/habits/habit-1'
     mocks.detailLoading = delayed
-    view.rerender(<RouteContext><DestinationShell onCreate={() => {}}><HabitDetailScreen habitId="habit-1" fromToday /></DestinationShell></RouteContext>)
+    view.rerender(<RouteContext><DestinationShell onCreate={() => {}}><HabitDetailScreen habitId="habit-1" /></DestinationShell></RouteContext>)
     await act(async () => { vi.advanceTimersByTime(TWO_FAKE_ANIMATION_FRAMES_WITH_SLACK_MS) })
     expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()
     mocks.detailLoading = false
-    view.rerender(<RouteContext><DestinationShell onCreate={() => {}}><HabitDetailScreen habitId="habit-1" fromToday /></DestinationShell></RouteContext>)
+    view.rerender(<RouteContext><DestinationShell onCreate={() => {}}><HabitDetailScreen habitId="habit-1" /></DestinationShell></RouteContext>)
     await act(async () => { vi.advanceTimersByTime(TWO_FAKE_ANIMATION_FRAMES_WITH_SLACK_MS) })
     expect(screen.getByRole('heading', { level: 1, name: mocks.detail!.title })).toHaveFocus()
   })
@@ -1092,21 +1097,24 @@ describe('HabitDetailScreen', () => {
   it('pops child then parent history back to Today without duplicating the parent', () => {
     mocks.history = [
       { path: '/?date=2026-08-28', selectedDate: '2026-08-28' },
-      { path: '/habits/parent-1?date=2026-08-28&from=today', selectedDate: '2026-08-28' },
-      { path: '/habits/child-1?date=2026-08-28&parent=parent-1&from=today', selectedDate: '2026-08-28' },
+      { path: '/habits/parent-1?date=2026-08-28', selectedDate: '2026-08-28' },
+      { path: '/habits/child-1?date=2026-08-28&parent=parent-1', selectedDate: '2026-08-28' },
     ]
     mocks.routerBack.mockImplementation(() => { mocks.history.pop() })
     const view = render(
-      <HabitDetailScreen habitId="child-1" date="2026-08-28" parentId="parent-1" fromToday />,
+      <HabitDetailScreen habitId="child-1" date="2026-08-28" parentId="parent-1" />,
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'common.backToParentHabit' }))
     expect(mocks.history.map((entry) => entry.path)).toEqual([
       '/?date=2026-08-28',
-      '/habits/parent-1?date=2026-08-28&from=today',
+      '/habits/parent-1?date=2026-08-28',
     ])
 
-    view.rerender(<HabitDetailScreen habitId="parent-1" date="2026-08-28" fromToday />)
+    globalThis.history.replaceState(null, '', '/habits/parent-1?date=2026-08-28')
+    updateAppNavigationHistory('/?date=2026-08-28', 'init')
+    updateAppNavigationHistory('/habits/parent-1?date=2026-08-28', 'push')
+    view.rerender(<HabitDetailScreen habitId="parent-1" date="2026-08-28" />)
     fireEvent.click(screen.getByRole('button', { name: 'common.backToToday' }))
 
     expect(mocks.history).toEqual([

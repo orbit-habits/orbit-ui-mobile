@@ -11,6 +11,7 @@ import {
   type ReactNode,
   type RefCallback,
 } from 'react'
+import '@/lib/scroll-memory'
 
 interface ShellScrollerContextValue {
   scroller: HTMLElement | null

@@ -6,7 +6,7 @@ import type { HabitScheduleItem } from '@orbit/shared/types/habit'
 import { controlName, renderedText } from '@/__tests__/support/react-test-renderer'
 import { PillButton } from '@/components/ui/pill-button'
 
-vi.mock('expo-router', () => ({ useRouter: () => ({ back: vi.fn(), push: vi.fn(), replace: vi.fn() }), useIsFocused: () => true, useFocusEffect: () => {} }))
+vi.mock('expo-router', () => ({ useRootNavigationState: () => undefined, useRouter: () => ({ back: vi.fn(), push: vi.fn(), replace: vi.fn() }), useIsFocused: () => true, useFocusEffect: () => {} }))
 
 const LOG = 'habits.logHabit'
 const UNLOG = 'habits.detail.undoLog'

@@ -23,7 +23,7 @@ vi.mock('react-i18next', () => ({
 }))
 vi.mock('expo-router', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), canGoBack: () => true }),
-  useIsFocused: () => true, useLocalSearchParams: () => ({}), usePathname: () => '/',
+  useIsFocused: () => true, useLocalSearchParams: () => ({}), usePathname: () => '/', useRootNavigationState: () => undefined,
 }))
 vi.mock('expo-crypto', () => ({ randomUUID: () => '11111111-1111-4111-8111-111111111111' }))
 vi.mock('@/lib/sentry', () => ({ captureError: vi.fn() }))

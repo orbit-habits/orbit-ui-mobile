@@ -14,7 +14,7 @@ import { useTagStepView } from '@/components/habits/flow-steps/tag-step'
 import { ProgressOverviewRoute } from '@/components/progress/progress-overview'
 import { useTagSelection } from '@/hooks/use-tag-selection'
 
-vi.mock('expo-router', () => ({ useRouter: () => ({ back: vi.fn(), push: vi.fn(), replace: vi.fn(), navigate: vi.fn() }), usePathname: () => '/progress', useIsFocused: () => true, useFocusEffect: () => {} }))
+vi.mock('expo-router', () => ({ useRootNavigationState: () => undefined, useRouter: () => ({ back: vi.fn(), push: vi.fn(), replace: vi.fn(), navigate: vi.fn() }), usePathname: () => '/progress', useIsFocused: () => true, useFocusEffect: () => {} }))
 
 const TODAY = '2026-08-28'
 const LOGS = `${API.habits.get('habit-1')}/logs`

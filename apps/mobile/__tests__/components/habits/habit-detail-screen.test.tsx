@@ -192,7 +192,8 @@ vi.mock('react-i18next', () => ({
 }))
 vi.mock('expo-router', () => ({
   useIsFocused: () => mocks.screenFocused,
-  useRouter: () => ({ back: mocks.routerBack, push: mocks.routerPush, replace: mocks.routerReplace }),
+  useRouter: () => ({ back: mocks.routerBack, push: mocks.routerPush, replace: mocks.routerReplace, canGoBack: () => mocks.history.length > 1 }),
+  useRootNavigationState: () => undefined,
   useFocusEffect: (callback: () => void | (() => void)) => {
     mocks.focusEffect = callback
     React.useEffect(callback, [callback])
@@ -1191,26 +1192,26 @@ describe('HabitDetailScreen', () => {
   it('pops child then parent history back to Today without duplicating the parent', () => {
     mocks.history = [
       { path: '/?date=2026-08-28', selectedDate: '2026-08-28' },
-      { path: '/habits/parent-1?date=2026-08-28&from=today', selectedDate: '2026-08-28' },
-      { path: '/habits/child-1?date=2026-08-28&parent=parent-1&from=today', selectedDate: '2026-08-28' },
+      { path: '/habits/parent-1?date=2026-08-28', selectedDate: '2026-08-28' },
+      { path: '/habits/child-1?date=2026-08-28&parent=parent-1', selectedDate: '2026-08-28' },
     ]
     mocks.routerBack.mockImplementation(() => { mocks.history.pop() })
     asLeaf()
     let tree: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => {
       tree = TestRenderer.create(
-        <HabitDetailScreen habitId="child-1" date="2026-08-28" parentId="parent-1" fromToday />,
+        <HabitDetailScreen habitId="child-1" date="2026-08-28" parentId="parent-1" />,
       )
     })
 
     TestRenderer.act(() => tree!.root.findByProps({ accessibilityLabel: 'common.backToParentHabit' }).props.onPress())
     expect(mocks.history.map((entry) => entry.path)).toEqual([
       '/?date=2026-08-28',
-      '/habits/parent-1?date=2026-08-28&from=today',
+      '/habits/parent-1?date=2026-08-28',
     ])
 
     TestRenderer.act(() => {
-      tree!.update(<HabitDetailScreen habitId="parent-1" date="2026-08-28" fromToday />)
+      tree!.update(<HabitDetailScreen habitId="parent-1" date="2026-08-28" />)
     })
     TestRenderer.act(() => tree!.root.findByProps({ accessibilityLabel: 'common.backToToday' }).props.onPress())
 

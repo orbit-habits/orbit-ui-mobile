@@ -11,12 +11,10 @@ import {
 describe('resolveShellDestination', () => {
   it.each([
     ['/', 'hoje'],
-    ['/habits/123', 'hoje'],
     ['/calendar', 'calendario'],
     ['/goals/123', 'progresso'],
     ['/wrapped', 'progresso'],
     ['/profile/security', 'perfil'],
-    ['/notifications', 'hoje'],
     ['/account/billing', 'perfil'],
     ['/upgrade', 'perfil'],
   ] as const)('maps %s to %s', (pathname, destination) => {
@@ -28,6 +26,8 @@ describe('resolveShellDestination', () => {
     expect(resolveShellDestination('/unknown')).toBeNull()
     expect(resolveShellDestination('/retrospective')).toBeNull()
     expect(resolveShellDestination('/calendarized')).toBeNull()
+    expect(resolveShellDestination('/notifications')).toBeNull()
+    expect(resolveShellDestination('/habits/123')).toBeNull()
   })
 
   it('normalizes trailing slashes without a regular expression', () => {
@@ -58,6 +58,11 @@ describe('resolveShellChrome', () => {
     expect(resolveShellChrome('/search', 'calendario').activeId).toBe('calendario')
     expect(resolveShellChrome('/search').activeId).toBe('hoje')
     expect(resolveShellChrome('/upgrade').activeId).toBe('perfil')
+  })
+
+  it.each(['/notifications', '/habits/h1', '/habits/h1/'])('keeps the place the person came from at %s, and Hoje with no earlier place', (route) => {
+    for (const id of SHELL_DESTINATION_IDS) expect(resolveShellChrome(route, id).activeId).toBe(id)
+    expect(resolveShellChrome(route).activeId).toBe('hoje')
   })
 
   it('shows the composer only on habit detail', () => {

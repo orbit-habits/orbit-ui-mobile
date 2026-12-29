@@ -40,7 +40,7 @@ afterEach(() => { vi.unstubAllGlobals() })
 async function open(locale: 'en' | 'pt-BR' = 'en') {
   const messages = locale === 'en' ? en : ptBR
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-  render(<QueryClientProvider client={client}><NextIntlClientProvider locale={locale} messages={messages}><TodayProvider><GoalPage goalId="goal-1" onBack={vi.fn()} /></TodayProvider></NextIntlClientProvider></QueryClientProvider>)
+  render(<QueryClientProvider client={client}><NextIntlClientProvider locale={locale} messages={messages}><TodayProvider><GoalPage goalId="goal-1" onBack={vi.fn()} backLabel="Back to Goals" /></TodayProvider></NextIntlClientProvider></QueryClientProvider>)
   await screen.findByRole('button', { name: messages.goals.updateProgress })
 }
 
@@ -118,7 +118,7 @@ describe('the goal page', () => {
     api.status = 500
     api.listed = false
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    render(<QueryClientProvider client={client}><NextIntlClientProvider locale="pt-BR" messages={ptBR}><TodayProvider><GoalPage goalId="goal-1" onBack={vi.fn()} /></TodayProvider></NextIntlClientProvider></QueryClientProvider>)
+    render(<QueryClientProvider client={client}><NextIntlClientProvider locale="pt-BR" messages={ptBR}><TodayProvider><GoalPage goalId="goal-1" onBack={vi.fn()} backLabel="Back to Goals" /></TodayProvider></NextIntlClientProvider></QueryClientProvider>)
     expect(usePageComposerSlot.getState().slot).toBe('none')
     expect(await screen.findByRole('alert')).toHaveTextContent(ptBR.progressScreen.goalError)
     expect(usePageComposerSlot.getState().slot).toBe('none')

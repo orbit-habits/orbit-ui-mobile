@@ -463,7 +463,7 @@ describe('Today server preload', () => {
       await act(async () => { await useAuthStore.getState().checkSession() })
       await user.pointer({ target: row!, keys: '[/MouseLeft]' })
 
-      expect(routerPush).toHaveBeenCalledWith(`/habits/habit-a?date=${date}&from=today`)
+      expect(routerPush).toHaveBeenCalledWith(`/habits/habit-a?date=${date}`)
     } finally {
       await act(async () => root?.unmount())
       container.remove()

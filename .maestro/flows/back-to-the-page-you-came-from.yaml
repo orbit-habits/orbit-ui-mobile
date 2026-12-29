@@ -1,0 +1,269 @@
+# A person opens the habit "Correr" from Today, Progress, a goal, the Calendar and the search: the arrow of the habit names that page and gives it back.
+# The import of the calendar opened from Profile gives Profile back, and the Calendar tab then shows the month. Notices keep the Calendar lit.
+# Over Support, a link opens its page, and back gives Support with the line that the person wrote.
+appId: org.useorbit.app
+---
+- runScript:
+    file: parts/seed-back-habit.js
+    env:
+      EMAIL: ${EMAIL}
+- runFlow:
+    file: parts/sign-in.yaml
+    env:
+      EMAIL: ${EMAIL}
+- extendedWaitUntil:
+    visible:
+      id: "tab-hoje-current"
+    timeout: 60000
+
+# A page slides in, and a tap on its arrow during the slide misses it, so each arrow waits for a still screen.
+
+# Progress, its top habit, back.
+- tapOn:
+    id: "tab-progresso-inactive"
+- extendedWaitUntil:
+    visible: "Goals"
+    timeout: 60000
+# The top habit is the last row of Progress. The swipe starts on the page margin, because a loaded Android emulator can take a swipe that starts on a row
+# for a press, and it goes to the end of the page, where the last row stands above the create button.
+- swipe:
+    start: 3%,80%
+    end: 3%,20%
+    duration: 600
+- swipe:
+    start: 3%,80%
+    end: 3%,20%
+    duration: 600
+- extendedWaitUntil:
+    visible: "Top habit, Correr"
+    timeout: 60000
+- tapOn: "Top habit, Correr"
+- extendedWaitUntil:
+    visible: "Back to Progress"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 10000
+- tapOn: "Back to Progress"
+- extendedWaitUntil:
+    visible:
+      id: "tab-progresso-current"
+    timeout: 30000
+
+# Goals, the goal, its habit, back to the goal, then the goal names the list of goals.
+- scrollUntilVisible:
+    element: "Goals"
+    direction: UP
+    timeout: 20000
+- tapOn: "Goals"
+- extendedWaitUntil:
+    visible: "Run a 10k"
+    timeout: 60000
+- tapOn: "Run a 10k"
+- extendedWaitUntil:
+    visible: "Back to Goals"
+    timeout: 60000
+- scrollUntilVisible:
+    element: "Correr, .*"
+    visibilityPercentage: 50
+    timeout: 30000
+- tapOn: "Correr, .*"
+- extendedWaitUntil:
+    visible: "Back to the goal"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 10000
+- tapOn: "Back to the goal"
+- extendedWaitUntil:
+    visible: "Back to Goals"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 10000
+- tapOn: "Back to Goals"
+- extendedWaitUntil:
+    visible: "Back to Progress"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 10000
+- tapOn: "Back to Progress"
+
+# The Calendar, the habit of today, back.
+- extendedWaitUntil:
+    visible:
+      id: "tab-calendario-inactive"
+    timeout: 30000
+- tapOn:
+    id: "tab-calendario-inactive"
+- extendedWaitUntil:
+    visible:
+      id: "tab-calendario-current"
+    timeout: 60000
+- tapOn: "${output.todayCell}, .*"
+- extendedWaitUntil:
+    visible: "Correr.*"
+    timeout: 30000
+# The day list of a small Android screen starts under the tab bar.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: "habit-letter"
+          timeout: 30000
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: "Correr.*"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          id: "habit-letter"
+- extendedWaitUntil:
+    visible: "Back to Calendar"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 10000
+- tapOn: "Back to Calendar"
+- extendedWaitUntil:
+    visible:
+      id: "tab-calendario-current"
+    timeout: 30000
+
+# Notices from the Calendar: the picture shows the Calendar lit, and back gives the Calendar.
+- runFlow:
+    when:
+      visible: "Go back"
+    commands:
+      - tapOn: "Go back"
+- scrollUntilVisible:
+    element: "Alerts.*"
+    direction: UP
+    timeout: 20000
+- tapOn: "Alerts.*"
+- extendedWaitUntil:
+    visible: "Alert options"
+    timeout: 60000
+- takeScreenshot: notices-from-calendar
+- waitForAnimationToEnd:
+    timeout: 10000
+- tapOn: "Go back"
+- extendedWaitUntil:
+    visible:
+      id: "tab-calendario-current"
+    timeout: 30000
+
+# The search, the habit, back with the text still in the field.
+- openLink: orbit://search
+- extendedWaitUntil:
+    visible: "Search habits"
+    timeout: 60000
+- inputText: "Correr"
+- extendedWaitUntil:
+    visible:
+      id: "search-result-row"
+    timeout: 30000
+# The first tap can only close the keyboard.
+- tapOn:
+    id: "search-result-row"
+- waitForAnimationToEnd:
+    timeout: 10000
+- runFlow:
+    when:
+      visible:
+        id: "search-result-row"
+    commands:
+      - tapOn:
+          id: "search-result-row"
+- extendedWaitUntil:
+    visible: "Back to Search"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 10000
+- tapOn: "Back to Search"
+- extendedWaitUntil:
+    visible:
+      id: "search-result-row"
+    timeout: 30000
+- assertVisible: "Correr"
+- assertNotVisible: "Back to Search"
+
+# Profile, Import calendar, back: Profile again, and the Calendar tab then shows the month.
+- openLink: orbit://profile
+- extendedWaitUntil:
+    visible: "Account"
+    timeout: 60000
+# The row stands below the fold of a small Android screen.
+- scrollUntilVisible:
+    element: "Import calendar"
+    visibilityPercentage: 50
+    centerElement: true
+    timeout: 30000
+- tapOn: "Import calendar"
+- extendedWaitUntil:
+    visible: "Go back"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 10000
+- tapOn: "Go back"
+- extendedWaitUntil:
+    visible:
+      id: "tab-perfil-current"
+    timeout: 30000
+- assertVisible: "Import calendar"
+- tapOn:
+    id: "tab-calendario-inactive"
+- extendedWaitUntil:
+    visible:
+      id: "tab-calendario-current"
+    timeout: 60000
+- assertNotVisible: "Go back"
+
+# Support, a written line, then links: each one opens its page over Support, and back gives the line again.
+- openLink: orbit://support
+- extendedWaitUntil:
+    visible: "A bug"
+    timeout: 60000
+- tapOn: "A bug"
+- extendedWaitUntil:
+    visible:
+      id: "input-control"
+    timeout: 30000
+- inputText: "The list froze"
+- hideKeyboard
+- openLink: orbit://upgrade
+- extendedWaitUntil:
+    visible: "Back to Support"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 10000
+- retry:
+    maxRetries: 2
+    commands:
+      - runFlow:
+          when:
+            visible: "Back to Support"
+          commands:
+            - waitForAnimationToEnd:
+                timeout: 10000
+            - tapOn: "Back to Support"
+      - extendedWaitUntil:
+          visible: "The list froze"
+          timeout: 30000
+- openLink: orbit://notifications
+- extendedWaitUntil:
+    visible: "Alert options"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 10000
+- tapOn: "Go back"
+- extendedWaitUntil:
+    visible: "The list froze"
+    timeout: 30000
+- openLink: orbit://calendar
+- extendedWaitUntil:
+    visible:
+      id: "tab-calendario-current"
+    timeout: 60000

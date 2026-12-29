@@ -151,7 +151,7 @@ function TodayReturning({ returning, today, habits, topLevel, top }: Readonly<{ 
   const backlog = getReturnBacklog(habits, { hasProAccess: profile?.hasProAccess === true, resting: Boolean(getOrbitRest({ isOnline, profile })) })
   if (backlog) return <TodayReturnOffer top={top} backlog={backlog} onAnswer={answer} />
   const line = returning.kind === 'elapsed' ? t('todayAi.returningElapsed', { days: returning.days }) : t('todayAi.returningBounded')
-  return <TodayReturn top={top} line={line} habits={topLevel} onOpen={(id) => openHabit(id, today, true)} onProgress={() => router.navigate('/progress')} onDay={answer} />
+  return <TodayReturn top={top} line={line} habits={topLevel} onOpen={(id) => openHabit(id, today)} onProgress={() => router.navigate('/progress')} onDay={answer} />
 }
 
 function todayStateScreen({ t, top, view, isToday, isSelectMode, today, day, habits, topLevel, completedDay, doneSeen, empty, toNextDay, returningAllowed, answeredOn, profile, loading, onDone, onCreate, onLog }: Readonly<{
@@ -515,7 +515,7 @@ function TodayScreenContent() {
           onBulkMove={selection.confirmBulkMove}
           listFooter={<ListSteps hidden={isSelectMode || filtering} view={activeView} onTodayDate={date.dateStr === date.today} onCreate={create} onShowToday={showToday} />}
           onCreatePress={create}
-          onDetailHabit={(habit) => openHabit(habit.id, actionDate, true)}
+          onDetailHabit={(habit) => openHabit(habit.id, actionDate)}
           onEditHabit={(habit, onSaved, startStep) => {
             setEditHabit(habit)
             setEditHabitOnSaved(() => onSaved ?? null)

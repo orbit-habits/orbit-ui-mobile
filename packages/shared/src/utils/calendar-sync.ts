@@ -751,6 +751,17 @@ export function calendarImportRouteRequestKey(reviewRequested: boolean, importRe
   return importRequested ? 'import' : ''
 }
 
+const CALENDAR_IMPORT_PASSED_PATHS = ['/auth-callback', '/login', '/api/auth']
+
+/** The page that opened the import by its route. Back never returns to the Google sign-in, its callback, or the import itself. */
+export function canReturnFromCalendarImportTo(route: string | undefined): route is string {
+  if (!route) return false
+  const [pathname = '', search = ''] = route.split('#')[0]!.split('?')
+  if (CALENDAR_IMPORT_PASSED_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`))) return false
+  const params = new URLSearchParams(search)
+  return !(pathname === '/calendar' && (params.get('import') === '1' || params.get('mode') === 'review'))
+}
+
 export function selectInitialCalendarImportEvent(
   initialEventId: string | null,
   reviewMode: boolean,

@@ -402,7 +402,7 @@ function ConversationBottom({ recording, limited, libraryOpen, scene, goalId, on
   return <>
     {bottom}
     {libraryOpen ? null : <SceneSlot scene={scene} />}
-    {goalId ? <GoalPageOverlay label={t('nav.progress')} onClose={onCloseGoal} goalId={goalId} /> : null}
+    {goalId ? <GoalPageOverlay label={t('nav.progress')} backLabel={t('common.back')} onClose={onCloseGoal} goalId={goalId} /> : null}
   </>
 }
 

@@ -30,6 +30,7 @@ import { useCurrentDate } from "../../use-today-date"
 import { useUIStore } from "@/stores/ui-store"
 import { useScreen } from '@/components/kit/use-screen'
 import { createStyles } from './calendar-screen-styles'
+import { takeCalendarImportLeftForGoogle } from '@/lib/calendar-import-return'
 
 type MonthSlide = CalendarSlideDirection | null
 
@@ -104,7 +105,10 @@ function useCalendarScreenSession({ navigation, profile, view, selectedDay }: Ca
   const closeImport = useCallback(() => {
     setIsImportOpen(false)
     setInitialImportEventId(null)
-    if (importRequested) router.replace('/calendar')
+    if (!importRequested) return
+    clearImportParamsOfTab(router)
+    if (!takeCalendarImportLeftForGoogle() && router.canGoBack()) router.back()
+    else router.replace('/calendar')
   }, [importRequested, router, setInitialImportEventId, setIsImportOpen])
   return { hasProAccess, timeZone, autoSyncState, closeSheet, setIsDayDetailOpen, router, weekAnchor, todayKey, weekStartsOn, rangeOffset, agendaOffset, t, i18n, setMonthSlide, setWeekSlide, setWeekAnchor, setRangeOffset, setCalendarHasError, logHabit, monthSlide, openImport, setAgendaOffset, tokens, calendarGridRef, selectedDayRef, displayTime, styles, weekSlide, clearance, isDayDetailOpen, sheetRef, openDayDisclosure, setIsEventsOpen, openHabit, disclosedWeekDay, isEventsOpen, showImportSheet, closeImport, reviewRequested, importRequested, params, initialImportEventId, importStart, setIsImportOpen }
 }
@@ -345,3 +349,8 @@ export function useCalendarScreenState(props: Readonly<CalendarScreenContentProp
 }
 
 export type CalendarScreenState = ReturnType<typeof useCalendarScreenState>
+
+/** The Calendar is a tab, and a tab keeps its params, so the next visit would open the import again. */
+export function clearImportParamsOfTab(router: Readonly<{ setParams: (params: Record<string, undefined>) => void }>) {
+  router.setParams({ import: undefined, mode: undefined, event: undefined })
+}

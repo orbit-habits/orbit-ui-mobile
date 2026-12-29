@@ -13,7 +13,6 @@ export default function HabitDetailPage() {
       habitId={params.id}
       date={resolveHabitDetailRouteDate(dateValues.length === 1 ? dateValues[0] : dateValues)}
       parentId={searchParams.get('parent')}
-      fromToday={searchParams.get('from') === 'today'}
     />
   )
 }

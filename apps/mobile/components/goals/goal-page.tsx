@@ -124,11 +124,11 @@ function GoalMenu({ goal, onClose, actions, run }: Readonly<{ goal: Goal; onClos
   )
 }
 
-function Reached({ actions, onLater, onBack }: Readonly<{ actions: ReturnType<typeof useGoalStatusActions>; onLater: () => void; onBack: () => void }>) {
+function Reached({ actions, onLater, onBack, backLabel }: Readonly<{ actions: ReturnType<typeof useGoalStatusActions>; onLater: () => void; onBack: () => void; backLabel: string }>) {
   const { t } = useTranslation()
   return (
     <Paper tone="moment" style={{ flex: 1 }}>
-      <MomentScreen top={<TopBar onBack={onBack} backLabel={t('common.back')} />} paper="moment" max={44} scene={{ act: 'cup', options: { target: 'sky' } }} title={t('progressScreen.goals.targetReached')} line={t('goals.detail.completeWhy')} ways={<><PillButton loading={actions.isUpdatingStatus} onPress={() => void actions.markCompleted()}>{t('progressScreen.goals.finish')}</PillButton><PillButton variant="ghost" onPress={onLater}>{t('common.notNow')}</PillButton></>} />
+      <MomentScreen top={<TopBar onBack={onBack} backLabel={backLabel} />} paper="moment" max={44} scene={{ act: 'cup', options: { target: 'sky' } }} title={t('progressScreen.goals.targetReached')} line={t('goals.detail.completeWhy')} ways={<><PillButton loading={actions.isUpdatingStatus} onPress={() => void actions.markCompleted()}>{t('progressScreen.goals.finish')}</PillButton><PillButton variant="ghost" onPress={onLater}>{t('common.notNow')}</PillButton></>} />
     </Paper>
   )
 }
@@ -154,7 +154,7 @@ function ProgressWays({ goal, taps, onAdd }: Readonly<{ goal: Goal; taps: Return
 }
 
 /** One goal as a page: its steps, its figures, its linked habits and the actions of its menu. */
-export function GoalPage({ goalId, onBack }: Readonly<{ goalId: string; onBack: () => void }>) {
+export function GoalPage({ goalId, onBack, backLabel }: Readonly<{ goalId: string; onBack: () => void; backLabel: string }>) {
   const { t, i18n } = useTranslation()
   const tokens = usePaperTokens()
   const { showError, showSuccess } = useAppToast()
@@ -175,12 +175,12 @@ export function GoalPage({ goalId, onBack }: Readonly<{ goalId: string; onBack: 
       onBack()
     },
   })
-  const back = <TopBar onBack={onBack} backLabel={t('progressScreen.back')} />
+  const back = <TopBar onBack={onBack} backLabel={backLabel} />
   if (detail.isError && (!goal || isMissingResourceError(detail.error))) return <GoalLoadError top={back} error={detail.error} onBack={onBack} onRetry={() => void detail.refetch()} />
   if (!goal) return <GoalWait top={back} />
   if (mode === 'edit') return <GuidedGoalEditFlow goal={goal} onClose={() => setMode('page')} />
   if (mode === 'add') return <GoalProgressSentence goal={goal} refetch={detail.refetch} onClose={() => setMode('page')} />
-  if (goal.status === 'Active' && goal.progressPercentage >= 100 && !later) return <Reached actions={actions} onLater={() => setLater(true)} onBack={onBack} />
+  if (goal.status === 'Active' && goal.progressPercentage >= 100 && !later) return <Reached actions={actions} onLater={() => setLater(true)} onBack={onBack} backLabel={backLabel} />
   const openAi = () => {
     prepareChatRequest(useChatStore.getState(), { id: `goal-detail:${goal.id}`, label: t('nav.ai'), prompt: t('goals.detail.askAiSeedDefault', { title: goal.title }) })
     useUIStore.getState().setAiConversationOpen(true)
@@ -190,7 +190,7 @@ export function GoalPage({ goalId, onBack }: Readonly<{ goalId: string; onBack: 
     try { await deleteGoal.mutateAsync(goalId) } catch (error: unknown) { showError(getFriendlyErrorMessage(error, t, 'goals.errors.delete', 'goal')) }
   }
   const { lead, speed } = goalFigures(goal, metrics, (key, values) => t(key, values), i18n.language)
-  const top = <TopBar onBack={onBack} backLabel={t('progressScreen.back')} tools={<TopTool label={t('habits.actions.more')} onPress={() => setMenu(true)}><MoreVertical size={20} strokeWidth={2} color={tokens.fg1} /></TopTool>} />
+  const top = <TopBar onBack={onBack} backLabel={backLabel} tools={<TopTool label={t('habits.actions.more')} onPress={() => setMenu(true)}><MoreVertical size={20} strokeWidth={2} color={tokens.fg1} /></TopTool>} />
   return (
     <PageScreen top={top} talk scene={{ act: 'stairs', options: { target: 'step', now: Math.max(0, goalClimb(goal).on - 1) } }}>
       <View style={styles.gap44} />

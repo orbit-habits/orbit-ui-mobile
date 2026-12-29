@@ -15,7 +15,7 @@ const state = vi.hoisted(() => ({ loading: false, profileLoading: false }))
 
 vi.mock('@/hooks/use-duplicate-habit', () => ({ useDuplicateHabit: () => ({ mutateAsync: vi.fn(), isPending: false }) }))
 vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn().mockResolvedValue(true), getStringAsync: vi.fn().mockResolvedValue('') }))
-vi.mock('expo-router', () => ({ useIsFocused: () => true, useRouter: () => ({ back: vi.fn(), replace: vi.fn(), push: vi.fn() }) }))
+vi.mock('expo-router', () => ({ useRootNavigationState: () => undefined, useIsFocused: () => true, useRouter: () => ({ back: vi.fn(), replace: vi.fn(), push: vi.fn() }) }))
 vi.mock('@/hooks/use-profile', () => ({ useProfile: () => ({ profile: state.profileLoading ? undefined : createMockProfile() }) }))
 vi.mock('@/hooks/use-habit-queries', () => ({
   useHabitDetail: () => ({ data: makeHabitDetail(), isLoading: state.loading, isError: false }),

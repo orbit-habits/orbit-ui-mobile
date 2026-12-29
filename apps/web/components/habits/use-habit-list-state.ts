@@ -315,7 +315,7 @@ export function useHabitListEditState({ habitToEdit, setShowEditModal, setHabitT
   })()
 
   function openDetail(habit: NormalizedHabit) {
-    openHabit(habit.id, selectedDateStr, true)
+    openHabit(habit.id, selectedDateStr)
   }
 
   const handleEditModalOpenChange = useCallback((open: boolean) => {

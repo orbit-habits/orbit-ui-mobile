@@ -283,7 +283,7 @@ function ConversationOverlays({ libraryMounted, libraryOpen, onExitComplete, onB
   const { t } = useTranslation()
   return <>
     {libraryMounted ? <PromptLibrary visible={libraryOpen} onExitComplete={onExitComplete} onBack={onBack} onSelect={onSelect} suggestions={chat.composerProps.suggestions} hasProAccess={chat.hasProAccess} hasGoogleConnection={chat.hasGoogleConnection} disabledReason={disabledReason} mascotState={conversationMascotState(chat)} /> : null}
-    {goalId ? <GoalPageOverlay open={goalOpen} label={t('nav.progress')} onClose={onGoalClose} goalId={goalId} /> : null}
+    {goalId ? <GoalPageOverlay open={goalOpen} label={t('nav.progress')} backLabel={t('common.back')} onClose={onGoalClose} goalId={goalId} /> : null}
   </>
 }
 

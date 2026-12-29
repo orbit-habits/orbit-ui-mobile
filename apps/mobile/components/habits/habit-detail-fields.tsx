@@ -48,6 +48,6 @@ export function HabitDetailFields({ habit, onEdit, schedule }: Readonly<{ habit:
     {habit.isBadHabit ? <SlipAlertRow habit={habit} /> : null}
     {/* eslint-disable-next-line local/max-button-words -- the label of the form for the end date */}
     {habit.endDate ? <ListRow title={t('habits.form.endDate')} value={date(habit.endDate)} readOnly /> : null}
-    {goalId ? <GoalPageOverlay label={t('nav.progress')} goalId={goalId} onClose={() => setGoalId(null)} /> : null}
+    {goalId ? <GoalPageOverlay label={t('nav.progress')} backLabel={t('common.backToHabit')} goalId={goalId} onClose={() => setGoalId(null)} /> : null}
   </View>
 }

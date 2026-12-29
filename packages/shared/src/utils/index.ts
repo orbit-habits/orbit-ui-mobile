@@ -148,6 +148,7 @@ export {
   resolveCalendarImportConnectionStep,
   shouldOpenCalendarImportSheet,
   calendarImportRouteRequestKey,
+  canReturnFromCalendarImportTo,
   selectInitialCalendarImportEvent,
   isCalendarSyncEventImportable,
   isCalendarSyncNotConnectedMessage,

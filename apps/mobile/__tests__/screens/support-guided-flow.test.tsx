@@ -71,7 +71,7 @@ describe.each([{ language: 'en', messages: en }, { language: 'pt-BR', messages: 
       expect(mocks.apiClient).toHaveBeenCalledOnce()
       expect(mocks.completed).toHaveBeenCalledWith('support_request', 2, false)
       expect(heading(tree)).toBe(plainTitle(messages.profile.support.success))
-      expect(hosts(tree).filter((node) => typeof node.props.onRequestClose === 'function'), 'the result draws in the window of the flow, so iOS presents one Modal').toHaveLength(1)
+      expect(hosts(tree).filter((node) => typeof node.props.onRequestClose === 'function'), 'Support and its result are a page of the route stack, so iOS presents no Modal and a link opens over them').toHaveLength(0)
       expect(texts(tree)).toContain(messages.profile.support.successHint.replace('{email}', 'ada@example.com'))
       await press(tree, messages.common.done)
       expect(mocks.push).not.toHaveBeenCalled()

@@ -8,7 +8,7 @@ import { ptBR } from 'date-fns/locale/pt-BR'
 import { useLocale,useTranslations } from 'next-intl'
 import { useRouter,useSearchParams } from 'next/navigation'
 import { buildHabitCreateHref } from '@orbit/shared/utils'
-import { formatWeekdayLabels,formatCalendarSpanEnds,formatCalendarSpanTitle,formatCalendarDayTitle,orderCalendarDayEntries,filterCalendarSyncEventsByDate,isCalendarDayLoggable,isQuietCalendarMonth,filterRecurringEntries,buildCalendarRangeModel,calendarRangeDayKey,CALENDAR_HORIZONTAL_SWIPE_DIRECTION_RATIO,CALENDAR_MONTH_SWIPE_THRESHOLD,filterRecurringDayMap,resolveCalendarMonthDisplayState,shouldOpenCalendarImportSheet,calendarImportRouteRequestKey } from '@orbit/shared/utils'
+import { formatWeekdayLabels,formatCalendarSpanEnds,formatCalendarSpanTitle,formatCalendarDayTitle,orderCalendarDayEntries,filterCalendarSyncEventsByDate,isCalendarDayLoggable,isQuietCalendarMonth,filterRecurringEntries,buildCalendarRangeModel,calendarRangeDayKey,CALENDAR_HORIZONTAL_SWIPE_DIRECTION_RATIO,CALENDAR_MONTH_SWIPE_THRESHOLD,filterRecurringDayMap,resolveCalendarMonthDisplayState,shouldOpenCalendarImportSheet,calendarImportRouteRequestKey,canReturnFromCalendarImportTo } from '@orbit/shared/utils'
 import { getCalendarEntryMutationKey } from '@orbit/shared/hooks'
 import { useCalendarEntryMutationLock } from '@/hooks/use-calendar-entry-mutation-lock'
 import { useCalendarData,useCalendarRange } from '@/hooks/use-calendar-data'
@@ -28,6 +28,7 @@ import { useDayPageHistory } from './use-day-page-history'
 import { useAccountClockSeed } from '@/lib/account-clock'
 import { CalendarOrbitLine } from './calendar-orbit-line'
 import { useCalendarNavigation,type CalendarView } from '@/hooks/use-calendar-navigation'
+import { getPreviousAppEntry } from '@/lib/back-navigation'
 
 type MonthSlide = CalendarSlideDirection | null
 
@@ -110,7 +111,9 @@ function useCalendarScreenSession({ profile, navigation, view, selectedDay }: Ca
   const closeImport = useCallback(() => {
     setIsImportOpen(false)
     setInitialImportEventId(null)
-    if (importRequested) router.replace(navigation.importReturnHref, { scroll: false })
+    if (!importRequested) return
+    if (canReturnFromCalendarImportTo(getPreviousAppEntry())) router.back()
+    else router.replace(navigation.importReturnHref, { scroll: false })
   }, [importRequested, navigation.importReturnHref, router, setInitialImportEventId, setIsImportOpen])
   return { hasProAccess, timeZone, autoSyncState, closeSheet, setIsDayDetailOpen, router, weekAnchor, todayKey, weekStartsOn, rangeOffset, agendaOffset, t, locale, setCalendarHasError, setMonthSlide, setWeekSlide, setWeekAnchor, setRangeOffset, logHabit, monthSlide, isOnline, setShowCreateRefusal, setAgendaOffset, openGoogleCalendar, isWideDesktop, showCreateRefusal, openImport, weekSlide, displayTime, dateFnsLocale, isDayDetailOpen, sheetRef, openDayDisclosure, setIsEventsOpen, openHabit, disclosedWeekDay, isEventsOpen, showImportSheet, closeImport, reviewRequested, importRequested, searchParams, initialImportEventId, importStart, setIsImportOpen }
 }

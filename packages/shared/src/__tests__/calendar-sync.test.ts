@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { calendarSyncSuggestionSchema } from '../types/calendar'
 import { bulkCreateRequestSchema } from '../types/habit'
 import {
+  canReturnFromCalendarImportTo,
   buildCalendarAutoSyncImportRequest,
   buildCalendarSyncImportRequest,
   calendarImportEventsKey,
@@ -887,5 +888,15 @@ describe('formatCalendarSyncAge', () => {
   it('has no text without a valid time', () => {
     expect(formatCalendarSyncAge(null, 'en', 'UTC', true, say, now)).toBeNull()
     expect(formatCalendarSyncAge('invalid', 'en', 'UTC', true, say, now)).toBeNull()
+  })
+})
+
+describe('canReturnFromCalendarImportTo', () => {
+  it.each(['/profile', '/profile/ai', '/chat', '/', '/calendar', '/calendar?date=2026-12-22&view=month', '/progress/goals'])('returns to %s, the page that opened the import', (route) => {
+    expect(canReturnFromCalendarImportTo(route)).toBe(true)
+  })
+
+  it.each([undefined, '', '/auth-callback', '/auth-callback?code=1', '/login?googleError=1', '/api/auth/google/start', '/calendar?import=1', '/calendar?mode=review', '/calendar?import=1&event=e1'])('stays on the Calendar instead of %s', (route) => {
+    expect(canReturnFromCalendarImportTo(route)).toBe(false)
   })
 })

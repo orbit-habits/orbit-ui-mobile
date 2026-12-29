@@ -25,14 +25,11 @@ export interface ShellDestinationRoute {
 
 export const SHELL_DESTINATION_ROUTES: readonly ShellDestinationRoute[] = [
   { pattern: '/', destination: 'hoje' },
-  { pattern: '/habit', destination: 'hoje' },
-  { pattern: '/habits', destination: 'hoje' },
   { pattern: '/calendar', destination: 'calendario' },
   { pattern: '/progress', destination: 'progresso' },
   { pattern: '/goals', destination: 'progresso' },
   { pattern: '/wrapped', destination: 'progresso' },
   { pattern: '/profile', destination: 'perfil' },
-  { pattern: '/notifications', destination: 'hoje' },
   { pattern: '/account', destination: 'perfil' },
   { pattern: '/delete-account', destination: 'perfil' },
   { pattern: '/about', destination: 'perfil' },

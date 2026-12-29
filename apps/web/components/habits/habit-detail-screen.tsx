@@ -24,6 +24,8 @@ import { useHeldAccountId } from '@/stores/auth-store'
 import { createContext, useCallback, useId, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import { useRouter } from 'next/navigation'
+import { useBackLabel } from '@/hooks/use-back-label'
+import { useGoBackOrFallback } from '@/hooks/use-go-back-or-fallback'
 import { addMonths, startOfMonth } from 'date-fns'
 import {
   agreeHourArticle,
@@ -139,7 +141,6 @@ function requestSubHabitCreation({ isOnline, onRefuse, onCreate }: Readonly<{
 interface HabitDetailScreenProps {
   habitId: string
   date?: string | null
-  fromToday?: boolean
   parentId?: string | null
 }
 
@@ -455,9 +456,23 @@ function HabitDetailMenu({ title, items, onSelect }: Readonly<{ title: string; i
   )
 }
 
-function HabitDetailNavigation({ parentId, name, onBack, onEdit, editLabel, menu }: Readonly<{ parentId?: string | null; name?: React.ReactNode; onBack: () => void; onEdit?: () => void; editLabel?: string; menu?: React.ReactNode }>) {
+function habitDetailFallbackRoute(date: string | null | undefined): string {
+  return date ? `/?date=${date}` : '/'
+}
+
+function useLeaveHabitDetail(parentId: string | null | undefined, date: string | null | undefined) {
+  const router = useRouter()
+  const goBackOrFallback = useGoBackOrFallback()
+  return useCallback(() => {
+    if (parentId) router.back()
+    else goBackOrFallback(habitDetailFallbackRoute(date), { replace: false })
+  }, [date, goBackOrFallback, parentId, router])
+}
+
+function HabitDetailNavigation({ parentId, date, name, onBack, onEdit, editLabel, menu }: Readonly<{ parentId?: string | null; date?: string | null; name?: React.ReactNode; onBack: () => void; onEdit?: () => void; editLabel?: string; menu?: React.ReactNode }>) {
   const t = useTranslations()
-  return <TopBar onBack={onBack} backLabel={t(parentId ? 'common.backToParentHabit' : 'common.backToToday')} name={name}
+  const backLabel = useBackLabel(habitDetailFallbackRoute(date))
+  return <TopBar onBack={onBack} backLabel={parentId ? t('common.backToParentHabit') : backLabel} name={name}
     tools={onEdit ? <><button type="button" className="k-ib" aria-label={editLabel} onClick={onEdit}><Pencil size={20} strokeWidth={2} aria-hidden="true" /></button>{menu}</> : undefined} />
 }
 
@@ -510,31 +525,23 @@ export function HabitDetailScreen(props: Readonly<HabitDetailScreenProps>) {
   return <HabitHeadingFocusContext value={pendingHeadingFocusRef}><HabitDetailProfile {...props} /></HabitHeadingFocusContext>
 }
 
-function HabitDetailProfile({ habitId, date, fromToday = false, parentId }: Readonly<HabitDetailScreenProps>) {
+function HabitDetailProfile({ habitId, date, parentId }: Readonly<HabitDetailScreenProps>) {
   const t = useTranslations()
-  const router = useRouter()
+  const leave = useLeaveHabitDetail(parentId, date)
   const { profile, isError, refetch } = useProfile()
   const wide = useIsWideDesktop()
   useDocumentTitle(profile ? null : t('habits.detail.screenTitle'), habitId)
   if (!profile) {
-    const header = <HabitDetailNavigation parentId={parentId} onBack={() => {
-      if (parentId || fromToday) router.back()
-      else router.push(date ? `/?date=${date}` : '/')
-    }} />
+    const header = <HabitDetailNavigation parentId={parentId} date={date} onBack={leave} />
     if (isError) return <><DeclareComposerSlot slot="none" /><HabitDetailLoadError top={header} retryLabel={t('habits.detail.retry')} onRetry={() => void refetch()} /></>
     return <HabitDetailLoading header={header} label={t('profile.loading')} wide={wide} />
   }
-  return <HabitDetailContent habitId={habitId} date={date} fromToday={fromToday} parentId={parentId} profile={profile} />
+  return <HabitDetailContent habitId={habitId} date={date} parentId={parentId} profile={profile} />
 }
 
 function habitDetailLine(t: ReturnType<typeof useTranslations>, summary: string | null, dueTime: string | null, rawDueTime: string | null | undefined) {
   if (summary && dueTime && !summary.includes(rawDueTime ?? dueTime)) return agreeHourArticle(t('habits.detail.summaryAt', { summary, time: dueTime }))
   return summary || dueTime || ''
-}
-
-function leaveHabitDetail(router: ReturnType<typeof useRouter>, { parentId, fromToday, dateStr }: Readonly<{ parentId?: string | null; fromToday: boolean; dateStr: string }>) {
-  if (parentId || fromToday) router.back()
-  else router.push(`/?date=${dateStr}`)
 }
 
 function useRunWrite(showError: (message: string) => void) {
@@ -675,7 +682,7 @@ function buildDetailChildren({ detail, habit, habitsQuery, dateStr, todayStr, t,
   })
 }
 
-function HabitDetailContent({ habitId, date, fromToday = false, parentId, profile }: Readonly<HabitDetailScreenProps & { profile: NonNullable<ReturnType<typeof useProfile>['profile']> }>) {
+function HabitDetailContent({ habitId, date, parentId, profile }: Readonly<HabitDetailScreenProps & { profile: NonNullable<ReturnType<typeof useProfile>['profile']> }>) {
   const t = useTranslations()
   const { isOnline } = useOffline()
   const wideDesktop = useIsWideDesktop()
@@ -753,7 +760,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
   const completionDisabled = !doneKnown || isHabitDetailCompletionDisabled(habit, dateStr, todayStr)
   const completionReason = completionReasonForBoundary(boundary, t)
 
-  const goBack = useCallback(() => leaveHabitDetail(router, { parentId, fromToday, dateStr }), [dateStr, fromToday, parentId, router])
+  const goBack = useLeaveHabitDetail(parentId, dateStr)
   const runWrite = useRunWrite(showError)
   const writeLog = useHabitLogWriter({ habitId, habit, habitsQuery, cachedHabitsQuery, dateStr, timeZone: profile.timeZone, setInvalidLogDate, setConfirm, setPendingDateLog, pendingToggleKeysRef, runWrite, logHabit, t })
   const updateItems = (items: ChecklistItem[]) => runWrite(
@@ -779,7 +786,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
     if (!await runWrite(() => duplicateHabit.mutateAsync(habitId), (error) => getFriendlyErrorMessage(error, t, 'common.error'))) return
     showSuccess(t('habits.duplicated'))
   }
-  const openChild = (childId: string) => router.push(`/habits/${childId}?date=${dateStr}&parent=${habitId}${fromToday ? '&from=today' : ''}`)
+  const openChild = (childId: string) => router.push(`/habits/${childId}?date=${dateStr}&parent=${habitId}`)
   const retryFailedQueries = () => {
     if (detailQuery.isError || !detailQuery.data) void detailQuery.refetch()
   }
@@ -796,8 +803,8 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
     })
   }
 
-  if (detailQuery.isLoading) return <HabitDetailLoading header={<HabitDetailNavigation parentId={parentId} onBack={goBack} />} label={t('habits.detail.loading')} wide={wideDesktop} />
-  if (!habit || !detailQuery.data || isMissingResourceError(detailQuery.error)) return <HabitDetailUnavailableView header={<HabitDetailNavigation parentId={parentId} onBack={goBack} />} gone={resultHost.gone} error={detailQuery.error} retryLabel={t('habits.detail.retry')} onRetry={retryFailedQueries} />
+  if (detailQuery.isLoading) return <HabitDetailLoading header={<HabitDetailNavigation parentId={parentId} date={dateStr} onBack={goBack} />} label={t('habits.detail.loading')} wide={wideDesktop} />
+  if (!habit || !detailQuery.data || isMissingResourceError(detailQuery.error)) return <HabitDetailUnavailableView header={<HabitDetailNavigation parentId={parentId} date={dateStr} onBack={goBack} />} gone={resultHost.gone} error={detailQuery.error} retryLabel={t('habits.detail.retry')} onRetry={retryFailedQueries} />
 
   const children = buildDetailChildren({ detail: detailQuery.data, habit, habitsQuery, dateStr, todayStr, t, language, completionReason, childUnavailableReason })
 
@@ -828,7 +835,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
   const subHabitCreation = <div className={showCreateRefusal ? 'flex flex-col gap-3' : undefined}><ListRow title={t('habits.detail.addSubHabit')} chevron={false} onClick={openSubHabitCreation} /><div aria-live="polite" aria-atomic="true">{showCreateRefusal ? <OfflineRefusal icon="create" embedded title={t('offline.create.title')} reason={t('offline.create.reason')} /> : null}</div></div>
 
   return (
-    <HabitDetailFrame kids={kids} object={object} header={<HabitDetailNavigation parentId={parentId} name={<PassedName title={headingRef}>{habit.title}</PassedName>} onBack={goBack} onEdit={() => openEdit()} editLabel={t(getHabitTypeLabelKey(habit) === 'habits.form.typeTask' ? 'habits.editTask' : 'habits.editHabit')} menu={<HabitDetailMenu title={habit.title} items={menuItems} onSelect={selectMenu} />} />}>
+    <HabitDetailFrame kids={kids} object={object} header={<HabitDetailNavigation parentId={parentId} date={dateStr} name={<PassedName title={headingRef}>{habit.title}</PassedName>} onBack={goBack} onEdit={() => openEdit()} editLabel={t(getHabitTypeLabelKey(habit) === 'habits.form.typeTask' ? 'habits.editTask' : 'habits.editHabit')} menu={<HabitDetailMenu title={habit.title} items={menuItems} onSelect={selectMenu} />} />}>
       <div className="flex flex-col gap-6 min-[1024px]:grid min-[1024px]:grid-cols-[minmax(0,1fr)_minmax(380px,1fr)] min-[1024px]:items-center min-[1024px]:gap-16">
         <div className="min-[1024px]:sticky min-[1024px]:top-12 min-[1024px]:grid min-[1024px]:h-[calc(100dvh-96px)] min-[1024px]:content-center min-[1024px]:self-start">
           <HabitRing kids={kids} ring={ring} cleanDays={cleanDays} emoji={habit.emoji} title={habit.title} hasObject={Boolean(object)} wide={wideDesktop} onOpen={openHistory} />
