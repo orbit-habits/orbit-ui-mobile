@@ -299,8 +299,10 @@ function seatsOf(habits: readonly DialEntry[], frontIndex: number, layout: DialL
 function useFrontTitles(habits: readonly (DialHabit | undefined)[], room: number, layout: DialLayout) {
   const { width, fontScale } = useWindowDimensions()
   const end = width < SMALL_SCREEN.width ? SIZES.dial.endSmall : SIZES.dial.end
-  const [extras, setExtras] = useState<ReadonlyMap<string, { key: string; extra: number }>>(() => new Map())
-  const [ready, setReady] = useState(false)
+  const [{ extras, ready }, setMeasurements] = useState(() => ({
+    extras: new Map<string, { key: string; extra: number }>(),
+    ready: false,
+  }))
   const titles = useMemo(() => {
     const { radius, x } = dialRing(layout)
     return habits.flatMap((habit) => {
@@ -313,14 +315,16 @@ function useFrontTitles(habits: readonly (DialHabit | undefined)[], room: number
     })
   }, [habits, layout, room, end, fontScale])
   const measured = useCallback((id: string, key: string, extra: number) => {
-    setExtras((now) => now.get(id)?.key === key && now.get(id)?.extra === extra ? now : new Map(now).set(id, { key, extra }))
-  }, [])
+    setMeasurements((now) => {
+      const previous = now.extras.get(id)
+      if (previous?.key === key && previous.extra === extra) return now
+      const extras = new Map(now.extras).set(id, { key, extra })
+      const ready = now.ready || titles.every((title) => extras.get(title.habit.id)?.key === title.key)
+      return { extras, ready }
+    })
+  }, [titles])
   const extraOf = useCallback((id: string) => extras.get(id)?.extra ?? 0, [extras])
-  useLayoutEffect(() => {
-    // Keep the skeleton until the first visible frame has the seats for the whole turn.
-    if (!ready && room > 0 && titles.every(({ habit, key }) => extras.get(habit.id)?.key === key)) setReady(true)
-  }, [ready, room, titles, extras])
-  return { ready, extraOf, measured, titles }
+  return { ready: ready || (room > 0 && titles.length === 0), extraOf, measured, titles }
 }
 
 const TitleProbe = memo(function TitleProbe({ habit, width, style, signature, measure }: Readonly<{ habit: DialHabit; width: number; style: StyleProp<TextStyle>; signature: string; measure: (id: string, key: string, extra: number) => void }>) {

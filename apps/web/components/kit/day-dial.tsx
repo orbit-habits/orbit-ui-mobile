@@ -87,32 +87,36 @@ function useTitleExtras(probes: RefObject<HTMLDivElement | null>, habits: readon
     const next = new Map<string, number>()
     let active = true
     let waitingForFont = false
-    const read = (name: HTMLElement) => {
-      const line = Number.parseFloat(getComputedStyle(name).lineHeight)
-      next.set(name.dataset.dialMeasure!, name.offsetHeight > line * 1.5 ? line / 2 : 0)
-    }
     const publish = () => {
       if (next.size !== names.length) return
       setExtras((now) => now?.size === next.size && [...next].every(([id, extra]) => now.get(id) === extra) ? now : new Map(next))
     }
+    const read = (name: HTMLElement) => {
+      const line = Number.parseFloat(getComputedStyle(name).lineHeight)
+      next.set(name.dataset.dialMeasure!, name.offsetHeight > line * 1.5 ? line / 2 : 0)
+    }
     const measure = (name: HTMLElement) => {
-      if (!('fonts' in document) || document.fonts.status !== 'loading') {
-        if (next.size === 0) names.forEach(read)
-        else read(name)
-        publish()
-        return
-      }
       if (waitingForFont) return
-      waitingForFont = true
-      void document.fonts.ready.then(() => {
-        if (!active) return
-        waitingForFont = false
-        names.forEach(read)
-        publish()
-      })
+      if (!next.size && 'fonts' in document && document.fonts.status === 'loading') {
+        const { fontWeight, fontSize, fontFamily } = getComputedStyle(name)
+        const face = `${fontWeight} ${fontSize} ${fontFamily}`
+        if (!document.fonts.check(face)) {
+          waitingForFont = true
+          const ready = () => {
+            if (!active) return
+            waitingForFont = false
+            names.forEach(read)
+            publish()
+          }
+          void document.fonts.load(face).then(ready, ready)
+          return
+        }
+      }
+      read(name)
+      publish()
     }
     const stop = names.map((name) => observeResize(name, () => measure(name)))
-    if (names.length === 0) publish()
+    if (!names.length) publish()
     return () => { active = false; stop.forEach((unwatch) => unwatch()) }
   }, [habits, probes])
   return extras
