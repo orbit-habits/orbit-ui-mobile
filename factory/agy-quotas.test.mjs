@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import test from "node:test"
+import { fileURLToPath } from "node:url"
 
 // The pool reads the saved weeks of the factory, so the test gets its own factory folder and never the weeks of this machine.
 const root = mkdtempSync(join(tmpdir(), "agy-quotas-"))
@@ -25,16 +26,46 @@ const config = {
     claude: Array(2).fill({ model: "claude-opus-5-5" }),
   },
 }
-test("the active pool uses the weekly line for each Codex level", async () => {
+test("the factory switch selects Claude or Codex for both levels of work", { timeout: 15_000 }, async () => {
   const active = JSON.parse(readFileSync(new URL("./config.json", import.meta.url), "utf8"))
-  const pool = poolOf(() => active, () => {})
-  assert.deepEqual(active.accounts.map(account => account.engine), ["codex"])
-  for (const level of [0, 1]) {
-    const account = await pool.take(undefined, level)
-    assert.equal(account.dayLine, true)
-    assert.ok(modelsOf(active, account)[level].model)
-    pool.give(account)
+  const entry = fileURLToPath(new URL("./run.mjs", import.meta.url))
+  const cli = (args, { input = "", locale = "en_US.UTF-8" } = {}) =>
+    execFileSync(process.execPath, [entry, ...args], {
+      encoding: "utf8",
+      input,
+      timeout: 3_000,
+      env: { ...process.env, LC_ALL: locale },
+      stdio: ["pipe", "pipe", "pipe"],
+    })
+  const pool = poolOf()
+  const checkWork = async (engine, preferred) => {
+    for (const level of [0, 1]) {
+      const account = await pool.take(preferred, level)
+      assert.equal(account.engine, engine)
+      if (engine === "codex") assert.equal(account.dayLine, true)
+      const tier = modelsOf(active, account)[level]
+      assert.ok(tier.model)
+      assert.equal(commandOf({ ...account, ...tier, cwd: root }).program, engine)
+      pool.give(account)
+    }
   }
+
+  assert.match(cli(["--status"]), /Worker engine: Codex/)
+  await checkWork("codex")
+
+  const toggle = cli(["--engine"], { input: "\x1b[C\r", locale: "pt_BR.UTF-8" })
+  assert.match(toggle, /\[Codex\] +Claude/)
+  assert.match(toggle, /Codex +\[Claude\]/)
+  assert.match(toggle, /Motor dos agentes: Claude/)
+  assert.match(cli(["--status"]), /Worker engine: Claude/)
+  await checkWork("claude", active.accounts.find(({ engine }) => engine === "codex").name)
+
+  assert.match(cli(["--engine"], { input: "\x1b[D\x1b" }), /Selection canceled/)
+  assert.throws(() => cli(["--engine", "agy"]), /Choose codex or claude/)
+  assert.match(cli(["--status"]), /Worker engine: Claude/)
+
+  assert.match(cli(["--engine", "codex"]), /Worker engine: Codex/)
+  await checkWork("codex", active.accounts.find(({ engine }) => engine === "claude").name)
 })
 const agyAccounts = config.accounts.filter((account) => account.engine === "agy")
 const run = (args) => execFileSync("agy", args, { encoding: "utf8", timeout: 30_000, stdio: ["ignore", "pipe", "ignore"] })

@@ -1,6 +1,6 @@
 # Factory
 
-The factory delivers the open tickets of `orbit-habits/orbit-tickets`. One agent owns one ticket from start to end, on Codex.
+The factory delivers the open tickets of `orbit-habits/orbit-tickets`. One agent owns one ticket from start to end. The factory can run its agents on Codex or Claude.
 
 1. `run.mjs` takes the most urgent ticket and makes a clean copy of the three repositories.
 2. The agent gets its own app, API, database and phones (`app.mjs`). The local API has no AI key, so `fake-model.mjs` answers in its place with the tools and the blocks of the real assistant. It knows a few requests: "Organize today's tasks" and "Organize minhas tarefas de hoje" give a `bulk_create_habits` preview, "Change <habit> to <weekdays> with the description <text>" and "Rename <habit> to <title>" give an `update_habit` preview, "Ask me a choice" and "Ask me a form" give a question card, "Rename a habit that is gone" gives a change that the server refuses, `json_object` reads answer a "Musculacao" setup read with fixed weekdays at 07:30 and a "Daily facts (JSON):" sheet with the daily summary, a message that holds "Plan my week" fails the turn as a provider that is down, and any other message gets a short text answer. With `ORBIT_AI_KEY` set, the API talks to the real provider, and the API of `evaluate.mjs` always does. `fake-sentry.mjs` takes the Sentry envelopes of the local web app and phones, so a flow can read what an app sends. The agent sees the problem in the app, writes a flow that fails, builds the change and makes the flow pass (`worker.md`).
@@ -24,10 +24,14 @@ A lost network or a restart loses no work: the factory waits, and each agent goe
 |---|---|
 | Deliver all tickets | `node factory/run.mjs` |
 | Deliver some tickets | `node factory/run.mjs --only 12,34` |
-| See what runs now | `node factory/run.mjs --status` |
+| See the selected engine and what runs now | `node factory/run.mjs --status` |
+| Open the Codex and Claude switch | `node factory/run.mjs --engine` |
+| Set the engine from a script | `node factory/run.mjs --engine codex` or `node factory/run.mjs --engine claude` |
 | Evaluate the Orbit AI with the real model (`ai-eval` skill). One run at a time: a second run waits for the first. An agent runs only the conversations of its ticket. | `node factory/evaluate.mjs [--only <id>,<id>]` |
 
-`config.json` holds the number of places, the accounts and the models. One place with its app and phones takes about 12 GB of memory, so the number of places leaves at least half of the memory of the Mac free. The running factory reads it again for each agent. `agent.mjs` is the only file that starts a model. The first account with room takes the work, so the order of the accounts is the order of their use. An account or an engine lists one model for each attempt, and the second model also reviews. An account with one model takes only first attempts.
+Use the arrow keys to choose and Enter to save. Press Esc to cancel. Codex is the default. The choice stays in `state/worker-engine.json` across restarts and applies when the factory starts its next agent. An agent already in a turn can finish that turn. If the selected engine has no account with room, the work waits for room or for a change of engine.
+
+`config.json` holds the number of places, the accounts and the models. One place with its app and phones takes about 12 GB of memory, so the number of places leaves at least half of the memory of the Mac free. The running factory reads it again for each agent. `agent.mjs` is the only file that starts a model. The first account of the selected engine with room takes the work. An account or an engine lists one model for each attempt, and the second model also reviews. An account with one model takes only first attempts.
 
 The intake runs on the Codex app server. It starts a fresh ephemeral thread without tools or inherited instructions.
 

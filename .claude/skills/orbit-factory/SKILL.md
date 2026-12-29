@@ -1,7 +1,7 @@
 ---
 name: orbit-factory
 description: Start, stop or read the Orbit factory, which builds every ticket, and answer the tickets that wait for the owner. Use on /orbit-factory, "is the factory running", "what shipped", "what waits for me", good morning, or stop the factory.
-argument-hint: "[status | start | stop]"
+argument-hint: "[status | start | stop | engine]"
 ---
 
 # /orbit-factory
@@ -32,3 +32,7 @@ Each one is a mail or a store review of a person, with the reply that the hourly
 - Start: `launchctl enable gui/$(id -u)/<factory-label> && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/<factory-label>.plist`
 - Stop: `launchctl bootout gui/$(id -u)/<factory-label>; launchctl disable gui/$(id -u)/<factory-label>`. Work that was not pushed starts again later. Open pull requests go on.
 - The accounts, the models and the number of places are in `factory/config.json`.
+
+## Switch the worker engine
+
+Run `node factory/run.mjs --engine` in the live checkout. Use the arrow keys to choose Codex or Claude. Press Enter to save. For a direct choice, add `codex` or `claude` after `--engine`. The factory uses the saved choice for its next agent.

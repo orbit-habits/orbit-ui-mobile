@@ -5,6 +5,7 @@
  *   node factory/run.mjs                     deliver open tickets until stopped
  *   node factory/run.mjs --only <n>,<n>      deliver these tickets, then stop
  *   node factory/run.mjs --status            show what runs now and the last lines of the log
+ *   node factory/run.mjs --engine            choose Codex or Claude for the next agent
  *
  * One ticket: checkouts, agent, proof, review (when risky), push, pull request with auto-merge, done. GitHub merges a green pull request.
  * A red check goes back to the same agent once. A second red check throws the work away and starts clean with the
@@ -23,6 +24,7 @@ import { EVALUATION_KEY } from "./evaluate.mjs"
 import { DRAFT_LABEL, hourlyIntake, modelOf } from "./intake.mjs"
 import { SERVICES, inWindow, nightOf, release } from "./release.mjs"
 import { HERE, REPOSITORIES, ROOT, TEST_PATH, TICKETS, brasilia, config, exec, fetchMain, fileBug, gh, ghJson, git, hasPass, online, readJson, say, sh, sleep } from "./shared.mjs"
+import { setWorkerEngine, workerConfig, workerEngineStatus } from "./worker-engine.mjs"
 
 const SOURCES = { ui: "orbit-ui-mobile", api: "orbit-api", landing: "orbit-landing-page" }
 const WAITS = "needs:owner"
@@ -870,7 +872,7 @@ async function makeProduction() {
 
 // ---------------------------------------------------------------- all tickets
 
-export function poolOf(read = config, tell = say) {
+export function poolOf(read = workerConfig, tell = say) {
   const running = {}
   const resting = {}
   const told = {}
@@ -1033,13 +1035,21 @@ async function main(only) {
 }
 
 function status() {
+  console.log(workerEngineStatus())
   for (const entry of readJson(STATE, [])) console.log(`#${entry.ticket} ${entry.title} (${Math.round((Date.now() - Date.parse(entry.started)) / 60_000)} min)`)
   const log = join(ROOT, "logs", "factory.log")
   if (existsSync(log)) console.log(readFileSync(log, "utf8").trim().split("\n").slice(-25).join("\n"))
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  if (process.argv.includes("--status")) status()
+  if (process.argv[2] === "--engine") {
+    try {
+      await setWorkerEngine(process.argv.slice(3))
+    } catch (error) {
+      console.error(error.message)
+      process.exitCode = 1
+    }
+  } else if (process.argv.includes("--status")) status()
   else {
     for (const signal of ["SIGINT", "SIGTERM"]) {
       process.on(signal, () => {
