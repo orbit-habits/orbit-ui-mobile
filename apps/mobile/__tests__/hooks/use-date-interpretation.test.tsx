@@ -62,7 +62,7 @@ describe('direct metered date transport', () => {
           offline: { status: 'error', isPaused: false, transportCalls: 0 }, callsAfterReconnect: 0,
         })
         expect(outcome).toBeInstanceOf(TypeError)
-        expect(getFriendlyErrorKey(outcome, 'habits.form.aiSuggestError', 'habit')).toBe('habits.form.aiSuggestError')
+        expect(getFriendlyErrorKey(outcome, 'habits.form.aiSuggestError', 'habit')).toBe('errors.offlineChange')
         expect(refreshed(harness.client)).toEqual({ invalidated: allowance, refetched: allowance })
         expect(await harness.getMutation().mutateAsync(input)).toEqual(reply)
         expect(requests).toEqual([{ method: 'POST', path: API.habits.interpretDate, body: input }])

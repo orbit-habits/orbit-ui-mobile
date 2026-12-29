@@ -66,7 +66,7 @@ it.each([true, false])('settles offline without replay and requires a fresh cons
       offline: { status: 'error', isPaused: false, transportCalls: 0 }, callsAfterReconnect: 0,
     })
     expect(outcome).toBeInstanceOf(TypeError)
-    expect(getFriendlyErrorKey(outcome, 'habits.form.aiSuggestError', 'habit')).toBe('habits.form.aiSuggestError')
+    expect(getFriendlyErrorKey(outcome, 'habits.form.aiSuggestError', 'habit')).toBe('errors.offlineChange')
     expect(refreshed(client)).toEqual({ invalidated: allowance, refetched: allowance })
     expect(await result.current.mutateAsync(input)).toEqual(reply)
     expect(requests).toEqual([{ method: 'POST', path: API.habits.interpretDate, body: input }])

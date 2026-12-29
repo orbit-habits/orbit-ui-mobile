@@ -80,12 +80,21 @@ test('when the server refuses Mark abandoned, the goal goes back to active and t
   await choose(page, words.goals.detail.markAbandoned)
   const abandon = await writes.next()
   await expect(abandonedLead).toBeVisible()
-  await abandon.abort('connectionfailed')
+  await abandon.fulfill({ status: 400, contentType: 'application/json', body: '{}' })
   await expect(updateProgress).toBeVisible()
   await expect(abandonedLead).toHaveCount(0)
   await expect(page.getByText(words.result.goal.abandoned.replace('{title}', 'Swim 20 km'), { exact: true })).toHaveCount(0)
-  await expect(page.getByRole('region', { name: 'Alerts' }).getByText(words.goals.errors.update, { exact: true })).toBeVisible()
+  const alerts = page.getByRole('region', { name: 'Alerts' })
+  await expect(alerts.getByText(words.goals.errors.update, { exact: true })).toBeVisible()
   await page.screenshot({ path: 'test-results/goal-status-refused.png' })
+
+  await choose(page, words.goals.detail.markAbandoned)
+  const lost = await writes.next()
+  await expect(abandonedLead).toBeVisible()
+  await lost.abort('connectionfailed')
+  await expect(updateProgress).toBeVisible()
+  await expect(abandonedLead).toHaveCount(0)
+  await expect(alerts.getByText(words.errors.offlineChange, { exact: true })).toBeVisible()
 })
 
 test('Complete goal shows the goal as completed at once, and the celebration waits for the server', async ({ page }) => {
