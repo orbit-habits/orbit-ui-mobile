@@ -2,6 +2,7 @@
 
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { addChecklistTemplateHandlers, checklistTemplateKeys, QUERY_STALE_TIMES, removeChecklistTemplateHandlers } from '@orbit/shared/query'
+import type { CreateChecklistTemplateContext } from '@orbit/shared/query'
 import type {
   ChecklistTemplate,
   CreateChecklistTemplateRequest,
@@ -29,7 +30,7 @@ export function useCreateChecklistTemplate(onFailed?: () => void) {
     CreateChecklistTemplateResponse,
     Error,
     CreateChecklistTemplateRequest,
-    { previous: ChecklistTemplate[] | undefined }
+    CreateChecklistTemplateContext
   >({
     mutationFn: (data, intendedAccountId) => createChecklistTemplateAction(data, intendedAccountId),
 

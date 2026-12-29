@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native'
 import { EntranceView } from '@/components/ui/entrance'
 import { useTranslation } from 'react-i18next'
 import type { FlowStepView } from '@orbit/shared/contracts/flow'
+import { isLocalChecklistTemplate } from '@orbit/shared/query'
 import type { ChecklistTemplate } from '@orbit/shared/types/checklist-template'
 import type { ChecklistItem } from '@orbit/shared/types/habit'
 import { applyChecklistTemplate } from '@orbit/shared/utils'
@@ -45,7 +46,7 @@ function TemplateRow({ template, label, loadable, tokens, onLoad, onDelete }: Re
       {loadable
         ? <MotionPressable accessibilityRole="button" accessibilityLabel={label} {...loadFeedback.handlers} style={({ pressed }) => [styles.load, { backgroundColor: isRowHighlighted(loadFeedback.state, pressed) ? tokens.bgHover : 'transparent' }]} onPress={onLoad}>{name}</MotionPressable>
         : <View style={styles.load}>{name}</View>}
-      <MotionPressable accessibilityRole="button" accessibilityLabel={`${t('common.delete')}: ${template.name}`} focusInset {...deleteFeedback.handlers}
+      <MotionPressable accessibilityRole="button" accessibilityLabel={`${t('common.delete')}: ${template.name}`} disabled={isLocalChecklistTemplate(template.id)} focusInset {...deleteFeedback.handlers}
         style={({ pressed }) => [styles.delete, { backgroundColor: nestedPressFill(deleteFeedback.state, tokens, pressed) }]} onPress={onDelete}>
         <Icon name="trash" size={20} color={tokens.statusBad} />
       </MotionPressable>

@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useTranslations } from 'next-intl'
 import type { FlowStepView } from '@orbit/shared/contracts/flow'
+import { isLocalChecklistTemplate } from '@orbit/shared/query'
 import type { ChecklistTemplate } from '@orbit/shared/types/checklist-template'
 import type { ChecklistItem } from '@orbit/shared/types/habit'
 import { applyChecklistTemplate } from '@orbit/shared/utils'
@@ -35,7 +36,7 @@ function TemplateRow({ template, label, loadable, onLoad, onDelete }: Readonly<{
       {loadable
         ? <button type="button" className="press-hit-layer min-h-[50px] min-w-0 flex-1 rounded-[12px] px-3 text-start text-base text-[var(--fg-1)] transition-[scale] duration-[var(--dur-press)] ease-[var(--ease-out)] motion-safe:enabled:active:scale-[0.96]" onClick={onLoad}>{label}</button>
         : <span className="min-w-0 flex-1 px-3 text-base text-[var(--fg-1)]">{label}</span>}
-      <button type="button" aria-label={`${t('common.delete')}: ${template.name}`} className="press-hit-layer grid size-[var(--touch-min)] shrink-0 place-items-center rounded-full transition-[scale] duration-[var(--dur-press)] ease-[var(--ease-out)] motion-safe:enabled:active:scale-[0.96]" onClick={onDelete}>
+      <button type="button" aria-label={`${t('common.delete')}: ${template.name}`} disabled={isLocalChecklistTemplate(template.id)} className="press-hit-layer grid size-[var(--touch-min)] shrink-0 place-items-center rounded-full transition-[scale] duration-[var(--dur-press)] ease-[var(--ease-out)] motion-safe:enabled:active:scale-[0.96]" onClick={onDelete}>
         <Icon name="trash" size={20} color="var(--status-bad)" />
       </button>
     </div>
