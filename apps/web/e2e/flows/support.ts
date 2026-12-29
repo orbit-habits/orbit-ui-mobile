@@ -1,4 +1,4 @@
-import { expect, test as base, type APIRequestContext, type BrowserContext, type Locator, type Page } from '@playwright/test'
+import { expect, test as base, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
 
@@ -18,19 +18,6 @@ async function send(request: APIRequestContext, method: 'post' | 'put', path: st
     const seconds = Number(response.headers()['retry-after'])
     await new Promise((resolve) => setTimeout(resolve, (Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds, 60) : 5) * 1000 + 250))
   }
-}
-
-type Cookies = Awaited<ReturnType<BrowserContext['cookies']>>
-
-const workerSessions = new Map<string, Cookies>()
-
-// WHY: The API takes 30 sign-in calls a minute from one address, so a sign-in for each test ends in 429, https://github.com/orbit-habits/orbit-api/blob/main/src/Orbit.Infrastructure/Services/DistributedRateLimitService.cs
-async function signIn(context: BrowserContext, email: string, language: Language) {
-  const kept = workerSessions.get(email)
-  if (kept) return context.addCookies(kept)
-  await send(context.request, 'post', 'auth/send-code', { email, language })
-  await send(context.request, 'post', 'auth/verify-code', { email, code: '424242', language })
-  workerSessions.set(email, await context.cookies())
 }
 
 export const WORDS = { en, 'pt-BR': ptBR }
@@ -100,7 +87,9 @@ export const test = base.extend<{ person: Person; language: Language; today: Ret
   page: [async ({ page, person, language }, provide, { parallelIndex }) => {
     if (person !== 'signed-out') {
       const email = `web${parallelIndex}${person === 'pro' ? '-pro' : ''}@orbit.test`
-      await signIn(page.context(), email, language)
+      // WHY: sign-out can revoke the previous test's session. Test accounts can sign in again without using the auth quota. https://github.com/orbit-habits/orbit-api/blob/main/src/Orbit.Api/RateLimiting/DistributedRateLimitAttribute.cs
+      await send(page.request, 'post', 'auth/send-code', { email, language })
+      await send(page.request, 'post', 'auth/verify-code', { email, code: '424242', language })
       await send(page.request, 'post', 'profile/reset')
       await send(page.request, 'put', 'profile/language', { language })
       await send(page.request, 'put', 'profile/mascot-motion', { enabled: true })

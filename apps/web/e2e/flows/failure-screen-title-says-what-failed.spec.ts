@@ -9,6 +9,10 @@ const SAYS = {
 
 const isProfile = (url: URL) => url.pathname === '/api/profile'
 
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'wait' })
+})
+
 async function answerProfileWith(page: Page, change: Record<string, unknown>) {
   await page.route(isProfile, async (route) => {
     if (route.request().method() !== 'GET') return route.continue()
@@ -50,7 +54,7 @@ for (const language of ['pt-BR', 'en'] as const) {
 
       const failure = page.locator('[data-state="failure"]')
       await expect(failure.getByRole('heading', { name: says.title })).toBeVisible({ timeout: 60_000 })
-      await page.unroute(isProfile)
+      await page.unrouteAll({ behavior: 'wait' })
       // WHY: the dev server lays its error overlay over the page and takes the clicks. A person on the built app never sees it. https://nextjs.org/docs/app/api-reference/config/next-config-js/devIndicators
       await page.evaluate(() => document.querySelectorAll('nextjs-portal').forEach((overlay) => overlay.remove()))
 
