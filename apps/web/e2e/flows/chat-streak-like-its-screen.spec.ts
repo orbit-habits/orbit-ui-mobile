@@ -83,9 +83,15 @@ for (const { language, theme, viewport } of [
 
       const text = conversation.locator('[data-bubble-role="ai"] p').filter({ hasText: 'Here is your streak.' }).last()
       const more = conversation.getByRole('button', { name: words.chat.chart.more, exact: true })
-      await more.scrollIntoViewIfNeeded()
-      const [textBox, iconBox] = [await text.boundingBox(), await more.locator('svg').boundingBox()]
-      expect(Math.abs(iconBox!.x - textBox!.x), 'the icon below the chart starts on the edge of the text').toBeLessThanOrEqual(1)
+      await expect(conversation.getByRole('feed')).toHaveAttribute('aria-busy', 'false', { timeout: 60_000 })
+      // WHY: the saved answer takes the place of the streamed one, so a box read at that moment belongs to a node that is gone: https://playwright.dev/docs/test-assertions#expecttopass
+      await expect(async () => {
+        await more.scrollIntoViewIfNeeded({ timeout: 2_000 })
+        const [textBox, iconBox] = [await text.boundingBox(), await more.locator('svg').boundingBox()]
+        expect(textBox, 'the text of the answer is on the screen').not.toBeNull()
+        expect(iconBox, 'the icon below the chart is on the screen').not.toBeNull()
+        expect(Math.abs(iconBox!.x - textBox!.x), 'the icon below the chart starts on the edge of the text').toBeLessThanOrEqual(1)
+      }).toPass({ timeout: 30_000 })
 
       await ask(page, viewport.width, words, ASKS[language].achievements)
       const block = conversation.locator('[data-conversation-block]').filter({ has: page.getByRole('heading', { name: words.progressScreen.sections.achievements, exact: true }) }).last()
