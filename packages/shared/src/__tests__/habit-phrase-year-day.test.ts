@@ -64,8 +64,11 @@ describe('a yearly date in the phrase', () => {
     expect(nextHabitPhraseYearDate({ month: 2, day: 29 }, REFERENCE)).toBe('2028-02-29')
   })
 
-  it('stays unread in the first steps, which send no start date', () => {
-    expect(buildOnboardingScheduleFromPhrase('every January 30 renew the car tax', 'en')).toMatchObject({ frequencyUnit: null, isGeneral: true })
+  it('repeats once a year in the first steps, from the next such date of the account', () => {
+    expect(buildOnboardingScheduleFromPhrase('every January 30 renew the car tax', 'en', REFERENCE)).toMatchObject({ frequencyUnit: 'Year', frequencyQuantity: 1, days: [], dueDate: '2027-01-30', isGeneral: false })
+    expect(buildOnboardingScheduleFromPhrase('todo dia 30 de janeiro pagar IPVA', 'pt-BR', '2027-01-30')).toMatchObject({ frequencyUnit: 'Year', dueDate: '2027-01-30' })
+    expect(buildOnboardingScheduleFromPhrase('todo dia 31 de fevereiro pagar IPVA', 'pt-BR', REFERENCE)).toMatchObject({ frequencyUnit: null, isGeneral: true })
+    expect(buildOnboardingScheduleFromPhrase('todo dia 31 de fevereiro pagar IPVA', 'pt-BR', REFERENCE).dueDate).toBeUndefined()
   })
 
   it('is no repeat for the recurrence words of a chat reply', () => {

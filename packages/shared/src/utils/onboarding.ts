@@ -2,10 +2,10 @@ import type { CreateHabitRequest, FrequencyUnit, HabitSetupSuggestion } from '..
 import type { SupportedLocale } from '../types/profile'
 import type { Profile } from '../types/profile'
 import { getCurrentPlan } from './profile-selectors'
-import { formatAPIDateInTimeZone, parseAPIDate } from './dates'
+import { formatAPIDate, formatAPIDateInTimeZone, parseAPIDate } from './dates'
 import { guardHabitReadPatch, readHabitPhraseValues } from './habit-flow-details'
 import { buildHabitFormPatchFromSuggestion } from './habit-form-helpers'
-import { readHabitPhrase, type HabitPhraseReadOptions } from './habit-phrase-parser'
+import { nextHabitPhraseYearDate, readHabitPhrase, type HabitPhraseReadOptions } from './habit-phrase-parser'
 import { matchesHabitMonthDays } from './month-days'
 import { getHabitPhraseTitle } from './habit-phrase-title'
 
@@ -40,6 +40,8 @@ export interface OnboardingSchedule {
   days: string[]
   /** The days of the month of a monthly repeat. Absent when the repeat names none. */
   monthDays?: number[]
+  /** The first date of a repeat once a year, as yyyy-MM-dd: the API repeats a yearly habit from its due date. Absent for any other schedule. */
+  dueDate?: string
   isGeneral: boolean
   isFlexible: boolean
   dueTime: string
@@ -97,6 +99,7 @@ export function toggleOnboardingScheduleDay(
     ...schedule,
     days,
     monthDays: undefined,
+    dueDate: undefined,
     frequencyUnit: days.length > 0 ? 'Day' : null,
     frequencyQuantity: days.length > 0 ? 1 : null,
     isGeneral: days.length === 0,
@@ -109,17 +112,17 @@ export function changeOnboardingScheduleMode(
   mode: OnboardingScheduleMode,
 ): OnboardingSchedule {
   if (mode === 'oneTime') {
-    return { ...schedule, monthDays: undefined, frequencyUnit: null, frequencyQuantity: null, intervalWeeks: 1, days: [], isGeneral: false, isFlexible: false }
+    return { ...schedule, monthDays: undefined, dueDate: undefined, frequencyUnit: null, frequencyQuantity: null, intervalWeeks: 1, days: [], isGeneral: false, isFlexible: false }
   }
   if (mode === 'flexible') {
-    return { ...schedule, monthDays: undefined, frequencyUnit: 'Week', frequencyQuantity: schedule.isFlexible ? schedule.frequencyQuantity ?? 3 : 3, intervalWeeks: 1, days: [], isGeneral: false, isFlexible: true }
+    return { ...schedule, monthDays: undefined, dueDate: undefined, frequencyUnit: 'Week', frequencyQuantity: schedule.isFlexible ? schedule.frequencyQuantity ?? 3 : 3, intervalWeeks: 1, days: [], isGeneral: false, isFlexible: true }
   }
   if (mode === 'interval') {
     const alreadyInterval = schedule.frequencyUnit !== null && schedule.days.length === 0 && !schedule.isFlexible && !(schedule.frequencyUnit === 'Day' && schedule.frequencyQuantity === 1)
-    return { ...schedule, frequencyUnit: alreadyInterval ? schedule.frequencyUnit : 'Week', frequencyQuantity: alreadyInterval ? schedule.frequencyQuantity ?? 1 : 2, intervalWeeks: 1, days: [], isGeneral: false, isFlexible: false }
+    return { ...schedule, dueDate: alreadyInterval ? schedule.dueDate : undefined, frequencyUnit: alreadyInterval ? schedule.frequencyUnit : 'Week', frequencyQuantity: alreadyInterval ? schedule.frequencyQuantity ?? 1 : 2, intervalWeeks: 1, days: [], isGeneral: false, isFlexible: false }
   }
   const isGeneral = schedule.days.length === 0
-  return pinRepeatInterval({ ...schedule, monthDays: undefined, frequencyUnit: isGeneral ? null : 'Day', frequencyQuantity: isGeneral ? null : 1, isGeneral, isFlexible: false })
+  return pinRepeatInterval({ ...schedule, monthDays: undefined, dueDate: undefined, frequencyUnit: isGeneral ? null : 'Day', frequencyQuantity: isGeneral ? null : 1, isGeneral, isFlexible: false })
 }
 
 export const EVERY_DAY = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
@@ -147,25 +150,34 @@ export function onboardingDayToggles(days: readonly string[], choice: Onboarding
 export function isOnboardingHabitDueToday(schedule: OnboardingSchedule, today: Date, timeZone: string | null): boolean {
   if (schedule.isGeneral) return false
   const accountDate = formatAPIDateInTimeZone(today, timeZone)
+  if (schedule.dueDate) return schedule.dueDate === accountDate
   if (schedule.monthDays?.length) return matchesHabitMonthDays(schedule.monthDays, parseAPIDate(accountDate))
   if (schedule.days.length === 0) return true
   return schedule.days.includes(WEEKDAY_BY_INDEX[new Date(`${accountDate}T00:00:00Z`).getUTCDay()]!)
 }
 
-/** The first steps make a habit, so one weekday with no repeat word repeats there, as on the When step of a habit. They send no start date, so a yearly date stays unread. */
-export const ONBOARDING_PHRASE_READ: HabitPhraseReadOptions = { loneWeekdayRepeats: true, noYearDay: true }
+/** The first steps make a habit, so one weekday with no repeat word repeats there, as on the When step of a habit. */
+export const ONBOARDING_PHRASE_READ: HabitPhraseReadOptions = { loneWeekdayRepeats: true }
 
 /**
  * Reads a typed sentence into the schedule the when screen shows. A bare "every 2 weeks" becomes the week unit with
  * quantity 2, not `intervalWeeks`, because the interval stepper binds the quantity and the API fires a weekly habit on
  * every `frequencyQuantity`-th week. `intervalWeeks` stays 1 unless the sentence also names weekdays, the one shape that
- * shows and corrects it.
+ * shows and corrects it. A day and a month ("todo dia 30 de janeiro") repeat once a year from their next date on or after
+ * `today`, the date of the account.
  */
 export function buildOnboardingScheduleFromPhrase(
   sentence: string,
   locale: SupportedLocale,
+  today: string = formatAPIDate(new Date()),
 ): OnboardingSchedule {
   const read = readHabitPhrase(sentence, locale, ONBOARDING_PHRASE_READ)
+  if (read.cadence === 'yearly' && read.yearDay) {
+    return {
+      frequencyUnit: 'Year', frequencyQuantity: 1, intervalWeeks: 1, days: [], dueDate: nextHabitPhraseYearDate(read.yearDay, today),
+      isGeneral: false, isFlexible: false, dueTime: read.dueTime ?? '',
+    }
+  }
   if (read.cadence === 'flexible') {
     return {
       frequencyUnit: 'Week', frequencyQuantity: read.frequencyQuantity ?? 1,
@@ -212,8 +224,9 @@ export function buildOnboardingProposal(
   suggestion: HabitSetupSuggestion,
   sentence: string,
   locale: SupportedLocale,
+  today?: string,
 ): OnboardingProposal {
-  const typedSchedule = buildOnboardingScheduleFromPhrase(sentence, locale)
+  const typedSchedule = buildOnboardingScheduleFromPhrase(sentence, locale, today)
   const typed = { ...readHabitPhraseValues(sentence, readHabitPhrase(sentence, locale, ONBOARDING_PHRASE_READ)), repeat: !typedSchedule.isGeneral }
   const patch = guardHabitReadPatch(buildHabitFormPatchFromSuggestion(suggestion), {
     deliberateType: null, whenSet: false, timeSet: false, emojiSet: false, typed, undated: false,
@@ -247,6 +260,7 @@ export function buildOnboardingHabitInput(input: {
     intervalWeeks: schedule.intervalWeeks,
     ...(schedule.days.length > 0 ? { days: schedule.days } : {}),
     ...(schedule.monthDays?.length ? { monthDays: schedule.monthDays } : {}),
+    ...(!schedule.isGeneral && schedule.dueDate ? { dueDate: schedule.dueDate } : {}),
     ...(schedule.isGeneral ? { isGeneral: true } : {}),
     ...(schedule.isFlexible ? { isFlexible: true } : {}),
     ...(schedule.dueTime ? { dueTime: schedule.dueTime } : {}),

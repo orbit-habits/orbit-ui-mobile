@@ -10,6 +10,7 @@ import {
   buildOnboardingHabitInput,
   buildOnboardingScheduleFromPhrase,
   createOnboardingPhraseActions,
+  formatAPIDateInTimeZone,
   getClientTimeZone,
   getOnboardingDisplayTotal,
   isOnboardingHabitDueToday,
@@ -154,6 +155,7 @@ export function OnboardingFlow({ finalStepOnly = false, onExit }: Readonly<{ fin
       setPhraseReads((reads) => reads + 1)
       setStep(ONBOARDING_WHEN_STEP)
     },
+    today: () => formatAPIDateInTimeZone(new Date(), profile?.timeZone ?? getClientTimeZone()),
   })
 
   function resolveReminderState(): OnboardingRemindState {
