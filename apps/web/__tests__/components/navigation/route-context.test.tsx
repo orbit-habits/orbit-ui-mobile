@@ -93,7 +93,7 @@ it('installs a generic habit title before the screen mounts', () => {
 it.each([{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR }])('names a habit route reaching the error boundary in $locale', ({ locale, messages }) => {
   navigation.pathname = '/habits/habit-2'
   document.title = 'Previous habit · Orbit'
-  render(<NextIntlClientProvider locale={locale} messages={messages}><RouteContext /><main><AppError error={new Error('Route load failed')} reset={() => {}} /></main></NextIntlClientProvider>)
+  render(<NextIntlClientProvider locale={locale} messages={messages}><RouteContext /><main><AppError error={new Error('Route load failed')} retry={() => {}} /></main></NextIntlClientProvider>)
   expect(document.title).toBe(`${messages.habits.detail.screenTitle} · Orbit`)
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(messages.errorScreen.title)
 })
