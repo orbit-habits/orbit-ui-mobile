@@ -286,7 +286,7 @@ describe('getFriendlyErrorKey (extended coverage)', () => {
 
   it('maps TOO_MANY_ATTEMPTS code', () => {
     const err = createApiClientError(400, { errorCode: 'TOO_MANY_ATTEMPTS' }, 'fallback')
-    expect(getFriendlyErrorKey(err, 'errors.generic')).toBe('toast.errors.tooManyRequests')
+    expect(getFriendlyErrorKey(err, 'errors.generic')).toBe('errors.api.tooManyWrongCodes')
   })
 
   it('maps INVALID_VERIFICATION_CODE code', () => {
@@ -735,8 +735,8 @@ describe('the reason of a refusal', () => {
     ['SKIP_UNDO_CONFLICT', 'This habit changed after the skip, so the skip stays.', 'Este hábito mudou depois de ser pulado, então ele continua pulado.'],
   ])('is in the message of %s, in both languages', (errorCode, english, portuguese) => {
     const error = createApiClientError(409, { error: 'raw text of the API', errorCode }, 'x')
-    expect(getFriendlyErrorMessage(error, read(en), 'common.error')).toBe(english)
-    expect(getFriendlyErrorMessage(error, read(ptBR), 'common.error')).toBe(portuguese)
+    expect(getFriendlyErrorMessage(error, read(en), 'errors.updateHabit')).toBe(english)
+    expect(getFriendlyErrorMessage(error, read(ptBR), 'errors.updateHabit')).toBe(portuguese)
   })
   it('has words in both languages for each code that the apps know', () => {
     for (const key of new Set(Object.values(ERROR_CODE_TO_KEY))) {

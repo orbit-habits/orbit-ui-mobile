@@ -88,7 +88,7 @@ describe('layout destination heading', () => {
   it('rejects a rendered route error state alongside the matching heading', async () => {
     const page = await browser.newPage()
     try {
-      const markup = renderToStaticMarkup(<><h1>{ptBR.nav.calendar}</h1><ErrorState message={ptBR.common.error} /></>)
+      const markup = renderToStaticMarkup(<><h1>{ptBR.nav.calendar}</h1><ErrorState message={ptBR.errors.updateHabit} /></>)
       await expect(inspectDestinationHeading(page, '/calendar', ptBR.nav.calendar,
         async () => {}, () => page.setContent(markup)))
         .rejects.toThrow('Route /calendar rendered an error state')

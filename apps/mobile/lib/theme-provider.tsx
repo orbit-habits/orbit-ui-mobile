@@ -20,6 +20,7 @@ import { API } from '@orbit/shared/api'
 import type { ColorScheme, PaperMode } from '@orbit/shared/theme'
 import type { ThemeMode } from '@orbit/shared/types/profile'
 import { useProfile } from '@/hooks/use-profile'
+import { useSaveFailure } from '@/hooks/use-save-failure'
 import { resolveActiveScheme } from './resolve-active-scheme'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
 import { getAccountGeneration } from '@/lib/session-epoch'
@@ -76,6 +77,7 @@ export function ThemeProvider({
   const systemScheme = useSystemColorScheme()
   const themeMotion = useResolvedMotionPreset('theme-change')
   const { profile, patchProfile } = useProfile()
+  const reportSaveFailure = useSaveFailure()
   const [currentScheme, setCurrentScheme] = useState<ColorScheme>(
     () => resolveActiveScheme(profile) ?? resolveAccessibleColorScheme(null, true),
   )
@@ -200,14 +202,15 @@ export function ThemeProvider({
       value: theme,
       previous: currentTheme,
       save: (choice) => persistThemePreference(choice, () => getAccountGeneration() === accountGeneration),
-      onFail: (held) => {
+      onFail: (held, error) => {
         if (getAccountGeneration() !== accountGeneration) return
         setCurrentTheme(held)
         setRuntimeTheme({ scheme: getRuntimeTheme().scheme, themeMode: held })
         patchProfile({ themePreference: held })
+        reportSaveFailure(error)
       },
     })
-  }, [currentTheme, patchProfile])
+  }, [currentTheme, patchProfile, reportSaveFailure])
 
   const toggleTheme = useCallback(() => {
     applyTheme(currentTheme === 'dark' ? 'light' : 'dark')

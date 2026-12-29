@@ -492,7 +492,7 @@ describe('getFriendlyErrorKey', () => {
       { errorCode: 'PAY_GATE', error: 'Upgrade required' },
       'fallback',
     )
-    expect(getFriendlyErrorKey(err, 'goals.errors.create', 'goal')).toBe(
+    expect(getFriendlyErrorKey(err, 'goals.errors.update', 'goal')).toBe(
       'errors.api.payGate',
     )
   })

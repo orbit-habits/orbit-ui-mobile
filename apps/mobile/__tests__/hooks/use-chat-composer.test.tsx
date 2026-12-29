@@ -1363,9 +1363,9 @@ describe('mobile useChatComposer', () => {
     useChatStore.setState({ draft: 'Keep my draft', draftHydrated: true })
     const openSettings = vi.spyOn(Linking, 'openSettings')
     const tree = await renderConversationHarness()
-    mocks.state.speechError = 'speech.micDenied'
+    mocks.state.speechError = 'speech.micDeniedDevice'
     await TestRenderer.act(async () => { tree.update(<ComposerConversationHarness />); await Promise.resolve() })
-    expect(visibleMessageTexts(tree)).toContain('speech.micDenied')
+    expect(visibleMessageTexts(tree)).toContain('speech.micDeniedDevice')
     expect(useUIStore.getState().aiConversationOpen).toBe(false)
     expect(inputHosts(tree)[0].props.value).toBe('Keep my draft')
     const recovery = tree.root.findAll((node: { type: unknown; props: { accessibilityLabel?: string } }) => node.type === 'Pressable' && node.props.accessibilityLabel === 'common.openSettings')
@@ -1374,25 +1374,25 @@ describe('mobile useChatComposer', () => {
     TestRenderer.act(() => recovery[0].props.onPress())
     expect(openSettings).toHaveBeenCalledOnce()
     await TestRenderer.act(async () => { tree.update(<ComposerConversationHarness />); await Promise.resolve() })
-    expect(visibleMessageTexts(tree)).toContain('speech.micDenied')
+    expect(visibleMessageTexts(tree)).toContain('speech.micDeniedDevice')
     mocks.state.speechError = null
     mocks.state.isRecording = true
     await TestRenderer.act(async () => { tree.update(<ComposerConversationHarness />); await Promise.resolve() })
-    expect(visibleMessageTexts(tree)).not.toContain('speech.micDenied')
+    expect(visibleMessageTexts(tree)).not.toContain('speech.micDeniedDevice')
     expect(visibleMessageTexts(tree)).not.toContain('common.openSettings')
     expect(visibleComposerRoot(tree).findAll((node: { type: unknown; props: { accessibilityLabel?: string } }) => node.type === 'Pressable' && node.props.accessibilityLabel === 'shell.composer.voice.stop')).toHaveLength(1)
     mocks.state.isRecording = false
     mocks.state.isTranscribing = true
     await TestRenderer.act(async () => { tree.update(<ComposerConversationHarness />); await Promise.resolve() })
-    expect(visibleMessageTexts(tree)).not.toContain('speech.micDenied')
+    expect(visibleMessageTexts(tree)).not.toContain('speech.micDeniedDevice')
     mocks.state.isTranscribing = false
     mocks.state.transcript = 'Voice recovered'
     await TestRenderer.act(async () => { tree.update(<ComposerConversationHarness />); await Promise.resolve() })
-    expect(visibleMessageTexts(tree)).not.toContain('speech.micDenied')
+    expect(visibleMessageTexts(tree)).not.toContain('speech.micDeniedDevice')
     expect(inputHosts(tree)[0].props.value).toBe('Keep my draft Voice recovered')
   })
 
-  it.each(['speech.noSpeech', 'errors.api.transcriptionFailed', 'speech.micDenied'])('shows the failed send error with Retry after an earlier %s, and a later speech error over it', async (speechMessage) => {
+  it.each(['speech.noSpeech', 'errors.api.transcriptionFailed', 'speech.micDeniedDevice'])('shows the failed send error with Retry after an earlier %s, and a later speech error over it', async (speechMessage) => {
     const composer = await renderComposer()
     mocks.state.speechError = speechMessage
     await TestRenderer.act(async () => { composer.rerender(); await Promise.resolve() })
@@ -1407,7 +1407,7 @@ describe('mobile useChatComposer', () => {
     mocks.state.speechError = speechMessage
     await TestRenderer.act(async () => { composer.rerender(); await Promise.resolve() })
     expect(composer.current.composerProps.errorMessage).toBe(speechMessage)
-    expect(composer.current.composerProps.errorRecovery?.label).toBe(speechMessage === 'speech.micDenied' ? 'common.openSettings' : undefined)
+    expect(composer.current.composerProps.errorRecovery?.label).toBe(speechMessage === 'speech.micDeniedDevice' ? 'common.openSettings' : undefined)
     expect(composer.current.composerProps.onRetry).toBeDefined()
   })
 
@@ -1422,9 +1422,9 @@ describe('mobile useChatComposer', () => {
     }
     const originalError = composer.current.composerProps.errorMessage
     expect(originalError).toBeTruthy()
-    mocks.state.speechError = 'speech.micDenied'
+    mocks.state.speechError = 'speech.micDeniedDevice'
     await TestRenderer.act(async () => { composer.rerender(); await Promise.resolve() })
-    expect(composer.current.composerProps.errorMessage).toBe('speech.micDenied')
+    expect(composer.current.composerProps.errorMessage).toBe('speech.micDeniedDevice')
     mocks.state.speechError = null
     mocks.state.isRecording = true
     composer.rerender()

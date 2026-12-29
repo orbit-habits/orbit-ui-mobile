@@ -38,7 +38,7 @@ describe('auth login helpers', () => {
     ['INVALID_VERIFICATION_CODE', 'auth.errors.invalidCode'],
     ['CODE_EXPIRED', 'auth.errors.codeExpired'],
     ['TOO_MANY_ATTEMPTS', 'auth.errors.tooManyAttempts'],
-    ['RATE_LIMITED', 'auth.errors.sendFailed'],
+    ['RATE_LIMITED', 'auth.errors.rateLimited'],
     ['INVALID_EMAIL', 'auth.errors.invalidEmail'],
     ['VALIDATION_VERIFICATION_CODE_FORMAT', 'auth.errors.codeFormat'],
     ['DISPOSABLE_EMAIL', 'auth.errors.disposableEmail'],
@@ -80,8 +80,8 @@ describe('auth login helpers', () => {
     expect(resolveAuthLoginErrorKey({ status: 409 })).toBe('auth.errors.conflict')
   })
 
-  it('maps 429 to sendFailed', () => {
-    expect(resolveAuthLoginErrorKey({ status: 429 })).toBe('auth.errors.sendFailed')
+  it('maps 429 to the wait of a full limit', () => {
+    expect(resolveAuthLoginErrorKey({ status: 429 })).toBe('auth.errors.rateLimited')
   })
 
   it('maps 5xx to unknownError', () => {

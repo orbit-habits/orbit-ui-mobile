@@ -94,6 +94,15 @@ async function assertSurface(control: Locator, state: Interaction, assert: typeo
   }
 }
 
+// WHY: the sweep refuses every write, so a setting that it presses answers a moment later with a failure message, which stands over the next screen that it opens: https://github.com/orbit-habits/orbit-tickets/issues/3145
+async function closeRefusedWriteMessages(page: Page) {
+  const close = page.locator('[role="region"] [role="group"] button:last-child:not(:disabled)').filter({ visible: true })
+  for (let left = 0; left < 10 && await close.count(); left++) {
+    await close.first().click()
+    await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
+  }
+}
+
 async function inspectOpenedOverlay(page: Page, control: Locator, visited: Set<string>, assert: typeof expect) {
   const popup = page.locator('[role="dialog"], [role="menu"]').last()
   const insidePopup = await control.evaluate(element => Boolean(element.closest('[role="dialog"], [role="menu"]')))
@@ -114,7 +123,8 @@ async function inspectDiscoveredControls(page: Page, scope: Locator, assert: typ
   for (let index = 0; index < count; index++) {
     const control = scope.locator(`[data-surface-control="${prefix}-${index}"]`)
     if (!await control.isVisible() || await control.getAttribute('aria-disabled') === 'true') continue
-    if (await control.evaluate(element => element.matches('[data-base-ui-focus-guard], [data-radix-focus-guard]'))) continue
+    // WHY: the toast region keeps an empty, visually hidden focus proxy at each end, which no person sees or points at: https://github.com/radix-ui/primitives/blob/main/packages/react/toast/src/toast.tsx
+    if (await control.evaluate(element => element.matches('[data-base-ui-focus-guard], [data-radix-focus-guard], [role="region"] > span[tabindex="0"]:empty'))) continue
     for (const state of ['hover', 'press', 'focus'] as const) {
       if (!await reachInteraction(page, control, state)) continue
       await assertSurface(control, state, assert)
@@ -282,10 +292,12 @@ export function interactionSurfaceSweep(route: '/' | '/calendar' | '/progress' |
         const entries = await page.locator('button:has(svg), [aria-haspopup="dialog"], [aria-haspopup="menu"]').all()
         for (const entry of entries) {
           if (!await entry.isVisible() || !await entry.isEnabled()) continue
+          await closeRefusedWriteMessages(page)
           await entry.click()
           await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
           const overlay = page.locator('[role="dialog"], [role="menu"]').last()
           if (await overlay.isVisible()) {
+            await closeRefusedWriteMessages(page)
             await overlay.evaluate(settleAnimations)
             expect(await inspectDiscoveredControls(page, overlay, expect)).toBeGreaterThan(0)
             await page.keyboard.press('Escape')

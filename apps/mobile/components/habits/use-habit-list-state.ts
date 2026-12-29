@@ -213,7 +213,7 @@ export function useHabitListRescheduleMove({ bulkSkip, showError }: Pick<HabitLi
       const keys = getSingleMoveNoticeKeys(result)
       if (keys.length > 0) showError(keys.map((key) => t(key)).join('\n'))
     } catch (error) {
-      showError(getFriendlyErrorMessage(error, t, 'common.error'))
+      showError(getFriendlyErrorMessage(error, t, 'errors.updateHabit', 'habit'))
     }
   }
   return { rescheduleNext, moveHabitToDay }

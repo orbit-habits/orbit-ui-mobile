@@ -36,7 +36,7 @@ export function getBulkActionFailures(results: readonly BulkResultItem[]): { ret
   for (const result of results) {
     if (result.status !== 'Failed') continue
     if (result.errorCode && permanentBulkErrorCodes.has(result.errorCode)) {
-      reasonKeys.add(getFriendlyErrorKey(result, 'common.error'))
+      reasonKeys.add(getFriendlyErrorKey(result, 'errors.updateHabit'))
     } else {
       retryIds.add(result.habitId)
     }
@@ -50,7 +50,7 @@ export function getSingleMoveNoticeKeys(outcome: Readonly<{ results: readonly Bu
   const { retryIds, reasonKeys } = getBulkActionFailures(outcome.results)
   if (reasonKeys.length > 0) return reasonKeys
   if (outcome.offlineFailureIds?.length) return ['habits.bulkBar.offlineFailure']
-  if (retryIds.length > 0 || outcome.ambiguousIds?.length) return ['common.error']
+  if (retryIds.length > 0 || outcome.ambiguousIds?.length) return ['errors.updateHabit']
   return []
 }
 

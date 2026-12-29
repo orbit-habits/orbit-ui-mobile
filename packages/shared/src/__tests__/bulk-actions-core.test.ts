@@ -73,7 +73,7 @@ describe('the notice of a reschedule of one habit', () => {
   it('gives the reason of the API, a phone with no connection, or a lost answer', () => {
     expect(getSingleMoveNoticeKeys({ results: [failed('MOVE_AFTER_END_DATE')] })).toEqual(['errors.api.moveAfterEndDate'])
     expect(getSingleMoveNoticeKeys({ results: [], offlineFailureIds: ['vitamin'] })).toEqual(['habits.bulkBar.offlineFailure'])
-    expect(getSingleMoveNoticeKeys({ results: [], ambiguousIds: ['vitamin'] })).toEqual(['common.error'])
-    expect(getSingleMoveNoticeKeys({ results: [failed('SOMETHING_ELSE')] })).toEqual(['common.error'])
+    expect(getSingleMoveNoticeKeys({ results: [], ambiguousIds: ['vitamin'] })).toEqual(['errors.updateHabit'])
+    expect(getSingleMoveNoticeKeys({ results: [failed('SOMETHING_ELSE')] })).toEqual(['errors.updateHabit'])
   })
 })

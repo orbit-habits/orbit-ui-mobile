@@ -54,7 +54,7 @@ describe('useHabitListConfirmations', () => {
     await TestRenderer.act(async () => { fail(new Error('duplicate failed')); await done })
 
     expect(mounted.current.habitToDuplicate).toBe(second)
-    expect(JSON.stringify(useAppToastStore.getState())).toContain('common.error')
+    expect(JSON.stringify(useAppToastStore.getState())).toContain('habits.errors.duplicateFailed')
   })
 
   it('duplicates the chosen habit and closes the confirmation with no report', async () => {

@@ -55,7 +55,7 @@ export function useStripeCheckout(beforeRedirect?: () => Promise<void>) {
         }
       } catch (error: unknown) {
         if (getAccountGeneration() !== checkoutAccount) return
-        setCheckoutError(getFriendlyErrorMessage(error, t, 'auth.genericError', 'generic'))
+        setCheckoutError(getFriendlyErrorMessage(error, t, 'upgrade.checkoutError', 'generic'))
       } finally {
         if (checkoutPendingRef.current === checkoutAccount) {
           checkoutPendingRef.current = null

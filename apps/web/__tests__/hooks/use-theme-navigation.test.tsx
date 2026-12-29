@@ -12,7 +12,8 @@ import { updateThemePreference } from '@/lib/actions/profile'
 import { applyThemeTokensToDOM, canvasColor } from '@/lib/theme-dom'
 
 vi.mock('next-intl', () => ({ useLocale: () => 'en', useTranslations: () => (key: string) => key }))
-vi.mock('@/hooks/use-app-toast', () => ({ useAppToast: () => ({ showPersistentError: vi.fn() }) }))
+const toast = vi.hoisted(() => ({ showError: vi.fn(), showPersistentError: vi.fn() }))
+vi.mock('@/hooks/use-app-toast', () => ({ useAppToast: () => toast }))
 vi.mock('@/stores/auth-store', () => ({
   getHeldAccountId: () => 'account-a',
   useHeldAccountId: () => 'account-a',
@@ -119,5 +120,7 @@ describe('theme choice across profile consumers', () => {
     expect(chooser.result.current.currentTheme).toBe('dark')
     expectTheme(client, 'dark')
     expect(client.getQueryData<Profile>(profileKeys.detail())?.name).toBe('Changed')
+    expect(toast.showError).toHaveBeenCalledTimes(1)
+    expect(toast.showError).toHaveBeenCalledWith('profile.analytics.saveError')
   })
 })

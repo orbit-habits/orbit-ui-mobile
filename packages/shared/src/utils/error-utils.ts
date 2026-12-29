@@ -218,6 +218,20 @@ export function extractBackendStatus(err: unknown): number | undefined {
   return undefined
 }
 
+const browserNetworkMessage = /^(?:Failed to fetch|Load failed|NetworkError when attempting to fetch resource\.)(?: \([^()]+\))?$/
+const expoNetworkMessage = /^fetch failed: (?:java\.net\.|javax\.net\.ssl\.|java\.io\.|okhttp3\.)/
+const nativeNetworkMessages = new Set([
+  'Network request failed',
+  'Network request timed out',
+])
+
+export function isNetworkUnavailableError(error: unknown): boolean {
+  if (!(error instanceof Error) || extractBackendStatus(error) !== undefined) return false
+  return browserNetworkMessage.test(error.message)
+    || nativeNetworkMessages.has(error.message)
+    || expoNetworkMessage.test(error.message)
+}
+
 /** A page of one habit or goal has nothing to show when the API does not know the id: 404, a NOT_FOUND code, or an empty id (all zeros), which the API refuses with a 400 `NotEmptyValidator` on an `...Id` field. */
 export function isMissingResourceError(err: unknown): boolean {
   const status = extractBackendStatus(err)
@@ -408,7 +422,7 @@ export const ERROR_CODE_TO_KEY: Record<string, string> = {
   AUDIO_TRANSCRIPTION_FAILED: 'errors.api.transcriptionFailed',
   AUDIO_TRANSCRIPTION_EMPTY: 'speech.noSpeech',
   HABIT_ALREADY_COMPLETED: 'errors.api.habitAlreadyDone',
-  CANNOT_LOG_FUTURE_DATE: 'errors.api.logNotAllowed',
+  CANNOT_LOG_FUTURE_DATE: 'errors.api.logFutureDate',
   CANNOT_SKIP_FUTURE_DATE: 'errors.api.skipFutureDate',
   HABIT_NOT_YET_DUE: 'errors.api.habitNotYetDue',
   NOT_SCHEDULED_ON_DATE: 'errors.api.habitNotScheduled',
@@ -427,7 +441,7 @@ export const ERROR_CODE_TO_KEY: Record<string, string> = {
   AI_DAILY_BUDGET_EXCEEDED: 'chat.dailyBudgetReached',
   AI_UNAVAILABLE: 'errors.api.aiUnavailable',
   AI_EMPTY_RESPONSE: 'errors.api.aiUnavailable',
-  AI_NO_ACTIVE_CONVERSATION: 'errors.api.aiUnavailable',
+  AI_NO_ACTIVE_CONVERSATION: 'errors.api.conversationClosed',
   INVALID_REFERRAL_CODE: 'errors.api.referralInvalid',
   SELF_REFERRAL: 'errors.api.referralSelf',
   ALREADY_REFERRED: 'errors.api.referralAlready',
@@ -486,7 +500,7 @@ function isRateLimit(status: number | undefined, normalizedMessage: string): boo
 function getSpecialErrorKey(code: string | undefined, normalizedMessage: string): string | null {
   if (code === 'PAY_GATE') return getPayGateErrorKey(normalizedMessage)
   if (code === 'OFFLINE_CHANGE') return 'errors.offlineChange'
-  if (code === 'TOO_MANY_ATTEMPTS') return 'toast.errors.tooManyRequests'
+  if (code === 'TOO_MANY_ATTEMPTS') return 'errors.api.tooManyWrongCodes'
   if (code === 'INVALID_VERIFICATION_CODE') return 'auth.errors.invalidCode'
   if (code === 'CODE_EXPIRED') return 'auth.errors.codeExpired'
   if (code === 'ALREADY_LOGGED') return 'habits.errors.alreadyLogged'
@@ -507,6 +521,7 @@ export function getFriendlyErrorKey(
 
   const specialKey = getSpecialErrorKey(code, normalizedMessage)
   if (specialKey) return specialKey
+  if (isNetworkUnavailableError(err)) return 'errors.offlineChange'
   const forbiddenKey = getForbiddenErrorKey(status, code, fallbackKey, context)
   if (forbiddenKey) return forbiddenKey
   if (isRateLimit(status, normalizedMessage)) {

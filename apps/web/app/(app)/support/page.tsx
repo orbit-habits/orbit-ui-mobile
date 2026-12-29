@@ -170,7 +170,7 @@ function SupportForm({ startsWithDraft }: Readonly<{ startsWithDraft: boolean }>
         else if (messageFailure) setMessageFocusRequest((request) => request + 1)
         return
       }
-      setError(getFriendlyErrorMessage(err, t, 'auth.genericError', 'generic'))
+      setError(getFriendlyErrorMessage(err, t, 'profile.support.sendError', 'generic'))
     } finally {
       setIsSending(false)
     }

@@ -1,6 +1,7 @@
 'use client'
 
 import { createApiClientError, extractBackendStatus } from '@orbit/shared/utils/error-utils'
+import { OfflineChangeError } from '@orbit/shared/utils'
 import { unstable_isUnrecognizedActionError } from 'next/navigation'
 import { useAppToastStore } from '@/stores/app-toast-store'
 import { reportsAccountChanged, type ServerActionResult } from '@/app/actions/action-result'
@@ -107,6 +108,10 @@ export function bindServerAction<Arguments extends unknown[], T>(
   action: (...arguments_: Arguments) => Promise<ServerActionResult<T>>,
   failureMode: 'reload' | 'reject' = 'reload',
 ): (...arguments_: Arguments) => Promise<T> {
-  return (...arguments_) => runServerAction(action(...arguments_), failureMode)
+  return (...arguments_) => {
+    // WHY: a server action with no connection waits with no word, so it is refused at once, as `apiMutate` does: https://github.com/orbit-habits/orbit-tickets/issues/3145
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.reject(new OfflineChangeError())
+    return runServerAction(action(...arguments_), failureMode)
+  }
 }
 

@@ -1,4 +1,4 @@
-import { extractBackendErrorCode, extractBackendErrorNumber } from './error-utils'
+import { extractBackendErrorCode, extractBackendErrorNumber, isNetworkUnavailableError } from './error-utils'
 import { isValidEmail } from './email'
 import type { AuthCallbackState } from './auth-callback-failure'
 
@@ -7,9 +7,12 @@ export const VERIFICATION_CODE_LENGTH = 6
 const DISPOSABLE_EMAIL_CODE = 'DISPOSABLE_EMAIL'
 const DISPOSABLE_EMAIL_KEY = 'auth.errors.disposableEmail'
 
+const RATE_LIMITED_KEY = 'auth.errors.rateLimited'
+const RATE_LIMIT_CODES = new Set(['RATE_LIMITED', 'CODE_REQUEST_COOLDOWN'])
+
 export const AUTH_BACKEND_ERROR_CODE_MAP: Record<string, string> = {
-  RATE_LIMITED: 'auth.errors.sendFailed',
-  CODE_REQUEST_COOLDOWN: 'auth.errors.sendFailed',
+  RATE_LIMITED: RATE_LIMITED_KEY,
+  CODE_REQUEST_COOLDOWN: RATE_LIMITED_KEY,
   CODE_EXPIRED: 'auth.errors.codeExpired',
   TOO_MANY_ATTEMPTS: 'auth.errors.tooManyAttempts',
   INVALID_VERIFICATION_CODE: 'auth.errors.invalidCode',
@@ -19,7 +22,7 @@ export const AUTH_BACKEND_ERROR_CODE_MAP: Record<string, string> = {
 }
 
 export const AUTH_BACKEND_ERROR_MAP: Record<string, string> = {
-  'Please wait before requesting a new code': 'auth.errors.sendFailed',
+  'Please wait before requesting a new code': RATE_LIMITED_KEY,
   'Verification code expired or not found': 'auth.errors.codeExpired',
   'Too many attempts. Please request a new code': 'auth.errors.tooManyAttempts',
   'Too many attempts. Try again in 15 minutes': 'auth.errors.tooManyAttempts',
@@ -89,7 +92,8 @@ export function extractAuthBackendMessage(err: unknown): string | undefined {
 export function resolveAuthLoginErrorKey(input: AuthLoginErrorInput): string {
   const errorCode = extractBackendErrorCode(input.raw)
   if (errorCode === DISPOSABLE_EMAIL_CODE) return DISPOSABLE_EMAIL_KEY
-  if (input.source === 'send') return 'auth.errors.sendFailed'
+  if (isNetworkUnavailableError(input.raw)) return 'errors.offlineChange'
+  if (input.source === 'send') return (errorCode && RATE_LIMIT_CODES.has(errorCode)) || input.status === 429 ? RATE_LIMITED_KEY : 'auth.errors.sendFailed'
   if (input.source === 'google') return 'auth.errors.googleError'
   if (errorCode) {
     const mappedByCode = AUTH_BACKEND_ERROR_CODE_MAP[errorCode]
@@ -114,7 +118,7 @@ export function resolveAuthLoginErrorKey(input: AuthLoginErrorInput): string {
     case 409:
       return 'auth.errors.conflict'
     case 429:
-      return 'auth.errors.sendFailed'
+      return RATE_LIMITED_KEY
     case 500:
     case 502:
     case 503:

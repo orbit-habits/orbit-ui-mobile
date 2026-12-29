@@ -49,5 +49,5 @@ it('reads a change refused with no connection as a lost connection that names th
   const refused = new OfflineChangeError()
   expect(isNetworkUnavailableError(refused)).toBe(true)
   expect(getFriendlyErrorKey(refused, 'undo.skipFailed')).toBe('errors.offlineChange')
-  expect(getFriendlyErrorKey(new TypeError('Failed to fetch'), 'undo.skipFailed')).toBe('undo.skipFailed')
+  expect(getFriendlyErrorKey(new TypeError('Failed to fetch'), 'undo.skipFailed')).toBe('errors.offlineChange')
 })
