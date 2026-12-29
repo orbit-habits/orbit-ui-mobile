@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dialEdges, dialFit, dialGroups, dialInnerPath, dialInset, dialLift, dialTitleSize, dialMiddle, dialPlaces, dialRing, dialSeats, dialSeen, dialSpan, nextInDial } from '../utils/day-dial'
+import { DIAL_CENTER, DIAL_FRONT_ROOM, dialEdges, dialFit, dialGroups, dialInnerPath, dialInset, dialLeast, dialLift, dialTitleSize, dialMiddle, dialPlaces, dialRing, dialSeats, dialSeen, dialSpan, nextInDial } from '../utils/day-dial'
 import { fitTitle, splitTitle, titleLineRatio } from '../utils/title-fit'
 import { minutesAtRuler, visibleHourMarks, clockValue } from '../utils/hour-ruler'
 import { dayCircleLine, dayCirclePoints } from '../utils/day-circle'
@@ -99,6 +99,32 @@ describe('the places of the day', () => {
       const lift = dialLift(places, 'small', () => false, front, from, height)
       expect(dialSeen(places[front - from - 1]!.y, dialFit(dialEdges('small', false), 'small', height, lift))).toBe(1)
     }
+  })
+
+  it.each(['phone', 'small'] as const)('keeps the first habit whole in a %s dial of the least height', (layout) => {
+    const day = Array.from({ length: 7 }, () => 0)
+    const height = dialLeast(layout)
+    for (const front of [0, 1, 3, 6]) {
+      const { from } = dialSpan(day.length, front)
+      const places = placesOf(day, front, layout)
+      const lift = dialLift(places, layout, () => false, front, from, height)
+      const middle = height * DIAL_CENTER[layout] - lift
+      expect(middle - DIAL_FRONT_ROOM, `the top of habit ${front} in front`).toBeGreaterThanOrEqual(0)
+      expect(middle + DIAL_FRONT_ROOM, `the bottom of habit ${front} in front`).toBeLessThanOrEqual(height)
+      const edges = dialFit(dialEdges(layout, false), layout, height, lift)
+      const near = [places[front - from - 1], places[front - from + 1]].filter((place) => place !== undefined)
+      expect(near.some((place) => dialSeen(place.y, edges, layout) === 1), `a habit next to habit ${front} in full light`).toBe(true)
+    }
+  })
+
+  it('gives the dial the room of the habit in front and one habit above and below it', () => {
+    expect([dialLeast('phone'), dialLeast('small'), dialLeast('wide')]).toEqual([274, 266, 316])
+  })
+
+  it('lifts the ring as before in a dial that has the room', () => {
+    expect(dialLift(placesOf(none, 0, 'small'), 'small', () => false, 0, 0, 369)).toBe(60)
+    expect(dialLift(placesOf(none, 0, 'phone'), 'phone', () => false, 0, 0, 569)).toBe(104)
+    expect(dialLift(placesOf(none, 4, 'small'), 'small', () => false, 4, 0, 369)).toBe(-60)
   })
 
   it('keeps the habits where they were when the first steps come after them', () => {

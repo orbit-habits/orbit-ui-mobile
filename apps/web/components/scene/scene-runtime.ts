@@ -146,6 +146,8 @@ export function mountScene(host: HTMLElement, screen: Element, run: SceneRun, fr
   const stop = new AbortController()
   const passive = { passive: true, signal: stop.signal }
   const target = run.spec.options?.target
+  // WHY: a low window scrolls the day under the sticky tabs, and Orbit stands at its hub, so it passes under the tabs with the habits. https://developer.mozilla.org/docs/Web/CSS/position#sticky_positioning
+  const seatName = typeof target === 'string' ? target : run.spec.act === 'dial' ? 'hub' : null
   let place: ReturnType<typeof scrollAreaOf> = null
   let cut = host.style.clipPath
   let clearTop = 0
@@ -163,7 +165,7 @@ export function mountScene(host: HTMLElement, screen: Element, run: SceneRun, fr
   const again = () => {
     all.width = host.clientWidth
     all.height = host.clientHeight
-    place = scrollAreaOf(screen, typeof target === 'string' ? anchorOf(screen, target, 0) : null)
+    place = scrollAreaOf(screen, seatName ? anchorOf(screen, seatName, 0) : null)
     moved()
   }
   let stopRead = () => {}

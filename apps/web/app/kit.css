@@ -135,7 +135,9 @@ button.k-views { width:fit-content; min-height:44px; align-items:center; }
 .k-code span { width:36px; height:56px; border-bottom:3px solid var(--hairline-strong); font:600 34px/54px var(--font-display); text-align:center; }
 .k-code .k-now { border-color:var(--primary-soft); }
 .k-code.k-bad span { border-color:var(--status-bad-text); }
-.k-dial { --front:116px; position:relative; flex:1; min-height:0; overflow:hidden; overflow:clip; touch-action:none; -webkit-user-select:none; user-select:none; }
+.k-dial { --front:116px; position:relative; flex:1; min-height:274px; overflow:hidden; overflow:clip; touch-action:none; -webkit-user-select:none; user-select:none; }
+/* WHY: the least height of the dial is dialLeast() of @orbit/shared. A lower window scrolls the page under its tabs, and the line under the dial follows it. https://www.w3.org/WAI/WCAG22/Understanding/reflow.html */
+.k-screen:has(> .k-columns > .k-dial), .k-columns:has(> .k-dial) { min-height:auto; }
 /* WHY: a clip box cannot scroll, so a focus or a find on a moon outside the ring never moves the dial off the screen. https://developer.mozilla.org/docs/Web/CSS/overflow */
 /* WHY: the server does not know the window, so the first paint holds the seat of each habit for the three layouts, and a media query picks one. https://react.dev/reference/react-dom/client/hydrateRoot */
 /* WHY: the script writes the transform and the opacity of the moons in each frame of a turn. Nothing else of the dial moves. */
@@ -171,6 +173,8 @@ button.k-views { width:fit-content; min-height:44px; align-items:center; }
 .k-moon.k-on .k-open { gap:6px; padding-inline-end:12px; }
 /* WHY: the buttons of the habit in front are part of its group. The text keeps their room, so the group stands at the middle of the place and no habit touches it. */
 .k-moon[data-acts] .k-txt { padding-bottom:56px; }
+/* WHY: under 360 the row of actions of the habit in front reaches under its check, so the check stands beside the name, above the row. A computer at 400% zoom is 320 wide. https://www.w3.org/WAI/WCAG22/Understanding/reflow.html */
+@media (max-width: 359px) { .k-moon.k-on[data-acts] > .k-check { translate:0 calc(-50% - 24px); } }
 @media (max-width: 374px) { .k-moon.k-on .k-txt .k-moon-line { font-size:13px; } .k-moon.k-on .k-open { padding-inline-end:4px; } .k-moon.k-step:not(.k-on) .k-txt b { font-size:14px; } .k-moon.k-step.k-on .k-txt b { --title:20px; } }
 .k-moon.k-done .k-txt b { color:var(--fg-3); }
 .k-moon.k-done .k-emo { filter:grayscale(1); opacity:.75; }
@@ -808,8 +812,10 @@ p.k-note, .k-note > .k-note-words { padding-block: 12px; }
   .k-way g[data-for="small"] { display: inline; }
   .k-load-day[data-for="small"] { display: block; }
   .k-moon { --seat-y:var(--dial-y-small); --seat-x:var(--dial-x-small); --seat-seen:var(--dial-seen-small); --inset:var(--dial-inset-small,0px); }
+  .k-dial { min-height:266px; }
 }
 @media (min-width: 1024px) {
+  .k-dial { min-height:316px; }
   .k-way g:not([data-for="wide"]), .k-load-day:not([data-for="wide"]) { display: none; }
   .k-way g[data-for="wide"] { display: inline; }
   .k-load-day[data-for="wide"] { display: block; margin: 0 -44px 0 -36px; }

@@ -139,19 +139,35 @@ export function dialPlaces(depthOf: DialDepths, front: number, layout: DialLayou
   return places
 }
 
+/** How far the habit in front reaches above and below its middle: a name of two lines, its facts, its check and the row of its actions. */
+export const DIAL_FRONT_ROOM = 69
+
+/**
+ * The least height of the dial: the habit in front at the height of Orbit, with one habit in full light above it and one below it.
+ * A window with less room scrolls the page, so that the habit in front never leaves the dial. https://www.w3.org/WAI/WCAG22/Understanding/reflow.html
+ */
+export function dialLeast(layout: DialLayout): number {
+  if (layout === 'wide') return 2 * (RING_LEAST + RING_ROOM)
+  const room = DIAL_MARGIN + SEEN_BAND[layout] + RINGS[layout].steps[0]
+  return Math.ceil(Math.max(room / DIAL_CENTER[layout], room / (1 - DIAL_CENTER[layout])))
+}
+
 /**
  * How far the ring moves so that the day stands in the middle of its place: few habits before the one in front lift it.
  * The first steps of an account come after the habits, and only on the device. They do not count, so that the habits stay where they were.
- * In a dial of a short `height` the ring goes up only as far as the habit above the one in front stays in the light.
+ * In a dial of a short `height` the ring goes up only as far as the habit above the one in front stays in the light, and the habit in front stays whole inside the dial.
  * `places` start at the habit `from`.
  */
 export function dialLift(places: readonly DialPlace[], layout: DialLayout, isStep: (index: number) => boolean = () => false, front = 0, from = 0, height = Infinity): number {
   if (layout === 'wide') return 0
   const seen = places.filter((place, index) => !place.hidden && (isStep(front) || !isStep(from + index)))
   if (seen.length === 0) return 0
+  const middle = height * DIAL_CENTER[layout]
   const above = places[front - from - 1]
-  const free = above ? height * DIAL_CENTER[layout] - DIAL_MARGIN - SEEN_BAND[layout] + above.y : Infinity
-  return Math.round(Math.max(-60, Math.min(layout === 'small' ? 60 : 104, Math.floor(free), (seen[0]!.y + seen.at(-1)!.y) / 2)))
+  const up = Math.min(middle - DIAL_FRONT_ROOM, above ? middle - DIAL_MARGIN - SEEN_BAND[layout] + above.y : Infinity)
+  const down = height * (1 - DIAL_CENTER[layout]) - DIAL_FRONT_ROOM
+  const lift = Math.max(-60, Math.min(layout === 'small' ? 60 : 104, Math.floor(up), (seen[0]!.y + seen.at(-1)!.y) / 2))
+  return Math.round(Math.max(lift, -Math.floor(down)))
 }
 
 /** Where a drawn habit stands before the first frame of the script: its height, its distance from the left edge and how much it shows. */

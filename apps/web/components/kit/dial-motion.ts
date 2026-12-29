@@ -24,6 +24,8 @@ export interface DialView {
   depthOf: DialDepths
   isStep: (index: number) => boolean
   onTurn: (index: number) => void
+  /** The day stopped turning, with no finger or mouse on it. */
+  onSettle?: () => void
 }
 
 interface Seat { places: DialPlace[]; lift: number }
@@ -115,6 +117,7 @@ export function useDialMotion(view: DialView) {
       const settled = Math.abs(m.goal - m.pos) < 0.0005 && Math.abs(m.vel) < 0.005
       if (settled) { m.pos = m.goal; m.vel = 0; m.frame = 0 } else m.frame = requestAnimationFrame(tick)
       draw()
+      if (settled && !m.drag) latest.current.onSettle?.()
     }
     m.frame = requestAnimationFrame(tick)
   }, [draw])
@@ -125,7 +128,7 @@ export function useDialMotion(view: DialView) {
     if (Math.abs(m.goal - m.pos) > JUMP) { m.pos = m.goal - Math.sign(m.goal - m.pos) * JUMP; m.vel = 0 }
     const next = Math.round(m.goal)
     if (next !== m.shown) { m.shown = next; flushSync(() => latest.current.onTurn(next)) }
-    if (still()) { m.pos = m.goal; m.vel = 0; draw() } else run()
+    if (still()) { m.pos = m.goal; m.vel = 0; draw(); if (!m.drag) latest.current.onSettle?.() } else run()
   }, [draw, run])
 
   useLayoutEffect(() => {
@@ -210,7 +213,8 @@ export function useDialMotion(view: DialView) {
         if (step === undefined) return
         event.preventDefault()
         aim(Math.round(motion.current.goal) + step)
-        requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('[data-front] [data-dial-open]')?.focus())
+        // WHY: the dial brings the habit in front into view at the seat where it stops, and a focus scroll would follow the seat that it passes. https://developer.mozilla.org/docs/Web/API/HTMLElement/focus#preventscroll
+        requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('[data-front] [data-dial-open]')?.focus({ preventScroll: true }))
       },
     },
   }

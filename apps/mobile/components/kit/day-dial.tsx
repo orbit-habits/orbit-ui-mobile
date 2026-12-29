@@ -5,7 +5,7 @@ import Animated, { cancelAnimation, useAnimatedProps, useAnimatedReaction, useAn
 import { scheduleOnRN } from 'react-native-worklets'
 import Svg, { Path } from 'react-native-svg'
 import type { DayDialProps, DialFact, DialHabit, DialMoon as DialEntry } from '@orbit/shared/contracts/kit'
-import { DIAL_CENTER, DIAL_LEAVE_FRONT, DIAL_MARGIN, dialEdges, dialGroups, dialInset, dialLeave, dialTitleSize, dialLift, dialPlaces, dialRing, dialRingPath, dialSpan, dialTight, type DialGroup, type DialLayout, type DialPlace } from '@orbit/shared/utils'
+import { DIAL_CENTER, DIAL_FRONT_ROOM, DIAL_LEAVE_FRONT, DIAL_MARGIN, dialEdges, dialGroups, dialInset, dialLeave, dialTitleSize, dialLeast, dialLift, dialPlaces, dialRing, dialRingPath, dialSpan, dialTight, type DialGroup, type DialLayout, type DialPlace } from '@orbit/shared/utils'
 import { useScreenReader } from '@/hooks/use-screen-reader'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { KIT_FONT_SCALE, kitType, type AppTokensV2 } from '@/lib/theme'
@@ -19,6 +19,7 @@ import { Press } from './press'
 import { useSceneAnchor, useSceneMoved } from './scene-slot'
 import { SIZES } from './sizes'
 import { Day } from './page-skeleton'
+import { usePageScroll } from './page-scroll'
 import { useScreen } from './use-screen'
 
 const AnimatedPath = Animated.createAnimatedComponent(Path)
@@ -343,6 +344,18 @@ export function DayDial({ habits, habitOf, front, onFront, onOpen, onToggleParts
     return () => { clearTimeout(settled) }
   }, [room.height, frontIndex, sceneMoved])
 
+  const dial = useRef<View>(null)
+  const showPart = usePageScroll()
+  const seen = useRef({ showPart, height: room.height, middle: 0 })
+  useLayoutEffect(() => { seen.current = { showPart, height: room.height, middle: room.height * DIAL_CENTER[layout] - (seats.lifts[frontIndex - seats.base] ?? 0) } })
+  // WHY: a low window scrolls the page, and the habit in front comes into view when Today opens and after each turn, at the seat where it stops. After a drag it comes when the day stops, with no finger on it. https://www.w3.org/WAI/WCAG22/Understanding/reflow.html
+  const [showFront] = useState(() => () => {
+    const { showPart: show, height, middle } = seen.current
+    if (dial.current && show && height > 0) show(dial.current, middle - DIAL_FRONT_ROOM, middle + DIAL_FRONT_ROOM)
+  })
+  useAnimatedReaction(() => !turning.value && Math.abs(pos.value - goal.value) < 0.001, (still, before) => { if (still && still !== before) scheduleOnRN(showFront) })
+  useEffect(() => { if (!turning.value) requestAnimationFrame(showFront) }, [showFront, showPart, room.height, frontIndex, turning])
+
   const press = useCallback((id: string) => {
     const now = latest.current
     if (id !== now.habits[now.frontIndex]?.id) { mine.current.clear(); now.onFront(id) }
@@ -357,7 +370,7 @@ export function DayDial({ habits, habitOf, front, onFront, onOpen, onToggleParts
   }
   return (
     <GestureDetector gesture={drag}>
-      <View testID="day-dial" accessibilityRole="list" accessibilityLabel={label} style={styles.dial}
+      <View ref={dial} testID="day-dial" accessibilityRole="list" accessibilityLabel={label} style={[styles.dial, LEAST[layout]]}
         onLayout={(event) => { const { width, height } = event.nativeEvent.layout; setRoom((now) => now.width === width && now.height === height ? now : { width, height }) }}>
         {room.height > 0 ? <>
           <DialRings path={dialRingPath(layout)} groups={groups} from={span.from} seats={seats} pos={pos} layout={layout} height={room.height} edges={edges} color={tokens.fg4} />
@@ -376,6 +389,8 @@ export function DayDial({ habits, habitOf, front, onFront, onOpen, onToggleParts
     </GestureDetector>
   )
 }
+
+const LEAST = { phone: { minHeight: dialLeast('phone') }, small: { minHeight: dialLeast('small') }, wide: { minHeight: dialLeast('wide') } } as const satisfies Record<DialLayout, object>
 
 const styles = StyleSheet.create({
   dial: { flex: 1, minHeight: 0, overflow: 'hidden' },

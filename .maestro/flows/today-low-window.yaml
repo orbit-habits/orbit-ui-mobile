@@ -1,0 +1,59 @@
+# A person holds the phone sideways and logs habits on Today, in Portuguese.
+# The dial keeps the room of the habit in front: its name, its check and its three actions show, and the page scrolls under the tabs.
+# Each check brings the next habit to the front in view, a drag on the dial turns the day, and each check reaches the API.
+appId: org.useorbit.app
+---
+- runScript:
+    file: parts/seed-habits.js
+    env:
+      COUNT: 7
+      LANGUAGE: pt-BR
+- runFlow: parts/sign-in.yaml
+- extendedWaitUntil:
+    visible: "((Not done|Não feito), )?(Log habit|Registrar hábito): Habit 1"
+    timeout: 60000
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: "Habit 1"
+    timeout: 15000
+- assertVisible: "Pular"
+- assertVisible: "Reagendar"
+- assertVisible: "Mais ações"
+- takeScreenshot: sideways-first
+- runFlow:
+    file: parts/dial-check.yaml
+    env:
+      TITLE: Habit 1
+- runScript:
+    file: parts/assert-habit-logged.js
+    env:
+      TITLE: Habit 1
+      LOGS: 1
+- extendedWaitUntil:
+    visible: "Habit 2"
+    timeout: 15000
+- assertVisible: "Pular"
+- assertVisible: "Mais ações"
+- runFlow:
+    file: parts/dial-check.yaml
+    env:
+      TITLE: Habit 2
+- runScript:
+    file: parts/assert-habit-logged.js
+    env:
+      TITLE: Habit 2
+      LOGS: 1
+# A slow drag up on the dial by about one place turns the day, so Habit 4 comes to the front. Upright again, a tap where Orbit stands opens it.
+- swipe:
+    start: 60%,55%
+    end: 60%,38%
+    duration: 1500
+- waitForAnimationToEnd
+- takeScreenshot: sideways-turned
+- setOrientation: PORTRAIT
+- waitForAnimationToEnd
+- runFlow:
+    file: parts/dial-front-opens.yaml
+    env:
+      FRONT: Habit 4
