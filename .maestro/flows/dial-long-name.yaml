@@ -1,0 +1,61 @@
+appId: org.useorbit.app
+onFlowStart:
+  - runScript: parts/seed-dial-names.js
+---
+- runFlow: parts/sign-in.yaml
+- extendedWaitUntil:
+    visible:
+      text: 'Ler,.*'
+      selected: true
+    timeout: 60000
+- takeScreenshot: short-name
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - startRecording: dial-turn
+- swipe:
+    start: 68%,48%
+    end: 68%,39%
+    duration: 1100
+- assertVisible:
+    text: 'Tomar a vitamina,.*'
+    selected: true
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: long-name
+- swipe:
+    start: 68%,39%
+    end: 68%,48%
+    duration: 1100
+- assertVisible:
+    text: 'Ler,.*'
+    selected: true
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - stopRecording
+- swipe:
+    start: 68%,48%
+    end: 68%,39%
+    duration: 1100
+- assertVisible:
+    text: 'Tomar a vitamina,.*'
+    selected: true
+# A press at the bottom of Andar's row brings it to the front. A row too close to the actions misses this press.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          point: 44%,57%
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          point: 44%,64%
+- assertVisible:
+    text: 'Andar,.*'
+    selected: true

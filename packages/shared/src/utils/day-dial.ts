@@ -82,9 +82,9 @@ function dialEnd(layout: DialLayout, ring: DialRing): number {
 }
 
 /** How far above and below Orbit a habit stands in the light. `tight` is a small screen with open sub-habits, which keep the top free. */
-export function dialEdges(layout: DialLayout, tight: boolean, ring = RINGS[layout]): readonly [above: number, below: number] {
+export function dialEdges(layout: DialLayout, tight: boolean, ring = RINGS[layout], titleExtra = 0): readonly [above: number, below: number] {
   const end = dialEnd(layout, ring)
-  return [tight ? TOP_ROOM : end, end]
+  return [(tight ? TOP_ROOM : end) + titleExtra, end + titleExtra]
 }
 
 /** The share of the height of the dial where Orbit stands. */
@@ -98,9 +98,9 @@ export function dialFit([above, below]: readonly [number, number], layout: DialL
   return [Math.min(above, middle - lift - DIAL_MARGIN), Math.min(below, height - middle + lift - DIAL_MARGIN)]
 }
 
-/** How much a habit shows at the height `y`: 1 inside the ring, 0 past its end. The same number serves a place and a place on the way. */
-export function dialSeen(y: number, [above, below]: readonly [number, number], layout: DialLayout = 'phone'): number {
-  const band = SEEN_BAND[layout]
+/** How much a habit shows at height `y`: 1 inside the ring, 0 past its end. A low window can use a shorter fade band. */
+export function dialSeen(y: number, [above, below]: readonly [number, number], layout: DialLayout = 'phone', fadeRoom = 0): number {
+  const band = Math.max(2, SEEN_BAND[layout] - fadeRoom)
   return Math.max(0, Math.min(1, (y + above) / band, (below - y) / band))
 }
 
@@ -122,9 +122,9 @@ export function dialTight(depthOf: DialDepths, layout: DialLayout, { from, to }:
  * The open sub-habits of one habit stand close together, and the habit after them has more room, so that the end of a group shows.
  * The cost follows the span and never the length of the day.
  */
-export function dialPlaces(depthOf: DialDepths, front: number, layout: DialLayout, span: DialSpan, ring = RINGS[layout]): DialPlace[] {
+export function dialPlaces(depthOf: DialDepths, front: number, layout: DialLayout, span: DialSpan, ring = RINGS[layout], titleExtra = 0): DialPlace[] {
   const [near, far, close] = ring.steps
-  const edges = dialEdges(layout, dialTight(depthOf, layout, span), ring)
+  const edges = dialEdges(layout, dialTight(depthOf, layout, span), ring, titleExtra)
   const inGroup = (above: number) => depthOf(above) > 0 && depthOf(above + 1) >= depthOf(above)
   const at = (y: number): DialPlace => ({ x: Math.round(across(y, ring) * 10) / 10, y, hidden: dialSeen(y, edges, layout) === 0 })
   const places: DialPlace[] = []
@@ -132,7 +132,7 @@ export function dialPlaces(depthOf: DialDepths, front: number, layout: DialLayou
   for (const step of [1, -1]) {
     let y = 0
     for (let index = front + step; index >= span.from && index <= span.to; index += step) {
-      y += index === front + step ? near : inGroup(Math.min(index, index - step)) ? close : far
+      y += index === front + step ? near + titleExtra : inGroup(Math.min(index, index - step)) ? close : far
       places[index - span.from] = at(step * y)
     }
   }
@@ -158,15 +158,16 @@ export function dialLeast(layout: DialLayout): number {
  * In a dial of a short `height` the ring goes up only as far as the habit above the one in front stays in the light, and the habit in front stays whole inside the dial.
  * `places` start at the habit `from`.
  */
-export function dialLift(places: readonly DialPlace[], layout: DialLayout, isStep: (index: number) => boolean = () => false, front = 0, from = 0, height = Infinity): number {
+export function dialLift(places: readonly DialPlace[], layout: DialLayout, isStep: (index: number) => boolean = () => false, front = 0, from = 0, height = Infinity, titleExtra = 0): number {
   if (layout === 'wide') return 0
   const seen = places.filter((place, index) => !place.hidden && (isStep(front) || !isStep(from + index)))
   if (seen.length === 0) return 0
+  const oneLineY = ({ y }: DialPlace) => y - Math.sign(y) * titleExtra
   const middle = height * DIAL_CENTER[layout]
   const above = places[front - from - 1]
-  const up = Math.min(middle - DIAL_FRONT_ROOM, above ? middle - DIAL_MARGIN - SEEN_BAND[layout] + above.y : Infinity)
+  const up = Math.min(middle - DIAL_FRONT_ROOM, above ? middle - DIAL_MARGIN - SEEN_BAND[layout] + oneLineY(above) : Infinity)
   const down = height * (1 - DIAL_CENTER[layout]) - DIAL_FRONT_ROOM
-  const lift = Math.max(-60, Math.min(layout === 'small' ? 60 : 104, Math.floor(up), (seen[0]!.y + seen.at(-1)!.y) / 2))
+  const lift = Math.max(-60, Math.min(layout === 'small' ? 60 : 104, Math.floor(up), (oneLineY(seen[0]!) + oneLineY(seen.at(-1)!)) / 2))
   return Math.round(Math.max(lift, -Math.floor(down)))
 }
 
@@ -223,8 +224,8 @@ export const dialLeave = (depth: number) => (depth > 0 ? 11 : 18)
 export const DIAL_LEAVE_FRONT = 34
 
 /** The orbit of each open group: it leaves its habit and goes through the sub-habits of that habit, also past a deeper group. `places` start at the habit `span.from`. */
-export function dialInnerPath(depthOf: DialDepths, count: number, places: readonly DialPlace[], front: number, layout: DialLayout, span: DialSpan, ring = RINGS[layout]): string {
-  const [above, below] = dialEdges(layout, dialTight(depthOf, layout, span), ring)
+export function dialInnerPath(depthOf: DialDepths, count: number, places: readonly DialPlace[], front: number, layout: DialLayout, span: DialSpan, ring = RINGS[layout], titleExtra = 0): string {
+  const [above, below] = dialEdges(layout, dialTight(depthOf, layout, span), ring, titleExtra)
   const heightOf = (index: number) => (index < span.from ? -Infinity : places[index - span.from]?.y ?? Infinity)
   return dialGroups(depthOf, count, span).map(({ home, first, last, depth }) => {
     const [start, end] = [Math.max(heightOf(first), -above), Math.min(heightOf(last), below)]
