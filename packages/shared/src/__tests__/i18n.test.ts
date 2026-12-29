@@ -318,7 +318,7 @@ describe('i18n locale parity', () => {
 
   it('labels the Progresso streak tier tile in both locales', () => {
     expect(en.streakDisplay.detail.tierTileLabel).toBe('Streak tier')
-    expect(ptBR.streakDisplay.detail.tierTileLabel).toBe('Nível da sequência')
+    expect(ptBR.streakDisplay.detail.tierTileLabel).toBe('Ritmo da sequência')
   })
 
   it.each([en, ptBR])('keeps both consent links in a valid complete template', (catalog) => {
@@ -430,7 +430,7 @@ describe('i18n locale parity', () => {
       "I couldn't refresh your session. Try again.",
     )
     expect(ptBR.auth.sessionRefreshFailed).toBe(
-      'Não consegui atualizar sua sessão. Tente novamente.',
+      'Não consegui atualizar sua sessão. Tente de novo.',
     )
   })
 

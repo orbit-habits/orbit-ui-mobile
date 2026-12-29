@@ -573,7 +573,7 @@ describe.each([{ locale: 'en', messages: en }, { locale: 'pt-BR', messages: ptBR
     ['description', null, null, 'Remove the description', 'Remover a descrição'],
     ['emoji', '📚', '📚', '', ''],
     ['emoji', null, null, 'Remove the icon', 'Remover o ícone'],
-    ['end_date', null, null, 'Remove the end date', 'Remover a data final'],
+    ['end_date', null, null, 'Remove end date', 'Remover data de término'],
     ['sub_habits', '[]', [], 'Remove the habits inside', 'Remover os sub-hábitos'],
     ['sub_habits', '[{"title":"Read"}]', [{ title: 'Read' }], '1 habit inside', '1 sub-hábito'],
     ['reminder_times', '[]', [], 'Remove the reminders', 'Remover os lembretes'],

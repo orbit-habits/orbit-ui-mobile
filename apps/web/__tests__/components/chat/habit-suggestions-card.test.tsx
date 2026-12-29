@@ -96,7 +96,7 @@ describe('habit suggestion actions on web', () => {
       fireEvent.change(screen.getByRole('textbox', { name: 'What should change?' }), { target: { value: 'one page' } })
       await click('Apply')
     }
-    await click('Retry')
+    await click('Try again')
     expect(mocks.preview.mock.lastCall?.[0][0]).toEqual({ ...draft, title: 'Read one page' })
   })
   it('Edit opens the existing habit form carrying the complete draft', async () => {
@@ -139,7 +139,7 @@ describe('habit suggestion actions on web', () => {
       expect(screen.queryByText(en.common.loading)).toBeNull()
     }
     expect(screen.getByRole('button', { name: action('Edit') })).toBeDisabled()
-    if (isError) { await click('Retry'); expect(mocks.refetch).toHaveBeenCalledOnce() }
+    if (isError) { await click('Try again'); expect(mocks.refetch).toHaveBeenCalledOnce() }
   })
   it('Tweak sends the draft and inline instruction and replaces only that card', async () => {
     mount(); const other = screen.getByRole('button', { name: 'Stretch' })
@@ -160,7 +160,7 @@ describe('habit suggestion actions on web', () => {
     mount(); await click('Swap')
     expect(screen.getByText(en.chat.habitSuggestions.refineError)).toBeVisible()
     expect(screen.getByRole('button', { name: 'Read' })).toBeInTheDocument()
-    await click('Retry')
+    await click('Try again')
     expect(screen.getByRole('button', { name: 'Read one page' })).toBeInTheDocument()
   })
   it('shows a batch conflict on that card and leaves every draft available', async () => {
@@ -169,7 +169,7 @@ describe('habit suggestion actions on web', () => {
     const second = screen.getByRole('button', { name: 'Stretch' }).closest('[data-suggestion-id]') as HTMLElement
     expect(within(second).getByText(en.chat.habitSuggestions.conflictError)).toBeVisible()
     expect(useChatStore.getState().messages[0]?.pendingOperations).toBeUndefined()
-    await click('Retry')
+    await click('Try again')
     expect(mocks.preview).toHaveBeenCalledTimes(2)
   })
   it('shows the current schedule next to an adjustment and opens the edit form', async () => {

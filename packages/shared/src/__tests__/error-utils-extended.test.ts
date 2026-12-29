@@ -731,7 +731,7 @@ describe('the reason of a refusal', () => {
   const read = (copy: unknown) => (key: string) => key.split('.').reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], copy) as string
   it.each([
     ['SUBSCRIPTION_ALREADY_ACTIVE', 'You already have an active subscription.', 'Você já tem uma assinatura ativa.'],
-    ['HABIT_ENDED', 'This habit has ended. Change its end date, then copy it.', 'Este hábito já terminou. Mude a data de fim dele e faça a cópia depois.'],
+    ['HABIT_ENDED', 'This habit has ended. Change its end date, then copy it.', 'Este hábito já terminou. Mude a data de término dele e faça a cópia depois.'],
     ['SKIP_UNDO_CONFLICT', 'This habit changed after the skip, so the skip stays.', 'Este hábito mudou depois de ser pulado, então ele continua pulado.'],
   ])('is in the message of %s, in both languages', (errorCode, english, portuguese) => {
     const error = createApiClientError(409, { error: 'raw text of the API', errorCode }, 'x')

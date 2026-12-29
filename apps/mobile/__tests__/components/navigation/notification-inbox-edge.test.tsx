@@ -63,7 +63,7 @@ describe('the notices of the inbox', () => {
     await act(() => { renderer = create(<NotificationInbox />) })
     try {
       const text = JSON.stringify(renderer.toJSON())
-      expect(text).toContain('Retry')
+      expect(text).toContain('Try again')
       expect(text).not.toContain('Loading')
     } finally { await act(() => renderer.unmount()) }
   })

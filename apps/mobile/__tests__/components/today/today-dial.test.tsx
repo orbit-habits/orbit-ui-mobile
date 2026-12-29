@@ -174,7 +174,7 @@ describe('the quiet line of a habit on the Today dial', () => {
   it('shows the clean days of a habit to avoid, and the slip in their place at the press', async () => {
     harness.setRoute(`POST ${API.habits.log('a')}`, () => Response.json(makeLogResponse('log-a')))
     await mountToday({ items: () => [due('a', { isBadHabit: true, cleanDays: 12 }), due('b')] })
-    await settle(() => { layoutDial(); expect(factsOf('a')).toEqual(['12 clean days']) })
+    await settle(() => { layoutDial(); expect(factsOf('a')).toEqual(['12 days without a slip']) })
     pressCheck('a')
     expect(factsOf('a')![0]).toBe(testI18n.t('habits.statusDot.bad'))
     await settle(() => expect(writes()).toHaveLength(1))

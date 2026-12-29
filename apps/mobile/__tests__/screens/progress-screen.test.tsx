@@ -624,9 +624,11 @@ describe('mobile ProgressContent', () => {
     expect(text.join(' ')).toContain('progressScreen.goals.dueToday')
   })
 
-  it('names the longest streak, the freezes, the protected days and the legend on the streak page', async () => {
+  it('names the longest streak, the freezes, the protected days and the row of the freezes on the streak page', async () => {
     const tree = await renderProgress(undefined, 'streak', false)
-    expect(textsOf(tree)).toEqual(expect.arrayContaining(['progressScreen.streak.longest', 'progressScreen.streak.freezes', 'progressScreen.streak.used', 'progressScreen.streak.protectedDays', 'progressScreen.streak.legendTitle']))
+    expect(textsOf(tree)).toEqual(expect.arrayContaining(['progressScreen.streak.longest', 'progressScreen.streak.freezes', 'progressScreen.streak.used', 'progressScreen.streak.protectedDays']))
+    expect(textsOf(tree).filter((text) => text === 'progressScreen.streak.freezes')).toHaveLength(2)
+    expect(textsOf(tree)).not.toContain('progressScreen.streak.legendTitle')
   })
 
   it('draws the level, its XP line and the earned medals on the achievements page', async () => {

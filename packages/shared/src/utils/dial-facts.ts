@@ -27,7 +27,7 @@ export function buildDialFacts(habit: NormalizedHabit, { done, hasChildren, part
   if (habit.isOverdue && !done) facts.push({ kind: 'late', text: t('habits.overdue') })
   const cleanDays = done ? null : getHabitRowCleanDays(habit)
   if (habit.isBadHabit && done) facts.push({ kind: 'slip', text: t('habits.statusDot.bad') })
-  else if (cleanDays !== null) facts.push({ kind: 'clean', text: t('today.dial.cleanDays', { count: cleanDays }) })
+  else if (cleanDays !== null) facts.push({ kind: 'clean', text: t('habits.cleanDays', { count: cleanDays }) })
   if (habit.dueTime) facts.push({ kind: 'time', text: displayTime(habit.dueTime) })
   const checklist = getHabitChecklistProgress(habit)
   if (checklist) facts.push({ kind: 'checklist', text: `${checklist.done}/${checklist.total}`, spoken: `${t('habits.form.checklist')}, ${t('habits.rowProgress', checklist)}` })

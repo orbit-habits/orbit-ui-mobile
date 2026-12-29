@@ -51,7 +51,7 @@ describe('buildDialFacts', () => {
 
   describe('a habit to avoid', () => {
     it.each([0, 1, 12])('shows %i clean days while it has no slip', (cleanDays) => {
-      expect(build({ isBadHabit: true, cleanDays }).facts).toEqual([{ kind: 'clean', text: `today.dial.cleanDays(${cleanDays})` }])
+      expect(build({ isBadHabit: true, cleanDays }).facts).toEqual([{ kind: 'clean', text: `habits.cleanDays(${cleanDays})` }])
     })
     it('shows no clean days when the API sends none', () => {
       expect(kinds({ isBadHabit: true, cleanDays: null })).toEqual([])

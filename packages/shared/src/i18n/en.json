@@ -152,7 +152,7 @@
     "search": "Search...",
     "error": "An error occurred",
     "longWait": "The server is taking long to answer. The page opens by itself when it does.",
-    "retry": "Retry",
+    "retry": "Try again",
     "selected": "{n, plural, one {# selected} other {# selected}}",
     "selectAll": "Select all",
     "deselectAll": "Deselect all",
@@ -1359,7 +1359,7 @@
       "selected": "selected",
       "readOnly": "read only"
     },
-    "bestStreak": "Best",
+    "bestStreak": "Month's best",
     "totalLogs": "Logged",
     "missedCount": "Not logged",
     "emptyMonth": "No habit was scheduled in this month.",
@@ -1459,7 +1459,7 @@
       "utcUntilOffsetShift": "I can't place the final occurrence after a clock change. Remove the event's end date, then import it again."
     },
     "goToHabits": "View today's habits",
-    "errorTitle": "Something went wrong",
+    "errorTitle": "Your events did not load",
     "fetchError": "Could not fetch calendar events. Please try again.",
     "importError": "Could not import events. Please try again.",
     "retry": "Try again",
@@ -1852,7 +1852,7 @@
         "calendar-sync-manage": "Manage calendar sync",
         "subscriptions-manage": "Manage subscription",
         "api-keys-manage": "Manage API keys",
-        "sync-write": "Write sync data",
+        "sync-write": "Sync data",
         "account-manage": "Manage account"
       },
       "action": {
@@ -2300,7 +2300,7 @@
         "removeDate": "Remove the date",
         "removeTime": "Remove the time",
         "endsOn": "Until {date}",
-        "removeEndDate": "Remove the end date",
+        "removeEndDate": "Remove end date",
         "clearChecklist": "Clear the checklist",
         "clearSubHabits": "Remove the habits inside",
         "clearReminders": "Remove the reminders",
@@ -2694,9 +2694,9 @@
       "invalidArray": "Use a list for {fieldName}.",
       "invalidBoolean": "Choose yes or no for {fieldName}.",
       "invalidChecklistItem": "Check the checklist items and try again.",
-      "invalidDate": "Use YYYY-MM-DD for {fieldName}.",
-      "invalidDateFormat": "Use the YYYY-MM-DD date format.",
-      "invalidDateValue": "Use YYYY-MM-DD for {fieldName}.",
+      "invalidDate": "That date is not valid. Choose a day on the calendar.",
+      "invalidDateFormat": "That date is not valid. Choose a day on the calendar.",
+      "invalidDateValue": "That date is not valid. Choose a day on the calendar.",
       "invalidDays": "Choose valid days of the week.",
       "invalidFilterHabitIds": "Choose valid habits for the filter.",
       "invalidGoalPosition": "Choose a valid goal and a whole number for its position.",
@@ -2706,7 +2706,7 @@
       "invalidHabitIds": "Choose valid habits to continue.",
       "invalidHabitPosition": "Choose a valid habit and a whole number for its position.",
       "invalidNotificationIds": "Choose valid alerts.",
-      "invalidNullableDate": "Use YYYY-MM-DD for {fieldName}, or leave it empty.",
+      "invalidNullableDate": "That date is not valid. Choose a day on the calendar, or leave it empty.",
       "invalidNullableInteger": "Use a whole number for {fieldName}, or leave it empty.",
       "invalidNullableString": "Use text for {fieldName}, or leave it empty.",
       "invalidNullableTime": "Use HH:mm for {fieldName}, or leave it empty.",
@@ -2942,7 +2942,7 @@
       "accessQuestion": "What can it do?",
       "scopeAction": "Create",
       "mcpTitle": "Connect over MCP",
-      "stepUpBody": "To change keys or delete the account, sign in again. Orbit never asks for your password inside a conversation.",
+      "stepUpBody": "To change keys or delete the account, confirm that it is you. Orbit never asks for your sign-in code inside a conversation.",
       "stepUpAction": "Sign in",
       "revokeNamed": "Revoke {name}",
       "revokeNamedQuestion": "Revoke {name}?",
@@ -3478,7 +3478,7 @@
       "back": "Back",
       "continue": "Continue",
       "create": "Create habit",
-      "retry": "Retry",
+      "retry": "Try again",
       "createFailed": "The habit was not created. Check the connection and try again.",
       "what": {
         "title": "What do you want to keep up?",
@@ -3990,7 +3990,7 @@
       "actions": {
         "manage": "Open the Stripe portal",
         "manageHint": "Your subscription is billed by Stripe. Changing plan, changing the card or canceling happens in their portal.",
-        "providerNote": "Any billing change happens with the provider. Orbit never holds your card details and never asks for your password here.",
+        "providerNote": "Any billing change happens with the provider. Orbit never holds your card details.",
         "managePlay": "Open Google Play",
         "managePlayHint": "You subscribed through Google Play, so billing is handled there. Changing plan or canceling happens in the Play subscriptions dashboard."
       },
@@ -4714,7 +4714,7 @@
     "cta": "Open store",
     "banner": "A new version of Orbit is ready",
     "refresh": "Reload",
-    "versions": "The installed version is {currentVersion} and the server now asks for {minVersion}. Update in the store to carry on.",
+    "versions": "You have version {currentVersion}. To continue, update to {minVersion} in the store.",
     "bannerVersion": "Version {minVersion}",
     "storeFailure": "The store did not open. Try again."
   },
@@ -4732,7 +4732,6 @@
       "dismissError": "Could not dismiss the checklist. Try again."
     },
     "dial": {
-      "cleanDays": "{count, plural, =0 {0 clean days} one {# clean day} other {# clean days}}",
       "label": "The habits of the day",
       "moveEarlier": "Move earlier",
       "moveLater": "Move later",
