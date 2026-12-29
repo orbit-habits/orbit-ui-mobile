@@ -99,7 +99,7 @@ export function decisionsOf(text, items, open) {
   })
 }
 
-/** One answer of a Claude model with no tools, so a line of a stranger cannot run anything. */
+/** One answer of a Codex model with no tools, so a line of a stranger cannot run anything. */
 export const modelOf = ({ account, model, effort, root = ROOT }) => async (prompt) => {
   const folder = mkdtempSync(join(tmpdir(), "orbit-intake-"))
   try {

@@ -397,11 +397,11 @@ const evaluationKeyOf = () => {
   return evaluationKey ? { ORBIT_EVAL_KEY: evaluationKey } : {}
 }
 
-/** The first Claude account answers for the intake: it reads text of strangers, and only Claude runs with no tools. */
-const intakeModel = () => async (prompt) => {
+/** The intake reads untrusted text in a new thread without tools. */
+export const intakeModel = () => async (prompt) => {
   const current = config()
-  const account = current.accounts.find(({ engine }) => engine === "claude")
-  if (!account) throw new Error("the intake needs a Claude account in config.json")
+  const account = current.accounts.find(({ engine }) => engine === "codex")
+  if (!account) throw new Error("the intake needs a Codex account in config.json")
   return await modelOf({ account, ...modelsOf(current, account)[0] })(prompt)
 }
 

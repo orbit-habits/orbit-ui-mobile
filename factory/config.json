@@ -3,18 +3,9 @@
   "versionHours": 12,
   "release": { "zone": "America/Sao_Paulo", "from": 22, "to": 6 },
   "accounts": [
-    { "name": "agy-gemini", "engine": "agy", "agents": 2 },
-    { "name": "agy-claude", "engine": "agy", "agents": 2 },
-    { "name": "claude-2", "engine": "claude", "home": "~/.claude-orbit-old", "agents": 6, "chat": "~/.claude-owner-dev/usage-snapshot.json" },
-    { "name": "claude-1", "engine": "claude", "home": "~/.claude-orbit-lr", "agents": 6 }
+    { "name": "codex", "engine": "codex", "home": "~/.codex", "agents": 6, "dayLine": true }
   ],
   "models": {
-    "agy-gemini": [{ "model": "gemini-4-carbon-medium" }],
-    "agy-claude": [{ "model": "claude-opus-5-5-high" }, { "model": "claude-opus-5-5-high" }],
-    "claude": [
-      { "model": "claude-opus-5-5", "effort": "high" },
-      { "model": "claude-opus-5-5", "effort": "high" }
-    ],
     "codex": [
       { "model": "gpt-6.2-sol", "effort": "high" },
       { "model": "gpt-6.3-astra", "effort": "high" }
