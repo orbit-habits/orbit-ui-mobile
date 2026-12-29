@@ -37,8 +37,8 @@
       "requesting": "Requesting notification access...",
       "registered": "Notifications are connected and working",
       "notRegistered": "Permission granted, but this device is not registered yet",
-      "syncFailed": "Failed to sync notifications with the server",
-      "tokenMissing": "Could not get a device push token",
+      "syncFailed": "Notifications did not turn on for this device. Turn them off and on to try again.",
+      "tokenMissing": "Notifications did not turn on for this device. Turn them off and on to try again.",
       "denied": "Notifications are blocked. Enable them in your browser settings.",
       "unsupported": "Push notifications are not supported in this browser",
       "deniedNative": "Notifications are blocked. Enable them in your device settings.",
@@ -150,7 +150,6 @@
     "edit": "Edit",
     "create": "Create",
     "search": "Search...",
-    "error": "An error occurred",
     "longWait": "The server is taking long to answer. The page opens by itself when it does.",
     "retry": "Retry",
     "selected": "{n, plural, one {# selected} other {# selected}}",
@@ -480,7 +479,7 @@
     "resendCode": "Resend code",
     "resendIn": "You can ask for another code in {time}",
     "changeEmail": "Change email",
-    "genericError": "An error occurred. Please try again.",
+    "genericError": "This page did not open. Try again.",
     "orContinueWith": "or",
     "openInOrbit": "Open in Orbit",
     "continueInApp": "Continue in the Orbit app",
@@ -507,8 +506,9 @@
       "offline": "You appear to be offline. Check your connection and try again.",
       "googleError": "Google did not open. Try again.",
       "appleError": "Apple sign-in failed. Please try again.",
-      "unknownError": "Something went wrong. Please try again.",
-      "sendFailed": "The code was not sent. Try again."
+      "unknownError": "Sign-in did not finish. Try again.",
+      "sendFailed": "The code was not sent. Try again.",
+      "rateLimited": "Too many requests. Wait a few minutes, then try again."
     },
     "codeResent": "A new code was sent.",
     "codeHint": "The code lasts 5 minutes.",
@@ -1139,7 +1139,9 @@
     "errors": {
       "alreadyLogged": "This habit was already logged for that date",
       "maxDepthReached": "This habit cannot be nested any deeper",
-      "circularReference": "A habit cannot be moved into itself"
+      "circularReference": "A habit cannot be moved into itself",
+      "duplicateFailed": "The habit was not duplicated. Try again.",
+      "parentUpdateFailed": "The parent habit was not updated. Try again."
     },
     "detail": {
       "loggedAt": "{date}, logged at {time}",
@@ -1281,7 +1283,7 @@
       "successCreated": "Created ''{name}''",
       "errorExpired": "This clarification expired. Please ask again.",
       "errorAlreadyResolved": "Already handled. Please ask again.",
-      "errorGeneric": "Something went wrong. Please try again.",
+      "errorGeneric": "Your answer was not sent. Try again.",
       "questionFallback": "What schedule should this be on?"
     },
     "statusDot": {
@@ -2778,7 +2780,7 @@
       "tourCompleted": "Tour completed",
       "tourReset": "Tour reset",
       "undidSkipHabit": "{hasEntityName, select, yes {Skip undone: {entityName}} other {Skip undone}}",
-      "unexpectedError": "Something went wrong. Try again.",
+      "unexpectedError": "I could not finish that. Ask me again.",
       "unknownTool": "I do not recognize that action.",
       "unsupportedAction": "That action is not available here.",
       "unsupportedByPolicy": "Use your profile to manage this setting.",
@@ -2961,7 +2963,7 @@
       "label": "What should we call you?",
       "required": "Enter a name.",
       "tooLong": "Use 50 characters or fewer.",
-      "errorGeneric": "Something went wrong. Please try again."
+      "errorGeneric": "The name was not saved. Try again."
     },
     "language": {
       "title": "Language",
@@ -3024,7 +3026,8 @@
       "accountError": "The server did not send your email, and the reply needs it. Try again.",
       "sendIncomplete": "Choose a subject and add a message to send.",
       "sendNeedsSubject": "Choose a subject to send.",
-      "sendNeedsMessage": "Add a message to send."
+      "sendNeedsMessage": "Add a message to send.",
+      "sendError": "The message was not sent. Try again."
     },
     "wrappedTitle": "Your Wrapped",
     "widgetTitle": "Android widget",
@@ -3077,7 +3080,7 @@
       "confirmPlaceholder": "ORBIT",
       "question": "Do you want to start from scratch?",
       "offlineReason": "No connection. Connect to the internet to start over.",
-      "errorGeneric": "Something went wrong. Please try again."
+      "errorGeneric": "Your data was not deleted. Try again."
     },
     "deleteAccount": {
       "headingAreYouSure": "This deletes your account",
@@ -3087,7 +3090,7 @@
       "warningPro": "When you confirm, Orbit deactivates your account. Orbit permanently erases it 7 days after your paid period ends, and at most 30 days after you confirm: up to 30 days from today. Sign in again before then to cancel.",
       "warningDetail": "All your data will be permanently deleted, including your habits, completion history, AI conversations, and settings. We'll email you a confirmation code to continue.",
       "sendCode": "Send code",
-      "errorGeneric": "Something went wrong. Please try again.",
+      "errorGeneric": "The account was not deleted. Try again.",
       "offlineDescription": "Connect to the internet to deactivate your account."
     },
     "sentence": {
@@ -4025,14 +4028,15 @@
       "pending": "Your purchase is pending. We'll enable Pro once it's confirmed.",
       "notSignedIn": "Please sign in again before purchasing.",
       "nothingToRestore": "No previous purchase found to restore."
-    }
+    },
+    "checkoutError": "The payment page did not open. Try again."
   },
   "errors": {
     "fetchHabits": "Failed to load habits",
     "fetchHabitDetails": "I could not load this habit. Try again.",
-    "createHabit": "Failed to create habit",
-    "updateHabit": "Failed to update habit",
-    "createSubHabit": "Failed to create sub-habit",
+    "createHabit": "The habit was not created. Try again.",
+    "updateHabit": "The habit was not changed. Try again.",
+    "createSubHabit": "The sub-habit was not created. Try again.",
     "loadProfileTitle": "Your profile|did not open",
     "loadProfile": "Could not load your profile. Try again.",
     "fetchSubHabits": "Failed to fetch sub-habits",
@@ -4052,7 +4056,7 @@
       "noPermission": "You don't have permission to do that.",
       "sessionExpired": "Your session expired. Please sign in again.",
       "duplicateTag": "You already have a tag with that name.",
-      "apiKeyLimit": "You've reached the maximum number of API keys.",
+      "apiKeyLimit": "You have the maximum number of API keys. Revoke one to create another.",
       "messageTooLong": "That message is too long. Try shortening it.",
       "imageInvalid": "That image couldn't be used. Try another file.",
       "transcriptionFailed": "Couldn't transcribe the audio. Please try again.",
@@ -4066,7 +4070,6 @@
       "skipOneTime": "This habit only happens once and cannot be skipped.",
       "moveAfterEndDate": "This habit ends before the chosen day.",
       "moveDateNotFuture": "Choose a day after today.",
-      "logNotAllowed": "You can't log this habit right now.",
       "selfParent": "A habit can't be its own sub-habit.",
       "generalMismatchWithParent": "The item and its parent habit must both have a date or both have no date.",
       "generalMismatchWithChildren": "The item and its sub-habits must all have a date or all have no date.",
@@ -4086,13 +4089,16 @@
       "skipUndoConflict": "This habit changed after the skip, so the skip stays.",
       "streakRepairUnavailable": "There is no streak to repair for yesterday.",
       "streakGapUncovered": "Those days do not cover the whole gap. Choose the missing ones too.",
-      "noPushDevice": "No device on this account receives notifications yet. Turn them on in Settings.",
+      "noPushDevice": "No device on this account receives notifications yet. Turn on notifications in your profile.",
       "conversationUnreadable": "This conversation could not be read. Start a new one.",
       "playPurchaseInactive": "This Google Play purchase isn't active.",
       "playPurchaseMismatch": "This purchase belongs to a different account.",
       "paymentUnavailable": "Payments are temporarily unavailable. Please try again soon.",
       "invalidStepUp": "That confirmation code isn't valid.",
-      "invalidGoalStatus": "That status isn't valid."
+      "invalidGoalStatus": "That status isn't valid.",
+      "tooManyWrongCodes": "Too many wrong codes. Wait a while, then try again.",
+      "logFutureDate": "That day has not come yet. Log the habit when it does.",
+      "conversationClosed": "That conversation is no longer open. Start a new one."
     }
   },
   "offline": {
@@ -4128,10 +4134,11 @@
     "restoreFailed": "Couldn't restore. Try again."
   },
   "speech": {
-    "micDenied": "Microphone access denied.",
-    "noSpeech": "No speech detected.",
-    "failedToStart": "Failed to start recording.",
-    "failedToStop": "Failed to stop recording."
+    "micDenied": "The microphone is blocked. Allow it in your browser settings.",
+    "noSpeech": "I did not hear anything. Move closer to the microphone and speak again.",
+    "failedToStart": "The recording did not start. Try again.",
+    "failedToStop": "The recording did not stop. Try again.",
+    "micDeniedDevice": "The microphone is blocked. Allow it in your device settings."
   },
   "goals": {
     "empty": "No goals yet",
@@ -4249,10 +4256,9 @@
       "daysLeft": "{n, plural, one {# day left} other {# days left}}"
     },
     "errors": {
-      "create": "Failed to create goal",
-      "update": "Failed to update goal",
-      "delete": "Failed to delete goal",
-      "progress": "Failed to update progress"
+      "update": "The goal was not changed. Try again.",
+      "delete": "The goal was not deleted. Try again.",
+      "progress": "The progress was not saved. Try again."
     },
     "linkedHabits": "Linked habits",
     "noLinkedHabits": "No linked habits yet",
@@ -4664,12 +4670,13 @@
     "copyConfig": "Copy config",
     "configCopyError": "Couldn't copy. Try again.",
     "apiKeysError": "Failed to load API keys",
-    "createKeyError": "Failed to create API key",
+    "createKeyError": "The key was not created. Try again.",
     "permReadOnly": "Read-only",
     "permReadWrite": "Read/write",
     "expiresOn": "Expires {date}",
     "readOnlyKeyLabel": "Read-only key",
-    "invalidExpiry": "Enter a valid future expiry date."
+    "invalidExpiry": "Enter a valid future expiry date.",
+    "revokeKeyError": "The key was not revoked. Try again."
   },
   "preferences": {
     "general": "General"

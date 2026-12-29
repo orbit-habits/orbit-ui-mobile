@@ -798,12 +798,12 @@ describe('mobile auth state recovery', () => {
     await act(() => harness.current.verifyCode('123456'))
     expect(mocks.login).toHaveBeenCalledTimes(1)
   })
-  it.each([429, 500, 503])('keeps one send failure and the address for HTTP %s', async (status) => {
+  it.each([[429, 'auth.errors.rateLimited'], [500, 'auth.errors.sendFailed'], [503, 'auth.errors.sendFailed']])('keeps the address and names the cause for HTTP %s', async (status, key) => {
     mocks.apiClient.mockRejectedValue(createApiClientError(status, null, 'Request failed'))
     const harness = await renderLoginFlow()
     await act(() => harness.current.setEmail('user@test.com'))
     await act(() => harness.current.sendCode())
-    expect(harness.current.errorKey).toBe('auth.errors.sendFailed')
+    expect(harness.current.errorKey).toBe(key)
     expect(harness.current.email).toBe('user@test.com')
     expect(harness.current.step).toBe('email')
     expect(mocks.showError).not.toHaveBeenCalled()

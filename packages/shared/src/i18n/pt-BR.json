@@ -37,8 +37,8 @@
       "requesting": "Pedindo acesso às notificações...",
       "registered": "Notificações conectadas e funcionando",
       "notRegistered": "Permissão concedida, mas este aparelho ainda não foi registrado",
-      "syncFailed": "Não foi possível sincronizar as notificações com o servidor",
-      "tokenMissing": "Não conseguimos obter o token de push deste aparelho",
+      "syncFailed": "As notificações não foram ligadas neste aparelho. Desligue, ligue e tente de novo.",
+      "tokenMissing": "As notificações não foram ligadas neste aparelho. Desligue, ligue e tente de novo.",
       "denied": "As notificações estão bloqueadas. Ative nas configurações do navegador.",
       "unsupported": "Este navegador não tem suporte a notificações push",
       "deniedNative": "As notificações estão bloqueadas. Ative nas configurações do aparelho.",
@@ -150,7 +150,6 @@
     "edit": "Editar",
     "create": "Criar",
     "search": "Buscar...",
-    "error": "Ocorreu um erro",
     "longWait": "O servidor está demorando para responder. A página abre sozinha quando ele responder.",
     "retry": "Tentar de novo",
     "selected": "{n, plural, =0 {# selecionados} one {# selecionado} other {# selecionados}}",
@@ -480,7 +479,7 @@
     "resendCode": "Reenviar código",
     "resendIn": "Você pode pedir outro código em {time}",
     "changeEmail": "Trocar e-mail",
-    "genericError": "Ocorreu um erro. Tente de novo.",
+    "genericError": "Esta página não abriu. Tente de novo.",
     "orContinueWith": "ou",
     "openInOrbit": "Abrir no Orbit",
     "continueInApp": "Continue no app do Orbit",
@@ -507,8 +506,9 @@
       "offline": "Parece que você está sem conexão. Confira sua internet e tente de novo.",
       "googleError": "O Google não abriu. Tente de novo.",
       "appleError": "Não foi possível entrar com a Apple. Tente de novo.",
-      "unknownError": "Algo deu errado. Tente de novo.",
-      "sendFailed": "O código não foi enviado. Tente de novo."
+      "unknownError": "A entrada não terminou. Tente de novo.",
+      "sendFailed": "O código não foi enviado. Tente de novo.",
+      "rateLimited": "Foram muitos pedidos. Espere alguns minutos e tente de novo."
     },
     "codeResent": "Um novo código foi enviado.",
     "codeHint": "O código vale 5 minutos.",
@@ -1139,7 +1139,9 @@
     "errors": {
       "alreadyLogged": "Este hábito já foi registrado nessa data",
       "maxDepthReached": "Este hábito não pode ter mais níveis de sub-hábitos",
-      "circularReference": "Um hábito não pode ser movido para dentro dele mesmo"
+      "circularReference": "Um hábito não pode ser movido para dentro dele mesmo",
+      "duplicateFailed": "O hábito não foi duplicado. Tente de novo.",
+      "parentUpdateFailed": "O hábito principal não foi atualizado. Tente de novo."
     },
     "detail": {
       "loggedAt": "{date}, registrado às {time}",
@@ -1281,7 +1283,7 @@
       "successCreated": "''{name}'' criado",
       "errorExpired": "Esta pergunta expirou. Pode perguntar de novo.",
       "errorAlreadyResolved": "Isso já foi resolvido. Pode perguntar de novo.",
-      "errorGeneric": "Algo deu errado. Tente de novo.",
+      "errorGeneric": "Sua resposta não foi enviada. Tente de novo.",
       "questionFallback": "Com que frequência?"
     },
     "statusDot": {
@@ -2778,7 +2780,7 @@
       "tourCompleted": "Tutorial concluído",
       "tourReset": "Tutorial reiniciado",
       "undidSkipHabit": "{hasEntityName, select, yes {Pulo desfeito: {entityName}} other {Pulo desfeito}}",
-      "unexpectedError": "Algo deu errado. Tente de novo.",
+      "unexpectedError": "Não consegui terminar isso. Peça de novo.",
       "unknownTool": "Não reconheço essa ação.",
       "unsupportedAction": "Essa ação não está disponível aqui.",
       "unsupportedByPolicy": "Use seu perfil para gerenciar essa configuração.",
@@ -2961,7 +2963,7 @@
       "label": "Como podemos te chamar?",
       "required": "Digite um nome.",
       "tooLong": "Use no máximo 50 caracteres.",
-      "errorGeneric": "Algo deu errado. Tente de novo."
+      "errorGeneric": "O nome não foi salvo. Tente de novo."
     },
     "language": {
       "title": "Idioma",
@@ -3024,7 +3026,8 @@
       "accountError": "O servidor não enviou seu e-mail, e a resposta depende dele. Tente de novo.",
       "sendIncomplete": "Escolha um assunto e escreva uma mensagem para enviar.",
       "sendNeedsSubject": "Escolha um assunto para enviar.",
-      "sendNeedsMessage": "Escreva uma mensagem para enviar."
+      "sendNeedsMessage": "Escreva uma mensagem para enviar.",
+      "sendError": "A mensagem não foi enviada. Tente de novo."
     },
     "wrappedTitle": "Seu Wrapped",
     "widgetTitle": "Widget do Android",
@@ -3077,7 +3080,7 @@
       "confirmPlaceholder": "ORBIT",
       "question": "Quer começar do zero?",
       "offlineReason": "Sem conexão. Conecte-se à internet para começar do zero.",
-      "errorGeneric": "Algo deu errado. Tente de novo."
+      "errorGeneric": "Os dados não foram apagados. Tente de novo."
     },
     "deleteAccount": {
       "headingAreYouSure": "Isso apaga a sua conta",
@@ -3087,7 +3090,7 @@
       "warningPro": "Quando você confirma, o Orbit desativa a sua conta. O Orbit apaga a conta de vez 7 dias depois do fim do seu período pago, e no máximo 30 dias depois que você confirma: em até 30 dias a partir de hoje. Entre de novo antes disso para cancelar.",
       "warningDetail": "Todos os seus dados serão apagados de vez: hábitos, histórico de conclusão, conversas com a IA e configurações. Vamos enviar um código de confirmação para o seu e-mail.",
       "sendCode": "Enviar código",
-      "errorGeneric": "Algo deu errado. Tente de novo.",
+      "errorGeneric": "A conta não foi apagada. Tente de novo.",
       "offlineDescription": "Conecte-se à internet para desativar sua conta."
     },
     "sentence": {
@@ -4025,14 +4028,15 @@
       "pending": "Sua compra está pendente. A gente ativa o Pro assim que ela for confirmada.",
       "notSignedIn": "Entre na sua conta de novo antes de comprar.",
       "nothingToRestore": "Não encontramos nenhuma compra anterior para restaurar."
-    }
+    },
+    "checkoutError": "A página de pagamento não abriu. Tente de novo."
   },
   "errors": {
     "fetchHabits": "Não foi possível carregar os hábitos",
     "fetchHabitDetails": "Não consegui carregar este hábito. Tente de novo.",
-    "createHabit": "Não foi possível criar o hábito",
-    "updateHabit": "Não foi possível atualizar o hábito",
-    "createSubHabit": "Não foi possível criar o sub-hábito",
+    "createHabit": "O hábito não foi criado. Tente de novo.",
+    "updateHabit": "O hábito não foi alterado. Tente de novo.",
+    "createSubHabit": "O sub-hábito não foi criado. Tente de novo.",
     "loadProfileTitle": "Seu perfil|não abriu",
     "loadProfile": "Não foi possível carregar o perfil. Tente de novo.",
     "fetchSubHabits": "Não foi possível carregar os sub-hábitos",
@@ -4052,7 +4056,7 @@
       "noPermission": "Você não tem permissão para isso.",
       "sessionExpired": "Sua sessão expirou. Entre de novo.",
       "duplicateTag": "Você já tem uma tag com esse nome.",
-      "apiKeyLimit": "Você chegou ao número máximo de chaves de API.",
+      "apiKeyLimit": "Você chegou ao número máximo de chaves de API. Revogue uma para criar outra.",
       "messageTooLong": "Essa mensagem é longa demais. Tente encurtar.",
       "imageInvalid": "Não deu para usar essa imagem. Tente outro arquivo.",
       "transcriptionFailed": "Não deu para transcrever o áudio. Tente de novo.",
@@ -4066,7 +4070,6 @@
       "skipOneTime": "Hábitos de uma vez só não podem ser pulados.",
       "moveAfterEndDate": "Este hábito termina antes do dia escolhido.",
       "moveDateNotFuture": "Escolha um dia depois de hoje.",
-      "logNotAllowed": "Não dá para registrar esse hábito agora.",
       "selfParent": "Um hábito não pode ser sub-hábito de si mesmo.",
       "generalMismatchWithParent": "O item e o hábito principal precisam ter a mesma opção: com data ou sem data.",
       "generalMismatchWithChildren": "O item e os sub-hábitos precisam ter a mesma opção: com data ou sem data.",
@@ -4086,13 +4089,16 @@
       "skipUndoConflict": "Este hábito mudou depois de ser pulado, então ele continua pulado.",
       "streakRepairUnavailable": "Não há sequência para reparar ontem.",
       "streakGapUncovered": "Esses dias não cobrem todo o intervalo. Escolha também os que faltam.",
-      "noPushDevice": "Nenhum aparelho desta conta recebe notificações ainda. Ative em Configurações.",
+      "noPushDevice": "Nenhum aparelho desta conta recebe notificações ainda. Ative as notificações no seu perfil.",
       "conversationUnreadable": "Não deu para ler esta conversa. Comece outra.",
       "playPurchaseInactive": "Esta compra do Google Play não está ativa.",
       "playPurchaseMismatch": "Esta compra é de outra conta.",
       "paymentUnavailable": "Os pagamentos estão indisponíveis no momento. Tente daqui a pouco.",
       "invalidStepUp": "Esse código de confirmação não é válido.",
-      "invalidGoalStatus": "Esse status não é válido."
+      "invalidGoalStatus": "Esse status não é válido.",
+      "tooManyWrongCodes": "Muitos códigos errados. Espere um pouco e tente de novo.",
+      "logFutureDate": "Esse dia ainda não chegou. Registre o hábito quando ele chegar.",
+      "conversationClosed": "Essa conversa não está mais aberta. Comece outra."
     }
   },
   "offline": {
@@ -4128,10 +4134,11 @@
     "restoreFailed": "Não foi possível restaurar. Tente de novo."
   },
   "speech": {
-    "micDenied": "Acesso ao microfone negado.",
-    "noSpeech": "Não captamos nenhuma fala.",
-    "failedToStart": "Não foi possível iniciar a gravação.",
-    "failedToStop": "Não foi possível parar a gravação."
+    "micDenied": "O microfone está bloqueado. Libere o acesso nas configurações do navegador.",
+    "noSpeech": "Não ouvi nada. Chegue mais perto do microfone e fale de novo.",
+    "failedToStart": "A gravação não começou. Tente de novo.",
+    "failedToStop": "A gravação não parou. Tente de novo.",
+    "micDeniedDevice": "O microfone está bloqueado. Libere o acesso nas configurações do aparelho."
   },
   "goals": {
     "empty": "Nenhuma meta ainda",
@@ -4249,10 +4256,9 @@
       "daysLeft": "{n, plural, =0 {# dias restantes} one {# dia restante} other {# dias restantes}}"
     },
     "errors": {
-      "create": "Não foi possível criar a meta",
-      "update": "Não foi possível atualizar a meta",
-      "delete": "Não foi possível apagar a meta",
-      "progress": "Não foi possível atualizar o progresso"
+      "update": "A meta não foi alterada. Tente de novo.",
+      "delete": "A meta não foi apagada. Tente de novo.",
+      "progress": "O progresso não foi salvo. Tente de novo."
     },
     "linkedHabits": "Hábitos vinculados",
     "noLinkedHabits": "Nenhum hábito vinculado ainda",
@@ -4664,12 +4670,13 @@
     "copyConfig": "Copiar configuração",
     "configCopyError": "Não consegui copiar. Tente de novo.",
     "apiKeysError": "Não foi possível carregar as chaves de API",
-    "createKeyError": "Não foi possível criar a chave de API",
+    "createKeyError": "A chave não foi criada. Tente de novo.",
     "permReadOnly": "Somente leitura",
     "permReadWrite": "Leitura e escrita",
     "expiresOn": "Expira em {date}",
     "readOnlyKeyLabel": "Chave somente leitura",
-    "invalidExpiry": "Informe uma data de expiração futura válida."
+    "invalidExpiry": "Informe uma data de expiração futura válida.",
+    "revokeKeyError": "A chave não foi revogada. Tente de novo."
   },
   "preferences": {
     "general": "Geral"

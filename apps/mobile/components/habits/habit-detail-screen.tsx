@@ -723,7 +723,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
     setConfirm(null)
     await runWrite(async () => {
       if (!isQueuedResult(await duplicateHabit.mutateAsync(habitId))) showSuccess(t('habits.duplicated'))
-    }, (error) => getFriendlyErrorMessage(error, (key, values) => t(key, values), 'common.error'))
+    }, (error) => getFriendlyErrorMessage(error, (key, values) => t(key, values), 'habits.errors.duplicateFailed'))
   }
   const openChild = (id: string) => router.push({ pathname: '/habits/[id]', params: { id, date: dateStr, parent: habitId, ...(fromToday ? { from: 'today' } : {}) } })
   const retryFailedQueries = () => {

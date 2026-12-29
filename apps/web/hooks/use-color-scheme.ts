@@ -22,6 +22,7 @@ import { getHeldAccountId } from '@/stores/auth-store'
 import { accountIntentWithOrigin } from '@/lib/client-action'
 import { reportsAccountChanged } from '@/app/actions/action-result'
 import { useAppToast } from '@/hooks/use-app-toast'
+import { useSaveFailure } from '@/hooks/use-save-failure'
 import { getAccountGeneration } from '@/lib/session-epoch'
 import { getCurrentTheme, getSavedTheme, useCurrentTheme, setCurrentTheme } from '@/stores/theme-store'
 
@@ -34,7 +35,8 @@ const saveLastTheme = createLastChoiceSaver<ThemeMode>()
 export function useColorScheme() {
   const queryClient = useQueryClient()
   const t = useTranslations()
-  const { showPersistentError } = useAppToast()
+  const { showPersistentError, showError } = useAppToast()
+  const reportSaveFailure = useSaveFailure()
   const currentScheme: ColorScheme = 'orange'
   const currentTheme = useCurrentTheme()
 
@@ -45,6 +47,11 @@ export function useColorScheme() {
   }, [currentScheme, currentTheme])
 
   const applyTheme = useCallback((theme: ThemeMode, persistToDb = true) => {
+    // WHY: with no connection the web cannot keep the choice, so the theme stays and the person reads why at once: https://github.com/orbit-habits/orbit-tickets/issues/3145
+    if (persistToDb && typeof navigator !== 'undefined' && navigator.onLine === false) {
+      showError(t('errors.offlineChange'))
+      return
+    }
     const intendedAccountId = getHeldAccountId()
     const accountGeneration = getAccountGeneration()
     const previous = currentTheme
@@ -70,10 +77,11 @@ export function useColorScheme() {
           )
           setCurrentTheme(held)
           applyThemeTokensToDOM(currentScheme, held)
+          reportSaveFailure(error)
         },
       })
     }
-  }, [currentScheme, currentTheme, queryClient, showPersistentError, t])
+  }, [currentScheme, currentTheme, queryClient, reportSaveFailure, showError, showPersistentError, t])
 
   const toggleTheme = useCallback(() => {
     const next: ThemeMode = currentTheme === 'dark' ? 'light' : 'dark'

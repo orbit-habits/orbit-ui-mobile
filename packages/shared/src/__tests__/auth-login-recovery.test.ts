@@ -55,9 +55,13 @@ describe('login recovery rules', () => {
     for (const google of [true, false]) for (const apple of [true, false]) expect(line(google, apple)).toContain('39:00')
     expect(loginCodeLine(t, { waiting: false, codeFailure: 'spent', lockCountdown: 0, email: 'person@example.com' })).toContain('3')
   })
-  it.each([400, 404, 429, 500, 501, 502, 503, 504])('uses one send failure for HTTP %s without account disclosure', (status) => {
+  it.each([400, 404, 500, 501, 502, 503, 504])('uses one send failure for HTTP %s without account disclosure', (status) => {
     expect(resolveAuthLoginErrorKey({ source: 'send', status })).toBe('auth.errors.sendFailed')
     expect(resolveAuthLoginErrorKey({ source: 'google', status })).toBe('auth.errors.googleError')
+  })
+  it('asks the person to wait after a full limit of the send step, without account disclosure', () => {
+    expect(resolveAuthLoginErrorKey({ source: 'send', status: 429 })).toBe('auth.errors.rateLimited')
+    expect(resolveAuthLoginErrorKey({ source: 'google', status: 429 })).toBe('auth.errors.googleError')
   })
   it.each([[0, '0:00'], [60, '1:00'], [42, '0:42'], [900, '15:00']])('formats %s seconds as %s', (seconds, expected) => {
     expect(formatLoginCountdown(seconds as number)).toBe(expected)
@@ -69,6 +73,6 @@ describe('login recovery rules', () => {
     expect(t('auth.errors.codeExpired')).toContain('5')
     expect(t('auth.codeSent')).not.toBe(t('auth.codeResent'))
     expect(() => t('auth.errors.emailNotFound')).toThrow('Missing translation')
-    expect(() => t('auth.errors.rateLimited')).toThrow('Missing translation')
+    expect(t('auth.errors.rateLimited')).not.toBe(t('auth.errors.sendFailed'))
   })
 })

@@ -177,7 +177,7 @@ describe('useSpeechToText', () => {
     })
 
     expect(hook.current.isRecording).toBe(false)
-    expect(hook.current.error).toBe('speech.micDenied')
+    expect(hook.current.error).toBe('speech.micDeniedDevice')
     expect(mocks.startRecording).not.toHaveBeenCalled()
     expect(mocks.apiClient).not.toHaveBeenCalled()
     TestRenderer.act(() => { hook.current.clearError() })

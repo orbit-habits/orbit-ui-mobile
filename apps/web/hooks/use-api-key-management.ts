@@ -78,7 +78,7 @@ export function useApiKeyManagement({
         void onRevokeGrantRequired(keyId)
         return
       }
-      setRevokeKeyError(getFriendlyErrorMessage(error, t, 'orbitMcp.apiKeysError'))
+      setRevokeKeyError(getFriendlyErrorMessage(error, t, 'orbitMcp.revokeKeyError'))
     },
   })
 

@@ -12,9 +12,10 @@ import type { Profile, ThemeMode } from '@orbit/shared/types/profile'
 const heldAccount = vi.hoisted(() => ({ id: null as string | null }))
 const accountGeneration = vi.hoisted(() => ({ current: 0 }))
 const showPersistentError = vi.hoisted(() => vi.fn())
+const showError = vi.hoisted(() => vi.fn())
 
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
-vi.mock('@/hooks/use-app-toast', () => ({ useAppToast: () => ({ showPersistentError }) }))
+vi.mock('@/hooks/use-app-toast', () => ({ useAppToast: () => ({ showPersistentError, showError }) }))
 vi.mock('@/stores/auth-store', () => ({ getHeldAccountId: () => heldAccount.id }))
 vi.mock('@/lib/session-epoch', () => ({ getAccountGeneration: () => accountGeneration.current }))
 
@@ -127,6 +128,7 @@ describe('useColorScheme', () => {
     heldAccount.id = null
     accountGeneration.current = 0
     showPersistentError.mockClear()
+    showError.mockClear()
     mockSetProperty.mockClear()
     rootClasses.clear()
     mockClassList.add.mockClear()
@@ -220,6 +222,33 @@ describe('useColorScheme', () => {
 
     expect(mockCookies['orbit_theme_mode']).toBe('light')
     expect(result.current.currentTheme).toBe('light')
+  })
+
+  it('puts the old theme back and says one time that the change was not saved when the save fails', async () => {
+    const { updateThemePreference } = await import('@/lib/actions/profile')
+    vi.mocked(updateThemePreference).mockRejectedValueOnce(new Error('Internal Server Error'))
+    const { result } = renderHook(() => useColorScheme())
+
+    await act(async () => result.current.applyTheme('light'))
+
+    expect(result.current.currentTheme).toBe('dark')
+    expect(showError).toHaveBeenCalledTimes(1)
+    expect(showError).toHaveBeenCalledWith('profile.analytics.saveError')
+  })
+
+  it('keeps the theme and says at once that there is no connection when the browser is offline', async () => {
+    const { updateThemePreference } = await import('@/lib/actions/profile')
+    vi.mocked(updateThemePreference).mockClear()
+    const offline = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    const { result } = renderHook(() => useColorScheme())
+
+    act(() => result.current.applyTheme('light'))
+    offline.mockRestore()
+
+    expect(result.current.currentTheme).toBe('dark')
+    expect(showError).toHaveBeenCalledTimes(1)
+    expect(showError).toHaveBeenCalledWith('errors.offlineChange')
+    expect(updateThemePreference).not.toHaveBeenCalled()
   })
 
   it('toggleTheme switches between dark and light', () => {

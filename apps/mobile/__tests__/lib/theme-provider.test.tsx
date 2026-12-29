@@ -14,6 +14,7 @@ import { toAnimatedEasing } from '@/lib/motion'
 import { useAppTheme } from '../../lib/use-app-theme'
 import { ThemeToggle } from '@/components/ui/theme-toggle'
 import { Sun, Moon } from '@/components/ui/icons'
+import { useAppToastStore } from '@/stores/app-toast-store'
 
 const motionState = vi.hoisted(() => ({ prefersReducedMotion: false }))
 vi.mock('@/lib/motion', async (importOriginal) => ({
@@ -171,6 +172,7 @@ describe('mobile theme choice across profile consumers', () => {
     expect(chooser.current?.currentTheme).toBe('dark')
     expect(client.getQueryData<Profile>(profileKeys.detail())?.themePreference).toBe('dark')
     expect(getRuntimeTheme().themeMode).toBe('dark')
+    expect(JSON.stringify(useAppToastStore.getState()).match(/profile\.analytics\.saveError/g)).toHaveLength(1)
   })
 })
 

@@ -39,7 +39,7 @@ describe('Shared Stripe checkout', () => {
     vi.stubGlobal('location', { set href(value: string) { assigned.push(value) } })
     const { result } = renderHook(() => useStripeCheckout(vi.fn(async () => { throw new Error('completion failed') })))
     await act(async () => result.current.checkout('yearly'))
-    expect(assigned).toEqual([]); expect(result.current.checkoutError).toBe('auth.genericError')
+    expect(assigned).toEqual([]); expect(result.current.checkoutError).toBe('upgrade.checkoutError')
   })
   it('shows the friendly error and does not redirect when checkout returns 409', async () => {
     const assigned: string[] = []
@@ -48,7 +48,7 @@ describe('Shared Stripe checkout', () => {
     const { result } = renderHook(() => useStripeCheckout())
     await act(async () => result.current.checkout('monthly'))
     expect(assigned).toEqual([])
-    expect(result.current.checkoutError).toBe('auth.genericError')
+    expect(result.current.checkoutError).toBe('upgrade.checkoutError')
   })
   it.each(['monthly', 'yearly'] as const)('sends the chosen %s billing interval in the checkout body', async (interval) => {
     vi.stubGlobal('location', { href: '' })

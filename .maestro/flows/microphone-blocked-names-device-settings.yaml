@@ -1,0 +1,32 @@
+# A person who blocked the microphone taps Voice in the conversation.
+# Orbit says that the microphone is blocked and where to allow it, and keeps the button that opens the settings of the device.
+# The old text was only "Microphone access denied.".
+# https://github.com/orbit-habits/orbit-tickets/issues/3145
+appId: org.useorbit.app
+---
+- runScript:
+    file: parts/seed-habits.js
+    env:
+      COUNT: 1
+- runFlow: parts/sign-in.yaml
+- setPermissions:
+    permissions:
+      microphone: deny
+- assertVisible: "Habit 1"
+- tapOn: "Talk to Orbit|Falar com o Orbit"
+- extendedWaitUntil:
+    visible:
+      id: "composer-field"
+    timeout: 60000
+- waitForAnimationToEnd
+- tapOn: "Voice|Voz"
+- runFlow:
+    when:
+      visible: "Don.t allow|Não permitir|Don.t Allow|Não Permitir"
+    commands:
+      - tapOn: "Don.t allow|Não permitir|Don.t Allow|Não Permitir"
+- extendedWaitUntil:
+    visible: "The microphone is blocked. Allow it in your device settings.|O microfone está bloqueado. Libere o acesso nas configurações do aparelho."
+    timeout: 20000
+- assertVisible: "Open settings|Abrir configurações"
+- takeScreenshot: microphone-blocked

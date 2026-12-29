@@ -776,7 +776,7 @@ function HabitDetailContent({ habitId, date, fromToday = false, parentId, profil
   }
   const confirmDuplicate = async () => {
     setConfirm(null)
-    if (!await runWrite(() => duplicateHabit.mutateAsync(habitId), (error) => getFriendlyErrorMessage(error, t, 'common.error'))) return
+    if (!await runWrite(() => duplicateHabit.mutateAsync(habitId), (error) => getFriendlyErrorMessage(error, t, 'habits.errors.duplicateFailed'))) return
     showSuccess(t('habits.duplicated'))
   }
   const openChild = (childId: string) => router.push(`/habits/${childId}?date=${dateStr}&parent=${habitId}${fromToday ? '&from=today' : ''}`)

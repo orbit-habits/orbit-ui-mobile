@@ -281,11 +281,11 @@ describe('UpgradePage across an account change', () => {
     render(<UpgradePage />)
     fireEvent.click(screen.getByRole('button', { name: 'upgrade.billing.lapsed.action' }))
     fireEvent.click(checkoutButton())
-    expect(await screen.findByText('auth.genericError')).toBeInTheDocument()
+    expect(await screen.findByText('upgrade.checkoutError')).toBeInTheDocument()
 
     await replaceAccountWith('user-2')
 
-    expect(screen.queryByText('auth.genericError')).not.toBeInTheDocument()
+    expect(screen.queryByText('upgrade.checkoutError')).not.toBeInTheDocument()
   })
 
   it('keeps the checkout failure when the same account recovers from a rejected refresh', async () => {
@@ -293,11 +293,11 @@ describe('UpgradePage across an account change', () => {
     render(<UpgradePage />)
     fireEvent.click(screen.getByRole('button', { name: 'upgrade.billing.lapsed.action' }))
     fireEvent.click(checkoutButton())
-    expect(await screen.findByText('auth.genericError')).toBeInTheDocument()
+    expect(await screen.findByText('upgrade.checkoutError')).toBeInTheDocument()
 
     await recoverSameAccount('user-1')
 
-    expect(screen.getByText('auth.genericError')).toBeInTheDocument()
+    expect(screen.getByText('upgrade.checkoutError')).toBeInTheDocument()
   })
 
   it('stops the checkout busy state when another account replaces the tab mid request', async () => {
@@ -421,7 +421,7 @@ describe('UpgradePage across an account change', () => {
       await Promise.resolve()
     })
 
-    expect(screen.queryByText('auth.genericError')).not.toBeInTheDocument()
+    expect(screen.queryByText('upgrade.checkoutError')).not.toBeInTheDocument()
   })
 
   it('drops the portal failure when another account replaces the tab', async () => {

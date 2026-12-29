@@ -382,7 +382,7 @@ async function confirmParentSettlement(context: ParentPromptContext) {
     })
     afterChainSettled(context, prompt, record, [...settledIds].at(-1), failedIds, isCurrent)
   } catch (error) {
-    if (isCurrent()) showError(getFriendlyErrorMessage(error, t, 'common.error'))
+    if (isCurrent()) showError(getFriendlyErrorMessage(error, t, 'habits.errors.parentUpdateFailed'))
   } finally {
     if (isCurrent()) {
       for (const { habit } of prompt.ancestors.slice(0, prompt.selectedCount)) {

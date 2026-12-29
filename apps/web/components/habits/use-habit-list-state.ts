@@ -294,7 +294,7 @@ export function useHabitListRescheduleMove({ bulkSkip, selectedDateStr, todayStr
       const keys = getSingleMoveNoticeKeys(result)
       if (keys.length > 0) showError(keys.map((key) => t(key)).join('\n'))
     } catch (error) {
-      if (!reportsAccountChanged(error)) showError(getFriendlyErrorMessage(error, t, 'common.error'))
+      if (!reportsAccountChanged(error)) showError(getFriendlyErrorMessage(error, t, 'errors.updateHabit', 'habit'))
     }
   }
   return { rescheduleNext, moveHabitToDay }

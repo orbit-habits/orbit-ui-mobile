@@ -42,7 +42,7 @@ export function useHabitListConfirmations(queries: { queries: ConfirmationQuerie
       await duplicateMutation.mutateAsync(habitToDuplicate.id)
     } catch (error) {
       captureException(error)
-      showError(getFriendlyErrorMessage(error, (key, values) => t(key, values), 'common.error'))
+      showError(getFriendlyErrorMessage(error, (key, values) => t(key, values), 'habits.errors.duplicateFailed'))
     }
   }, [duplicateMutation, habitToDuplicate, setHabitToDuplicate, showError, t])
   const closeDelete = () => setHabitToDelete(null)

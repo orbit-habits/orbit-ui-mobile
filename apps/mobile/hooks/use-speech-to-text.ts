@@ -152,7 +152,7 @@ export function useSpeechToText() {
     try {
       const permission = await audioStudio.requestPermissionsAsync()
       if (!permission.granted) {
-        setError(t('speech.micDenied'))
+        setError(t('speech.micDeniedDevice'))
         return
       }
       await startNativeRecording({

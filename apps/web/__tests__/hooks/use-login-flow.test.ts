@@ -509,13 +509,13 @@ describe('auth state recovery', () => {
     unmount()
   })
 
-  it.each([429, 500, 503])('keeps the address and one send failure for HTTP %s', async (status) => {
+  it.each([[429, 'auth.errors.rateLimited'], [500, 'auth.errors.sendFailed'], [503, 'auth.errors.sendFailed']])('keeps the address and names the cause for HTTP %s', async (status, key) => {
     fetchMock.mockResolvedValue(jsonResponse({ error: 'Request failed' }, status))
     const { result } = renderHook(() => useLoginFlow())
     await advanceToCodeStep(result)
     expect(result.current.step).toBe('email')
     expect(result.current.email).toBe('user@test.com')
-    expect(result.current.errorKey).toBe('auth.errors.sendFailed')
+    expect(result.current.errorKey).toBe(key)
     expect(mocks.showError).not.toHaveBeenCalled()
   })
 
