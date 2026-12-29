@@ -4133,6 +4133,7 @@
     "habitsRestoredPartial": "{restored, plural, one {# habit restored} other {# habits restored}}, {gone, plural, one {# was already gone} other {# were already gone}}",
     "goalDeleted": "Goal deleted",
     "tagDeleted": "Tag deleted",
+    "templateDeleted": "Template deleted",
     "action": "Undo",
     "restored": "Restored",
     "restoreFailed": "Couldn't restore. Try again."

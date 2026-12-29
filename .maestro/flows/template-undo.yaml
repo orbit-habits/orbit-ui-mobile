@@ -1,0 +1,44 @@
+appId: org.useorbit.app
+---
+- retry:
+    maxRetries: 2
+    commands:
+      - runFlow: parts/sign-in.yaml
+- runScript: parts/seed-checklist-template.js
+- runFlow: parts/open-create.yaml
+- tapOn:
+    id: "input-control"
+- inputText: Pack for the hike
+- tapOn: "Continue|Continuar"
+- runFlow: parts/finish-create.yaml
+- tapOn: "More options|Mais opções"
+- tapOn: "Checklist"
+- tapOn: "Use template|Usar modelo"
+- tapOn:
+    text: "Delete: Before the hike|Apagar: Before the hike"
+    waitToSettleTimeoutMs: 0
+- extendedWaitUntil:
+    visible: "Template deleted|Modelo apagado"
+    timeout: 15000
+- assertNotVisible: "Delete: Before the hike|Apagar: Before the hike"
+- tapOn:
+    id: "toast-action"
+    waitToSettleTimeoutMs: 0
+- extendedWaitUntil:
+    visible: "Delete: Before the hike|Apagar: Before the hike"
+    timeout: 15000
+- tapOn: "Before the hike, 4|Before the hike"
+- assertVisible: "Fill bottle"
+- assertVisible:
+    text: "Pack snacks"
+    below: "Fill bottle"
+- scrollUntilVisible:
+    element: "Check weather"
+    direction: DOWN
+- assertVisible:
+    text: "Find keys"
+    below: "Pack snacks"
+- assertVisible:
+    text: "Check weather"
+    below: "Find keys"
+- takeScreenshot: restored-template

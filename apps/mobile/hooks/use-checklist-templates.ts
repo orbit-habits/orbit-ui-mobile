@@ -17,7 +17,7 @@ export function useChecklistTemplates() {
   })
 }
 
-export function useCreateChecklistTemplate() {
+export function useCreateChecklistTemplate(onFailed?: () => void) {
   const queryClient = useQueryClient()
 
   return useAccountScopedMutation<
@@ -32,11 +32,11 @@ export function useCreateChecklistTemplate() {
         body: JSON.stringify(data),
       }),
 
-    ...addChecklistTemplateHandlers(queryClient),
+    ...addChecklistTemplateHandlers(queryClient, onFailed),
   })
 }
 
-export function useDeleteChecklistTemplate() {
+export function useDeleteChecklistTemplate(onDeleted?: (template: ChecklistTemplate) => void) {
   const queryClient = useQueryClient()
 
   return useAccountScopedMutation<
@@ -49,6 +49,6 @@ export function useDeleteChecklistTemplate() {
       await apiClient(API.checklistTemplates.delete(id), { method: 'DELETE' })
     },
 
-    ...removeChecklistTemplateHandlers(queryClient),
+    ...removeChecklistTemplateHandlers(queryClient, onDeleted),
   })
 }

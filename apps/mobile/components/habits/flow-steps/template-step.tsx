@@ -19,6 +19,9 @@ import { isRowHighlighted, nestedPressFill, useRowPressFeedback } from '@/hooks/
 import { useListRowMotion } from './list-row-motion'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
 import { useSubmitHold } from '@/hooks/use-submit-hold'
+import { useAppToast } from '@/hooks/use-app-toast'
+import { useUndoToast } from '@/hooks/use-undo-toast'
+import { getAccountGeneration } from '@/lib/session-epoch'
 
 const QUICK_TEMPLATES = 4
 
@@ -59,7 +62,15 @@ export function useTemplateQuestionView({ showing, onLoad, onWrite }: Readonly<{
   const tokens = useSheetTokens()
   const { data: templates = [], isLoading, isError, refetch } = useChecklistTemplates()
   const motion = useListRowMotion(templates.map((template) => template.id), showing && !isLoading)
-  const deleteTemplate = useDeleteChecklistTemplate()
+  const { showError } = useAppToast()
+  const showUndoToast = useUndoToast()
+  const restoreTemplate = useCreateChecklistTemplate(() => showError(t('undo.restoreFailed')))
+  const deleteTemplate = useDeleteChecklistTemplate(({ name, items }) => {
+    const accountGeneration = getAccountGeneration()
+    showUndoToast(t('undo.templateDeleted'), () => {
+      if (getAccountGeneration() === accountGeneration) restoreTemplate.mutate({ name, items })
+    })
+  })
   const [deleteError, setDeleteError] = useState('')
   const label = (template: ChecklistTemplate) => t('habits.flow.templates.option', { name: template.name, count: template.items.length })
   const load = (template: ChecklistTemplate) => onLoad(applyChecklistTemplate(template))

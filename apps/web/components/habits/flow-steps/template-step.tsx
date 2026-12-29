@@ -16,6 +16,9 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useChecklistTemplates, useCreateChecklistTemplate, useDeleteChecklistTemplate } from '@/hooks/use-checklist-templates'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
 import { useSubmitHold } from '@/hooks/use-submit-hold'
+import { useAppToast } from '@/hooks/use-app-toast'
+import { useUndoToast } from '@/hooks/use-undo-toast'
+import { getAccountGeneration } from '@/lib/session-epoch'
 
 const QUICK_TEMPLATES = 4
 
@@ -43,7 +46,15 @@ function TemplateRow({ template, label, loadable, onLoad, onDelete }: Readonly<{
 export function useTemplateQuestionView({ onLoad, onWrite }: Readonly<{ onLoad: (items: ChecklistItem[]) => void; onWrite: () => void }>): FlowStepView {
   const t = useTranslations()
   const { data: templates = [], isLoading, isError, refetch } = useChecklistTemplates()
-  const deleteTemplate = useDeleteChecklistTemplate()
+  const { showError } = useAppToast()
+  const showUndoToast = useUndoToast()
+  const restoreTemplate = useCreateChecklistTemplate(() => showError(t('undo.restoreFailed')))
+  const deleteTemplate = useDeleteChecklistTemplate(({ name, items }) => {
+    const accountGeneration = getAccountGeneration()
+    showUndoToast(t('undo.templateDeleted'), () => {
+      if (getAccountGeneration() === accountGeneration) restoreTemplate.mutate({ name, items })
+    })
+  })
   const [deleteError, setDeleteError] = useState('')
   const label = (template: ChecklistTemplate) => t('habits.flow.templates.option', { name: template.name, count: template.items.length })
   const load = (template: ChecklistTemplate) => onLoad(applyChecklistTemplate(template))

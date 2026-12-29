@@ -24,7 +24,7 @@ export function HabitCreateFrame({ presentation, leaving, leaveGuard: LeaveGuard
   }, [presentation])
   const dismiss = () => onAttemptDismiss?.()
   if (presentation === 'sheet') return <FlowScreen label={title ?? ''} onDismiss={onBackPress} result={result}>{children}{discardSheet}</FlowScreen>
-  return <FlowScreen presentation="route" label={title ?? ''} onDismiss={dismiss} result={result}>
+  return <FlowScreen presentation="route" routeNotice label={title ?? ''} onDismiss={dismiss} result={result}>
     {LeaveGuard ? <LeaveGuard leaving={leaving} requestLeave={dismiss} /> : null}
     {children}
     {discardSheet}

@@ -4133,6 +4133,7 @@
     "habitsRestoredPartial": "{restored, plural, =0 {# hábitos restaurados} one {# hábito restaurado} other {# hábitos restaurados}}, {gone, plural, =0 {# já não existiam} one {# já não existia} other {# já não existiam}}",
     "goalDeleted": "Meta apagada",
     "tagDeleted": "Tag apagada",
+    "templateDeleted": "Modelo apagado",
     "action": "Desfazer",
     "restored": "Restaurado",
     "restoreFailed": "Não foi possível restaurar. Tente de novo."

@@ -30,10 +30,28 @@ function templateHandlers<Variables>(queryClient: QueryClient, update: (template
   }
 }
 
-export function addChecklistTemplateHandlers(queryClient: QueryClient): ChecklistTemplateHandlers<CreateChecklistTemplateRequest> {
-  return templateHandlers<CreateChecklistTemplateRequest>(queryClient, (templates, { name, items }) => [...(templates ?? []), { id: createClientId('optimistic'), name, items }])
+export function addChecklistTemplateHandlers(queryClient: QueryClient, onFailed?: () => void): ChecklistTemplateHandlers<CreateChecklistTemplateRequest> {
+  const handlers = templateHandlers<CreateChecklistTemplateRequest>(queryClient, (templates, { name, items }) => [...(templates ?? []), { id: createClientId('optimistic'), name, items }])
+  return {
+    ...handlers,
+    onError: (error, data, context) => {
+      handlers.onError(error, data, context)
+      onFailed?.()
+    },
+  }
 }
 
-export function removeChecklistTemplateHandlers(queryClient: QueryClient): ChecklistTemplateHandlers<string> {
-  return templateHandlers<string>(queryClient, (templates, id) => templates?.filter((template) => template.id !== id))
+export function removeChecklistTemplateHandlers(
+  queryClient: QueryClient,
+  onDeleted?: (template: ChecklistTemplate) => void,
+): ChecklistTemplateHandlers<string> & {
+  onSuccess: (data: void, id: string, context: ChecklistTemplatesContext | undefined) => void
+} {
+  return {
+    ...templateHandlers<string>(queryClient, (templates, id) => templates?.filter((template) => template.id !== id)),
+    onSuccess: (_data, id, context) => {
+      const deleted = context?.previous?.find((template) => template.id === id)
+      if (deleted) onDeleted?.(deleted)
+    },
+  }
 }
