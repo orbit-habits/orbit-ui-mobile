@@ -533,8 +533,9 @@ function SortableRows({ context }: Readonly<{ context: HabitListRenderingContext
   const list = (Item: typeof LoadedSortableHabitItem | null) => <div className={isDragging ? 'is-dragging' : undefined}>{draw(Item)}</div>
   if (habits.length === 0 && view === 'today' && todayLayout !== 'list') return list(null)
 
+  // WHY: Revealing the drag context replaces the fallback DOM, so its rows would lose keyboard focus. https://react.dev/reference/react/Suspense
   return (
-    <Suspense fallback={list(null)}>
+    <Suspense fallback={habits.length === 0 ? list(null) : <HabitListSkeleton />}>
       <SortableHabitList
         id={dndContextId}
         accessibility={dragAccessibility}
