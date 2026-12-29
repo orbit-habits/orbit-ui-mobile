@@ -88,8 +88,12 @@ for (const [language, text] of [['en', en], ['pt-BR', ptBR]] as const) {
       const guestContext = await page.context().browser()!.newContext({ baseURL, locale: language, viewport: { width: 360, height: 640 } })
       try {
         const guestPage = await guestContext.newPage()
+        const pagesSeen: string[] = []
+        guestPage.on('framenavigated', (frame) => { if (frame === guestPage.mainFrame()) pagesSeen.push(new URL(frame.url()).pathname) })
         await guestPage.goto(`/r/${code}`)
-        await expect(guestPage).toHaveURL((url) => url.pathname === '/login' && url.searchParams.get('ref') === code)
+        await expect(guestPage).toHaveURL((url) => url.pathname === '/onboarding' && url.searchParams.get('ref') === code)
+        await expect(guestPage.getByRole('heading', { level: 1, name: text.referral.loginTitle, exact: true })).toBeVisible()
+        expect(pagesSeen).not.toContain('/login')
       } finally {
         await guestContext.close()
       }

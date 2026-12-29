@@ -7,8 +7,9 @@ import { useAuthStore } from '@/stores/auth-store'
 import { useOnboardingDraftHydrated, useOnboardingDraftStore } from '@/stores/onboarding-draft-store'
 import { Providers } from '@/lib/providers'
 import { FlowShell } from '@/components/shell/flow-shell'
+import { OnboardingFirstSlide } from '@/components/onboarding/onboarding-first-slide'
 
-/** Public onboarding group shell: mounts the app providers for the pre-auth wizard. */
+/** Public onboarding group shell: the first slide until the saved draft is read, then the app providers for the pre-auth wizard. */
 export default function OnboardingLayout({
   children,
 }: Readonly<{
@@ -16,7 +17,7 @@ export default function OnboardingLayout({
 }>) {
   const hydrated = useOnboardingDraftHydrated()
   useEffect(() => { void useOnboardingDraftStore.persist.rehydrate() }, [])
-  return hydrated ? <HydratedOnboardingLayout>{children}</HydratedOnboardingLayout> : null
+  return hydrated ? <HydratedOnboardingLayout>{children}</HydratedOnboardingLayout> : <OnboardingFirstSlide />
 }
 
 function HydratedOnboardingLayout({ children }: Readonly<{ children: React.ReactNode }>) {

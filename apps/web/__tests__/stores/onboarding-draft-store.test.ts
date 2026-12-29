@@ -16,6 +16,36 @@ describe('onboarding draft store', () => {
     globalThis.localStorage.removeItem(STORAGE_KEY)
   })
 
+  describe('the cookie of a finished first use', () => {
+    const cookie = () => /(?:^|; )orbit_onboarding_done=([^;]*)/.exec(document.cookie)?.[1]
+    beforeEach(() => { document.cookie = 'orbit_onboarding_done=; path=/; max-age=0' })
+
+    it('is written when the first use ends', () => {
+      expect(cookie()).toBeUndefined()
+      useOnboardingDraftStore.getState().markOnboardingLocallyDone()
+      expect(cookie()).toBe('1')
+    })
+
+    it('is written when a browser from before the cookie reads its finished draft', async () => {
+      globalThis.localStorage.setItem(STORAGE_KEY, JSON.stringify({ state: { onboardingLocallyDone: true }, version: ONBOARDING_DRAFT_STORAGE_VERSION }))
+      await useOnboardingDraftStore.persist.rehydrate()
+      expect(useOnboardingDraftStore.getState().onboardingLocallyDone).toBe(true)
+      expect(cookie()).toBe('1')
+    })
+
+    it('marks the first use done in a browser that has the cookie and no saved draft', async () => {
+      document.cookie = 'orbit_onboarding_done=1; path=/'
+      await useOnboardingDraftStore.persist.rehydrate()
+      expect(useOnboardingDraftStore.getState().onboardingLocallyDone).toBe(true)
+    })
+
+    it('is not written for a draft of a first use that goes on', async () => {
+      globalThis.localStorage.setItem(STORAGE_KEY, JSON.stringify({ state: { introSeen: true }, version: ONBOARDING_DRAFT_STORAGE_VERSION }))
+      await useOnboardingDraftStore.persist.rehydrate()
+      expect(cookie()).toBeUndefined()
+    })
+  })
+
   it('buffers habits and returns their index', () => {
     const store = useOnboardingDraftStore.getState()
     expect(store.bufferHabit(habit('Read'))).toBe(0)
