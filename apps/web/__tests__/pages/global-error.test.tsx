@@ -1,7 +1,7 @@
 import { Component, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import GlobalError from '@/app/global-error'
 import { DesktopWindowBar } from '@/components/desktop-window-bar'
@@ -41,7 +41,7 @@ describe('standalone global error screen', () => {
   it.each(['en', 'pt-BR'])('retains account replacement guidance in %s', locale => {
     document.cookie = `i18n_locale=${locale};path=/`
     const messages = locale === 'en' ? en : pt
-    mountAsDocumentRoot(<GlobalError error={new ApiClientError(409, '', { code: 'ACCOUNT_CHANGED' })} reset={vi.fn()} />)
+    mountAsDocumentRoot(<GlobalError error={new ApiClientError(409, '', { code: 'ACCOUNT_CHANGED' })} retry={vi.fn()} />)
     expect(screen.getByText(messages.errors.api.accountChanged)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: messages.errorScreen.reload })).toBeEnabled()
   })
@@ -50,7 +50,7 @@ describe('standalone global error screen', () => {
     document.cookie = `i18n_locale=${locale};path=/`
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
     const messages = locale === 'en' ? en : pt
-    mountAsDocumentRoot(<GlobalError error={new Error('chunk')} reset={vi.fn()} />)
+    mountAsDocumentRoot(<GlobalError error={new Error('chunk')} retry={vi.fn()} />)
     expect(screen.getByRole('heading')).toHaveTextContent(messages.offline.title.replace('|', ' '))
     expect(screen.getByText(messages.todayAi.offline)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: messages.common.retry })).toBeEnabled()
@@ -63,7 +63,7 @@ describe('standalone global error screen', () => {
     const retry = vi.fn()
     const retryAt = Date.now() + 42000
     const error = new ApiClientError(429, '', { data: { retryAfterUtc: new Date(retryAt).toISOString() } })
-    mountAsDocumentRoot(<GlobalError error={error} reset={retry} />)
+    mountAsDocumentRoot(<GlobalError error={error} retry={retry} />)
     expect(screen.getByRole('heading', { name: messages.pro.slow.title.replace('|', ' ') })).toBeInTheDocument()
     expect(screen.getByText(messages.errorScreen.throttleBody)).toBeInTheDocument()
     expect(screen.getByRole('timer')).toHaveTextContent('0:42')
@@ -75,20 +75,20 @@ describe('standalone global error screen', () => {
 
   it.each([
     ['en', 'light'], ['en', 'dark'], ['pt-BR', 'light'], ['pt-BR', 'dark'],
-  ] as const)('renders and retries without app providers in %s with %s tokens', (locale, themeMode) => {
+  ] as const)('renders and retries without app providers in %s with %s tokens', async (locale, themeMode) => {
     document.cookie = `i18n_locale=${locale};path=/`
     document.cookie = `orbit_theme_mode=${themeMode};path=/`
     const retry = vi.fn()
     const messages = locale === 'en' ? en : pt
 
-    mountAsDocumentRoot(<GlobalError error={new Error('private startup failure')} reset={retry} />)
+    mountAsDocumentRoot(<GlobalError error={new Error('private startup failure')} retry={retry} />)
 
     const heading = screen.getByRole('heading', { name: messages.errorScreen.title })
     expect(screen.getByText(messages.errorScreen.body)).toBeInTheDocument()
     expect(screen.queryByText('private startup failure')).not.toBeInTheDocument()
     expect(heading.closest('html')?.style.getPropertyValue('--bg')).toBe(resolveWebThemeVariables('orange', themeMode)['--bg'])
     fireEvent.click(screen.getByRole('button', { name: messages.errorScreen.retry }))
-    expect(retry).toHaveBeenCalledOnce()
+    await waitFor(() => expect(retry).toHaveBeenCalledOnce())
   })
 
   it.each([
@@ -97,7 +97,7 @@ describe('standalone global error screen', () => {
     vi.spyOn(navigator, 'language', 'get').mockReturnValue(language)
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
     const retry = vi.fn()
-    mountAsDocumentRoot(<GlobalError error={new TypeError('Failed to fetch')} reset={retry} />)
+    mountAsDocumentRoot(<GlobalError error={new TypeError('Failed to fetch')} retry={retry} />)
 
     expect(screen.getByRole('heading', { name: messages.offline.title })).toBeInTheDocument()
     expect(screen.getByText(messages.todayAi.offline)).toBeInTheDocument()
@@ -107,7 +107,7 @@ describe('standalone global error screen', () => {
 
   it.each(['light', 'dark'] as const)('uses system %s tokens when no cookie exists', (mode) => {
     vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: mode === 'light', addEventListener: vi.fn(), removeEventListener: vi.fn() } as unknown as MediaQueryList)
-    mountAsDocumentRoot(<GlobalError error={new Error('startup failure')} reset={vi.fn()} />)
+    mountAsDocumentRoot(<GlobalError error={new Error('startup failure')} retry={vi.fn()} />)
     const root = screen.getByRole('heading', { name: en.errorScreen.title }).closest('html')!
     expect(root.style.getPropertyValue('--bg')).toBe(resolveWebThemeVariables('orange', mode)['--bg'])
     expect(root.style.colorScheme).toBe(mode)
@@ -119,7 +119,7 @@ describe('standalone global error screen', () => {
   ] as const)('handles theme cookie %s with the same decoding rule as the app', (value, systemLight) => {
     document.cookie = `orbit_theme_mode=${value};path=/`
     vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: systemLight, addEventListener: vi.fn(), removeEventListener: vi.fn() } as unknown as MediaQueryList)
-    mountAsDocumentRoot(<GlobalError error={new Error('startup failure')} reset={vi.fn()} />)
+    mountAsDocumentRoot(<GlobalError error={new Error('startup failure')} retry={vi.fn()} />)
     const root = screen.getByRole('heading', { name: en.errorScreen.title }).closest('html')!
     expect(root.style.colorScheme).toBe('light')
     expect(root.style.getPropertyValue('--bg')).toBe(resolveWebThemeVariables('orange', 'light')['--bg'])
@@ -127,7 +127,7 @@ describe('standalone global error screen', () => {
   })
 
   it('renders with default tokens when theme preferences are missing', () => {
-    mountAsDocumentRoot(<GlobalError error={new Error('private startup failure')} reset={vi.fn()} />)
+    mountAsDocumentRoot(<GlobalError error={new Error('private startup failure')} retry={vi.fn()} />)
 
     const heading = screen.getByRole('heading', { name: en.errorScreen.title })
     expect(heading.closest('html')?.style.getPropertyValue('--bg')).toBe(resolveWebThemeVariables('orange', 'dark')['--bg'])
@@ -158,7 +158,7 @@ class RootBoundary extends Component<{ children: ReactNode }, { error: Error | n
   }
 
   render() {
-    return this.state.error ? <GlobalError error={this.state.error} reset={vi.fn()} /> : this.props.children
+    return this.state.error ? <GlobalError error={this.state.error} retry={vi.fn()} /> : this.props.children
   }
 }
 

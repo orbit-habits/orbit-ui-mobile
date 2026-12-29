@@ -33,13 +33,13 @@ describe('AppError', () => {
     { name: 'falls back to generic error key when message is empty', error: new Error('') as Error & { digest?: string } },
     { name: 'handles error with digest property', error: Object.assign(new Error('Server error'), { digest: 'abc123' }) },
   ])('$name', ({ error }) => {
-    render(<AppError error={error} reset={mockReset} />)
+    render(<AppError error={error} retry={mockReset} />)
     expect(screen.getByText('errorScreen.title')).toBeInTheDocument()
   })
 
   it('renders the retry button with correct label', () => {
     const error = new Error('fail') as Error & { digest?: string }
-    render(<AppError error={error} reset={mockReset} />)
+    render(<AppError error={error} retry={mockReset} />)
     expect(screen.getByText('errorScreen.retry')).toBeInTheDocument()
   })
 
@@ -93,20 +93,20 @@ describe('GlobalError', () => {
 
   it('renders the generic error message through i18n', () => {
     const error = new Error('Boom') as Error & { digest?: string }
-    render(<GlobalError error={error} reset={mockReset} />)
+    render(<GlobalError error={error} retry={mockReset} />)
     expect(screen.getByText('errorScreen.title')).toBeInTheDocument()
   })
 
   it('renders the retry button label through i18n', () => {
     const error = new Error('Boom') as Error & { digest?: string }
-    render(<GlobalError error={error} reset={mockReset} />)
+    render(<GlobalError error={error} retry={mockReset} />)
     expect(screen.getByText('errorScreen.retry')).toBeInTheDocument()
   })
 
 
   it('handles error with digest property', () => {
     const error = Object.assign(new Error('Server error'), { digest: 'abc123' })
-    render(<GlobalError error={error} reset={mockReset} />)
+    render(<GlobalError error={error} retry={mockReset} />)
     expect(screen.getByText('errorScreen.title')).toBeInTheDocument()
   })
 })

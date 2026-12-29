@@ -8,6 +8,7 @@ import enCatalog from '@orbit/shared/i18n/en.json'
 import ptCatalog from '@orbit/shared/i18n/pt-BR.json'
 import { resolveSystemLocale } from '@orbit/shared/utils'
 import { FailureScreen } from '@/components/ui/failure-screen'
+import { retryAfterCrash } from '@/lib/crash-retry'
 import { mediaQueryMatches } from '@/lib/media-query'
 import { getSavedTheme } from '@/stores/theme-store'
 import { resolveWebThemeVariables } from '@/lib/theme-dom'
@@ -51,10 +52,10 @@ function readClientPrefs(): string {
 
 export default function GlobalError({
   error,
-  reset,
+  retry,
 }: Readonly<{
   error: Error & { digest?: string }
-  reset: () => void
+  retry: () => void
 }>) {
   const clientPrefs = useSyncExternalStore(
     emptySubscribe,
@@ -79,7 +80,7 @@ export default function GlobalError({
     >
       <body className="bg-[var(--bg)] text-[var(--fg-1)] font-sans antialiased">
         <NextIntlClientProvider locale={locale} messages={messages}>
-          <main className="flex min-h-dvh flex-col pt-[var(--safe-top)] pb-[var(--safe-bottom)] pl-[var(--safe-left)] pr-[var(--safe-right)]"><FailureScreen error={error} retry={reset} /></main>
+          <main className="flex min-h-dvh flex-col pt-[var(--safe-top)] pb-[var(--safe-bottom)] pl-[var(--safe-left)] pr-[var(--safe-right)]"><FailureScreen error={error} retry={() => retryAfterCrash(retry)} /></main>
         </NextIntlClientProvider>
       </body>
     </html>

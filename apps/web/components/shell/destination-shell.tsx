@@ -91,9 +91,10 @@ function hasPrimaryNavigation(pathname: string, coverKeepsRail: boolean): boolea
   return pathname !== '/wrapped' || coverKeepsRail
 }
 
-function getAccountLabel(profile: { name: string; email: string } | null | undefined) {
+// WHY: the label reads an answer of the API, and an answer with no name or no email must fall back instead of crashing the shell. https://github.com/orbit-habits/orbit-tickets/issues/3236
+function getAccountLabel(profile: { name?: string | null; email?: string | null } | null | undefined) {
   if (!profile) return undefined
-  return profile.name.trim() || profile.email.split('@').at(0)?.trim() || undefined
+  return profile.name?.trim() || profile.email?.split('@').at(0)?.trim() || undefined
 }
 
 function subscribeToPlatform() {
