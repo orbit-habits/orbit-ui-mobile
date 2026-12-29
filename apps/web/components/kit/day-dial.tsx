@@ -2,8 +2,9 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement, type RefObject } from 'react'
 import type { DayDialProps, DialHabit } from '@orbit/shared/contracts/kit'
-import { dialInnerPath, dialInset, dialWordRatio, dialMiddle, dialPlaces, dialRing, dialRingPath, dialSeats, dialSpan, type DialLayout } from '@orbit/shared/utils'
+import { dialInnerPath, dialInset, dialLift, dialWordRatio, dialMiddle, dialPlaces, dialRing, dialRingPath, dialSeats, dialSpan, type DialLayout } from '@orbit/shared/utils'
 import { useViewportMatch } from '@/hooks/use-viewport-match'
+import { afterPaint } from '@/lib/after-paint'
 import { observeResize } from '@/lib/shared-resize-observer'
 import { useDialMotion } from './dial-motion'
 import { HabitCheck, PartDots } from './habit-check'
@@ -25,6 +26,33 @@ function useRingRoom(root: RefObject<HTMLElement | null>, layout: DialLayout, se
     if (!element || layout !== 'wide') { setRoom(0); return }
     return observeResize(element, () => setRoom(element.offsetHeight))
   }, [root, layout, setRoom])
+}
+
+/**
+ * A window lower than the dial scrolls the page. The habit in front comes into view under the tabs when Today opens and each time the day stops
+ * turning, at the seat where it stops. https://www.w3.org/WAI/WCAG22/Understanding/reflow.html
+ */
+function useFrontInView(root: RefObject<HTMLElement | null>, liftOf: (height: number) => number) {
+  const lift = useRef(liftOf)
+  useLayoutEffect(() => { lift.current = liftOf })
+  const [bring] = useState(() => () => { afterPaint(() => {
+    const dial = root.current
+    const scroller = dial?.closest('[data-shell-scroller]')
+    const moon = dial?.querySelector<HTMLElement>('.k-moon[data-front]')
+    const words = moon?.querySelector<HTMLElement>('.k-in')
+    if (!dial || !scroller || !moon || !words) return
+    const box = dial.getBoundingClientRect()
+    const zoom = dial.offsetHeight > 0 ? box.height / dial.offsetHeight : 1
+    const middle = box.top + (Number.parseFloat(getComputedStyle(moon).top) - lift.current(dial.offsetHeight)) * zoom
+    const reach = Math.max(words.getBoundingClientRect().height, moon.querySelector(':scope > .k-check')?.getBoundingClientRect().height ?? 0) / 2
+    const view = scroller.getBoundingClientRect()
+    const top = Math.max(view.top, dial.closest('[data-screen]')?.querySelector(':scope > .k-top')?.getBoundingClientRect().bottom ?? view.top)
+    const [over, under] = [middle - reach - top, middle + reach - view.bottom]
+    const move = over < 0 ? Math.floor(over) : under > 0 ? Math.ceil(Math.min(under, over)) : 0
+    if (move !== 0) scroller.scrollTop += move
+  }) })
+  useEffect(bring, [bring])
+  return bring
 }
 
 const LAYOUTS = ['phone', 'small', 'wide'] as const satisfies readonly DialLayout[]
@@ -65,10 +93,14 @@ export function DayDial({ habits, habitOf, front, onFront, onOpen, onToggleParts
   const ring = dialRing(layout, room)
   const places = dialPlaces(depthOf, index, layout, span, ring)
   const [seats] = useState(() => firstSeats(habits, index))
+  const settled = useRef(() => {})
   const { root, dragged, aim, handlers } = useDialMotion({
     count: habits.length, index, layout, ring, span, depthOf, isStep: (at) => Boolean(habits[at]?.step),
     onTurn: (next) => onFront(habits[next]!.id),
+    onSettle: () => settled.current(),
   })
+  const bringFront = useFrontInView(root, (height) => dialLift(places, layout, (at) => Boolean(habits[at]?.step), index, span.from, height))
+  useLayoutEffect(() => { settled.current = bringFront }, [bringFront])
   useRingRoom(root, layout, setRoom)
   useEffect(() => { onRadius?.(ring.radius) }, [onRadius, ring.radius])
 

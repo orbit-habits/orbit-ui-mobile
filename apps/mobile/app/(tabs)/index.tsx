@@ -22,6 +22,7 @@ import { CapacityNotice } from '@/components/ui/capacity-notice'
 import type { ActiveView, TodayLayout } from '@orbit/shared/stores'
 import { buildTodayFilters } from './today-model'
 import { MomentScreen, PageScreen } from '@/components/kit/screens'
+import { GrowScroll } from '@/components/kit/page-scroll'
 import { PageSkeleton, pickSkyHeight } from '@/components/kit/page-skeleton'
 import { ToolPill } from '@/components/kit/tool-pill'
 import { SelectTop } from '@/components/today/select-top'
@@ -565,7 +566,7 @@ function TodayScreenContent() {
     <TodayDock hidden={isSelectMode || !todayFocused} today={date.today} isTodaySelected={date.dateStr === date.today}
       suppressed={[completedDay, showCreateModal, editHabit !== null, listSurfaceOpen, !habitsQuery.data].some(Boolean)} />
   )
-  return <PageScreen fill top={top} dock={dock} scene={pickScene(pick)}>{body}</PageScreen>
+  return <PageScreen fill top={top} dock={dock} scene={pickScene(pick)}><GrowScroll>{body}</GrowScroll></PageScreen>
 }
 
 const styles = StyleSheet.create({
