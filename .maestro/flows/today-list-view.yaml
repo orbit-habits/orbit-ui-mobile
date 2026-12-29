@@ -9,6 +9,8 @@ tags:
     file: parts/seed-habits.js
     env:
       COUNT: 4
+      CHILD_PARENT: 3
+      CHILD_TITLE: Read ten pages before bed every night
 - runFlow:
     when:
       visible: ".*isn.t responding.*"
@@ -28,6 +30,16 @@ tags:
     below:
       text: "Habit 1.*"
 - takeScreenshot: today-list-view-list
+- tapOn:
+    text: "More actions|Mais ações"
+    index: 1
+- tapOn: "Edit|Editar"
+- extendedWaitUntil:
+    visible: "Save|Salvar"
+    timeout: 30000
+- assertVisible: ".*habit 2.*"
+- tapOn: "Back|Voltar"
+- assertNotVisible: "Save|Salvar"
 - tapOn: "((Not done|Não feito), )?(Log habit|Registrar hábito): Habit 4"
 # The first log of the day opens the streak celebration, which can also leave by itself.
 - extendedWaitUntil:
@@ -99,3 +111,44 @@ tags:
         text: "Habit 3.*"
     timeout: 20000
 - takeScreenshot: today-list-view-orbit-order
+- tapOn: "Show as list|Ver em lista"
+- tapOn: "Expand|Expandir"
+- extendedWaitUntil:
+    visible: "Read ten pages.*"
+    timeout: 20000
+- takeScreenshot: today-list-view-sub-habit
+- tapOn:
+    text: "More actions|Mais ações"
+    index: 2
+- tapOn: "Edit|Editar"
+- extendedWaitUntil:
+    visible: "Save|Salvar"
+    timeout: 30000
+- assertVisible: ".*read ten pages before bed every night.*"
+- tapOn: "Back|Voltar"
+- assertVisible: "Collapse|Recolher"
+- tapOn:
+    text: "More actions|Mais ações"
+    index: 1
+- tapOn: "Open sub-habits|Ver sub-hábitos"
+- extendedWaitUntil:
+    visible: "Read ten pages.*"
+    timeout: 20000
+- assertNotVisible: "Habit 2.*"
+# The focused list has no drag. Its row still opens the same menu with a tap.
+- tapOn: "More actions|Mais ações"
+- takeScreenshot: today-list-view-focused-menu
+- tapOn: "Edit|Editar"
+- extendedWaitUntil:
+    visible: "Save|Salvar"
+    timeout: 30000
+- assertVisible: ".*read ten pages before bed every night.*"
+- tapOn: "Back|Voltar"
+- assertNotVisible: "Save|Salvar"
+- tapOn: "Go back|Voltar"
+- tapOn: "List options|Opções da lista"
+- tapOn: "Select|Selecionar"
+- assertVisible: "Select all|Selecionar tudo"
+- assertNotVisible: "More actions|Mais ações"
+- tapOn: "Cancel|Cancelar"
+- assertVisible: "More actions|Mais ações"

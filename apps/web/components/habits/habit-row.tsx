@@ -76,7 +76,8 @@ function shownCheckState(state: HabitStatus, done: boolean, shown: boolean): Hab
   return shown ? 'done' : 'empty'
 }
 
-function SelectionSpacer({ width }: Readonly<{ width: number }>) {
+function SelectionSpacer({ showMenuButton, structuralColumn }: Readonly<{ showMenuButton: boolean; structuralColumn: boolean }>) {
+  const width = showMenuButton ? TOUCH_TARGET_MIN : getHabitRowSelectionSpacerWidth(false, structuralColumn)
   if (width <= 0) return null
   return <span aria-hidden="true" data-habit-row-trailing-slot="" className="shrink-0" style={{ width, minHeight: TOUCH_TARGET_MIN, pointerEvents: 'none' }} />
 }
@@ -226,6 +227,7 @@ function HabitRowView({
   const menuItems = buildHabitRowMenuItems(t, {
     actions, completionReadOnly, isGeneral: habit.isGeneral, isDone: graphicState === 'done', canDrillInto, today: leadCheck, moves,
   })
+  const showMenuButton = leadCheck && structuralColumn && menuItems.length > 0
   const compact = selectMode || leadCheck
   const { rowRef, narrow } = useHabitRowMetadataFit(JSON.stringify([habit.id, meta, compact, selected, structuralColumn, hasChildren, menuItems.length > 0, child, depth, depthSupportingMeta]), largeText, measureRef, description !== undefined)
   const supportingMeta = !compact && (depthSupportingMeta || narrow)
@@ -292,7 +294,9 @@ function HabitRowView({
         />
       ) : null}
 
-      {selectMode ? <SelectionSpacer width={getHabitRowSelectionSpacerWidth(false, structuralColumn)} /> : <HabitRowTrailing {...trailing} leadCheck={lead === 'check'} />}
+      {selectMode
+        ? <SelectionSpacer showMenuButton={showMenuButton} structuralColumn={structuralColumn} />
+        : <HabitRowTrailing {...trailing} leadCheck={lead === 'check'} />}
     </>
   )
   const selectionLabel = [`${habit.title}, ${t(getHabitRowTypeLabelKey(habit))}`, ...meta.flatMap((token) => typeof token !== 'string' && token.kind === 'checklist' ? [token.label] : [])].join(' ')

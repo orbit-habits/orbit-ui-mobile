@@ -230,3 +230,97 @@ for (const { width, themeRows } of [{ width: 1440, themeRows: 0 }, { width: 390,
     await expect(page.locator('[data-theme-toggle]:visible')).toHaveCount(width >= 1024 ? 1 : 0)
   })
 }
+
+for (const { width, height, language } of [{ width: 360, height: 640, language: 'en' }, { width: 1440, height: 900, language: 'pt-BR' }] as const) {
+  test.describe(`habit menus at ${width}x${height}`, () => {
+    test.use({ language, viewport: { width, height } })
+
+    test('each open, completed and matching row has its own visible menu outside Select', async ({ page }) => {
+      const words = WORDS[language]
+      const [first, second, parent, child, done] = language === 'en'
+        ? ['Drink water', 'Read ten pages of a book before bed every night', 'Morning routine', 'Brush teeth', 'Stretch']
+        : ['Beber água', 'Ler dez páginas de um livro antes de dormir', 'Rotina da manhã', 'Escovar os dentes', 'Alongar']
+      expect((await page.request.put('/api/calendar/dismiss')).ok()).toBe(true)
+      await createDaily(page, first)
+      await createDaily(page, second)
+      const parentId = await createDaily(page, parent)
+      expect((await page.request.post(`/api/habits/${parentId}/sub-habits`, { data: { title: child } })).ok()).toBe(true)
+      const doneId = await createDaily(page, done)
+      expect((await page.request.post(`/api/habits/${doneId}/log`, { data: {} })).ok()).toBe(true)
+
+      await page.goto('/')
+      const more = { name: words.habits.actions.more, exact: true }
+      await expect(page.getByRole('button', more).locator('svg')).toBeVisible()
+      await page.getByRole('button', { name: words.today.layout.list, exact: true }).click()
+      const row = (title: string) => page.getByRole('group', { name: title, exact: true })
+      const disclosure = row(parent).getByRole('button', { name: words.common.expand, exact: true })
+      await disclosure.click()
+
+      const trigger = (title: string) => row(title).getByRole('button', more)
+      async function expectVisibleTrigger(title: string) {
+        const button = trigger(title)
+        await expect(button).toHaveCount(1)
+        await button.scrollIntoViewIfNeeded()
+        await expect(button).toBeInViewport()
+        await expect(button.locator('svg')).toBeVisible()
+        await expect.poll(async () => {
+          const box = await button.boundingBox()
+          return box ? Math.min(box.width, box.height) : 0
+        }).toBeGreaterThanOrEqual(44)
+        const titleBox = (await row(title).locator('[data-habit-row-title-block]').boundingBox())!
+        const buttonBox = (await button.boundingBox())!
+        expect(titleBox.x + titleBox.width).toBeLessThanOrEqual(buttonBox.x + 1)
+      }
+      for (const title of [first, second, parent, child]) await expectVisibleTrigger(title)
+
+      const expanded = row(parent).getByRole('button', { name: words.common.collapse, exact: true })
+      const menu = (title: string) => page.getByRole('menu', { name: title, exact: true })
+      const url = page.url()
+      const before = await listTitles(page)
+      const childTop = (await row(child).boundingBox())!.y
+      await trigger(parent).click()
+      await expect(menu(parent).getByRole('menuitem', { name: words.habits.actions.openSubHabits, exact: true })).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(menu(parent)).toBeHidden()
+      await expect(expanded).toHaveAttribute('aria-expanded', 'true')
+      await expect.poll(() => listTitles(page)).toEqual(before)
+      await expect(page).toHaveURL(url)
+      expect(Math.abs((await row(child).boundingBox())!.y - childTop)).toBeLessThanOrEqual(1)
+
+      for (const title of [second, child]) {
+        await trigger(title).click()
+        await menu(title).getByRole('menuitem', { name: words.common.edit, exact: true }).click()
+        await expect(page.getByRole('button', { name: words.common.save, exact: true })).toBeVisible()
+        await expect(page.locator('[data-screen="sentence"] [data-scene="sentence"]')).toContainText(title.toLocaleLowerCase(language))
+        await page.keyboard.press('Escape')
+        await expect(page.getByRole('button', { name: words.common.save, exact: true })).toBeHidden()
+        await expect(expanded).toHaveAttribute('aria-expanded', 'true')
+      }
+
+      const field = page.getByRole('textbox', { name: words.habits.search.title })
+      await field.fill(second.split(' ')[0]!)
+      await expect.poll(() => listTitles(page)).toEqual([second])
+      await expectVisibleTrigger(second)
+      await trigger(second).click()
+      await expect(menu(second).getByRole('menuitem', { name: words.common.edit, exact: true })).toBeVisible()
+      await page.keyboard.press('Escape')
+      await field.fill('')
+
+      const listOptions = page.getByRole('button', { name: words.habits.listOptions, exact: true })
+      await listOptions.click()
+      await page.getByRole('menuitemcheckbox', { name: words.habits.showCompletedMenu, exact: true }).click()
+      await expectVisibleTrigger(done)
+      await trigger(done).click()
+      await expect(menu(done).getByRole('menuitem', { name: words.common.edit, exact: true })).toBeVisible()
+      await expect(menu(done).getByRole('menuitem', { name: words.habits.actions.reschedule, exact: true })).toHaveCount(0)
+      await page.keyboard.press('Escape')
+
+      await listOptions.click()
+      await page.getByRole('menuitem', { name: words.common.select, exact: true }).click()
+      await expect(page.getByRole('button', { name: words.common.selectAll, exact: true })).toBeVisible()
+      await expect(page.getByRole('button', more)).toHaveCount(0)
+      await page.getByRole('button', { name: words.common.cancel, exact: true }).click()
+      for (const title of [first, second, parent, child, done]) await expectVisibleTrigger(title)
+    })
+  })
+}
