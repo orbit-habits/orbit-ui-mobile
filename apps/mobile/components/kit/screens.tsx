@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ScrollView, StyleSheet, Text, View, type FlatList, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { MomentScreenProps, PageScreenProps, SceneSpec, SentenceScreenProps } from '@orbit/shared/contracts/kit'
@@ -6,6 +6,7 @@ import type { PaperTone } from '@orbit/shared/theme'
 import { deskScene } from '@orbit/shared/utils'
 import { KeyboardAwareScrollView, KeyboardAwareView, useKeyboardAvoided } from '@/components/ui/keyboard-aware-scroll-view'
 import { useKeyboardOpen } from '@/lib/use-keyboard-open'
+import { useKeptListOffset } from '@/hooks/use-kept-list-offset'
 import { useRootScrollToTop } from '@/components/shell/root-scroll-context'
 import { useShellScrollerClearance } from '@/components/shell/shell-scroller-clearance'
 import { titleStyle } from '@/lib/theme'
@@ -73,6 +74,7 @@ export function MomentScreen({ figure, figureHidden, title, line, children, ways
   useBarOff(bar === false)
   const { left, right, small } = useScreen()
   const { bottom } = useSafeAreaInsets()
+  const { scroller, longScroller, kept } = useKeptScroll()
   const words = { paddingLeft: left, paddingRight: right, gap: SIZES.ask.gap }
   const told = <>
     <BigTitle max={max}>{title}</BigTitle>
@@ -88,8 +90,8 @@ export function MomentScreen({ figure, figureHidden, title, line, children, ways
     <Screen paper={paper} top={top} scene={scene} talk={talk} keyboard>
       {touch}
       <Sky least={MOMENT_SKY.least} short={MOMENT_SKY.small} />
-      {long ? <LongScroll style={styles.words} contentContainerStyle={{ paddingBottom: SIZES.ways.top }}><View style={words}>{content}{touch}</View></LongScroll>
-        : <ScrollView style={styles.words} contentContainerStyle={[words, { paddingBottom: SIZES.ways.top }]} keyboardShouldPersistTaps="handled">{content}{touch}</ScrollView>}
+      {long ? <LongScroll ref={longScroller} onScroll={kept.onScrollEvent} onScrollBeginDrag={kept.onScrollBeginDrag} onLayout={kept.onLayout} style={styles.words} contentContainerStyle={{ paddingBottom: SIZES.ways.top }}><View style={words}>{content}{touch}</View></LongScroll>
+        : <ScrollView ref={scroller} onScroll={kept.onScrollEvent} scrollEventThrottle={16} onScrollBeginDrag={kept.onScrollBeginDrag} onLayout={kept.onLayout} style={styles.words} contentContainerStyle={[words, { paddingBottom: SIZES.ways.top }]} keyboardShouldPersistTaps="handled">{content}{touch}</ScrollView>}
       <View pointerEvents={touch ? 'none' : undefined} style={{ paddingLeft: left, paddingRight: right, paddingTop: SIZES.ways.top, paddingBottom: Math.max(small ? SIZES.ways.bottomSmall : SIZES.ways.bottom, bottom + SIZES.ways.topSmall) }}>
         {ways ? <Ways>{ways}</Ways> : null}
       </View>
@@ -147,33 +149,48 @@ export function SentenceScreen({ title, sentence, desk, top, scene, talk, bar }:
   )
 }
 
-function useScrolled(onScrollTo: ((y: number) => void) | undefined) {
+function useScrolled(onScrollTo: ((y: number) => void) | undefined, onKeptScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void) {
   const moved = useSceneMoved()
-  if (!onScrollTo) return moved
-  return (event: NativeSyntheticEvent<NativeScrollEvent>) => { moved?.(); onScrollTo(event.nativeEvent.contentOffset.y) }
+  return (event: NativeSyntheticEvent<NativeScrollEvent>) => { onKeptScroll(event); moved?.(); onScrollTo?.(event.nativeEvent.contentOffset.y) }
+}
+
+/**
+ * The scroller of a page and the place that it keeps while a screen covers it.
+ * Under a screen with no bars the covered page grows, and Android cuts its offset to the new end: https://github.com/orbit-habits/orbit-tickets/issues/3233
+ */
+function useKeptScroll() {
+  const scroller = useRef<ScrollView>(null)
+  const longScroller = useRef<FlatList<string>>(null)
+  // WHY: Fabric sends onLayout before the native scroller takes its new height, so a scroll at once is cut to the old end. https://reactnative.dev/architecture/render-pipeline
+  const scrollTo = useCallback((offset: number) => requestAnimationFrame(() => {
+    scroller.current?.scrollTo({ y: offset, animated: false })
+    longScroller.current?.scrollToOffset({ offset, animated: false })
+  }), [])
+  const place = useKeptListOffset(scrollTo)
+  const kept = useMemo(() => ({ ...place, onScrollEvent: (event: NativeSyntheticEvent<NativeScrollEvent>) => place.onScroll(event.nativeEvent.contentOffset.y) }), [place])
+  return { scroller, longScroller, kept }
 }
 
 /** A page that scrolls. `side` comes after the page, because a phone has one column. A `long` page holds `LongRows`. */
 export function PageScreen({ name, title, head, children, side, dock, top, scene, talk, fill, rootId, paper, scrollKey, long, onScrollTo }: Readonly<PageScreenProps & { rootId?: string; paper?: PaperTone; long?: boolean; onScrollTo?: (y: number) => void }>) {
-  const scroller = useRef<ScrollView>(null)
-  const longScroller = useRef<FlatList<string>>(null)
+  const { scroller, longScroller, kept } = useKeptScroll()
   useRootScrollToTop(rootId ?? '', useCallback(() => {
     if (!rootId) return
     scroller.current?.scrollTo({ y: 0, animated: false })
     longScroller.current?.scrollToOffset({ offset: 0, animated: false })
-  }, [rootId]))
+  }, [rootId, scroller, longScroller]))
   const { left, right } = useScreen()
   const { bottom } = useSafeAreaInsets()
   const clearance = useShellScrollerClearance()
   const below = useSpaceBelow(clearance === 0)
-  const moved = useScrolled(onScrollTo)
+  const moved = useScrolled(onScrollTo, kept.onScrollEvent)
   const end = clearance === 0 ? bottom + SIZES.scroll.bottom : clearance
   const place = { paddingLeft: left, paddingRight: right, paddingTop: title || head ? 0 : SIZES.scroll.top, paddingBottom: dock ? SIZES.scroll.bottom : end }
   return (
     <Screen paper={paper} top={top} scene={scene} talk={talk} keyboard={fill}>
       <PageName>{name}</PageName>
       {title || head ? <View style={{ paddingLeft: left, paddingRight: right, paddingBottom: fill ? 0 : SIZES.scroll.top, gap: SIZES.ask.gap }}>{title ? <BigTitle>{title}</BigTitle> : null}{head}</View> : null}
-      {fill ? <View style={styles.page}>{children}</View> : long ? <LongScroll key={scrollKey} ref={longScroller} onScroll={moved} style={styles.page} contentContainerStyle={place}><>{children}{side}</></LongScroll> : <KeyboardAwareScrollView key={scrollKey} ref={scroller} onScroll={moved} scrollEventThrottle={16} style={styles.page} contentContainerStyle={place} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      {fill ? <View style={styles.page}>{children}</View> : long ? <LongScroll key={scrollKey} ref={longScroller} onScroll={moved} onScrollBeginDrag={kept.onScrollBeginDrag} onLayout={kept.onLayout} style={styles.page} contentContainerStyle={place}><>{children}{side}</></LongScroll> : <KeyboardAwareScrollView key={scrollKey} ref={scroller} onScroll={moved} onScrollBeginDrag={kept.onScrollBeginDrag} onLayout={kept.onLayout} scrollEventThrottle={16} style={styles.page} contentContainerStyle={place} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {children}
         {side}
       </KeyboardAwareScrollView>}
