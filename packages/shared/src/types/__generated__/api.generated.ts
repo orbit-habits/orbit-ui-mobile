@@ -243,7 +243,14 @@ export const PostApiAiPendingOperationsIdPreviewRefreshResponse = zod.object({
 })]).optional(),
   "entityEmoji": zod.string().nullish(),
   "habitType": zod.string().nullish(),
-  "entityDetail": zod.string().nullish()
+  "entityDetail": zod.string().nullish(),
+  "subItems": zod.array(zod.object({
+  "entityId": zod.uuid().nullable(),
+  "name": zod.string(),
+  "state": zod.string(),
+  "emoji": zod.string().nullish(),
+  "subItems": zod.array(zod.unknown()).nullish()
+})).nullish()
 })).nullish(),
   "previewFingerprint": zod.string().nullish()
 })]),
@@ -399,7 +406,14 @@ export const PostApiAiPendingOperationsIdReviseResponse = zod.object({
 })]).optional(),
   "entityEmoji": zod.string().nullish(),
   "habitType": zod.string().nullish(),
-  "entityDetail": zod.string().nullish()
+  "entityDetail": zod.string().nullish(),
+  "subItems": zod.array(zod.object({
+  "entityId": zod.uuid().nullable(),
+  "name": zod.string(),
+  "state": zod.string(),
+  "emoji": zod.string().nullish(),
+  "subItems": zod.array(zod.unknown()).nullish()
+})).nullish()
 })).nullish(),
   "previewFingerprint": zod.string().nullish()
 })]),
@@ -563,7 +577,14 @@ export const PostApiAiPendingOperationsIdStepUpVerifyResponse = zod.object({
 })]).optional(),
   "entityEmoji": zod.string().nullish(),
   "habitType": zod.string().nullish(),
-  "entityDetail": zod.string().nullish()
+  "entityDetail": zod.string().nullish(),
+  "subItems": zod.array(zod.object({
+  "entityId": zod.uuid().nullable(),
+  "name": zod.string(),
+  "state": zod.string(),
+  "emoji": zod.string().nullish(),
+  "subItems": zod.array(zod.unknown()).nullish()
+})).nullish()
 })).nullish(),
   "previewFingerprint": zod.string().nullish(),
   "actionKey": zod.string().nullish(),
@@ -575,7 +596,14 @@ export const PostApiAiPendingOperationsIdStepUpVerifyResponse = zod.object({
   "prompt": zod.string().nullish(),
   "entityId": zod.uuid().nullish(),
   "date": zod.iso.date().nullish()
-})]).optional()
+})]).optional(),
+  "staysAlone": zod.array(zod.object({
+  "entityId": zod.uuid().nullable(),
+  "name": zod.string(),
+  "state": zod.string(),
+  "emoji": zod.string().nullish(),
+  "subItems": zod.array(zod.unknown()).nullish()
+})).nullish()
 })
 
 
@@ -751,7 +779,14 @@ export const PostApiAiPendingOperationsIdExecuteResponse = zod.object({
 })]).optional(),
   "entityEmoji": zod.string().nullish(),
   "habitType": zod.string().nullish(),
-  "entityDetail": zod.string().nullish()
+  "entityDetail": zod.string().nullish(),
+  "subItems": zod.array(zod.object({
+  "entityId": zod.uuid().nullable(),
+  "name": zod.string(),
+  "state": zod.string(),
+  "emoji": zod.string().nullish(),
+  "subItems": zod.array(zod.unknown()).nullish()
+})).nullish()
 })).nullish(),
   "previewFingerprint": zod.string().nullish(),
   "actionKey": zod.string().nullish(),
@@ -763,7 +798,14 @@ export const PostApiAiPendingOperationsIdExecuteResponse = zod.object({
   "prompt": zod.string().nullish(),
   "entityId": zod.uuid().nullish(),
   "date": zod.iso.date().nullish()
-})]).optional()
+})]).optional(),
+  "staysAlone": zod.array(zod.object({
+  "entityId": zod.uuid().nullable(),
+  "name": zod.string(),
+  "state": zod.string(),
+  "emoji": zod.string().nullish(),
+  "subItems": zod.array(zod.unknown()).nullish()
+})).nullish()
 })]).optional(),
   "policyDenial": zod.union([zod.null(),zod.object({
   "operationId": zod.string(),
@@ -928,7 +970,14 @@ export const PostApiAiClarificationsOperationIdResolveResponse = zod.object({
 })]).optional(),
   "entityEmoji": zod.string().nullish(),
   "habitType": zod.string().nullish(),
-  "entityDetail": zod.string().nullish()
+  "entityDetail": zod.string().nullish(),
+  "subItems": zod.array(zod.object({
+  "entityId": zod.uuid().nullable(),
+  "name": zod.string(),
+  "state": zod.string(),
+  "emoji": zod.string().nullish(),
+  "subItems": zod.array(zod.unknown()).nullish()
+})).nullish()
 })).nullish(),
   "previewFingerprint": zod.string().nullish(),
   "actionKey": zod.string().nullish(),
@@ -940,7 +989,14 @@ export const PostApiAiClarificationsOperationIdResolveResponse = zod.object({
   "prompt": zod.string().nullish(),
   "entityId": zod.uuid().nullish(),
   "date": zod.iso.date().nullish()
-})]).optional()
+})]).optional(),
+  "staysAlone": zod.array(zod.object({
+  "entityId": zod.uuid().nullable(),
+  "name": zod.string(),
+  "state": zod.string(),
+  "emoji": zod.string().nullish(),
+  "subItems": zod.array(zod.unknown()).nullish()
+})).nullish()
 })]).optional(),
   "policyDenial": zod.union([zod.null(),zod.object({
   "operationId": zod.string(),
@@ -2813,7 +2869,14 @@ export const PostApiChatResponse = zod.object({
 })]).optional(),
   "entityEmoji": zod.string().nullish(),
   "habitType": zod.string().nullish(),
-  "entityDetail": zod.string().nullish()
+  "entityDetail": zod.string().nullish(),
+  "subItems": zod.array(zod.object({
+  "entityId": zod.uuid().nullable(),
+  "name": zod.string(),
+  "state": zod.string(),
+  "emoji": zod.string().nullish(),
+  "subItems": zod.array(zod.unknown()).nullish()
+})).nullish()
 })).nullish(),
   "previewFingerprint": zod.string().nullish(),
   "actionKey": zod.string().nullish(),
@@ -2825,7 +2888,14 @@ export const PostApiChatResponse = zod.object({
   "prompt": zod.string().nullish(),
   "entityId": zod.uuid().nullish(),
   "date": zod.iso.date().nullish()
-})]).optional()
+})]).optional(),
+  "staysAlone": zod.array(zod.object({
+  "entityId": zod.uuid().nullable(),
+  "name": zod.string(),
+  "state": zod.string(),
+  "emoji": zod.string().nullish(),
+  "subItems": zod.array(zod.unknown()).nullish()
+})).nullish()
 })).nullish(),
   "policyDenials": zod.array(zod.object({
   "operationId": zod.string(),
@@ -3749,7 +3819,14 @@ export const PostApiChatStreamResponse = zod.object({
 })]).optional(),
   "entityEmoji": zod.string().nullish(),
   "habitType": zod.string().nullish(),
-  "entityDetail": zod.string().nullish()
+  "entityDetail": zod.string().nullish(),
+  "subItems": zod.array(zod.object({
+  "entityId": zod.uuid().nullable(),
+  "name": zod.string(),
+  "state": zod.string(),
+  "emoji": zod.string().nullish(),
+  "subItems": zod.array(zod.unknown()).nullish()
+})).nullish()
 })).nullish(),
   "previewFingerprint": zod.string().nullish(),
   "actionKey": zod.string().nullish(),
@@ -3761,7 +3838,14 @@ export const PostApiChatStreamResponse = zod.object({
   "prompt": zod.string().nullish(),
   "entityId": zod.uuid().nullish(),
   "date": zod.iso.date().nullish()
-})]).optional()
+})]).optional(),
+  "staysAlone": zod.array(zod.object({
+  "entityId": zod.uuid().nullable(),
+  "name": zod.string(),
+  "state": zod.string(),
+  "emoji": zod.string().nullish(),
+  "subItems": zod.array(zod.unknown()).nullish()
+})).nullish()
 })).nullish(),
   "policyDenials": zod.array(zod.object({
   "operationId": zod.string(),
@@ -5312,7 +5396,14 @@ export const PostApiChatHabitSuggestionsPreviewResponse = zod.object({
 })]).optional(),
   "entityEmoji": zod.string().nullish(),
   "habitType": zod.string().nullish(),
-  "entityDetail": zod.string().nullish()
+  "entityDetail": zod.string().nullish(),
+  "subItems": zod.array(zod.object({
+  "entityId": zod.uuid().nullable(),
+  "name": zod.string(),
+  "state": zod.string(),
+  "emoji": zod.string().nullish(),
+  "subItems": zod.array(zod.unknown()).nullish()
+})).nullish()
 })).nullish(),
   "previewFingerprint": zod.string().nullish(),
   "actionKey": zod.string().nullish(),
@@ -5324,7 +5415,14 @@ export const PostApiChatHabitSuggestionsPreviewResponse = zod.object({
   "prompt": zod.string().nullish(),
   "entityId": zod.uuid().nullish(),
   "date": zod.iso.date().nullish()
-})]).optional()
+})]).optional(),
+  "staysAlone": zod.array(zod.object({
+  "entityId": zod.uuid().nullable(),
+  "name": zod.string(),
+  "state": zod.string(),
+  "emoji": zod.string().nullish(),
+  "subItems": zod.array(zod.unknown()).nullish()
+})).nullish()
 })]).optional(),
   "policyDenial": zod.union([zod.null(),zod.object({
   "operationId": zod.string(),
@@ -5511,7 +5609,14 @@ export const PostApiChatHabitSuggestionsPreviewAllResponse = zod.object({
 })]).optional(),
   "entityEmoji": zod.string().nullish(),
   "habitType": zod.string().nullish(),
-  "entityDetail": zod.string().nullish()
+  "entityDetail": zod.string().nullish(),
+  "subItems": zod.array(zod.object({
+  "entityId": zod.uuid().nullable(),
+  "name": zod.string(),
+  "state": zod.string(),
+  "emoji": zod.string().nullish(),
+  "subItems": zod.array(zod.unknown()).nullish()
+})).nullish()
 })).nullish(),
   "previewFingerprint": zod.string().nullish(),
   "actionKey": zod.string().nullish(),
@@ -5523,7 +5628,14 @@ export const PostApiChatHabitSuggestionsPreviewAllResponse = zod.object({
   "prompt": zod.string().nullish(),
   "entityId": zod.uuid().nullish(),
   "date": zod.iso.date().nullish()
-})]).optional()
+})]).optional(),
+  "staysAlone": zod.array(zod.object({
+  "entityId": zod.uuid().nullable(),
+  "name": zod.string(),
+  "state": zod.string(),
+  "emoji": zod.string().nullish(),
+  "subItems": zod.array(zod.unknown()).nullish()
+})).nullish()
 })]).optional(),
   "policyDenial": zod.union([zod.null(),zod.object({
   "operationId": zod.string(),
@@ -5706,7 +5818,8 @@ export const GetApiConfigResponse = zod.object({
   "syncIntervalSeconds": zod.union([zod.int(),zod.stringFormat('int32', getApiConfigResponseSettingsSyncIntervalSecondsRegExpTwo)]),
   "syncMaxBatchSize": zod.union([zod.int(),zod.stringFormat('int32', getApiConfigResponseSettingsSyncMaxBatchSizeRegExpTwo)])
 }),
-  "minVersion": zod.string()
+  "minVersion": zod.string(),
+  "moveKeepsOtherDays": zod.boolean()
 })
 
 
@@ -6989,7 +7102,8 @@ export const GetApiHabitsIdResponse = zod.object({
 })]).optional(),
   "nextReminderAtUtc": zod.iso.datetime({"offset":true}).nullish(),
   "monthDays": zod.array(zod.union([zod.int(),zod.stringFormat('int32', getApiHabitsIdResponseMonthDaysItemRegExpTwo)])).nullish(),
-  "movedOccurrenceDate": zod.iso.date().nullish()
+  "movedOccurrenceDate": zod.iso.date().nullish(),
+  "setAsideDates": zod.array(zod.iso.date()).nullish()
 })
 
 
@@ -7271,7 +7385,8 @@ export const GetApiHabitsIdDetailResponse = zod.object({
 })]).optional(),
   "nextReminderAtUtc": zod.iso.datetime({"offset":true}).nullish(),
   "monthDays": zod.array(zod.union([zod.int(),zod.stringFormat('int32', getApiHabitsIdDetailResponseHabitMonthDaysItemRegExpTwo)])).nullish(),
-  "movedOccurrenceDate": zod.iso.date().nullish()
+  "movedOccurrenceDate": zod.iso.date().nullish(),
+  "setAsideDates": zod.array(zod.iso.date()).nullish()
 }),
   "metrics": zod.object({
   "currentStreak": zod.union([zod.int(),zod.stringFormat('int32', getApiHabitsIdDetailResponseMetricsCurrentStreakRegExpTwo)]),
@@ -8463,7 +8578,8 @@ export const GetApiAiProactiveCurrentResponse = zod.object({
   "done": zod.union([zod.int(),zod.stringFormat('int32', getApiAiProactiveCurrentResponseFactsTwoWeekHabitsItemDoneRegExpTwo)]),
   "scheduled": zod.union([zod.int(),zod.stringFormat('int32', getApiAiProactiveCurrentResponseFactsTwoWeekHabitsItemScheduledRegExpTwo)]),
   "previousDone": zod.union([zod.int(),zod.stringFormat('int32', getApiAiProactiveCurrentResponseFactsTwoWeekHabitsItemPreviousDoneRegExpTwo)])
-})).nullish()
+})).nullish(),
+  "namedHabits": zod.array(zod.string()).nullish()
 })]),
   "parts": zod.array(zod.union([zod.object({
   "type": zod.enum(['text']),
