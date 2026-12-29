@@ -468,6 +468,8 @@
     },
     "signIn": "Sign in",
     "email": "What is your email?",
+    "emailSuggestion": "Did you mean {email}?",
+    "emailSuggestionUse": "Use it",
     "emailPlaceholder": "name@example.com",
     "sendCode": "Continue",
     "turnstileLabel": "Security check",

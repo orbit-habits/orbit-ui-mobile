@@ -2,6 +2,7 @@ import { DraftBackLine } from '@/components/ui/draft-back-line'
 import { useAccountId } from '@/lib/account-scope'
 import { useEditDraft } from '@/lib/edit-draft'
 import { PROFILE_SCENES } from '@orbit/shared/utils/profile-scenes'
+import { MAX_PROFILE_NAME_LENGTH } from '@orbit/shared/validation'
 import { createUseEditNameController } from '@orbit/shared/hooks'
 import { Desk } from '@/components/kit/desk'
 import { SentenceScreen } from '@/components/kit/screens'
@@ -89,9 +90,9 @@ export function EditNameScreen({ open, onClose }: Readonly<EditNameScreenProps>)
               )}
             >
               {kept.restored ? <DraftBackLine onDiscard={() => { kept.discard(); controller.handleNameChange(controller.initialName) }} /> : null}
-              <Input label={t('profile.editName.label')} hideLabel value={controller.name} onChange={controller.handleNameChange} autoComplete="name" autoFocus onSubmit={handleSave} />
+              <Input label={t('profile.editName.label')} hideLabel name="name" value={controller.name} onChange={controller.handleNameChange} autoComplete="name" autoCapitalize="words" enterKeyHint="done" maxLength={MAX_PROFILE_NAME_LENGTH} autoFocus error={controller.fieldError || undefined} focusRequest={controller.focusRequest} onSubmit={handleSave} />
               {profile?.email ? <PersonalText expanded selectable size="sm" weight={500} tone="fg2">{profile.email}</PersonalText> : null}
-              {controller.error ? <ErrorText>{controller.error}</ErrorText> : null}
+              {controller.saveError ? <ErrorText>{controller.saveError}</ErrorText> : null}
             </Desk>
           )}
         />

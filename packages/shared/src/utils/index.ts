@@ -61,7 +61,7 @@ export type {
   CalendarMonthStats,
 } from './calendar-month'
 export { getTimezoneList } from './timezones'
-export { isValidEmail } from './email'
+export { isValidEmail, suggestEmailDomain } from './email'
 export { isRecord } from './is-record'
 export {
   AUTH_BACKEND_ERROR_MAP,

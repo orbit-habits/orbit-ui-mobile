@@ -14,6 +14,7 @@ export const MAX_GOAL_UNIT_LENGTH = 50
 export const MAX_GOAL_PROGRESS_NOTE_LENGTH = 500
 export const MAX_SCHEDULED_REMINDERS = 5
 export const MAX_API_KEY_NAME_LENGTH = 50
+export const MAX_PROFILE_NAME_LENGTH = 50
 
 /** An API key with no expiry. It lives here and not with the key form, so the step-up session of every page loads no form schema (orbit-tickets#3160). */
 export const API_KEY_EXPIRY_DEFAULT = ''

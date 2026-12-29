@@ -51,6 +51,8 @@ function Control({ props, controlId, descriptionId }: Readonly<{ props: InputPro
     maxLength: props.maxLength,
     inputMode: props.inputMode,
     autoComplete: props.autoComplete,
+    autoCapitalize: props.kind === 'email' ? 'none' : props.autoCapitalize,
+    enterKeyHint: props.enterKeyHint,
     spellCheck: props.kind === 'email' ? false : undefined,
     autoFocus: props.autoFocus,
     'aria-invalid': props.error ? true : undefined,

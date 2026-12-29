@@ -1,3 +1,6 @@
+/** The label of the Enter key of a field: https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Global_attributes/enterkeyhint */
+export type EnterKeyHint = 'next' | 'done' | 'send' | 'go' | 'search'
+
 
 type InputBase = {
   label: string
@@ -15,6 +18,8 @@ type InputBase = {
   kind?: 'text' | 'email' | 'number' | 'search'
   inputMode?: 'text' | 'email' | 'numeric' | 'decimal' | 'tel' | 'url'
   autoComplete?: 'email' | 'name' | 'off'
+  enterKeyHint?: EnterKeyHint
+  autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters'
   mono?: boolean
   autoFocus?: boolean
   focusRequest?: number

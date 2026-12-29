@@ -20,7 +20,7 @@ import { useViewportMatch } from '@/hooks/use-viewport-match'
 import { captureGuidedFlowCompleted } from '@/lib/posthog'
 import { LoginCodeField, LoginResend, LoginWrongCodeCountdown } from './code-step'
 import { LoginLegalConsent, LoginProviderActions } from './email-step'
-import { LoginOfflineNotice, LoginValidationMessage } from './login-sections'
+import { LoginEmailSuggestion, LoginOfflineNotice, LoginValidationMessage } from './login-sections'
 import { useLoginFlow } from './use-login-flow'
 
 export interface LoginCallback {
@@ -60,6 +60,7 @@ export function EmailScreen({ flow, callback, onDismissCallback, turnstileWidget
   const isAppleLoading = flow.isAppleLoading || pendingProvider === 'apple'
   const isBusy = flow.isSubmitting || isGoogleLoading || isAppleLoading
   const errors = deriveLoginEmailErrors({ isOnline: flow.isOnline, fieldError: flow.emailFieldError, errorKey: flow.errorKey, errorMessage: flow.errorMessage })
+  const [suggestionTaken, setSuggestionTaken] = useState(0)
   const submit = () => {
     onDismissCallback()
     if (flow.email.trim()) void flow.sendCode()
@@ -69,7 +70,8 @@ export function EmailScreen({ flow, callback, onDismissCallback, turnstileWidget
   const form = (
     <form id="login-email-form" noValidate className={wide ? 'flex flex-col gap-3' : 'k-body flex flex-col gap-3'} onSubmit={(event) => { event.preventDefault(); submit() }}>
       <Input label={t('auth.email')} hideLabel value={flow.email} onChange={(email) => { onDismissCallback(); flow.setEmail(email) }} kind="email" name="email"
-        focusRequest={flow.emailFocusRequest} autoComplete="email" placeholder={t('auth.emailPlaceholder')} disabled={isBusy} error={errors.field ?? undefined} onSubmit={submit} />
+        focusRequest={flow.emailFocusRequest + suggestionTaken} autoComplete="email" enterKeyHint="next" placeholder={t('auth.emailPlaceholder')} disabled={isBusy} error={errors.field ?? undefined} onSubmit={submit} />
+      <LoginEmailSuggestion email={flow.email} disabled={isBusy} onUse={(email) => { onDismissCallback(); flow.setEmail(email); setSuggestionTaken((taken) => taken + 1) }} t={t} />
       {turnstileWidget}
       {flow.isOnline ? null : <LoginOfflineNotice t={t} />}
       {errors.send ? <p role="alert" className="k-err">{errors.send}</p> : null}

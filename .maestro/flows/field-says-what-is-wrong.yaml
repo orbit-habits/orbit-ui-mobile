@@ -1,0 +1,89 @@
+# Ticket 3154: each field says what is wrong below itself and takes the focus, Enter in the progress note saves, and a mistyped email domain gets a quiet offer that never blocks.
+# The walk runs in English, then in Brazilian Portuguese.
+appId: org.useorbit.app
+---
+- runScript:
+    file: parts/seed-goal-language.js
+    env:
+      LANGUAGE: en
+      GOAL: Run 100 km
+- runFlow: parts/sign-in.yaml
+- runFlow:
+    file: parts/field-errors-walk.yaml
+    env:
+      GOAL_ID: ${output.goalId}
+- runScript:
+    file: parts/seed-goal-language.js
+    env:
+      LANGUAGE: pt-BR
+      GOAL: Correr 100 km
+- stopApp
+- retry:
+    maxRetries: 2
+    commands:
+      - openLink: ${output.link}
+      - extendedWaitUntil:
+          visible:
+            id: "fab"
+          timeout: 120000
+- runFlow:
+    file: parts/field-errors-walk.yaml
+    env:
+      GOAL_ID: ${output.goalId}
+# The email step: maria@gmail.con offers maria@gmail.com, one press uses it, and Continue still sends to the typed address.
+- openLink: orbit://profile
+- extendedWaitUntil:
+    visible:
+      id: "profile-settings-groups"
+    timeout: 30000
+# iOS reports the Sign out row as visible while it is still below the screen, so the page always scrolls to its end first. A busy phone can read a swipe that starts on a row as a tap, so these start in the empty right margin.
+- repeat:
+    times: 4
+    commands:
+      - swipe:
+          start: 97%,70%
+          end: 97%,25%
+- repeat:
+    while:
+      notVisible: "Sign out|Sair da conta"
+    times: 8
+    commands:
+      - swipe:
+          start: 50%,60%
+          end: 50%,20%
+- tapOn: "Sign out|Sair da conta"
+- extendedWaitUntil:
+    visible: "What is your email.|Qual é o seu e-mail."
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: "input-control"
+- inputText: maria@gmial.com
+- extendedWaitUntil:
+    visible: "Did you mean maria@gmail.com\\?|Você quis dizer maria@gmail.com\\?"
+    timeout: 15000
+- takeScreenshot: field-errors-email-offer
+- tapOn: "Use it|Usar este"
+- extendedWaitUntil:
+    visible: "maria@gmail.com"
+    timeout: 15000
+- assertNotVisible:
+    id: "email-suggestion"
+- tapOn:
+    id: "input-control"
+- eraseText: 40
+- inputText: ana@empresa.com.br
+- assertNotVisible:
+    id: "email-suggestion"
+- eraseText: 40
+- inputText: ${'maria.' + Date.now() + '@gmail.con'}
+- extendedWaitUntil:
+    visible:
+      id: "email-suggestion"
+    timeout: 15000
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      id: "login-code-field"
+    timeout: 30000
+- assertVisible: ".*@gmail\\.con.*"

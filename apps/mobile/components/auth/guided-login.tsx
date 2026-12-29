@@ -23,7 +23,7 @@ import { isAppleAuthConfigured } from '@/lib/apple-auth'
 import { LoginCodeField, LoginResend, LoginWrongCodeCountdown, useBackToEmail } from './code-step'
 import { LoginLegalConsent, LoginProviderActions } from './email-step'
 import type { LoginCallback } from './login-content'
-import { LoginOfflineNotice, LoginValidationMessage } from './login-sections'
+import { LoginEmailSuggestion, LoginOfflineNotice, LoginValidationMessage } from './login-sections'
 
 type LoginFlow = ReturnType<typeof useLoginFlow>
 
@@ -50,6 +50,7 @@ function EmailScreen({ flow, callback, onDismissCallback, turnstileWidget, top }
   const isBusy = flow.isSubmitting || isGoogleLoading || isAppleLoading
   const typing = useKeyboardOpen()
   const errors = deriveLoginEmailErrors({ isOnline: flow.isOnline, fieldError: flow.emailFieldError, errorKey: flow.errorKey, errorMessage: flow.errorMessage })
+  const [suggestionTaken, setSuggestionTaken] = useState(0)
   const submit = () => {
     onDismissCallback()
     if (flow.email.trim()) void flow.sendCode()
@@ -59,7 +60,8 @@ function EmailScreen({ flow, callback, onDismissCallback, turnstileWidget, top }
     <View style={{ gap: 12 }}>
       {flow.fromOnboarding ? <Caption>{t('auth.line.plan', { count: flow.plannedHabitCount })}</Caption> : null}
       <Input label={t('auth.email')} hideLabel value={flow.email} onChange={(email) => { onDismissCallback(); flow.setEmail(email) }} placeholder={t('auth.emailPlaceholder')}
-        kind="email" name="email" focusRequest={flow.emailFocusRequest} autoComplete="email" minimumHeight={SIGN_IN_BUTTON_HEIGHT} disabled={isBusy} onSubmit={submit} error={errors.field ?? undefined} />
+        kind="email" name="email" focusRequest={flow.emailFocusRequest + suggestionTaken} autoComplete="email" enterKeyHint="next" minimumHeight={SIGN_IN_BUTTON_HEIGHT} disabled={isBusy} onSubmit={submit} error={errors.field ?? undefined} />
+      <LoginEmailSuggestion email={flow.email} disabled={isBusy} onUse={(email) => { onDismissCallback(); flow.setEmail(email); setSuggestionTaken((taken) => taken + 1) }} t={t} />
       {turnstileWidget}
       {flow.isOnline ? null : <LoginOfflineNotice t={t} />}
       {errors.send ? <ErrorText>{errors.send}</ErrorText> : null}

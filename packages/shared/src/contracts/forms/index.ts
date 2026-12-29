@@ -1,4 +1,4 @@
-export type { InputProps } from './Input'
+export type { EnterKeyHint, InputProps } from './Input'
 export type { OtpInputProps } from './OtpInput'
 export type { CheckboxProps } from './Checkbox'
 export type { CheckRowProps } from './CheckRow'

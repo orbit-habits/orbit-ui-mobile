@@ -1,0 +1,170 @@
+# Ticket 3154: a wrong word in Fresh start, an empty name, an empty goal amount and an empty progress amount each say what is wrong below their own field and take the focus, and Enter in the progress note saves.
+# Each text selector holds the English and the Portuguese text. GOAL_ID comes from the flow that runs this part.
+appId: org.useorbit.app
+---
+- openLink: orbit://profile/account
+- extendedWaitUntil:
+    visible: "Fresh start|Começar de novo"
+    timeout: 60000
+- tapOn: "Fresh start|Começar de novo"
+- extendedWaitUntil:
+    visible: "Review first|Revisar antes"
+    timeout: 30000
+- tapOn: "Review first|Revisar antes"
+- extendedWaitUntil:
+    visible:
+      id: "input-control"
+    timeout: 30000
+- tapOn:
+    id: "input-control"
+- inputText: orbti
+- tapOn: "Delete data|Apagar dados"
+- extendedWaitUntil:
+    visible:
+      text: "Type ORBIT to confirm.|Digite ORBIT para confirmar."
+      below:
+        id: "input-control"
+    timeout: 15000
+# Maestro reads the focus of a field on Android only. On both phones the next text goes into the field with no tap.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          text: "orbti"
+          focused: true
+- takeScreenshot: field-errors-fresh-start
+- inputText: x
+- assertVisible: "orbtix"
+- assertNotVisible:
+    text: "Type ORBIT to confirm.|Digite ORBIT para confirmar."
+    below:
+      id: "input-control"
+- tapOn: "Cancel|Cancelar"
+- extendedWaitUntil:
+    visible: ".*Edit name.*|.*Editar nome.*"
+    timeout: 30000
+- tapOn: ".*Edit name.*|.*Editar nome.*"
+- extendedWaitUntil:
+    visible: "Save|Salvar"
+    timeout: 30000
+- tapOn:
+    id: "input-control"
+- eraseText: 60
+- tapOn: "Save|Salvar"
+- extendedWaitUntil:
+    visible:
+      text: "Enter a name.|Digite um nome."
+      below:
+        id: "input-control"
+      above:
+        text: ".*@orbit\\.test"
+    timeout: 15000
+# Maestro reads the focus of a field on Android only. On both phones the next text goes into the field with no tap.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          text: "What should we call you\\?|Como podemos te chamar\\?"
+          focused: true
+- takeScreenshot: field-errors-name
+- inputText: Ana
+- assertVisible: "Ana"
+- assertNotVisible: "Enter a name.|Digite um nome."
+# A right name saves and closes the screen.
+- tapOn: "Save|Salvar"
+- extendedWaitUntil:
+    notVisible: "What should we call you\\?|Como podemos te chamar\\?"
+    timeout: 30000
+- openLink: orbit://progress/goals
+- extendedWaitUntil:
+    visible: "Create goal|Criar meta"
+    timeout: 60000
+- tapOn: "Create goal|Criar meta"
+- extendedWaitUntil:
+    visible:
+      id: "input-control"
+    timeout: 20000
+- tapOn:
+    id: "input-control"
+- inputText: Read 12 books
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "How much\\?|Quanto\\?"
+    timeout: 15000
+- tapOn: "e.g. books|ex: livros"
+- inputText: books
+- tapOn:
+    id: "stepper-number"
+# The tap can leave the cursor before the number, so a letter makes it wrong wherever the cursor stands.
+- eraseText: 10
+- inputText: "x"
+- tapOn: "Continue|Continuar"
+- extendedWaitUntil:
+    visible: "Set the target to a value greater than 0|Defina uma quantidade maior que 0"
+    timeout: 15000
+# Maestro reads the focus of a field on Android only. On both phones the next text goes into the field with no tap.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          id: "stepper-number"
+          focused: true
+- takeScreenshot: field-errors-goal-amount
+- eraseText: 10
+- inputText: "12"
+- assertNotVisible: "Set the target to a value greater than 0|Defina uma quantidade maior que 0"
+# Close asks whether to drop the goal. On iPhone a tap while the keyboard is open can only close the keyboard, so the tap comes again until the sheet asks.
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn: "Close|Fechar"
+      - extendedWaitUntil:
+          visible: "Keep editing|Continuar editando"
+          timeout: 10000
+- tapOn: "Discard changes|Descartar alterações"
+- extendedWaitUntil:
+    notVisible: "Keep editing|Continuar editando"
+    timeout: 15000
+- openLink: orbit://progress/goals/${GOAL_ID}
+- extendedWaitUntil:
+    visible: "Update progress|Atualizar progresso"
+    timeout: 60000
+- tapOn: "Update progress|Atualizar progresso"
+- extendedWaitUntil:
+    visible: "Save|Salvar"
+    timeout: 30000
+- tapOn:
+    id: "stepper-number"
+# The tap can leave the cursor before the 0, so a letter makes the number wrong wherever the cursor stands.
+- eraseText: 10
+- inputText: "x"
+- tapOn: "Save|Salvar"
+- extendedWaitUntil:
+    visible: "Enter a value of 0 or higher|Informe um valor igual ou maior que 0"
+    timeout: 15000
+# Maestro reads the focus of a field on Android only. On both phones the next text goes into the field with no tap.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          id: "stepper-number"
+          focused: true
+- takeScreenshot: field-errors-progress
+- eraseText: 10
+- inputText: "7"
+- assertNotVisible: "Enter a value of 0 or higher|Informe um valor igual ou maior que 0"
+- tapOn:
+    id: "input-control"
+- inputText: Seven after the long run
+# The return key of the note saves, so the person never leaves the keyboard.
+- pressKey: Enter
+- extendedWaitUntil:
+    notVisible: "Save|Salvar"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: ".*7.*100.*"
+    timeout: 30000
