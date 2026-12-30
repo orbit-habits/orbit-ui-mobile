@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react'
 import { flushSync } from 'react-dom'
-import { dialAcross, dialEdges, dialFit, dialInset, dialLift, dialPlaces, dialSeen, dialTight, type DialDepths, type DialLayout, type DialPlace, type DialRing, type DialSpan } from '@orbit/shared/utils'
+import { DIAL_COAST_SECONDS, DIAL_REACH, dialAcross, dialEdges, dialFit, dialInset, dialLift, dialPlaces, dialSeen, dialTight, type DialDepths, type DialLayout, type DialPlace, type DialRing, type DialSpan } from '@orbit/shared/utils'
 import { observeResize } from '@/lib/shared-resize-observer'
 
 const DRAG_STEP = 46
 const WHEEL_STEP = 46
 const TAP = 8
+const VELOCITY_WINDOW_MS = 100
 const WHEEL_IDLE = 140
 const JUMP = 4
 const FOLLOW = { omega: 30, zeta: 1 }
@@ -32,6 +33,20 @@ export interface DialView {
 
 interface Seat { places: DialPlace[]; lift: number; extra: number }
 
+interface Drag {
+  y: number
+  from: number
+  moved: boolean
+  samples: { time: number; position: number }[]
+}
+
+function releaseSpeed({ samples }: Drag, time: number) {
+  const first = samples[0]!
+  const last = samples.at(-1)!
+  if (time - last.time >= VELOCITY_WINDOW_MS || last.time <= first.time) return 0
+  return (last.position - first.position) * 1000 / (time - first.time)
+}
+
 interface Motion {
   pos: number
   vel: number
@@ -41,7 +56,7 @@ interface Motion {
   frame: number
   idle: number
   dragged: boolean
-  drag: { y: number; from: number; moved: boolean } | null
+  drag: Drag | null
   seats: Map<number, Seat>
   edges: readonly [number, number]
   height: number
@@ -127,10 +142,11 @@ export function useDialMotion(view: DialView) {
     m.frame = requestAnimationFrame(tick)
   }, [draw])
 
-  const aim = useCallback((goal: number) => {
+  const aim = useCallback((goal: number, speed = 0) => {
     const m = motion.current
     m.goal = clamp(goal, 0, latest.current.count - 1)
-    if (Math.abs(m.goal - m.pos) > JUMP) { m.pos = m.goal - Math.sign(m.goal - m.pos) * JUMP; m.vel = 0 }
+    if (speed) m.vel = speed
+    else if (Math.abs(m.goal - m.pos) > JUMP) { m.pos = m.goal - Math.sign(m.goal - m.pos) * JUMP; m.vel = 0 }
     const next = Math.round(m.goal)
     if (next !== m.shown) { m.shown = next; flushSync(() => latest.current.onTurn(next)) }
     if (still()) { m.pos = m.goal; m.vel = 0; draw(); if (!m.drag) latest.current.onSettle?.() } else run()
@@ -174,13 +190,17 @@ export function useDialMotion(view: DialView) {
     return () => { element.removeEventListener('wheel', onWheel); window.clearTimeout(m.idle); cancelAnimationFrame(m.frame); m.frame = 0 }
   }, [aim])
 
-  const release = () => {
+  const release = (event: PointerEvent) => {
     const m = motion.current
-    const moved = m.drag?.moved
+    const drag = m.drag
     m.drag = null
-    if (!moved) return
+    if (!drag) return
     m.live = false
-    aim(Math.round(m.goal))
+    if (!drag.moved && m.pos === m.shown) return
+    // WHY: the spring must start inside the mounted span even on a very fast flick. https://github.com/orbit-habits/orbit-tickets/issues/3169
+    const limit = (DIAL_REACH - 1) / DIAL_COAST_SECONDS
+    const speed = drag.moved && event.type === 'pointerup' ? clamp(releaseSpeed(drag, event.timeStamp), -limit, limit) : 0
+    aim(Math.round(m.pos + speed * DIAL_COAST_SECONDS), speed)
     // WHY: the click of the same press comes after its pointerup, and the next key must open the habit. https://www.w3.org/TR/pointerevents3/#click-auxclick-and-contextmenu-events
     window.setTimeout(() => { m.dragged = false }, 0)
   }
@@ -188,12 +208,14 @@ export function useDialMotion(view: DialView) {
     const m = motion.current
     const start = m.drag
     if (!start) return
-    if (event.pointerType === 'mouse' && event.buttons === 0) { release(); return }
+    if (event.pointerType === 'mouse' && event.buttons === 0) { release(event); return }
     const distance = event.clientY - start.y
     if (!start.moved && Math.abs(distance) < TAP) return
     if (!start.moved) { start.moved = true; m.dragged = true; m.live = true; event.currentTarget.setPointerCapture(event.pointerId) }
     m.pos = clamp(start.from - distance / DRAG_STEP, 0, latest.current.count - 1)
-    m.vel = 0
+    const samples = start.samples
+    samples.push({ time: event.timeStamp, position: m.pos })
+    while (samples.length > 2 && event.timeStamp - samples[1]!.time >= VELOCITY_WINDOW_MS) samples.shift()
     aim(m.pos)
     draw()
   }
@@ -206,7 +228,13 @@ export function useDialMotion(view: DialView) {
       onPointerDown: (event: PointerEvent) => {
         if (event.button !== 0) return
         const m = motion.current
-        m.drag = { y: event.clientY, from: m.pos, moved: false }
+        window.clearTimeout(m.idle)
+        cancelAnimationFrame(m.frame)
+        m.frame = 0
+        m.vel = 0
+        m.live = false
+        m.goal = m.pos
+        m.drag = { y: event.clientY, from: m.pos, moved: false, samples: [{ time: event.timeStamp, position: m.pos }] }
         m.dragged = false
       },
       onPointerMove: turn,

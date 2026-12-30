@@ -9,13 +9,9 @@ import { profileFixture } from '../../test-support/hermetic/mock-api/fixtures/pr
 import { LAYOUT_FIXED_TIME } from './clock.mjs'
 import { setLayoutFixtureSession, setLayoutProfileSession } from './profile-session'
 import { test } from './layout-test'
+import { watchTabMotion } from '../tab-motion'
 import { showTodayRows } from './today-rows'
 
-declare global {
-  interface Window { orbitHeldTabLegs?: number; orbitLeavingScrollTop?: number }
-}
-
-const TAB_PAGE_LEG = '(orbit-tab-page)'
 const SHELL_SCROLLER = '[data-shell-scroller]'
 const SAMPLE = 24
 const LEAVING_SCROLL_OFFSET = 40
@@ -32,50 +28,6 @@ async function seedHabits(context: BrowserContext, count: number) {
     { path: API.habits.count, body: { count } }, { path: API.habits.list, body: habits }])
 }
 
-async function recordLeavingScrollOffset(page: Page) {
-  await page.evaluate((scrollerSelector) => {
-    const start = document.startViewTransition.bind(document)
-    document.startViewTransition = (options) => {
-      if (typeof options !== 'object') return start(options)
-      return start({
-        ...options,
-        update: () => {
-          window.orbitLeavingScrollTop ??= document.querySelector(scrollerSelector)!.scrollTop
-          return options.update?.()
-        },
-      })
-    }
-  }, SHELL_SCROLLER)
-}
-
-async function holdTabLegsAtMidpoint(page: Page) {
-  await page.evaluate((legName) => {
-    const hold = () => {
-      const legs = document.getAnimations().filter((animation) =>
-        (animation.effect as KeyframeEffect | null)?.pseudoElement?.endsWith(legName) === true)
-      if (legs.length < 2) { requestAnimationFrame(hold); return }
-      for (const leg of legs) {
-        leg.pause()
-        leg.currentTime = Number(leg.effect!.getComputedTiming().duration) / 2
-      }
-      window.orbitHeldTabLegs = legs.length
-    }
-    requestAnimationFrame(hold)
-  }, TAB_PAGE_LEG)
-}
-
-async function finishTabLegs(page: Page) {
-  await page.evaluate(async (legName) => {
-    for (const animation of document.getAnimations()) {
-      if ((animation.effect as KeyframeEffect | null)?.pseudoElement?.endsWith(legName) === true) animation.finish()
-    }
-    const settled = () => document.getAnimations().every((animation) =>
-      (animation.effect as KeyframeEffect | null)?.pseudoElement?.startsWith('::view-transition') !== true)
-    while (!settled()) await new Promise((resolve) => requestAnimationFrame(resolve))
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-  }, TAB_PAGE_LEG)
-}
-
 async function sampleCentre(page: Page, selector: string) {
   const box = await page.locator(selector).boundingBox()
   expect(box).not.toBeNull()
@@ -90,7 +42,7 @@ async function sampleCentre(page: Page, selector: string) {
   })
 }
 
-test('the create button stays above both tab page legs at mid-transition at 412px', async ({ page, context }) => {
+test('the create button stays visible throughout a direct tab switch at 412px', async ({ page, context }) => {
   await seedHabits(context, 1)
   await page.setViewportSize({ width: 412, height: 915 })
   await page.emulateMedia({ reducedMotion: 'no-preference' })
@@ -99,22 +51,20 @@ test('the create button stays above both tab page legs at mid-transition at 412p
   await expect(today).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
 
-  await holdTabLegsAtMidpoint(page)
-  await today.click()
-  await page.waitForFunction(() => window.orbitHeldTabLegs === 2)
+  const read = await watchTabMotion(page)
   await expect(page.locator('.k-plus')).toBeVisible()
-  const held = {
-    create: await sampleCentre(page, '.k-plus'),
-  }
-
-  await finishTabLegs(page)
-  const settled = {
-    create: await sampleCentre(page, '.k-plus'),
-  }
-  expect(held.create.equals(settled.create), 'the create button centre is covered at mid-transition').toBe(true)
+  await today.click()
+  await expect(today).toHaveAttribute('aria-current', 'page')
+  await expect(page.locator('.k-plus')).toBeVisible()
+  const arrival = await sampleCentre(page, '.k-plus')
+  await expect(page.locator('[data-route-loading]')).toHaveCount(0)
+  await expect(page.locator('.k-dial[data-seats-ready]')).toBeVisible()
+  expect(await read()).toEqual([])
+  const settled = await sampleCentre(page, '.k-plus')
+  expect(arrival.equals(settled), 'the create button centre is covered on arrival').toBe(true)
 })
 
-test('the leaving page keeps its scroll offset through the exit leg and Today opens at its top at 412px', async ({ page, context }) => {
+test('the leaving page keeps its scroll offset until the tab press and Today opens at its top at 412px', async ({ page, context }) => {
   await seedHabits(context, 32)
   await page.setViewportSize({ width: 412, height: 640 })
   await page.emulateMedia({ reducedMotion: 'no-preference' })
@@ -130,20 +80,17 @@ test('the leaving page keeps its scroll offset through the exit leg and Today op
   }, LEAVING_SCROLL_OFFSET)
   expect(leavingOffset, 'the Profile page does not scroll at this viewport').toBe(LEAVING_SCROLL_OFFSET)
 
-  await recordLeavingScrollOffset(page)
-  await holdTabLegsAtMidpoint(page)
+  const read = await watchTabMotion(page)
+  await today.evaluate((element, selector) => {
+    element.addEventListener('click', () => { element.dataset.offsetAtPress = String(document.querySelector(selector)!.scrollTop) }, { once: true, capture: true })
+  }, SHELL_SCROLLER)
   await today.click()
-  await page.waitForFunction(() => window.orbitHeldTabLegs === 2)
-  const held = {
-    leaving: await page.evaluate(() => window.orbitLeavingScrollTop),
-    entering: await scroller.evaluate((element) => element.scrollTop),
-  }
-
-  await finishTabLegs(page)
+  expect(await today.getAttribute('data-offset-at-press')).toBe(String(leavingOffset))
+  await expect(today).toHaveAttribute('aria-current', 'page')
+  expect(await read()).toEqual([])
+  expect(await scroller.evaluate((element) => element.scrollTop)).toBe(0)
   await showTodayRows(page)
   await expect(page.getByTestId('habit-row').first()).toBeVisible()
   const settled = await scroller.evaluate((element) => element.scrollTop)
-  expect(held.leaving, 'the exit leg was captured after the leaving page moved').toBe(leavingOffset)
-  expect(held.entering, 'Today is not at its top at mid-transition').toBe(0)
-  expect(settled, 'Today is not at its top after the transition').toBe(0)
+  expect(settled).toBe(0)
 })

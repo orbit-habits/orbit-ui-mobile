@@ -80,13 +80,12 @@
 .cv-idea { display: flex; align-items: center; gap: 14px; min-height: 50px; }
 .cv-bars { display: grid; grid-template-columns: repeat(var(--n), 1fr); height: 132px; margin: 4px 0; }
 .cv-bars span { display: grid; grid-template-rows: 1fr 24px; justify-items: center; }
-.cv-bars i { align-self: end; width: 8px; height: calc(var(--v) * 1%); min-height: 3px; border-radius: 4px; background: var(--fg-1); transform-origin: bottom; animation: cv-rise .7s cubic-bezier(.2, 1.2, .4, 1) both; animation-delay: calc(var(--k) * 50ms); }
+.cv-bars i { align-self: end; width: 8px; height: calc(var(--v) * 1%); min-height: 3px; border-radius: 4px; background: var(--fg-1); }
 .cv-bars .cv-hot i { background: var(--primary); }
 .cv-bars small { align-self: end; color: var(--fg-3); font-size: 12px; }
 .cv-bar { position: relative; display: block; height: 8px; }
 .cv-bar i { position: absolute; inset-block: 0; min-width: 3px; border-radius: 4px; background: var(--fg-1); }
 .cv-bar.cv-hot i { background: var(--primary); }
-@keyframes cv-rise { from { transform: scaleY(.05); } }
 .cv-wheel { --mark: 34px; --letter: 16px; position: relative; width: 190px; height: 190px; margin: 10px auto 14px; }
 .cv-wheel > span { position: absolute; left: 50%; top: 50%; display: grid; place-items: center; width: 44px; height: 44px; margin: -22px; font-size: 22px; transform: rotate(var(--a)) translateX(95px) rotate(calc(var(--a) * -1)); }
 .cv-wheel > span[data-done="true"] { filter: grayscale(1); opacity: .6; }

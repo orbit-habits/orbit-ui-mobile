@@ -934,50 +934,8 @@ button {
   font-family: inherit;
 }
 
-/* ═══════════════════════════════════════════════════════
-   PRIMARY TAB SWITCH
-   Every view transition in the app starts from the orbit-tab-page
-   boundary, either a tab switch or the first mount of the shell
-   (React starts one when a transition commit inserts the boundary).
-   These rules match any active view transition for that reason.
-   animateTabViewTransition drives both legs from the shared
-   tab-switch preset. The shell chrome changes at once, and taps
-   reach the live page while the legs run.
-   Every named group paints above the root snapshot, so the
-   controls that float over the scroller take their own names
-   (their groups follow the page group in paint order), and the
-   page group clips both legs to the scroller box.
-   ═══════════════════════════════════════════════════════ */
-
-::view-transition-group(orbit-tab-page),
-::view-transition-old(orbit-tab-page),
-::view-transition-new(orbit-tab-page) {
-  animation: none;
-  mix-blend-mode: normal;
-}
-
-::view-transition-group(orbit-tab-page) {
-  overflow: clip;
-}
-
-::view-transition-new(orbit-tab-page) {
-  opacity: 0;
-}
-
-:root:active-view-transition [data-shell-scroll-to-top] {
-  view-transition-name: orbit-shell-scroll-to-top;
-}
-
 :root:active-view-transition::view-transition {
   pointer-events: none;
-}
-
-:root:active-view-transition::view-transition-old(root),
-:root:active-view-transition::view-transition-new(root),
-:root:active-view-transition::view-transition-group(orbit-shell-scroll-to-top),
-:root:active-view-transition::view-transition-old(orbit-shell-scroll-to-top),
-:root:active-view-transition::view-transition-new(orbit-shell-scroll-to-top) {
-  animation-duration: 0s;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1407,6 +1365,7 @@ button.chip:not(:disabled):active { background: var(--bg-hover); }
 
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;

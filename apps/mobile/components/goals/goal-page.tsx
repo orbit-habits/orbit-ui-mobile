@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
-import Animated from 'react-native-reanimated'
 import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import type { MenuItem } from '@orbit/shared/contracts/overlay'
@@ -8,7 +7,6 @@ import { afterToastNavigation } from '@orbit/shared/hooks'
 import { prepareChatRequest } from '@orbit/shared/stores'
 import type { Goal, GoalDetailWithMetrics, GoalMetrics } from '@orbit/shared/types/goal'
 import { formatGoalMetricsDate, formatLocaleDayInSentence, getFriendlyErrorMessage, GOAL_HISTORY_PREVIEW, goalAmounts, goalClimb, goalFigures, goalHabitWords, goalHistoryRows, goalPaceKey, isMissingResourceError } from '@orbit/shared/utils'
-import { motionEasings } from '@orbit/shared/theme'
 import { useDeclarePageComposerSlot } from '@/stores/page-composer-slot'
 import { BigTitle } from '@/components/kit/big-title'
 import { Fact, Facts } from '@/components/kit/facts'
@@ -29,8 +27,6 @@ import { useAppToast } from '@/hooks/use-app-toast'
 import { useDeleteGoal, useGoalDetail, useGoals } from '@/hooks/use-goals'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
 import { useUndoToast } from '@/hooks/use-undo-toast'
-import { useEntrance } from '@/components/ui/entrance'
-import { usePrefersReducedMotion } from '@/lib/motion'
 import { useChatStore } from '@/stores/chat-store'
 import { useUIStore } from '@/stores/ui-store'
 import { RetryWay } from '@/components/kit/ways'
@@ -44,12 +40,9 @@ const CLIMB = { height: 190, top: 70, gap: 5 }
 
 function Step({ index, count, on }: Readonly<{ index: number; count: number; on: boolean }>) {
   const tokens = usePaperTokens()
-  const reduced = usePrefersReducedMotion()
   const anchor = useSceneAnchor('step', index)
   const height = ((index + 1) / count) * (CLIMB.height - CLIMB.top)
-  // WHY: the `entering` prop of Reanimated leaves a part hidden when its first frame is lost on Android, so a step moves in through its style https://github.com/software-mansion/react-native-reanimated/issues/5971
-  const entrance = useEntrance(reduced ? undefined : { delay: (index + 1) * 45, duration: 260, easing: motionEasings.standard })
-  return <Animated.View testID="goal-step" ref={anchor} collapsable={false} style={[{ flex: 1, height, borderTopLeftRadius: 5, borderTopRightRadius: 5, borderBottomLeftRadius: 2, borderBottomRightRadius: 2, backgroundColor: on ? tokens.fg1 : tokens.bgElev2 }, entrance]} />
+  return <View testID="goal-step" ref={anchor} collapsable={false} style={{ flex: 1, height, borderTopLeftRadius: 5, borderTopRightRadius: 5, borderBottomLeftRadius: 2, borderBottomRightRadius: 2, backgroundColor: on ? tokens.fg1 : tokens.bgElev2 }} />
 }
 
 function Steps({ goal }: Readonly<{ goal: Goal }>) {

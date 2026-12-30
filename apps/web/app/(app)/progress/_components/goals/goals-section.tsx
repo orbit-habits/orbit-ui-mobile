@@ -16,6 +16,7 @@ import type { RowRoom } from '@/lib/text-lines'
 import { Answers } from '@/components/kit/answers'
 import { Caption, ErrorText } from '@/components/kit/words'
 import { useViewportMatch } from '@/hooks/use-viewport-match'
+import { useGoalSeenProgress } from '@/hooks/use-goal-seen-progress'
 import { useReorderGoals } from '@/hooks/use-goals'
 import { useGoalDrag } from '../use-goal-drag'
 
@@ -45,6 +46,7 @@ export function GoalsSection({ goals, onOpenGoal, filter, setFilter }: Readonly<
   const reorderHint = mouse ? t('goals.dragToReorder') : t('goals.reorderHint')
   const dragAccessibility = useDragAccessibility(t, (id) => goals.find((goal) => goal.id === id)?.title, t('dragAndDrop.goalInstructions'))
   const reorder = useReorderGoals()
+  const sweep = useGoalSeenProgress(goals)
   const { announcements, announce } = useReorderAnnouncements()
   const filtered = filterProgressGoals(goals, filter)
   const canReorder = (filter === 'all' || filter === 'active') && !reorder.isPending
@@ -67,7 +69,7 @@ export function GoalsSection({ goals, onOpenGoal, filter, setFilter }: Readonly<
   }
   const ids = filtered.map((goal) => goal.id)
   const rows = filtered.map((goal, index) => ({ key: goal.id, goal, index }))
-  const renderLane = ({ goal, index }: (typeof rows)[number]) => <GoalLane goal={goal} index={index} total={filtered.length} canReorder={canReorder} reorderHint={mouse ? reorderHint : t('progressScreen.goals.reorderHint')} onMove={move} onOpen={() => open(goal.id)} />
+  const renderLane = ({ goal, index }: (typeof rows)[number]) => <GoalLane goal={goal} sweep={sweep} index={index} total={filtered.length} canReorder={canReorder} reorderHint={mouse ? reorderHint : t('progressScreen.goals.reorderHint')} onMove={move} onOpen={() => open(goal.id)} />
   return (
     <section aria-label={t('progressScreen.sections.goals')}>
       <div className="pt-4"><Answers oneLine label={t('progressScreen.goals.views')} value={filter} onChange={setFilter} options={[{ value: 'active', label: t('progressScreen.goals.active') }, { value: 'all', label: t('progressScreen.goals.all') }, { value: 'completed', label: t('progressScreen.goals.completed') }, { value: 'abandoned', label: t('progressScreen.goals.abandoned') }]} /></div>

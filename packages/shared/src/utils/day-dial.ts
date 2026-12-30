@@ -50,6 +50,9 @@ export function dialTitleSize(title: string, size: number, room: number): number
 
 /** The habits that stand on the ring: the one in front and this many on each side. The others are not drawn. */
 export const DIAL_REACH = 9
+
+/** Seconds of travel at the release speed used to choose the nearest habit. */
+export const DIAL_COAST_SECONDS = 0.22
 const SEEN_BAND: Readonly<Record<DialLayout, number>> = { phone: 16, small: 16, wide: 6 }
 const RING_ROOM = 8
 const RING_LEAST = 150

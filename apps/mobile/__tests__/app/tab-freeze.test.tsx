@@ -3,7 +3,6 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { API } from '@orbit/shared/api'
 import { habitKeys, profileKeys } from '@orbit/shared/query'
-import { motionPresets } from '@orbit/shared/theme'
 import { createMockHabitScheduleItem, createMockProfile, createMockRetrospectiveMetrics } from '@orbit/shared/__tests__/factories'
 import { usePathname } from 'expo-router'
 import TabLayout from '@/app/(tabs)/_layout'
@@ -94,7 +93,6 @@ vi.mock('expo-router', async () => {
   }
 })
 
-const fadeMs = Math.max(motionPresets['tab-switch'].enterDuration, motionPresets['tab-switch'].exitDuration)
 let profileName = 'Ada'
 let habitItems: unknown[] = []
 let completionRate = 82
@@ -177,7 +175,6 @@ describe('a hidden mobile tab', () => {
 
   it('renders 0 times on a profile refetch and shows the new profile on its return', async () => {
     await go('/progress')
-    await wait(fadeMs * 2)
     await shows('82%')
     const reads = requestCount(API.profile.get)
     profileRenders = 0
@@ -197,7 +194,6 @@ describe('a hidden mobile tab', () => {
     await go('/progress')
     await shows('82%')
     await go('/profile')
-    await wait(fadeMs * 2)
     completionRate = 91
     const reads = requestCount(API.habits.retrospective)
     await TestRenderer.act(() => queryClient.invalidateQueries({ queryKey: habitKeys.retrospectivePrefix(), refetchType: 'none' }))
@@ -219,7 +215,6 @@ describe('a hidden mobile tab', () => {
       expect(tree.root.findAll((node) => node.props.testID === 'habit-list')).not.toHaveLength(0)
     })
     await go('/profile')
-    await wait(fadeMs * 2)
     __setScrollToImpl((options) => { offsets.push((options as { y: number }).y) })
 
     const today = tree.root.findAll((node) => String(node.type) === 'Pressable' && node.props.accessibilityLabel === 'nav.today')[0]!
@@ -229,23 +224,15 @@ describe('a hidden mobile tab', () => {
     await vi.waitFor(() => expect(offsets).toContain(0))
   })
 
-  it('stays on screen until its fade ends', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-
+  it('hides the previous tab in the same commit and restores it on return', async () => {
     await go('/progress')
-    await TestRenderer.act(() => { vi.advanceTimersByTime(fadeMs - 1) })
-    expect(shownText()).toContain('Ada')
-
-    await TestRenderer.act(() => { vi.advanceTimersByTime(1) })
     expect(shownText()).not.toContain('Ada')
-
     await go('/profile')
     expect(shownText()).toContain('Ada')
   })
 
   it('stays live while a route above the tabs covers it', async () => {
     await go('/habits/habit-1')
-    await wait(fadeMs * 2)
     profileName = 'Grace'
 
     await refetchProfile()

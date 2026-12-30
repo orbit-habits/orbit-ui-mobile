@@ -3,6 +3,8 @@ import type { View } from 'react-native'
 import TestRenderer from 'react-test-renderer'
 import { expect, it, vi } from 'vitest'
 import { SceneSlot, SceneStage, useSceneAnchor } from '@/components/kit/scene-slot'
+import { Freeze } from '@/components/navigation/freeze'
+import { useDeclareMomentPage, useHasMomentPage } from '@/stores/moment-page'
 import { SceneHostContext } from '@/components/scene'
 import type { SceneRun } from '@/components/scene/scene-director'
 
@@ -40,4 +42,30 @@ it('a part that leaves late keeps the place of the part that came after it', () 
   expect(app.skyOf('hello')).toBe(20)
   app.update(<SceneStage><Sky key="new" top={20} />{slot}</SceneStage>)
   expect(app.skyOf('hello')).toBe(20)
+})
+
+function CompletedToday() {
+  useDeclareMomentPage(true)
+  return <SceneStage><Sky top={42} /><SceneSlot scene={{ act: 'hello' }} /></SceneStage>
+}
+
+it('a frozen Today releases its orange paper and Orbit until it returns', () => {
+  let orange = false
+  function Bar() {
+    const moment = useHasMomentPage()
+    useEffect(() => { orange = moment }, [moment])
+    return null
+  }
+  const tabs = (away: boolean) => <><Bar /><Freeze freeze={away}><CompletedToday /></Freeze></>
+  const app = render(tabs(false))
+  expect(orange).toBe(true)
+  expect(app.skyOf('hello')).toBe(42)
+  app.update(tabs(true))
+  expect.soft(orange).toBe(false)
+  expect.soft(app.skyOf('hello')).toBeUndefined()
+  app.update(tabs(false))
+  expect(orange).toBe(true)
+  expect(app.skyOf('hello')).toBe(42)
+  app.update(null)
+  expect(app.skyOf('hello')).toBeUndefined()
 })

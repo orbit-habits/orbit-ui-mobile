@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from 'react'
 import type { MotionNavigationIntent, MotionScenario } from '@orbit/shared/theme'
+import { resolveTabSwitchDirection, SHELL_ROOT_PATHS } from '@orbit/shared/utils/shell-destinations'
 import { readAppNavigationHistory } from '@/lib/app-navigation-history'
 
 interface RouteIntentSnapshot {
@@ -131,4 +132,8 @@ export function getRouteDirectionForIntent(intent: MotionNavigationIntent): -1 |
     default:
       return 1
   }
+}
+
+export function isDirectNavigation(from: string, to: string, intent: MotionNavigationIntent): boolean {
+  return intent === 'instant' || (intent === 'tab' && SHELL_ROOT_PATHS.includes(to)) || resolveTabSwitchDirection(from, to) !== null
 }

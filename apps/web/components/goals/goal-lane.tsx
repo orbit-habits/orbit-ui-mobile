@@ -10,6 +10,7 @@ import { useDeadlineWords } from './use-deadline-words'
 
 interface GoalLaneProps {
   goal: Goal
+  sweep: (goal: Goal, fill: HTMLElement | null) => void
   index: number
   total: number
   canReorder: boolean
@@ -19,7 +20,7 @@ interface GoalLaneProps {
 }
 
 /** A goal as a line to its flag. A press opens the goal, a drag or Alt with an arrow key moves it. */
-export function GoalLane({ goal, index, total, canReorder, reorderHint, onMove, onOpen }: Readonly<GoalLaneProps>) {
+export function GoalLane({ goal, sweep, index, total, canReorder, reorderHint, onMove, onOpen }: Readonly<GoalLaneProps>) {
   const t = useTranslations()
   const locale = useLocale()
   const { attributes, setNodeRef, listeners, transform, isDragging } = useSortable({ id: goal.id, disabled: !canReorder, attributes: { roleDescription: t('dragAndDrop.roleDescription') } })
@@ -48,7 +49,7 @@ export function GoalLane({ goal, index, total, canReorder, reorderHint, onMove, 
       onKeyDown={canReorder ? handleKeyDown : undefined} onClick={onOpen} className="k-goal text-start"
     >
       <b data-personal-text="">{goal.title}</b>
-      {abandoned ? null : <span className="k-lane" data-scene="lane"><i style={{ '--go': go } as CSSProperties} /><em /></span>}
+      {abandoned ? null : <span className="k-lane" data-scene="lane"><i ref={(fill) => sweep(goal, fill)} style={{ '--go': go } as CSSProperties} /><em /></span>}
       <small>{abandoned ? t(labelKey ?? 'goals.status.abandoned') : progress}<span>{abandoned ? '' : deadline}</span></small>
     </DetailLink>
   )

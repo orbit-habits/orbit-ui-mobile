@@ -13,14 +13,13 @@ import {
   resolveMotionPreset,
   type MotionNavigationIntent,
 } from '@orbit/shared/theme'
-import { resolveTabSwitchDirection } from '@orbit/shared/utils'
 import {
   getRouteDirectionForIntent,
+  isDirectNavigation,
   getRouteScenarioForIntent,
   resetRouteTransitionIntentIfCurrent,
   useRouteTransitionIntent,
 } from '@/lib/motion/route-intent'
-import { resolveTabViewTransitionDirection } from '@/lib/motion/tab-view-transition'
 
 interface RouteTransitionShellProps {
   children: ReactNode
@@ -82,8 +81,7 @@ export function RouteTransitionShell({
       previous: routePaths.current,
     })
   }
-  const tabSwitchDirection = routePaths.intent === 'instant' ? null : resolveTabSwitchDirection(routePaths.previous, pathname)
-  const tabViewTransitionOwnsSwitch = resolveTabViewTransitionDirection(routePaths.previous, pathname, routePaths.intent) !== null
+  const instant = isDirectNavigation(routePaths.previous, pathname, routePaths.intent)
   const committedIntentVersion = routePaths.intentVersion
 
   useEffect(() => {
@@ -100,15 +98,15 @@ export function RouteTransitionShell({
     () => {
       const transitionIntent = routePaths.intent
       return {
-        direction: tabSwitchDirection ?? getRouteDirectionForIntent(transitionIntent),
+        direction: instant ? 0 : getRouteDirectionForIntent(transitionIntent),
         vertical: ['/upgrade', '/step-up'].includes(pathname) || ['/upgrade', '/step-up'].includes(routePaths.previous),
         motionPreset: {
-          ...resolveMotionPreset(tabSwitchDirection === null ? getRouteScenarioForIntent(transitionIntent) : 'tab-switch', Boolean(prefersReducedMotion)),
-          ...(transitionIntent === 'instant' ? { enterDuration: 0, exitDuration: 0, shift: 0 } : {}),
+          ...resolveMotionPreset(getRouteScenarioForIntent(transitionIntent), Boolean(prefersReducedMotion)),
+          ...(instant ? { enterDuration: 0, exitDuration: 0, shift: 0 } : {}),
         },
       }
     },
-    [pathname, prefersReducedMotion, routePaths.intent, routePaths.previous, tabSwitchDirection],
+    [pathname, prefersReducedMotion, routePaths.intent, routePaths.previous, instant],
   )
 
   return (
@@ -119,7 +117,7 @@ export function RouteTransitionShell({
         className={className}
         custom={transitionMotion}
         variants={routeVariants}
-        initial={routePaths.hasNavigated && !tabViewTransitionOwnsSwitch ? 'initial' : false}
+        initial={routePaths.hasNavigated && !instant ? 'initial' : false}
         animate="animate"
       >
         {children}

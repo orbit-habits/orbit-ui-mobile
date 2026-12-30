@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { useTranslation } from 'react-i18next'
+import { motionDurations, motionEasings } from '@orbit/shared/theme'
 import type { Goal } from '@orbit/shared/types/goal'
 import { getProgressGoalLabelKey, goalAmounts } from '@orbit/shared/utils'
 import { usePaperTokens } from '@/components/kit/paper'
@@ -13,7 +14,6 @@ import { kitType } from '@/lib/theme'
 import { useGoalDrag } from '@/components/progress/use-goal-drag'
 import { useDeadlineWords } from './use-deadline-words'
 
-const SWEEP_MS = 900
 const FLAG = { pole: 22, cloth: 11, half: 5 }
 
 type GoalTranslate = ReturnType<typeof useTranslation>['t']
@@ -35,10 +35,10 @@ function Lane({ goal, index, sweepFrom, onSwept }: Readonly<{ goal: Goal; index:
   const reduced = usePrefersReducedMotion()
   const anchor = useSceneAnchor('lane', index)
   const go = Math.max(0, Math.min(1, goal.progressPercentage / 100))
-  const fill = useSharedValue(sweepFrom === null ? go : Math.max(0, Math.min(1, sweepFrom / 100)))
+  const fill = useSharedValue(reduced || sweepFrom === null ? go : Math.max(0, Math.min(1, sweepFrom / 100)))
   const swept = useEffectEvent(() => onSwept?.())
   useEffect(() => {
-    fill.value = reduced ? go : withTiming(go, { duration: SWEEP_MS, easing: Easing.bezier(0.16, 1, 0.3, 1) })
+    fill.value = reduced ? go : withTiming(go, { duration: motionDurations.slow, easing: Easing.bezier(...motionEasings.enter) })
     swept()
   }, [fill, go, reduced])
   const grown = useAnimatedStyle(() => ({ width: `${fill.value * 100}%` }))

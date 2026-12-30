@@ -5,7 +5,7 @@ import Animated, { cancelAnimation, useAnimatedProps, useAnimatedReaction, useAn
 import { scheduleOnRN } from 'react-native-worklets'
 import Svg, { Path } from 'react-native-svg'
 import type { DayDialProps, DialFact, DialHabit, DialMoon as DialEntry } from '@orbit/shared/contracts/kit'
-import { DIAL_CENTER, DIAL_FRONT_ROOM, DIAL_LEAVE_FRONT, DIAL_MARGIN, dialEdges, dialGroups, dialInset, dialLeave, dialTitleSize, dialLeast, dialLift, dialPlaces, dialRing, dialRingPath, dialSpan, dialTight, type DialGroup, type DialLayout, type DialPlace } from '@orbit/shared/utils'
+import { DIAL_CENTER, DIAL_COAST_SECONDS, DIAL_FRONT_ROOM, DIAL_LEAVE_FRONT, DIAL_MARGIN, dialEdges, dialGroups, dialInset, dialLeave, dialTitleSize, dialLeast, dialLift, dialPlaces, dialRing, dialRingPath, dialSpan, dialTight, type DialGroup, type DialLayout, type DialPlace } from '@orbit/shared/utils'
 import { useScreenReader } from '@/hooks/use-screen-reader'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { KIT_FONT_SCALE, kitType, type AppTokensV2 } from '@/lib/theme'
@@ -27,7 +27,6 @@ const DRAG_START = 8
 const DRAG_SIDE = 24
 const SETTLED_AFTER = 700
 const JUMP = 4
-const COAST = 0.22
 const SETTLE = { stiffness: 169, damping: 21, mass: 1 }
 const NO_FACTS: readonly DialFact[] = []
 const RING_WIDTH = 240
@@ -384,7 +383,7 @@ export function DayDial({ habits, habitOf, front, onFront, onOpen, onToggleParts
       })
       .onEnd((event) => {
         const speed = -event.velocityY / step
-        goal.value = Math.max(0, Math.min(last, Math.round(pos.value + speed * COAST)))
+        goal.value = Math.max(0, Math.min(last, Math.round(pos.value + speed * DIAL_COAST_SECONDS)))
         if (still) { pos.value = goal.value; turning.value = false } else pos.value = withSpring(goal.value, { ...SETTLE, velocity: speed }, (done) => { if (done) turning.value = false })
       })
   }, [pos, from, goal, turning, step, last, still])

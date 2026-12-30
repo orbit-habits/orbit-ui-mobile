@@ -522,7 +522,7 @@ describe('DestinationShell', () => {
     ['/', 'nav.calendar', '/calendar'],
     ['/profile', 'nav.progress', '/progress'],
     ['/calendar', 'nav.today', '/'],
-  ])('marks the tab switch from %s through %s for the view transition', (from, label, route) => {
+  ])('marks the tab switch from %s through %s for a direct change', (from, label, route) => {
     mocks.pathname = from
     render(<DestinationShell onCreate={() => {}}><h1>Page</h1></DestinationShell>)
 
@@ -576,15 +576,15 @@ describe('DestinationShell', () => {
       fireEvent.click(screen.getByRole('link', { name: 'nav.calendar' }))
 
       expect(mocks.push).toHaveBeenCalledExactlyOnceWith('/calendar')
-      expect(getCurrentRouteTransitionIntent()).toBe('neutral')
+      expect(getCurrentRouteTransitionIntent()).toBe('tab')
     } finally {
       vi.unstubAllGlobals()
     }
   })
 
   it.each([
-    ['with the tab view transition', false, 'tab'],
-    ['at once under reduced motion', true, 'neutral'],
+    ['with motion enabled', false, 'tab'],
+    ['under reduced motion', true, 'tab'],
   ] as const)('keeps the leaving page at its scroll position until Today commits %s', (_label, reducedMotion, intent) => {
     if (reducedMotion) {
       vi.stubGlobal('matchMedia', (query: string) => ({

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode, type RefObject } from 'react'
+import { createContext, useCallback, useContext, useLayoutEffect, useState, type ReactNode, type RefObject } from 'react'
 import type { View } from 'react-native'
 import type { Rect } from '@orbit/scene'
 import type { SceneSpec } from '@orbit/shared/contracts/kit'
@@ -82,11 +82,12 @@ export function SceneSlot({ scene, talk = false }: Readonly<{ scene: SceneSpec |
   const page = savedTheme === 'light' ? 'light' : 'dark'
   const over = currentTheme === 'orange' ? 'orange' : page
   const wanted = Boolean(scene) && inFront
-  useEffect(() => {
+  // WHY: Hiding a tab with Suspense must release its scene and restore it on return. https://react.dev/reference/react/Suspense#caveats
+  useLayoutEffect(() => {
     if (!wanted || !scene) return
     host?.show(owner, { spec: scene, mode: scene.flip ? 'flip' : over, paper: page, measure, talk, layer })
   })
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!wanted) return
     return () => { host?.hide(owner) }
   }, [host, owner, wanted])

@@ -1,6 +1,6 @@
 import React from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, render } from '@testing-library/react'
 
 interface TransitionMotion {
   direction: -1 | 0 | 1
@@ -21,7 +21,6 @@ const mocks = vi.hoisted(() => ({
   childTransitions: [] as TransitionMotion[],
   initials: [] as (false | string)[],
   reducedMotion: false,
-  intent: 'neutral' as 'back' | 'forward' | 'neutral' | 'instant' | 'tab',
   pathname: '/',
   transitions: [] as TransitionMotion[],
   variants: null as null | {
@@ -33,15 +32,6 @@ const mocks = vi.hoisted(() => ({
 vi.mock('next/navigation', () => ({
   usePathname: () => mocks.pathname,
 }))
-
-vi.mock('@/lib/motion/route-intent', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/motion/route-intent')>()
-  return {
-    ...actual,
-    resetRouteTransitionIntentIfCurrent: vi.fn(),
-    useRouteTransitionIntent: () => ({ intent: mocks.intent, version: 0 }),
-  }
-})
 
 vi.mock('motion/react', async () => {
   const ReactModule = await import('react')
@@ -66,6 +56,7 @@ vi.mock('motion/react', async () => {
   }
 })
 
+import { resetRouteTransitionIntent, setRouteTransitionIntent } from '@/lib/motion/route-intent'
 import { RouteTransitionShell } from '@/components/motion/route-transition-shell'
 
 function latestTransition() {
@@ -82,12 +73,13 @@ function resolvedVariants() {
   }
 }
 
+afterEach(() => act(() => resetRouteTransitionIntent()))
+
 describe('RouteTransitionShell', () => {
   beforeEach(() => {
     mocks.initials.length = 0
     mocks.reducedMotion = false
     mocks.childTransitions.length = 0
-    mocks.intent = 'neutral'
     mocks.pathname = '/'
     mocks.transitions.length = 0
     mocks.variants = null
@@ -101,7 +93,7 @@ describe('RouteTransitionShell', () => {
   it('replaces route displacement with a fade under reduced motion', () => {
     mocks.reducedMotion = true
     const shell = render(<RouteTransitionShell><p>Today</p></RouteTransitionShell>)
-    mocks.intent = 'forward'
+    act(() => setRouteTransitionIntent('forward'))
     mocks.pathname = '/notifications'
     shell.rerender(<RouteTransitionShell><p>Alerts</p></RouteTransitionShell>)
     expect(mocks.initials.at(-1)).toBe('initial')
@@ -110,7 +102,7 @@ describe('RouteTransitionShell', () => {
 
   it('uses a hierarchical entrance on push from Hoje to habit detail', () => {
     const shell = render(<RouteTransitionShell><p>Hoje</p></RouteTransitionShell>)
-    mocks.intent = 'forward'
+    act(() => setRouteTransitionIntent('forward'))
     mocks.pathname = '/habits/habit-1'
 
     shell.rerender(<RouteTransitionShell><p>Habit</p></RouteTransitionShell>)
@@ -124,7 +116,7 @@ describe('RouteTransitionShell', () => {
   it('uses a hierarchical entrance on back from habit detail to Hoje', () => {
     mocks.pathname = '/habits/habit-1'
     const shell = render(<RouteTransitionShell><p>Habit</p></RouteTransitionShell>)
-    mocks.intent = 'back'
+    act(() => setRouteTransitionIntent('back'))
     mocks.pathname = '/'
 
     shell.rerender(<RouteTransitionShell><p>Hoje</p></RouteTransitionShell>)
@@ -135,9 +127,9 @@ describe('RouteTransitionShell', () => {
     })
   })
 
-  it('leaves a tab bar switch to the tab view transition so nothing animates twice', () => {
+  it('shows a tab at once on a tab bar press', () => {
     const shell = render(<RouteTransitionShell><p>Hoje</p></RouteTransitionShell>)
-    mocks.intent = 'tab'
+    act(() => setRouteTransitionIntent('tab'))
     mocks.pathname = '/calendar'
 
     shell.rerender(<RouteTransitionShell><p>Calendar</p></RouteTransitionShell>)
@@ -146,23 +138,23 @@ describe('RouteTransitionShell', () => {
   })
 
   it.each([
-    ['/', '/progress', 'neutral', 10],
-    ['/', '/calendar', 'forward', 10],
-    ['/calendar', '/', 'neutral', -10],
-    ['/profile', '/', 'neutral', -10],
-    ['/progress', '/calendar', 'back', -10],
-  ] as const)('moves toward the tab on a switch from %s to %s that the tab bar did not start (%s)', (from, to, intent, shift) => {
+    ['/', '/progress', 'neutral'],
+    ['/', '/calendar', 'forward'],
+    ['/calendar', '/', 'neutral'],
+    ['/profile', '/', 'neutral'],
+    ['/progress', '/calendar', 'back'],
+  ] as const)('shows the tab at once on a switch from %s to %s that the tab bar did not start (%s)', (from, to, intent) => {
     mocks.pathname = from
     const shell = render(<RouteTransitionShell><p>From</p></RouteTransitionShell>)
-    mocks.intent = intent
+    act(() => setRouteTransitionIntent(intent))
     mocks.pathname = to
 
     shell.rerender(<RouteTransitionShell><p>To</p></RouteTransitionShell>)
 
-    expect(mocks.initials.at(-1)).toBe('initial')
+    expect(mocks.initials.at(-1)).toBe(false)
     expect(resolvedVariants()).toMatchObject({
-      enter: { opacity: 0, x: shift },
-      entering: { transition: { duration: 0.16 } },
+      enter: { opacity: 1, x: 0 },
+      entering: { transition: { duration: 0 } },
     })
   })
 
@@ -180,7 +172,7 @@ describe('RouteTransitionShell', () => {
     const shell = render(<RouteTransitionShell><p>Hoje</p></RouteTransitionShell>)
     mocks.pathname = '/calendar'
     shell.rerender(<RouteTransitionShell><p>Calendar</p></RouteTransitionShell>)
-    mocks.intent = 'forward'
+    act(() => setRouteTransitionIntent('forward'))
     mocks.pathname = '/habits/habit-1'
 
     shell.rerender(<RouteTransitionShell><p>Habit</p></RouteTransitionShell>)
@@ -193,7 +185,7 @@ describe('RouteTransitionShell', () => {
 it('keeps shortcut navigation instant even between primary tabs', () => {
   mocks.pathname = '/'
   const shell = render(<RouteTransitionShell><p>Today</p></RouteTransitionShell>)
-  mocks.intent = 'instant'
+  act(() => setRouteTransitionIntent('instant'))
   mocks.pathname = '/profile'
   shell.rerender(<RouteTransitionShell><p>Profile</p></RouteTransitionShell>)
   expect(resolvedVariants()).toMatchObject({ enter: { opacity: 1, x: 0 }, entering: { transition: { duration: 0 } } })
