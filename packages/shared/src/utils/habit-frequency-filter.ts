@@ -1,4 +1,4 @@
-import type { HabitFrequencyFilter } from '../stores/ui-store'
+import type { ActiveView, HabitFrequencyFilter } from '../stores/ui-store'
 import type { NormalizedHabit } from '../types/habit'
 
 export const HABIT_FREQUENCY_FILTER_OPTIONS = [
@@ -23,4 +23,9 @@ export function matchesHabitFrequency(habit: NormalizedHabit, frequency: HabitFr
   if (frequency === undefined) return true
   if (frequency === 'none') return habit.schedule === 'OneTime' || habit.isGeneral || (habit.schedule === undefined && habit.frequencyUnit === null)
   return habit.frequencyUnit === frequency
+}
+
+export function filterHabitsByFrequency(habits: NormalizedHabit[], view: ActiveView, frequency: HabitFrequencyFilter | undefined): NormalizedHabit[] {
+  if (view === 'general' || frequency === undefined) return habits
+  return habits.filter((habit) => matchesHabitFrequency(habit, frequency))
 }

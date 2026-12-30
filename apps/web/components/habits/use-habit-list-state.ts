@@ -10,7 +10,7 @@ import { useMemo,useCallback,useEffect,useId,useState,useRef,useImperativeHandle
 import { useTranslations,useLocale } from 'next-intl'
 import { useOpenHabit } from '@/hooks/use-open-habit'
 import { useConfig } from '@/hooks/use-config'
-import { annotateHabitFilterMatches,matchesHabitFrequency,createAllViewNextDateReader,filterHabitViewRoots,collectVisibleHabitTreeIds,sameHabitIds,formatAPIDate,isTodayLaunchCache,EMPTY_CHILDREN_BY_PARENT,EMPTY_HABITS_BY_ID,EMPTY_NORMALIZED_HABITS,getFriendlyErrorMessage,rescheduleMoveIds,rescheduleNextDay,canMoveTurnFrom,type HabitFlowStepKey } from '@orbit/shared/utils'
+import { annotateHabitFilterMatches,filterHabitsByFrequency,createAllViewNextDateReader,filterHabitViewRoots,collectVisibleHabitTreeIds,sameHabitIds,formatAPIDate,isTodayLaunchCache,EMPTY_CHILDREN_BY_PARENT,EMPTY_HABITS_BY_ID,EMPTY_NORMALIZED_HABITS,getFriendlyErrorMessage,rescheduleMoveIds,rescheduleNextDay,canMoveTurnFrom,type HabitFlowStepKey } from '@orbit/shared/utils'
 import type { HabitView } from './habit-list/tree-helpers'
 import type { TodayLayout } from '@orbit/shared/stores'
 import { useHabits, useHabitCountLoaded } from '@/hooks/use-habit-queries'
@@ -70,12 +70,13 @@ export function useHabitListQueries({ view, requestedDate, filters, searchQuery 
 
   const { data: loaded } = habitsQuery
   const data = useMemo(() => annotateHabitFilterMatches(loaded, searchQuery ?? '', filters.dateFrom), [loaded, searchQuery, filters.dateFrom])
-  const frequencyUnit = useUIStore((state) => state.activeFilters.frequencyUnit) ?? filters.frequencyUnit
+  const selectedFrequency = useUIStore((state) => state.activeFilters.frequencyUnit) ?? filters.frequencyUnit
+  const frequencyUnit = view === 'general' ? undefined : selectedFrequency
   const habitsById = data?.habitsById ?? EMPTY_HABITS_BY_ID
   const dragAccessibility = useDragAccessibility(t, (id) => habitsById.get(String(id))?.title, t('dragAndDrop.habitInstructions'))
   const childrenByParent = data?.childrenByParent ?? EMPTY_CHILDREN_BY_PARENT
   const roots = data?.topLevelHabits ?? EMPTY_NORMALIZED_HABITS
-  const topLevelHabits = useMemo(() => frequencyUnit ? roots.filter((habit) => matchesHabitFrequency(habit, frequencyUnit)) : roots, [roots, frequencyUnit])
+  const topLevelHabits = useMemo(() => filterHabitsByFrequency(roots, view, frequencyUnit), [roots, view, frequencyUnit])
 
   const getChildren = habitsQuery.getChildren
 

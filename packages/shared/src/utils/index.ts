@@ -844,7 +844,7 @@ export { getHabitCheckLabelKeys, getHabitRowCleanDays, getHabitsToAvoid, resolve
 
 export { proactiveActionLabelKey, getProactiveActionReason, getTodayAiLine, getTodayAiSlot } from './proactive'
 export { annotateHabitFilterMatches } from './habit-filter-search'
-export { matchesHabitFrequency } from './habit-frequency-filter'
+export { matchesHabitFrequency, filterHabitsByFrequency } from './habit-frequency-filter'
 export { buildHabitViewFilters, type HabitViewFiltersInput } from './habit-view-filters'
 
 export { asNextOccurrence, buildHabitDateBuckets, createAllViewNextDateReader, formatHabitDateBucketLabel, type HabitDateBucket } from './habit-list-progress'

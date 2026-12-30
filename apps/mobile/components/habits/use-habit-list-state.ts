@@ -5,7 +5,7 @@ import { useListScrollReservation } from '@/hooks/use-list-scroll-reservation'
 import { useKeptListOffset } from '@/hooks/use-kept-list-offset'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { createListCellMotion } from '@/lib/list-motion'
-import { annotateHabitFilterMatches,matchesHabitFrequency,getFriendlyErrorMessage,isTodayLaunchCache,getHabitInlineDepthLimit,buildHabitDateBuckets,filterHabitViewRoots,formatHabitDateBucketLabel,collectSelectableDescendantIds,collectVisibleHabitTreeIds,sameHabitIds,formatAPIDate,formatAPIDateInTimeZone,getTodayBoundary,rescheduleMoveIds,rescheduleNextDay,canMoveTurnFrom,EMPTY_HABITS_BY_ID,EMPTY_NORMALIZED_HABITS } from '@orbit/shared/utils'
+import { annotateHabitFilterMatches,filterHabitsByFrequency,getFriendlyErrorMessage,isTodayLaunchCache,getHabitInlineDepthLimit,buildHabitDateBuckets,filterHabitViewRoots,formatHabitDateBucketLabel,collectSelectableDescendantIds,collectVisibleHabitTreeIds,sameHabitIds,formatAPIDate,formatAPIDateInTimeZone,getTodayBoundary,rescheduleMoveIds,rescheduleNextDay,canMoveTurnFrom,EMPTY_HABITS_BY_ID,EMPTY_NORMALIZED_HABITS } from '@orbit/shared/utils'
 import { getMoveParentInventory } from '@orbit/shared/utils/move-parent'
 import { createMoveParentActions,createMoveParentState } from '@orbit/shared/hooks/move-parent-core'
 import { useAccountGeneration,useAccountScopedState } from '@/hooks/use-session-reset'
@@ -122,8 +122,9 @@ export function useHabitListQueries({ filters, view, searchQuery }: Pick<HabitLi
   const data = useMemo(() => annotateHabitFilterMatches(loaded, searchQuery ?? '', filters.dateFrom), [loaded, searchQuery, filters.dateFrom])
   const habitsById = data?.habitsById ?? EMPTY_HABITS_BY_ID
   const roots = data?.topLevelHabits ?? EMPTY_NORMALIZED_HABITS
-  const frequencyUnit = useUIStore((state) => state.activeFilters.frequencyUnit) ?? filters.frequencyUnit
-  const topLevelHabits = useMemo(() => frequencyUnit ? roots.filter((habit) => matchesHabitFrequency(habit, frequencyUnit)) : roots, [roots, frequencyUnit])
+  const selectedFrequency = useUIStore((state) => state.activeFilters.frequencyUnit) ?? filters.frequencyUnit
+  const frequencyUnit = view === 'general' ? undefined : selectedFrequency
+  const topLevelHabits = useMemo(() => filterHabitsByFrequency(roots, view, frequencyUnit), [roots, view, frequencyUnit])
 
   const isFetching = habitsQuery.isFetching
   const isLoading = habitsQuery.isLoading
