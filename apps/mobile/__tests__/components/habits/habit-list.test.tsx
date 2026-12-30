@@ -577,6 +577,7 @@ function openRowMenu(scope: { findAll: (predicate: (node: any) => boolean) => an
 }
 
 function seedHabits(habits: NormalizedHabit[]) {
+  mockHabitsData = { ...mockHabitsData }
   mockHabitsData.habitsById = new Map(habits.map((habit) => [habit.id, habit]))
   mockHabitsData.childrenByParent = new Map<string, string[]>()
   mockHabitsData.topLevelHabits = habits.filter((habit) => !habit.parentId)
@@ -1167,7 +1168,9 @@ describe('HabitList', () => {
 
   it.each([false, true])('scopes Hoje search with appended general habits, matching descendant=%s', (matchesDescendant) => {
     useActualHabitVisibility = true
-    Object.assign(mockHabitsData, normalizeHabitQueryData(createAppendedGeneralSearchItems(matchesDescendant)))
+    const items = createAppendedGeneralSearchItems(matchesDescendant)
+    items[1]!.children[0]!.scheduledDates = [TODAY]
+    Object.assign(mockHabitsData, normalizeHabitQueryData(items))
     const query = matchesDescendant ? 'Needle child' : 'zzzz-no-match'
     const onClearSearch = vi.fn()
     let tree: ReturnType<typeof TestRenderer.create>
