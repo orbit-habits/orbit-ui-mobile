@@ -8,7 +8,7 @@ const quoted = /(['"`])([^'"`\n$\\]{2,200})\1/g
 const extensions = ['', '.ts', '.tsx', '.mjs']
 // Vite parses these or loads them as assets. Any other file a glob reaches (Markdown, Rust, Kotlin, XML) gets an empty module, because Vitest transforms each edge to build the graph and the JS parser rejects them.
 const loadableFile = /\.(?:[cm]?[jt]sx?|json|css|svg|png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf)$/
-const skippedTrees = ['**/node_modules/**', '**/__tests__/**']
+const skippedTrees = ['**/node_modules/**', '**/__tests__/**', '**/.next/**']
 
 /** Whether a test lists the web root itself (`const root = process.cwd()`), as a root of its own or as a member of a root list. */
 function readsWebRoot(source) {
@@ -31,7 +31,7 @@ function pathsReadBy(source, file, webRoot) {
       if (hits.length === 0) continue
       for (const hit of hits) {
         const segments = hit.split(path.sep)
-        const inRepo = hit.startsWith(repoRoot + path.sep) && hit !== webRoot && !segments.includes('node_modules')
+        const inRepo = hit.startsWith(repoRoot + path.sep) && hit !== webRoot && !segments.includes('node_modules') && !segments.includes('.next')
         const inTests = segments.includes('__tests__')
         if (inRepo && (!inTests || isSupportFile(hit))) found.add(hit)
       }
