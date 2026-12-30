@@ -1187,14 +1187,14 @@ describe('HabitList', () => {
     }
   })
 
-  it.each(['today', 'all', 'general'] as const)('says that nothing was found in %s only when the answer of the search is there', (view) => {
+  it.each(['today', 'all', 'general'] as const)('shows an empty local search in %s during a refetch', (view) => {
     seedHabits([])
     const list = <HabitList view={view} filters={{ search: 'zzzz' }} searchQuery="zzzz" showCompleted={false} onCreatePress={vi.fn()} />
     listQueryState.isFetching = true
     let tree!: ReturnType<typeof TestRenderer.create>
     try {
       TestRenderer.act(() => { tree = createTestTree(list) })
-      expect(tree.root.findAllByType(SearchEmpty)).toHaveLength(0)
+      expect(tree.root.findAllByType(SearchEmpty)).toHaveLength(1)
     } finally { listQueryState.isFetching = false }
     TestRenderer.act(() => { tree = createTestTree(list) })
     expect(tree.root.findAllByType(SearchEmpty)).toHaveLength(1)
@@ -2113,7 +2113,7 @@ describe('HabitList', () => {
       tree = createTestTree(<HabitList view="today" filters={{ frequencyUnit: 'Week' }} showCompleted={false} onCreatePress={vi.fn()} />)
     })
     expect(flattenRenderedText(tree!.toJSON())).toContain('habits.filter.weekly')
-    const button = tree!.root.findAll((node: import('react-test-renderer').ReactTestInstance) => node.props.accessibilityRole === 'button' && node.findAll((child) => String(child.type) === 'Text' && child.props.children === 'common.all').length > 0)[0]!
+    const button = tree!.root.findAll((node: import('react-test-renderer').ReactTestInstance) => node.props.accessibilityRole === 'button' && node.findAll((child) => String(child.type) === 'Text' && child.props.children === 'habits.filter.clear').length > 0)[0]!
     TestRenderer.act(() => button.props.onPress())
     expect(setFrequencyFilters).toHaveBeenCalledWith({ frequencyUnit: undefined })
   })
