@@ -8,6 +8,13 @@ async function allListDateHeadingsAndTitles(page: Page) {
     elements.map((element) => element.getAttribute('data-habit-title') ?? element.textContent))
 }
 
+async function logStretch(page: Page) {
+  const notDone = page.getByRole('button', { name: 'Log habit: Stretch', exact: true })
+  await expect(notDone).toBeVisible()
+  await notDone.click()
+  await expect(notDone).toHaveCount(0)
+}
+
 test('a habit done today waits for its next date on All, has no Skip in its menu, and a habit due today still has it', async ({ page, today }) => {
   expect((await page.request.put('/api/calendar/dismiss')).ok()).toBe(true)
   for (const title of ['Stretch', 'Walk']) {
@@ -17,12 +24,7 @@ test('a habit done today waits for its next date on All, has no Skip in its menu
     expect(created.ok()).toBe(true)
   }
   await page.goto('/')
-  const notDone = page.getByRole('button', { name: 'Log habit: Stretch', exact: true })
-  // WHY: a tap before the page hydrates does nothing, so the tap repeats until the habit leaves Today as done. https://playwright.dev/docs/test-assertions#expecttopass
-  await expect(async () => {
-    if (await notDone.isVisible()) await notDone.click()
-    await expect(notDone).toHaveCount(0, { timeout: 3000 })
-  }).toPass({ timeout: 30_000 })
+  await logStretch(page)
 
   await page.getByRole('button', { name: today.words.celebration.close, exact: true }).click()
   await page.getByRole('radio', { name: 'All', exact: true }).click()
@@ -53,12 +55,7 @@ test('See today shows the done habit on Today, and All still keeps it under its 
   expect((await page.request.put('/api/calendar/dismiss')).ok()).toBe(true)
   expect((await page.request.post('/api/habits', { data: { title: 'Stretch', frequencyUnit: 'Day', frequencyQuantity: 1 } })).ok()).toBe(true)
   await page.goto('/')
-  const notDone = page.getByRole('button', { name: 'Log habit: Stretch', exact: true })
-  // WHY: a tap before the page hydrates does nothing, so the tap repeats until the habit leaves Today as done. https://playwright.dev/docs/test-assertions#expecttopass
-  await expect(async () => {
-    if (await notDone.isVisible()) await notDone.click()
-    await expect(notDone).toHaveCount(0, { timeout: 3000 })
-  }).toPass({ timeout: 30_000 })
+  await logStretch(page)
   await today.seeDay()
   await expect(today.unlog('Stretch')).toBeVisible()
 

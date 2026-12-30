@@ -53,6 +53,7 @@ async function measureWindows(page: Page, title: string, windows = WINDOWS) {
   for (const viewport of windows) {
     await page.setViewportSize(viewport)
     await expect(page.locator('.k-dial')).toHaveAttribute('data-layout', viewport.width >= 1024 ? 'wide' : viewport.width < 374 ? 'small' : 'phone', { timeout: 90_000 })
+    if (viewport.width === 360) await expect(page.locator('[data-today-ai-slot]')).toBeVisible()
     readings.set(viewport.width, await readDial(page, title))
   }
   return readings
@@ -61,6 +62,8 @@ async function measureWindows(page: Page, title: string, windows = WINDOWS) {
 test('a name on two lines keeps the same room on both sides of the habit in front', async ({ page }) => {
   test.setTimeout(360_000)
   expect((await page.request.put('/api/calendar/dismiss')).ok()).toBe(true)
+  // WHY: The account reset keeps this preference. Without the summary, a fifth habit fits at 360px. https://github.com/orbit-habits/orbit-tickets/issues/3202
+  expect((await page.request.put('/api/profile/ai-summary', { data: { enabled: true } })).ok()).toBe(true)
   const habits = []
   for (const [index, title] of ['Café', NAME, 'Andar', 'Beber água', 'Limpar', 'Estudar', 'Meditar'].entries()) {
     const dueTime = `${String(index + 7).padStart(2, '0')}:00`

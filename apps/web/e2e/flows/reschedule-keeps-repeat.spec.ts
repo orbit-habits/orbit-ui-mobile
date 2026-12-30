@@ -89,7 +89,8 @@ for (const language of ['en', 'pt-BR'] as const) {
       expect((await page.request.put('/api/calendar/dismiss')).ok()).toBe(true)
       const todayStr = formatAPIDate(new Date())
       const tomorrowStr = addDays(todayStr, 1)
-      const thirdStr = addDays(todayStr, 3)
+      const firstAvailable = addDays(tomorrowStr, 1)
+      const thirdStr = addDays(firstAvailable, 1)
       for (const data of [
         { title: 'Take the vitamin', frequencyUnit: 'Day', frequencyQuantity: 1, dueDate: todayStr },
         { title: 'Water the plants', frequencyUnit: 'Day', frequencyQuantity: 1, dueDate: todayStr },
@@ -113,8 +114,11 @@ for (const language of ['en', 'pt-BR'] as const) {
       await sheet.getByRole('button', { name: copy.pickDay, exact: true }).click()
       const calendar = page.getByRole('dialog', { name: words.common.selectDate })
       await expect(calendar).toBeVisible()
-      if (await calendar.locator(`button[data-day="${thirdStr}"]`).count() === 0) await calendar.getByRole('button', { name: words.common.nextMonth, exact: true }).click()
-      await calendar.locator(`button[data-day="${thirdStr}"]`).click()
+      await expect(calendar.locator(`button[data-day="${firstAvailable}"]`)).toBeEnabled()
+      const targetDay = calendar.locator(`button[data-day="${thirdStr}"]`)
+      if (await targetDay.count() === 0) await calendar.getByRole('button', { name: words.common.nextMonth, exact: true }).click()
+      await expect(targetDay).toBeVisible()
+      await targetDay.click()
 
       await expect(sheet).toHaveCount(0)
       await expect(vitamin).toHaveCount(0)
@@ -122,17 +126,17 @@ for (const language of ['en', 'pt-BR'] as const) {
       await expect(page.locator('[data-toast-message]')).toHaveText(copy.moved(date))
       expect(await titlesOn(todayStr), 'today').toContain('Take the vitamin')
       expect(await titlesOn(tomorrowStr), 'tomorrow').not.toContain('Take the vitamin')
-      expect(await titlesOn(addDays(todayStr, 2)), 'the day after tomorrow').not.toContain('Take the vitamin')
+      expect(await titlesOn(firstAvailable), 'the day after tomorrow').not.toContain('Take the vitamin')
       expect(await titlesOn(thirdStr), 'the chosen day').toContain('Take the vitamin')
 
       await page.getByRole('button', { name: copy.undo, exact: true }).click()
       await expect(vitamin).toBeVisible()
-      expect(await titlesOn(addDays(todayStr, 2)), 'the day after tomorrow after the undo').toContain('Take the vitamin')
+      expect(await titlesOn(firstAvailable), 'the day after tomorrow after the undo').toContain('Take the vitamin')
 
       await today.bringToFront('Take the vitamin')
       await page.getByRole('button', { name: words.habits.actions.reschedule, exact: true }).click()
       await expect(sheet).toBeVisible()
-      await sheet.getByRole('button', { name: formatLocaleDate(addDays(todayStr, 2), language, { weekday: 'short', day: 'numeric', month: 'short' }), exact: true }).click()
+      await sheet.getByRole('button', { name: formatLocaleDate(firstAvailable, language, { weekday: 'short', day: 'numeric', month: 'short' }), exact: true }).click()
       await expect(sheet).toHaveCount(0)
       await expect(vitamin).toHaveCount(0)
       await previousDay.click()
