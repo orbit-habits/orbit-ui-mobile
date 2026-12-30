@@ -216,6 +216,14 @@ function RingCentre({ cleanDays, emoji, title, hasObject, color, compactSize }: 
   return hasObject ? null : <View style={styles.centre}><HabitMark emoji={emoji} title={title} size="ring" /></View>
 }
 
+function HeaderActions({ logged, isBadHabit, canUseReminderTime, completionDisabled, tokens, onLog, onUseReminderTime }: Readonly<{ logged: boolean; isBadHabit: boolean; canUseReminderTime: boolean; completionDisabled: boolean; tokens: ReturnType<typeof createTokensV2>; onLog: () => void; onUseReminderTime: () => void }>) {
+  const { t } = useTranslation()
+  return <ActionRow>
+    <PillButton variant={logged || isBadHabit ? 'ghost' : 'primary'} disabled={completionDisabled} leadingIcon={logged || isBadHabit ? undefined : <Check size={20} strokeWidth={3} color={tokens.fgOnPrimary} />} onPress={onLog}>{logged ? t('habits.detail.undoLog') : t(isBadHabit ? 'habits.actions.logSlip' : 'habits.logHabit')}</PillButton>
+    {canUseReminderTime && !logged ? <ToolPill icon={Clock} disabled={completionDisabled} onPress={onUseReminderTime}>{t('habits.useReminderTime')}</ToolPill> : null}
+  </ActionRow>
+}
+
 function Header({ passedTitle, ring, emoji, hasObject, habit, cleanDays, line, logged, canUseReminderTime, tokens, onLog, onUseReminderTime, onOpenHistory, completionDisabled }: Readonly<{ passedTitle: PassedTitle; ring: HabitRingModel | null; emoji?: string | null; hasObject: boolean; habit: NormalizedHabit; cleanDays: number | null; line: string; logged: boolean; canUseReminderTime: boolean; tokens: ReturnType<typeof createTokensV2>; onLog: () => void; onUseReminderTime: () => void; onOpenHistory: () => void; completionDisabled: boolean }>) {
   const { t } = useTranslation()
   const { width, height, left, right } = useScreen()
@@ -229,6 +237,7 @@ function Header({ passedTitle, ring, emoji, hasObject, habit, cleanDays, line, l
   const titleSize = resolveResponsiveTypeRole('habitTitle', typeWidth).size
   const takesThreeLines = titleLineRatio(habit.title) * titleSize > 2 * titleWidth
   const titleLineHeight = takesThreeLines ? titleSize * 1.4 : Math.round(titleSize * 1.12)
+  const showHabitName = cleanDays === null
   const ringLabel = ring ? t(`habits.detail.ring.${ring.unit}`, { count: ring.count, every: ring.every }) : ''
   return (
     <View testID="habit-detail-header-row" style={styles.header}>
@@ -244,14 +253,11 @@ function Header({ passedTitle, ring, emoji, hasObject, habit, cleanDays, line, l
         </View>
         <View onLayout={passedTitle.onBlockLayout} style={[styles.header, compact && styles.compactWords]}>
           <View style={styles.headerCopy}>
-            <Text onLayout={passedTitle.onTitleLayout} accessibilityRole="header" accessibilityLabel={cleanDays === null ? habit.title : undefined} selectable style={[titleType, { color: tokens.fg1, lineHeight: titleLineHeight }]}>{cleanDays === null ? habit.title : t('habits.cleanDays', { count: cleanDays })}</Text>
-            {cleanDays === null ? null : <Lead>{habit.title}</Lead>}
-            {line ? <Lead>{line}</Lead> : null}
+            <Text onLayout={passedTitle.onTitleLayout} accessibilityRole="header" accessibilityLabel={showHabitName ? habit.title : undefined} selectable style={[titleType, { color: tokens.fg1, lineHeight: titleLineHeight }]}>{showHabitName ? habit.title : t('habits.cleanDays', { count: cleanDays })}</Text>
+            {!showHabitName && <Lead>{habit.title}</Lead>}
+            {Boolean(line) && <Lead>{line}</Lead>}
           </View>
-          <ActionRow>
-            <PillButton variant={logged || habit.isBadHabit ? 'ghost' : 'primary'} disabled={completionDisabled} leadingIcon={logged || habit.isBadHabit ? undefined : <Check size={20} strokeWidth={3} color={tokens.fgOnPrimary} />} onPress={onLog}>{logged ? t('habits.detail.undoLog') : t(habit.isBadHabit ? 'habits.actions.logSlip' : 'habits.logHabit')}</PillButton>
-            {canUseReminderTime && !logged ? <ToolPill icon={Clock} disabled={completionDisabled} onPress={onUseReminderTime}>{t('habits.useReminderTime')}</ToolPill> : null}
-          </ActionRow>
+          <HeaderActions logged={logged} isBadHabit={habit.isBadHabit} canUseReminderTime={canUseReminderTime} completionDisabled={completionDisabled} tokens={tokens} onLog={onLog} onUseReminderTime={onUseReminderTime} />
         </View>
       </View>
       {habit.description ? <HabitDescription key={`${habit.id}:${habit.description}`} description={habit.description} tokens={tokens} /> : null}
