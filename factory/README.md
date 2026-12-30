@@ -31,6 +31,6 @@ A lost network or a restart loses no work: the factory waits, and each agent goe
 
 The provider switch in Ecliptic selects the accounts for the next call. The default is Codex. Each provider resumes only its own sessions. The intake starts a fresh session without tools.
 
-An account with `dayLine` spends at most one seventh of its week for each day that began, and then it rests until the next day. Its work goes on with another account. `chat` names the file where the chats of the owner write the use of the same account. Every account whose saved week in `state/weeks.json` is full rests until the reset of that week, also after a restart.
+An account with `dayLine` spends at most one seventh of its week for each day that began, and then it rests until the next day. Its work goes on with another account. `chat` names the file where the chats of the owner write the use of the same account. The factory checks the live Codex week before dispatch and once a minute while waiting. All slots share the check. If it fails, the factory retains the saved week in `state/weeks.json`. A full week waits for its reset.
 
 The files of each run are in `~/Developer/orbit-factory`: `runs/` (the copies), `logs/` (each agent), `apps/` (the phone builds) and `state/`.

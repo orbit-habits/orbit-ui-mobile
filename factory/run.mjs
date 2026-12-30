@@ -16,7 +16,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, w
 import { homedir } from "node:os"
 import { basename, dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
-import { agentLog, home, isLate, isLost, runAgent, stopAgents } from "./agent.mjs"
+import { agentLog, home, isLate, isLost, readCodexWeek, runAgent, stopAgents } from "./agent.mjs"
 import { dailyCases } from "./daily-cases.mjs"
 import { dailySweep } from "./daily-sweep.mjs"
 import { EVALUATION_KEY } from "./evaluate.mjs"
@@ -870,11 +870,33 @@ async function makeProduction() {
 
 // ---------------------------------------------------------------- all tickets
 
-export function poolOf(read = config, tell = say) {
+export function poolOf(read = config, tell = say, liveWeek = readCodexWeek) {
   const running = {}
   const resting = {}
   const told = {}
   const weeks = readJson(WEEKS, {})
+  const refreshes = new Map()
+  const saveWeek = (account, week) => {
+    weeks[account.name] = week
+    writeFileSync(WEEKS, JSON.stringify(weeks))
+  }
+  // All waiting slots share the same read. A cached pause must not prevent the next account check.
+  function refresh(account) {
+    const key = account.home
+    const known = refreshes.get(key)
+    if (known?.until > Date.now()) return known.pending
+    const before = weeks[account.name]
+    const pending = liveWeek(account).then((week) => {
+      const current = weeks[account.name]
+      if (current !== before && current?.resetsAt === week.resetsAt && current.used > week.used) return
+      if (current?.used === week.used && current.resetsAt === week.resetsAt) return
+      saveWeek(account, week)
+      delete told[account.name]
+      tell(`${account.name} live week: ${Math.round(week.used * 100)}% used, resets ${brasilia(week.resetsAt)}`)
+    }, () => tell(`cannot read the live week of ${account.name}, keeping the saved reading`))
+    refreshes.set(key, { pending, until: Date.now() + 60_000 })
+    return pending
+  }
   /** The saved week outlives a restart, so a full week rests its account until the reset and no run starts there only to fail. */
   const untilRoom = (account) => {
     const chat = account.chat ? readJson(home(account.chat))?.rateLimits?.seven_day : null
@@ -888,13 +910,14 @@ export function poolOf(read = config, tell = say) {
   }
   return {
     read(account, week) {
-      weeks[account.name] = week
-      writeFileSync(WEEKS, JSON.stringify(weeks))
+      if (account.engine === "codex" && weeks[account.name]?.resetsAt !== week.resetsAt) refreshes.delete(account.home)
+      saveWeek(account, week)
     },
     async take(preferred, level = 0) {
       for (;;) {
         const current = read()
         const accounts = current.accounts.filter((account) => modelsOf(current, account)[level])
+        await Promise.all(accounts.filter((account) => account.engine === "codex").map(refresh))
         const rests = Object.fromEntries(accounts.map((account) => [account.name, Math.max(resting[account.name] ?? 0, untilRoom(account))]))
         const same = accounts.filter((account) => account.name === preferred)
         const account = accountFor(same, running, rests) ?? accountFor(accounts, running, rests)
