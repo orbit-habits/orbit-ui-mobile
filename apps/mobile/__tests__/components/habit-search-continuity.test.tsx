@@ -21,7 +21,7 @@ vi.unmock('react-i18next')
 vi.mock('expo-device', () => ({ isDevice: false }))
 vi.mock('expo', async (original) => ({ ...await original<typeof import('expo')>(), isRunningInExpoGo: () => true }))
 
-let tree: ReactTestRenderer
+let tree: ReactTestRenderer | undefined
 let client: QueryClient
 
 beforeEach(async () => {
@@ -32,8 +32,8 @@ beforeEach(async () => {
   await i18n.changeLanguage('en')
 })
 
-afterEach(() => {
-  act(() => tree?.unmount())
+afterEach(async () => {
+  if (tree) await act(() => tree!.unmount())
   client.clear()
   onlineManager.setOnline(true)
   __emitKeyboardEvent('keyboardDidHide')
@@ -42,8 +42,8 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function render(child: React.ReactNode) {
-  act(() => {
+async function render(child: React.ReactNode) {
+  await act(() => {
     tree = create(<QueryClientProvider client={client}><I18nextProvider i18n={i18n}>{child}</I18nextProvider></QueryClientProvider>)
   })
 }
@@ -54,13 +54,13 @@ it('keeps the old search rows and their match words until the new answer arrives
   })
   const key = (search: string) => habitKeys.search({ search, page: 1, pageSize: 20 })
   client.setQueryData(key('Walk'), { items: [read], page: 1, pageSize: 20, totalCount: 1, totalPages: 1 })
-  render(<SearchScreen />)
-  const input = tree.root.findAll((node) => String(node.type) === 'TextInput')[0]!
+  await render(<SearchScreen />)
+  const input = tree!.root.findAll((node) => String(node.type) === 'TextInput')[0]!
   const type = async (text: string) => {
     await act(() => (input.props.onChangeText as (value: string) => void)(text))
     await act(() => { vi.advanceTimersByTime(300) })
   }
-  const row = () => tree.root.findAll((node) => String(node.type) === 'Pressable' && node.props.testID === 'search-result-row')[0]
+  const row = () => tree!.root.findAll((node) => String(node.type) === 'Pressable' && node.props.testID === 'search-result-row')[0]
   await type('Walk')
   const old = row()?.props.accessibilityLabel
   expect(old).toContain('Walk home')
@@ -78,22 +78,22 @@ it('hides the home scene while the list keyboard is open and restores it after i
   client.setQueryData(habitKeys.list(habitListQueryFilters(filters, false)), [
     createMockHabitScheduleItem({ title: 'Walk home', frequencyUnit: null, isGeneral: true }),
   ])
-  render(<HabitList view="general" filters={filters} showCompleted={false} searchQuery="Walk" onCreatePress={() => undefined} />)
-  const home = () => tree.root.findAllByType(SceneSlot).some((node) => (node.props.scene as SceneSpec | undefined)?.act === 'home')
+  await render(<HabitList view="general" filters={filters} showCompleted={false} searchQuery="Walk" onCreatePress={() => {}} />)
+  const home = () => tree!.root.findAllByType(SceneSlot).some((node) => (node.props.scene as SceneSpec | undefined)?.act === 'home')
   expect(home()).toBe(true)
-  act(() => __emitKeyboardEvent('keyboardDidShow'))
+  await act(() => __emitKeyboardEvent('keyboardDidShow'))
   expect(home()).toBe(false)
-  act(() => __emitKeyboardEvent('keyboardDidHide'))
+  await act(() => __emitKeyboardEvent('keyboardDidHide'))
   expect(home()).toBe(true)
 })
 
-it('clears the visible frequency with one press and requests focus for the field', () => {
+it('clears the visible frequency with one press and requests focus for the field', async () => {
   const field = createHabitViewSearchField('all', createStore)
   useUIStore.getState().setFilters({ frequencyUnit: 'Week' })
-  render(<ListFilter field={field} />)
-  const weekly = () => tree.root.findAll((node) => String(node.type) === 'Pressable' && node.props.accessibilityLabel === 'Clear filter: Weekly')[0]
+  await render(<ListFilter field={field} />)
+  const weekly = () => tree!.root.findAll((node) => String(node.type) === 'Pressable' && node.props.accessibilityLabel === 'Clear filter: Weekly')[0]
   expect(weekly()).toBeDefined()
-  act(() => (weekly()!.props.onPress as () => void)())
+  await act(() => (weekly()!.props.onPress as () => void)())
   expect(weekly()).toBeUndefined()
   expect(useUIStore.getState().activeFilters.frequencyUnit).toBeUndefined()
   expect(field.store.getState().focusRequest).toBe(1)
