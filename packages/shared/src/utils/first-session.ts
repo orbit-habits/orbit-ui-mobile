@@ -148,7 +148,9 @@ export function createFirstSession(options: Options): FirstSession {
       queue = queue.then(async () => {
         const raw = await options.read()
         if (raw && raw !== 'done' && progress.safeParse(JSON.parse(raw)).success) await options.write('done')
-      }).catch(() => {})
+      }).catch(() => {
+        // WHY: this session already blocks events even if local storage cannot save the stop mark. https://github.com/orbit-habits/orbit-tickets/issues/3251
+      })
       return queue
     },
   }
@@ -161,6 +163,8 @@ export function firstSessionTransport(host: string, token: string, uuid: () => s
       method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer', keepalive: true,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ uuid: uuid(), event: 'first_session_v2', properties: { ...properties, token } }),
-    }).catch(() => {})
+    }).catch(() => {
+      // WHY: a retry could send an anonymous event after an opt-out. https://github.com/orbit-habits/orbit-tickets/issues/3251
+    })
   }
 }

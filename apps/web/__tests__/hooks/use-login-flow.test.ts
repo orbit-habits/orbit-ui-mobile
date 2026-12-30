@@ -147,11 +147,11 @@ it('reports the session of the auth store as signed in, so the sign-in surface r
 })
 
 describe('Google sign in', () => {
-  it('starts through the BFF and preserves the destination', () => {
+  it('starts through the BFF and preserves the destination', async () => {
     vi.stubGlobal('location', { assign: mocks.assign })
     const { result } = renderHook(() => useLoginFlow())
 
-    act(() => { result.current.signInWithGoogle() })
+    await act(() => result.current.signInWithGoogle())
 
     expect(mocks.assign).toHaveBeenCalledWith('/api/auth/google/start?purpose=signin')
     expect(sessionStorage.getItem('auth_return_url')).toBe('/')
@@ -169,7 +169,7 @@ it('starts Google sign in through the BFF and preserves the destination', async 
   mocks.search = new URL(response.headers.get('location')!).search
   const { result } = renderHook(() => useLoginFlow())
 
-  act(() => { result.current.signInWithGoogle() })
+  await act(() => result.current.signInWithGoogle())
 
   expect(mocks.assign).toHaveBeenCalledWith('/api/auth/google/start?purpose=signin')
   expect(sessionStorage.getItem('auth_return_url')).toBe('/habits/new?title=Beber%20%C3%A1gua')
@@ -177,20 +177,20 @@ it('starts Google sign in through the BFF and preserves the destination', async 
 
 it.each([
   ['orbit', 'open'], ['orbit', 'proactive'],
-] as const)('keeps the conversation entry %s=%s from the anonymous notification redirect through Google sign-in', (name, entry) => {
+] as const)('keeps the conversation entry %s=%s from the anonymous notification redirect through Google sign-in', async (name, entry) => {
   vi.stubGlobal('location', { assign: mocks.assign })
   mocks.search = `${name}=${entry}&returnUrl=%2F`
   const { result } = renderHook(() => useLoginFlow())
-  act(() => { result.current.signInWithGoogle() })
+  await act(() => result.current.signInWithGoogle())
   expect(sessionStorage.getItem('auth_return_url')).toBe(`/?orbit=${entry}`)
 })
 
-it.each(['/profile', '/chat'])('carries the destination of a notification clicked while signed out through Google sign in (%s)', (url) => {
+it.each(['/profile', '/chat'])('carries the destination of a notification clicked while signed out through Google sign in (%s)', async (url) => {
   vi.stubGlobal('location', { assign: mocks.assign })
   mocks.search = `notificationUrl=${encodeURIComponent(url)}&returnUrl=%2F`
   const { result } = renderHook(() => useLoginFlow())
 
-  act(() => { result.current.signInWithGoogle() })
+  await act(() => result.current.signInWithGoogle())
 
   expect(sessionStorage.getItem('auth_return_url')).toBe(url === '/chat' ? '/?orbit=proactive' : url)
 })
