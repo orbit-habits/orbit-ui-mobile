@@ -332,7 +332,7 @@ function HistorySection({ habit, logs, today, locale, weekStartsOn }: Readonly<{
 
 function HabitActivityButton({ name, values, loading, onOpen }: Readonly<{ name: string; values: readonly { label: string; value: string }[]; loading: boolean; onOpen: () => void }>) {
   return (
-    <button type="button" aria-label={loading ? name : habitActivityName(name, values)} onClick={onOpen} className="block w-full text-start">
+    <button type="button" aria-label={habitActivityName(name, loading ? values.map((item) => ({ ...item, value: '...' })) : values)} onClick={onOpen} className="block w-full text-start">
       <div aria-hidden="true"><Facts>{values.map((item) => <Fact key={item.label} labelFirst label={item.label} value={loading ? '...' : item.value} />)}</Facts></div>
     </button>
   )
