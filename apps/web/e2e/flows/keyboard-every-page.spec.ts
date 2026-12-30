@@ -70,7 +70,25 @@ async function scanAxe(page: Page) {
   }, AXE_TAGS)
 }
 
-async function walkPage(page: Page, path: string) {
+async function ensureDocument(page: Page, documentId: number) {
+  if (await page.evaluate(() => performance.timeOrigin) !== documentId) throw new Error('Document changed during keyboard scan')
+}
+
+async function onStableDocument(page: Page, path: string, check: (documentId: number) => Promise<void>) {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await ready(page, path)
+    const documentId = await page.evaluate(() => performance.timeOrigin)
+    try {
+      await check(documentId)
+      return
+    } catch (error) {
+      const navigated = await page.evaluate(() => performance.timeOrigin).catch(() => null) !== documentId
+      if (!navigated || attempt === 2) throw error
+    }
+  }
+}
+
+async function walkPage(page: Page, path: string, documentId: number) {
   const dialogs = page.getByRole('dialog')
   const initialDialogs = await dialogs.count()
   const seen = new Set<number>()
@@ -104,6 +122,7 @@ async function walkPage(page: Page, path: string) {
         covered: rect.width > 1 && rect.height > 1 && (rect.bottom <= Math.max(0, view?.top ?? 0) || rect.top >= Math.min(innerHeight, bottom) || rect.right <= 0 || rect.left >= innerWidth),
       }
     }, FOCUS_STOPS)
+    await ensureDocument(page, documentId)
     if (focus.name === 'body') {
       if (focus.inDocument) faults.push(`Focus moved to body after ${previous}`)
       break
@@ -131,7 +150,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
         [goal]: GOAL,
       }
       for (const path of [...PAGES, habit, goal]) {
-        await ready(page, path)
+        await onStableDocument(page, path, async (documentId) => {
         if (path === '/calendar') {
           const month = page.getByTestId('calendar-grid')
           const retry = page.getByRole('button', { name: words.common.retry, exact: true })
@@ -151,7 +170,8 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
         await expect.soft(heading, `Heading on ${path}`).toHaveCount(1, { timeout: 15_000 })
         if (titles[path]) await expect.soft(heading).toHaveAccessibleName(titles[path]!, { timeout: 1000 })
         expect(await scanAxe(page), `axe on ${path}`).toEqual([])
-        await walkPage(page, path)
+        await walkPage(page, path, documentId)
+        })
       }
     })
 
