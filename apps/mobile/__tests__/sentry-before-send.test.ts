@@ -131,8 +131,8 @@ it('titles a message event by its text, not by the callback that sent it', () =>
 it.each(['Activity: days free 17, longest streak 29, last 30 days 83%', 'Medication, 18:25, done'])(
   'removes private touch labels from error reports',
   (label) => {
-    const result = scrubEvent({ type: undefined, breadcrumbs: [{ category: 'touch', message: label }] })
+    const result = scrubEvent({ type: undefined, breadcrumbs: [{ category: 'touch', message: label }, { category: 'ui.multiClick', message: label }] })
     expect(JSON.stringify(result)).not.toContain(label)
-    expect(result.breadcrumbs).toEqual([{ category: 'touch' }])
+    expect(result.breadcrumbs).toEqual([{ category: 'touch' }, { category: 'ui.multiClick' }])
   },
 )
