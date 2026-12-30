@@ -1,9 +1,9 @@
 {
-  "slots": 5,
+  "slots": 7,
   "versionHours": 12,
   "release": { "zone": "America/Sao_Paulo", "from": 22, "to": 6 },
   "accounts": [
-    { "name": "codex", "engine": "codex", "home": "~/.codex", "agents": 6, "dayLine": true }
+    { "name": "codex", "engine": "codex", "home": "~/.codex", "agents": 7, "dayLine": true }
   ],
   "claudeAccounts": [
     { "name": "claude-1", "engine": "claude", "home": "~/.claude-orbit-lr", "agents": 6, "dayLine": true },
