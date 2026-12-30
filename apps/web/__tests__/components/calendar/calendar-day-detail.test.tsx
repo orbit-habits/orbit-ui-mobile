@@ -543,7 +543,10 @@ describe('CalendarDayDetail', () => {
       />,
     )
 
-    expect(screen.getByRole('button', { name: 'Read' })).toBeEnabled()
+    const unlockedRow = screen.getByRole('button', { name: 'Read' })
+    expect(unlockedRow).not.toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(unlockedRow)
+    expect(onEntryChange).toHaveBeenCalledTimes(2)
   })
 
   async function rejectReturnedDayToggle() {

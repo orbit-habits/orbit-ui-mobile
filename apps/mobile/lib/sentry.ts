@@ -26,6 +26,11 @@ export function scrubEvent(event: ErrorEvent): ErrorEvent {
     const scrubbed: NonNullable<ErrorEvent['breadcrumbs']> = []
     for (const breadcrumb of event.breadcrumbs) {
       if (breadcrumb.category === 'console') continue
+      if (breadcrumb.category === 'touch') {
+        const { message: _message, data: _data, ...safe } = breadcrumb
+        scrubbed.push(safe)
+        continue
+      }
       if (breadcrumb.category === 'http' && breadcrumb.data) {
         const scrubbedData = { ...breadcrumb.data }
         delete scrubbedData.Authorization
