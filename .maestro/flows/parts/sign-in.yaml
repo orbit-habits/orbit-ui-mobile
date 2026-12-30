@@ -9,12 +9,17 @@ appId: org.useorbit.app
 - retry:
     maxRetries: 3
     commands:
-      # A loaded Mac can stall the first start of the app past the Android answer limit.
+      # A loaded Mac can stall Android services before Orbit opens.
       - runFlow:
           when:
-            visible: "Orbit isn.t responding"
+            platform: Android
+            visible:
+              id: "android:id/aerr_wait"
           commands:
-            - tapOn: "Wait"
+            - tapOn:
+                id: "android:id/aerr_wait"
+                waitToSettleTimeoutMs: 0
+            - openLink: ${output.link}
       # Android ends an app that stalls in the background at its start ("bg anr" in logcat), and the home screen then shows.
       - runFlow:
           when:
@@ -29,9 +34,22 @@ appId: org.useorbit.app
           commands:
             - stopApp
             - openLink: ${output.link}
-      - extendedWaitUntil:
-          visible: "Skip intro|Pular introdução|Don.t Allow|Não Permitir"
-          timeout: 60000
+      # Android uses the sign-in link. Its first screen can stay blank after the development client reloads.
+      - runFlow:
+          when:
+            platform: Android
+          commands:
+            - openLink: orbit://login
+            - extendedWaitUntil:
+                visible: "What is your email.|Qual é o seu e-mail.|Skip intro|Pular introdução|Don.t Allow|Não Permitir"
+                timeout: 60000
+      - runFlow:
+          when:
+            platform: iOS
+          commands:
+            - extendedWaitUntil:
+                visible: "Skip intro|Pular introdução|Don.t Allow|Não Permitir"
+                timeout: 60000
 - runFlow:
     when:
       visible: "Don.t Allow|Não Permitir"
@@ -40,6 +58,7 @@ appId: org.useorbit.app
 - runFlow:
     when:
       platform: Android
+      notVisible: "What is your email.|Qual é o seu e-mail."
     commands:
       - openLink: orbit://login
 - runFlow:

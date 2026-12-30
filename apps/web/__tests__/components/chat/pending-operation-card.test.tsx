@@ -1909,8 +1909,6 @@ describe('offered preview fields', () => {
     expect(confirm).not.toHaveBeenCalled()
   })
   it.each(['en', 'pt-BR'])('shows the suggested task once and removes its reminder through Edit in %s', async locale => {
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(new Date('2026-10-29T12:00:00Z'))
     visibleLocale.language = locale
     const messages = locale === 'en' ? en : ptBR
     const operation = makeOfferedTaskPreview()
@@ -1935,7 +1933,6 @@ describe('offered preview fields', () => {
     expect(document.querySelector('[data-preview-item-meta]')!.textContent).not.toMatch(/7:30/)
     expect(screen.getByText('🎆')).toBeVisible()
     expect(confirm).not.toHaveBeenCalled()
-    vi.useRealTimers()
   })
   it('retains the suggested reminder and its removal control after a failed revision', async () => {
     const operation = makeOfferedTaskPreview()

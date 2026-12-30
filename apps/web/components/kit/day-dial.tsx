@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement, type RefObject } from 'react'
 import type { DayDialProps, DialHabit } from '@orbit/shared/contracts/kit'
 import { dialInnerPath, dialInset, dialLift, dialWordRatio, dialMiddle, dialPlaces, dialRing, dialRingPath, dialSeats, dialSpan, type DialLayout } from '@orbit/shared/utils'
 import { useViewportMatch } from '@/hooks/use-viewport-match'
@@ -80,6 +80,64 @@ function insetsOf(depth: number): CSSProperties {
   return insets
 }
 
+function useTitleExtras(probes: RefObject<HTMLDivElement | null>, habits: readonly (DialHabit | undefined)[]) {
+  const [extras, setExtras] = useState<ReadonlyMap<string, number> | null>(null)
+  useLayoutEffect(() => {
+    const names = Array.from(probes.current!.querySelectorAll<HTMLElement>('[data-dial-measure]'))
+    const next = new Map<string, number>()
+    let active = true
+    let waitingForFont = false
+    const publish = () => {
+      if (next.size !== names.length) return
+      setExtras((now) => now?.size === next.size && [...next].every(([id, extra]) => now.get(id) === extra) ? now : new Map(next))
+    }
+    const read = (name: HTMLElement) => {
+      const line = Number.parseFloat(getComputedStyle(name).lineHeight)
+      next.set(name.dataset.dialMeasure!, name.offsetHeight > line * 1.5 ? line / 2 : 0)
+    }
+    const measure = (name: HTMLElement) => {
+      if (waitingForFont) return
+      if (!next.size && 'fonts' in document && document.fonts.status === 'loading') {
+        const { fontWeight, fontSize, fontFamily } = getComputedStyle(name)
+        const face = `${fontWeight} ${fontSize} ${fontFamily}`
+        if (!document.fonts.check(face)) {
+          waitingForFont = true
+          const ready = () => {
+            if (!active) return
+            waitingForFont = false
+            names.forEach(read)
+            publish()
+          }
+          void document.fonts.load(face).then(ready, ready)
+          return
+        }
+      }
+      read(name)
+      publish()
+    }
+    const stop = names.map((name) => observeResize(name, () => measure(name)))
+    if (!names.length) publish()
+    return () => { active = false; stop.forEach((unwatch) => unwatch()) }
+  }, [habits, probes])
+  return extras
+}
+
+function FrontTitle({ title, measure }: Readonly<{ title: string; measure?: string }>) {
+  return <b data-dial-measure={measure} data-title={measure ? title : undefined} style={{ '--word': dialWordRatio(title) } as CSSProperties}>{measure ? null : title}</b>
+}
+
+function TitleProbes({ probes, habits }: Readonly<{ probes: RefObject<HTMLDivElement | null>; habits: readonly (DialHabit | undefined)[] }>) {
+  return (
+    <div ref={probes} className="k-dial-probes" aria-hidden="true">
+      {habits.map((habit) => habit ? (
+        <div key={habit.id} className={moonClass(habit, true, 'k-probe')} style={habit.depth ? insetsOf(habit.depth) : undefined}>
+          <div className="k-in"><div className="k-open"><span className="k-emo" /><span className="k-txt"><FrontTitle title={habit.title} measure={habit.id} /></span></div></div>
+        </div>
+      ) : null)}
+    </div>
+  )
+}
+
 /**
  * The day turns round Orbit. The habit in front is large, and the others are smaller as they go away.
  * Only the habits near the front are drawn, and a frame of the turn writes their transform and opacity, nothing else.
@@ -90,16 +148,21 @@ export function DayDial({ habits, habitOf, front, onFront, onOpen, onToggleParts
   const span = dialSpan(habits.length, index)
   const depthOf = (at: number) => habits[at]?.depth ?? 0
   const [room, setRoom] = useState(0)
+  const probes = useRef<HTMLDivElement>(null)
+  const shown = useMemo(() => habits.slice(span.from, span.to + 1).map(({ id }) => habitOf(id)), [habits, habitOf, span.from, span.to])
+  const extras = useTitleExtras(probes, shown)
+  const extraOf = (at: number) => extras?.get(habits[at]?.id ?? '') ?? 0
+  const extra = extraOf(index)
   const ring = dialRing(layout, room)
-  const places = dialPlaces(depthOf, index, layout, span, ring)
+  const places = dialPlaces(depthOf, index, layout, span, ring, extra)
   const [seats] = useState(() => firstSeats(habits, index))
   const settled = useRef(() => {})
   const { root, dragged, aim, handlers } = useDialMotion({
-    count: habits.length, index, layout, ring, span, depthOf, isStep: (at) => Boolean(habits[at]?.step),
+    count: habits.length, index, layout, ring, span, depthOf, extraOf, isStep: (at) => Boolean(habits[at]?.step),
     onTurn: (next) => onFront(habits[next]!.id),
     onSettle: () => settled.current(),
   })
-  const bringFront = useFrontInView(root, (height) => dialLift(places, layout, (at) => Boolean(habits[at]?.step), index, span.from, height))
+  const bringFront = useFrontInView(root, (height) => dialLift(places, layout, (at) => Boolean(habits[at]?.step), index, span.from, height, extra))
   useLayoutEffect(() => { settled.current = bringFront }, [bringFront])
   useRingRoom(root, layout, setRoom)
   useEffect(() => { onRadius?.(ring.radius) }, [onRadius, ring.radius])
@@ -111,6 +174,7 @@ export function DayDial({ habits, habitOf, front, onFront, onOpen, onToggleParts
       aria-label={label}
       data-scene="dial"
       data-layout={layout}
+      data-seats-ready={extras !== null || undefined}
       className="k-dial"
       style={room > 0 ? { '--front': `${ring.x + ring.radius}px`, '--middle': `${dialMiddle(layout, room)}px` } as CSSProperties : undefined}
       {...handlers}
@@ -120,15 +184,14 @@ export function DayDial({ habits, habitOf, front, onFront, onOpen, onToggleParts
         {LAYOUTS.map((each) => (
           <g key={each} data-for={each}>
             <path d={dialRingPath(each, each === layout ? ring : undefined)} />
-            {each === layout ? <path className="k-inner" d={dialInnerPath(depthOf, habits.length, places, index, layout, span, ring)} /> : null}
+            {each === layout ? <path className="k-inner" d={dialInnerPath(depthOf, habits.length, places, index, layout, span, ring, extra)} /> : null}
           </g>
         ))}
       </svg>
       <i className="k-hub" data-scene="hub" />
       <div className="k-moons">
-        {habits.slice(span.from, span.to + 1).map(({ id }, k) => {
+        {shown.map((habit, k) => {
           const place = span.from + k
-          const habit = habitOf(id)
           return habit ? (
             <Moon
               key={habit.id}
@@ -149,14 +212,15 @@ export function DayDial({ habits, habitOf, front, onFront, onOpen, onToggleParts
           ) : null
         })}
       </div>
+      <TitleProbes probes={probes} habits={shown} />
     </div>
   )
 }
 
 const isPoint = (habit: DialHabit, front: boolean) => Boolean(habit.step || (habit.depth && !front))
 
-function moonClass(habit: DialHabit, front: boolean) {
-  return ['k-moon', front && 'k-on', habit.done && 'k-done', habit.depth && 'k-child', habit.depth && habit.depth > 1 && 'k-deep', habit.step && 'k-step', isPoint(habit, front) && 'k-point'].filter(Boolean).join(' ')
+function moonClass(habit: DialHabit, front: boolean, base = 'k-moon') {
+  return [base, front && 'k-on', habit.done && 'k-done', habit.depth && 'k-child', habit.depth && habit.depth > 1 && 'k-deep', habit.step && 'k-step', isPoint(habit, front) && 'k-point'].filter(Boolean).join(' ')
 }
 
 function MoonFacts({ habit }: Readonly<{ habit: DialHabit }>) {
@@ -213,7 +277,7 @@ function Moon({ habit, seat, front, hidden, actions, checkLabel, onOpen, onCheck
       <div className="k-in">
         <button type="button" data-dial-open="" className="k-open" aria-current={front || undefined} aria-expanded={habit.expanded} onClick={onOpen}>
           <span className="k-emo" data-scene="moon" data-prop={habit.object}>{isPoint(habit, front) ? null : <HabitMark emoji={habit.emoji} title={habit.title} size="place" />}</span>
-          <span className="k-txt"><b style={front ? { '--word': dialWordRatio(habit.title) } as CSSProperties : undefined}>{habit.title}</b><MoonFacts habit={habit} /></span>
+          <span className="k-txt">{front ? <FrontTitle title={habit.title} /> : <b>{habit.title}</b>}<MoonFacts habit={habit} /></span>
         </button>
         {actions?.length ? (
           <div className="k-acts">

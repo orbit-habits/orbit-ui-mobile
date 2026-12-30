@@ -19,6 +19,20 @@ describe('the places of the day', () => {
     expect(placesOf([0, 1, 1, 1, 0], 0, 'phone').map((place) => place.y)).toEqual([0, 96, 150, 204, 270])
   })
 
+  it.each(['phone', 'small', 'wide'] as const)('makes room for a second line on both sides of the front habit in %s', (layout) => {
+    const span = dialSpan(9, 4)
+    const depthOf = depthsOf([0, 0, 0, 0, 1, 1, 1, 0, 0])
+    const ring = dialRing(layout)
+    const one = dialPlaces(depthOf, 4, layout, span, ring)
+    const two = dialPlaces(depthOf, 4, layout, span, ring, 11.5)
+    expect(dialPlaces(depthOf, 4, layout, span, ring, 0)).toEqual(one)
+    expect(two[3]!.y).toBe(one[3]!.y - 11.5)
+    expect(two[4]).toEqual(one[4])
+    expect(two[5]!.y).toBe(one[5]!.y + 11.5)
+    expect(two.map((place) => place.hidden)).toEqual(one.map((place) => place.hidden))
+    expect(dialLift(two, layout, undefined, 4, span.from, 640, 11.5)).toBe(dialLift(one, layout, undefined, 4, span.from, 640))
+  })
+
   it('hides a habit that is past the side of a phone or past the ring of a window', () => {
     const many = Array.from({ length: 14 }, () => 0)
     expect(placesOf(many, 0, 'phone').at(-1)!.hidden).toBe(true)

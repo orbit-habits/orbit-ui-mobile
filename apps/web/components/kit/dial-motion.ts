@@ -13,6 +13,7 @@ const JUMP = 4
 const FOLLOW = { omega: 30, zeta: 1 }
 const SETTLE = { omega: 13, zeta: 0.8 }
 const SUBSTEP = 1 / 240
+const NO_RING_EDGE = [Infinity, Infinity] as const
 
 /** What the motion needs to know about the day. The habits that are not in `span` are not drawn. */
 export interface DialView {
@@ -22,13 +23,14 @@ export interface DialView {
   ring: DialRing
   span: DialSpan
   depthOf: DialDepths
+  extraOf: (index: number) => number
   isStep: (index: number) => boolean
   onTurn: (index: number) => void
   /** The day stopped turning, with no finger or mouse on it. */
   onSettle?: () => void
 }
 
-interface Seat { places: DialPlace[]; lift: number }
+interface Seat { places: DialPlace[]; lift: number; extra: number }
 
 interface Motion {
   pos: number
@@ -53,8 +55,9 @@ const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matche
 function seatAt(view: DialView, { seats, height }: Motion, front: number): Seat {
   let seat = seats.get(front)
   if (!seat) {
-    const places = dialPlaces(view.depthOf, front, view.layout, view.span, view.ring)
-    seat = { places, lift: dialLift(places, view.layout, view.isStep, front, view.span.from, height || undefined) }
+    const extra = view.extraOf(front)
+    const places = dialPlaces(view.depthOf, front, view.layout, view.span, view.ring, extra)
+    seat = { places, lift: dialLift(places, view.layout, view.isStep, front, view.span.from, height || undefined, extra), extra }
     seats.set(front, seat)
   }
   return seat
@@ -69,7 +72,9 @@ function paint(motion: Motion, view: DialView) {
   const a = seatAt(view, motion, from)
   const b = part > 0 ? seatAt(view, motion, Math.min(from + 1, view.count - 1)) : a
   const lift = a.lift + (b.lift - a.lift) * part
-  const edges = dialFit(motion.edges, view.layout, motion.height, lift)
+  const extra = a.extra + (b.extra - a.extra) * part
+  const edges = [motion.edges[0] + extra, motion.edges[1] + extra] as const
+  const windowEdges = dialFit(NO_RING_EDGE, view.layout, motion.height, lift)
   for (let k = 0; k < motion.moons.children.length; k += 1) {
     const moon = motion.moons.children[k] as HTMLElement
     const start = a.places[k]
@@ -78,7 +83,7 @@ function paint(motion: Motion, view: DialView) {
     const y = start.y + (end.y - start.y) * part
     const across = dialAcross(y, view.layout, view.ring) + dialInset(view.depthOf(view.span.from + k), view.layout)
     moon.style.transform = `translateY(${(y - lift).toFixed(2)}px)`
-    moon.style.opacity = dialSeen(y, edges, view.layout).toFixed(3)
+    moon.style.opacity = Math.min(dialSeen(y, edges, view.layout), dialSeen(y, windowEdges, view.layout, extra)).toFixed(3)
     ;(moon.firstElementChild as HTMLElement).style.transform = `translateX(${across.toFixed(2)}px)`
   }
   for (const ring of motion.rings) ring.style.transform = `translateY(${(-lift).toFixed(2)}px)`

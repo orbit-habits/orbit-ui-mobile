@@ -14,7 +14,9 @@ test('shows the name and log control when a habit opens from Today in landscape'
   expect(habit.ok()).toBe(true)
 
   await page.goto('/')
-  await page.locator('[data-dial-open]').filter({ hasText: title }).press('Enter')
+  const openHabit = page.locator('[data-dial-open]').filter({ hasText: title })
+  await expect(openHabit).toBeVisible()
+  await openHabit.press('Enter')
   await expect(page).toHaveURL(/\/habits\//, { timeout: 60_000 })
 
   await expect(page.getByRole('heading', { name: title, exact: true })).toBeInViewport({ ratio: 1 })

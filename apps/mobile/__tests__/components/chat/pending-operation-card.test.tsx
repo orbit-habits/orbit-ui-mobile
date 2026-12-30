@@ -2039,8 +2039,6 @@ describe('offered preview fields on Android', () => {
     await TestRenderer.act(() => tree.unmount())
   })
   it.each(['en', 'pt-BR'])('shows the suggested task once and removes its reminder through Edit in %s', async locale => {
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(new Date('2026-10-29T12:00:00Z'))
     visibleLocale.language = locale
     const messages = locale === 'en' ? en : ptBR
     const operation = makeOfferedTaskPreview()
@@ -2064,7 +2062,6 @@ describe('offered preview fields on Android', () => {
     expect(renderedText(tree.root.findAllByProps({ testID: 'preview-item-meta' })[0])).not.toContain('7:30')
     expect(handlers.onConfirmExecute).not.toHaveBeenCalled()
     await TestRenderer.act(() => tree.unmount())
-    vi.useRealTimers()
   })
   it('retains the suggested reminder and its removal control after a failed revision', async () => {
     const operation = makeOfferedTaskPreview()
