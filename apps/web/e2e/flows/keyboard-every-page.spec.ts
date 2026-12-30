@@ -2,6 +2,9 @@ import type { Locator, Page } from '@playwright/test'
 import type { AxeResults } from 'axe-core'
 import { expect, test, WORDS } from './support'
 
+// WHY: concurrent scans of the whole app can stall navigation on a shared machine. https://playwright.dev/docs/test-parallel#parallelize-tests-in-a-single-file
+test.describe.configure({ mode: 'default' })
+
 const PAGES = [
   '/', '/calendar', '/progress', '/progress/streak', '/progress/goals', '/progress/achievements',
   '/profile', '/profile/account', '/profile/preferences', '/profile/notifications', '/profile/ai',
