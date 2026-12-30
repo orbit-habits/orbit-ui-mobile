@@ -10,7 +10,9 @@ tags:
       COUNT: 9
 - openLink: orbit://search
 - tapOn: "What are you looking for.*|O que você procura.*"
+- eraseText: 40
 - inputText: Habit
+- assertVisible: Habit
 - extendedWaitUntil:
     visible:
       id: search-result-row
