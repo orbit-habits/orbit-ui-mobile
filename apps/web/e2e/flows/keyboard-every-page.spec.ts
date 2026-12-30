@@ -5,12 +5,17 @@ import { expect, test, WORDS } from './support'
 // WHY: concurrent scans of the whole app can stall navigation on a shared machine. https://playwright.dev/docs/test-parallel#parallelize-tests-in-a-single-file
 test.describe.configure({ mode: 'default' })
 
-const PAGES = [
-  '/', '/calendar', '/progress', '/progress/streak', '/progress/goals', '/progress/achievements',
-  '/profile', '/profile/account', '/profile/preferences', '/profile/notifications', '/profile/ai',
-  '/search', '/notifications', '/support', '/upgrade', '/about', '/habits/new', '/wrapped', '/chat',
-  '/privacy', '/terms', '/delete-account',
-]
+// WHY: a fresh context per section releases the previous pages and keeps a slow route from hiding failures elsewhere. https://playwright.dev/docs/browser-contexts
+const PAGE_GROUPS = {
+  habits: ['/', '/habits/new', 'habit'],
+  progress: ['/progress', '/progress/streak', '/progress/achievements'],
+  goals: ['/progress/goals', 'goal', '/wrapped'],
+  tools: ['/calendar', '/search', '/chat'],
+  profile: ['/profile', '/profile/account', '/profile/preferences'],
+  notifications: ['/profile/notifications', '/notifications', '/profile/ai'],
+  help: ['/about', '/support', '/upgrade'],
+  privacy: ['/privacy', '/terms', '/delete-account'],
+}
 const HABITS = ['Correr', 'Ler', 'Caminhar', 'Alongar']
 const GOAL = 'Correr 10 km'
 const TAB_TIME = 260
@@ -142,43 +147,46 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
   test.describe(`${viewport.width} × ${viewport.height}`, () => {
     test.use({ viewport, colorScheme: 'dark', language: 'pt-BR', person: 'pro' })
 
-    test('each page has a main heading and works with Tab and axe', async ({ page }) => {
-      test.setTimeout(1_200_000)
-      const { habit, goal } = await seed(page)
-      const words = WORDS['pt-BR']
-      const titles = {
-        '/progress/streak': words.progressScreen.sections.streak,
-        '/progress/achievements': words.progressScreen.sections.achievements,
-        '/support': words.profile.support.title,
-        [goal]: GOAL,
-      }
-      for (const path of [...PAGES, habit, goal]) {
-        await onStableDocument(page, path, async (documentId) => {
-        if (path === '/calendar') {
-          const month = page.getByTestId('calendar-grid')
-          const retry = page.getByRole('button', { name: words.common.retry, exact: true })
-          await expect(month.or(retry).filter({ visible: true }).first()).toBeVisible({ timeout: 120_000 })
-          if (!await month.isVisible()) {
-            await tabTo(page, retry)
-            await page.keyboard.press('Enter')
-          }
-          await expect(month).toBeVisible({ timeout: 60_000 })
+    for (const [group, routes] of Object.entries(PAGE_GROUPS)) {
+      test(`${group} pages have one main heading and work with Tab and axe`, async ({ page }) => {
+        test.setTimeout(1_200_000)
+        const { habit, goal } = await seed(page)
+        const words = WORDS['pt-BR']
+        const titles: Record<string, string> = {
+          '/progress/streak': words.progressScreen.sections.streak,
+          '/progress/achievements': words.progressScreen.sections.achievements,
+          '/support': words.profile.support.title,
+          [goal]: GOAL,
         }
-        if (path === '/chat') {
-          await expect(page.getByRole('dialog', { name: 'Orbit' })).toBeVisible()
-          await expect(page).toHaveURL((url) => url.pathname === '/' && !url.search)
-          await expect(page).toHaveTitle(`${words.nav.today} · Orbit`, { timeout: 30_000 })
+        for (const route of routes) {
+          const path = route === 'habit' ? habit : route === 'goal' ? goal : route
+          await onStableDocument(page, path, async (documentId) => {
+            if (path === '/calendar') {
+              const month = page.getByTestId('calendar-grid')
+              const retry = page.getByRole('button', { name: words.common.retry, exact: true })
+              await expect(month.or(retry).filter({ visible: true }).first()).toBeVisible({ timeout: 120_000 })
+              if (!await month.isVisible()) {
+                await tabTo(page, retry)
+                await page.keyboard.press('Enter')
+              }
+              await expect(month).toBeVisible({ timeout: 60_000 })
+            }
+            if (path === '/chat') {
+              await expect(page.getByRole('dialog', { name: 'Orbit' })).toBeVisible()
+              await expect(page).toHaveURL((url) => url.pathname === '/' && !url.search)
+              await expect(page).toHaveTitle(`${words.nav.today} · Orbit`, { timeout: 30_000 })
+            }
+            const heading = page.getByRole('heading', { level: 1 })
+            await expect.soft(heading, `Heading on ${path}`).toHaveCount(1, { timeout: 15_000 })
+            if (titles[path]) await expect.soft(heading).toHaveAccessibleName(titles[path]!, { timeout: 1000 })
+            expect(await scanAxe(page), `axe on ${path}`).toEqual([])
+            await walkPage(page, path, documentId)
+          })
         }
-        const heading = page.getByRole('heading', { level: 1 })
-        await expect.soft(heading, `Heading on ${path}`).toHaveCount(1, { timeout: 15_000 })
-        if (titles[path]) await expect.soft(heading).toHaveAccessibleName(titles[path]!, { timeout: 1000 })
-        expect(await scanAxe(page), `axe on ${path}`).toEqual([])
-        await walkPage(page, path, documentId)
-        })
-      }
-    })
+      })
+    }
 
-    test('the keyboard keeps its place in the invitation, conversation, wheel, Calendar and share window', async ({ page }) => {
+    test('the keyboard returns to the invitation button and conversation field', async ({ page }) => {
       test.setTimeout(600_000)
       const { habit } = await seed(page)
       const words = WORDS['pt-BR']
@@ -223,7 +231,12 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
         await page.keyboard.press('Enter')
       }
       await expect(metrics).toHaveAccessibleName(`${words.habits.detail.history}: ${words.habits.detail.currentStreak.toLowerCase()} 0, ${words.habits.detail.longestStreak.toLowerCase()} 0, ${words.habits.detail.monthlyRate.toLowerCase()} -`)
+    })
 
+    test('the keyboard keeps its place on the wheel, in Calendar and after sharing', async ({ page }) => {
+      test.setTimeout(600_000)
+      await seed(page)
+      const words = WORDS['pt-BR']
       await ready(page, '/')
       const front = page.locator('.k-moon[data-front]')
       const openFront = front.locator('[data-dial-open]')
