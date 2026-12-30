@@ -1,0 +1,50 @@
+appId: org.useorbit.app
+tags:
+  - regression-android
+  - regression-ios
+---
+- runFlow: parts/sign-in.yaml
+- runScript:
+    file: parts/seed-habits.js
+    env:
+      COUNT: 9
+- openLink: orbit://search
+- extendedWaitUntil:
+    visible: "What are you looking for.*|O que você procura.*|A new version is in the store|Uma versão nova está na loja"
+    timeout: 90000
+- runFlow:
+    when:
+      visible: "A new version is in the store|Uma versão nova está na loja"
+    commands:
+      - tapOn: "Later|Depois"
+      - extendedWaitUntil:
+          visible: "What are you looking for.*|O que você procura.*"
+          timeout: 60000
+- tapOn: "What are you looking for.*|O que você procura.*"
+- eraseText: 40
+- inputText: Habit
+- assertVisible: Habit
+- extendedWaitUntil:
+    visible:
+      id: search-result-row
+    timeout: 30000
+- assertVisible: "space|Space|espaço"
+# Start inside the scroll area and beside the row buttons.
+- swipe:
+    start: 4%,46%
+    end: 4%,30%
+    duration: 900
+- extendedWaitUntil:
+    notVisible: "space|Space|espaço"
+    timeout: 10000
+- assertVisible:
+    id: search-result-row
+- assertVisible: Habit
+- tapOn: "What are you looking for.*|O que você procura.*"
+- assertVisible: "space|Space|espaço"
+- tapOn:
+    point: 33%,34%
+- extendedWaitUntil:
+    notVisible:
+      id: search-result-row
+    timeout: 30000

@@ -15,10 +15,9 @@ import { useAuthStore } from '@/stores/auth-store'
 const [TODAY, YESTERDAY, TOMORROW, WEEK_AGO] = ['2026-09-12', '2026-09-11', '2026-09-13', '2026-09-05'] as const
 const pendingOn = (date: string = TODAY) => ({ dueDate: date, scheduledDates: [date], instances: [{ date, status: 'Pending' as const, logId: null }] })
 const doneOn = (date: string = TODAY) => ({ dueDate: date, scheduledDates: [date], isCompleted: true, isLoggedInRange: true, instances: [{ date, status: 'Completed' as const, logId: `done-${date}` }] })
-const matchesTodayRowSearch = (id: string) => [{ field: 'title' as const, value: id }]
-const makeChild = (id: string, overrides: Partial<HabitScheduleChild> = {}): HabitScheduleChild => createMockHabitScheduleChild({ id, title: id, ...pendingOn(), searchMatches: matchesTodayRowSearch(id), hasSubHabits: Boolean(overrides.children?.length), ...overrides })
-const makeRoot = (id: string, overrides: Partial<HabitScheduleItem> = {}): HabitScheduleItem => createMockHabitScheduleItem({ id, title: id, ...pendingOn(), searchMatches: matchesTodayRowSearch(id), hasSubHabits: Boolean(overrides.children?.length), ...overrides })
-const onDate = (date: string) => ({ view: 'today' as const, searchQuery: 'title', filters: { dateFrom: date, dateTo: date, includeOverdue: true }, selectedDate: new Date(`${date}T09:00:00Z`) })
+const makeChild = (id: string, overrides: Partial<HabitScheduleChild> = {}): HabitScheduleChild => createMockHabitScheduleChild({ id, title: id, ...pendingOn(), description: 'Routine', hasSubHabits: Boolean(overrides.children?.length), ...overrides })
+const makeRoot = (id: string, overrides: Partial<HabitScheduleItem> = {}): HabitScheduleItem => createMockHabitScheduleItem({ id, title: id, ...pendingOn(), description: 'Routine', hasSubHabits: Boolean(overrides.children?.length), ...overrides })
+const onDate = (date: string) => ({ view: 'today' as const, searchQuery: 'routine', filters: { dateFrom: date, dateTo: date, includeOverdue: true }, selectedDate: new Date(`${date}T09:00:00Z`) })
 const logBodies = (id: string) => apiCalls('POST', API.habits.log(id)).map((req) => req.body)
 const writes = () => requests.filter((req) => req.method !== 'GET').map((req) => `${req.method} ${req.path}`)
 const rowCopies = (id: string) => [...document.querySelectorAll<HTMLElement>(`[data-habit-id="${id}"]`)]

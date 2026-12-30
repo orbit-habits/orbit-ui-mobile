@@ -13,9 +13,8 @@ const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0
 const [ROOT, PARENT, CHILD, SECOND, THIRD, SIBLING, PARENT_B, CHILD_B] = [uuid(1), uuid(2), uuid(3), uuid(4), uuid(5), uuid(6), uuid(7), uuid(8)] as const
 const pendingOn = (date: string = TODAY) => ({ dueDate: date, scheduledDates: [date], instances: [{ date, status: 'Pending' as const, logId: null }] })
 const doneOn = (date: string = TODAY) => ({ dueDate: date, scheduledDates: [date], isCompleted: true, isLoggedInRange: true, instances: [{ date, status: 'Completed' as const, logId: `done-${date}` }] })
-const matchesTodayRowSearch = (id: string) => [{ field: 'title' as const, value: id }]
-const makeChild = (id: string, overrides: Partial<HabitScheduleChild> = {}): HabitScheduleChild => createMockHabitScheduleChild({ id, title: id, ...pendingOn(), searchMatches: matchesTodayRowSearch(id), hasSubHabits: Boolean(overrides.children?.length), ...overrides })
-const makeRoot = (id: string, overrides: Partial<HabitScheduleItem> = {}): HabitScheduleItem => createMockHabitScheduleItem({ id, title: id, ...pendingOn(), searchMatches: matchesTodayRowSearch(id), hasSubHabits: Boolean(overrides.children?.length), ...overrides })
+const makeChild = (id: string, overrides: Partial<HabitScheduleChild> = {}): HabitScheduleChild => createMockHabitScheduleChild({ id, title: id, ...pendingOn(), description: 'Routine', hasSubHabits: Boolean(overrides.children?.length), ...overrides })
+const makeRoot = (id: string, overrides: Partial<HabitScheduleItem> = {}): HabitScheduleItem => createMockHabitScheduleItem({ id, title: id, ...pendingOn(), description: 'Routine', hasSubHabits: Boolean(overrides.children?.length), ...overrides })
 const okLog = (id: string) => { server.habits = markLogged(server.habits, new Set([id])); return Response.json({ logId: `log-${id}`, isFirstCompletionToday: false, currentStreak: 1 }) }
 const fail500 = () => Response.json({ error: 'rejected' }, { status: 500 })
 const afterFirstFrame = () => act(() => new Promise<void>((resolve) => { requestAnimationFrame(() => setTimeout(resolve, 0)) }))
@@ -134,7 +133,7 @@ it.each(['grandparent', 'historical', 'single', 'snapshot-lag', 'overdue', 'burs
     const date = kind === 'historical' ? YESTERDAY : TODAY
     seedChain({ date })
     if (kind === 'grandparent') server.habits[0]!.children[0]!.children[0] = makeChild(CHILD, doneOn(date))
-    const { client } = await renderHabitList(kind === 'historical' ? { view: 'today', searchQuery: 'title', filters: { dateFrom: date, dateTo: date, includeOverdue: true }, selectedDate: new Date(`${date}T12:00:00Z`) } : {})
+    const { client } = await renderHabitList(kind === 'historical' ? { view: 'today', searchQuery: 'routine', filters: { dateFrom: date, dateTo: date, includeOverdue: true }, selectedDate: new Date(`${date}T12:00:00Z`) } : {})
     if (kind === 'grandparent') { await clickRowCheck(PARENT); await confirmParentLog(); await settle(client); expect(bulkLogItems()).toEqual([[{ habitId: ROOT, date }]]); return }
     await clickRowCheck(CHILD)
     await confirmAllAncestors('habits.autoLogParentTitle')
@@ -166,7 +165,7 @@ it.each(['child-incomplete', 'parent-logged', 'one-time-postponed', 'recurring-p
 it.each(['window-closed', 'account-mismatch', 'dedup'] as const)('blocks or deduplicates confirmed parent settlement (%s)', async (mode) => {
   if (mode === 'window-closed') { server.profile = { ...server.profile, timeZone: 'Pacific/Honolulu' }; vi.setSystemTime(new Date('2026-09-20T09:59:00Z')) }
   server.habits = [makeRoot(PARENT, { hasSubHabits: true, children: [makeChild(CHILD, doneOn())] })]
-  const { client, ref } = await renderHabitList(mode === 'window-closed' ? { view: 'today', searchQuery: 'title', selectedDate: new Date(`${TODAY}T12:00:00Z`) } : {})
+  const { client, ref } = await renderHabitList(mode === 'window-closed' ? { view: 'today', searchQuery: 'routine', selectedDate: new Date(`${TODAY}T12:00:00Z`) } : {})
   await act(async () => { ref.current?.checkAndPromptParentLog(CHILD) })
   await findPromptDialog('habits.autoLogParentTitle')
   if (mode !== 'dedup') {

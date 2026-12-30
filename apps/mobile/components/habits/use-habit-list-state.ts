@@ -5,7 +5,7 @@ import { useListScrollReservation } from '@/hooks/use-list-scroll-reservation'
 import { useKeptListOffset } from '@/hooks/use-kept-list-offset'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { createListCellMotion } from '@/lib/list-motion'
-import { getFriendlyErrorMessage,isTodayLaunchCache,getHabitInlineDepthLimit,buildHabitDateBuckets,filterHabitViewRoots,formatHabitDateBucketLabel,collectSelectableDescendantIds,collectVisibleHabitTreeIds,sameHabitIds,formatAPIDate,formatAPIDateInTimeZone,getTodayBoundary,rescheduleMoveIds,rescheduleNextDay,canMoveTurnFrom,EMPTY_HABITS_BY_ID,EMPTY_NORMALIZED_HABITS } from '@orbit/shared/utils'
+import { annotateHabitFilterMatches,filterHabitsByFrequency,getFriendlyErrorMessage,isTodayLaunchCache,getHabitInlineDepthLimit,buildHabitDateBuckets,filterHabitViewRoots,formatHabitDateBucketLabel,collectSelectableDescendantIds,collectVisibleHabitTreeIds,sameHabitIds,formatAPIDate,formatAPIDateInTimeZone,getTodayBoundary,rescheduleMoveIds,rescheduleNextDay,canMoveTurnFrom,EMPTY_HABITS_BY_ID,EMPTY_NORMALIZED_HABITS } from '@orbit/shared/utils'
 import { getMoveParentInventory } from '@orbit/shared/utils/move-parent'
 import { createMoveParentActions,createMoveParentState } from '@orbit/shared/hooks/move-parent-core'
 import { useAccountGeneration,useAccountScopedState } from '@/hooks/use-session-reset'
@@ -110,17 +110,21 @@ export function useHabitListScroll({ isSelectMode, onScroll }: Pick<HabitListPro
   return { reserveViewport, scrollContainerRef, allListRef, drillListRef, handleListScroll, keptOffset, revealListFocus, bulkBarStyle, handleMainListOffsetChange }
 }
 
-type HabitListQueriesInputs = Pick<HabitListProps, 'filters'> & { view: NonNullable<HabitListProps['view']> } & Pick<ReturnType<typeof useHabitListAccount>, 'todayStr'>
+type HabitListQueriesInputs = Pick<HabitListProps, 'filters' | 'searchQuery'> & { view: NonNullable<HabitListProps['view']> } & Pick<ReturnType<typeof useHabitListAccount>, 'todayStr'>
 
-export function useHabitListQueries({ filters, view }: Pick<HabitListQueriesInputs, 'filters' | 'view'>, { todayStr }: Pick<HabitListQueriesInputs, 'todayStr'>) {
+export function useHabitListQueries({ filters, view, searchQuery }: Pick<HabitListQueriesInputs, 'filters' | 'view' | 'searchQuery'>, { todayStr }: Pick<HabitListQueriesInputs, 'todayStr'>) {
   const { config: appConfig } = useConfig()
   const maxHabitDepth = appConfig.limits.maxHabitDepth
   const habitsQuery = useHabits(filters, habitViewQueryOptions(view, todayStr))
   const [launchCache] = useState({ available: habitsQuery.data !== undefined, updatedAt: habitsQuery.dataUpdatedAt })
   const launchFromCache = isTodayLaunchCache(launchCache, habitsQuery.dataUpdatedAt)
-  const habitsById = habitsQuery.data?.habitsById ?? EMPTY_HABITS_BY_ID
-  const topLevelHabits =
-    habitsQuery.data?.topLevelHabits ?? EMPTY_NORMALIZED_HABITS
+  const { data: loaded } = habitsQuery
+  const data = useMemo(() => annotateHabitFilterMatches(loaded, searchQuery ?? '', filters.dateFrom), [loaded, searchQuery, filters.dateFrom])
+  const habitsById = data?.habitsById ?? EMPTY_HABITS_BY_ID
+  const roots = data?.topLevelHabits ?? EMPTY_NORMALIZED_HABITS
+  const selectedFrequency = useUIStore((state) => state.activeFilters.frequencyUnit) ?? filters.frequencyUnit
+  const frequencyUnit = view === 'general' ? undefined : selectedFrequency
+  const topLevelHabits = useMemo(() => filterHabitsByFrequency(roots, view, frequencyUnit), [roots, view, frequencyUnit])
 
   const isFetching = habitsQuery.isFetching
   const isLoading = habitsQuery.isLoading
@@ -146,7 +150,7 @@ export function useHabitListQueries({ filters, view }: Pick<HabitListQueriesInpu
   const moveParentMutation = useMoveHabitParent()
   const toggleSelectMode = useUIStore((s) => s.toggleSelectMode)
   const toggleSelectionCascade = useUIStore((s) => s.toggleSelectionCascade)
-  return { habitsById, habitsQuery, childrenByParent, topLevelHabits, getChildren, skipMutation, logMutateAsync, showToggle, bulkLog, bulkSkip, showError, refetch, maxHabitDepth, moveParentMutation, duplicateMutation, deleteMutation, reorderHabitsMutation, toggleSelectMode, toggleSelectionCascade, launchFromCache, isFetching, isLoading, isError }
+  return { habitsById, habitsQuery, childrenByParent, frequencyUnit, topLevelHabits, getChildren, skipMutation, logMutateAsync, showToggle, bulkLog, bulkSkip, showError, refetch, maxHabitDepth, moveParentMutation, duplicateMutation, deleteMutation, reorderHabitsMutation, toggleSelectMode, toggleSelectionCascade, launchFromCache, isFetching, isLoading, isError }
 }
 
 export function useHabitListCollapseState() {
@@ -261,6 +265,7 @@ export function useHabitListVisibility({ movingHabitId }: Pick<HabitListVisibili
     childrenByParent,
     selectedDate: selectedDateStr,
     searchQuery: searchQuery ?? '',
+    searchMatchesComplete: true,
     showCompleted,
     recentlyCompletedIds,
   })

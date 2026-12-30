@@ -47,8 +47,6 @@ export async function loadTodayInitialHabits(
   const filters = buildTodayFilters({
     dateStr,
     isTodayDate: dateStr === today,
-    searchQuery: '',
-    selectedFrequency: null,
     selectedTagIds: [],
     showGeneralOnToday: false,
   })

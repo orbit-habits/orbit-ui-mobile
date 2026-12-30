@@ -63,13 +63,13 @@ export function HabitListNothingOpen() {
   return <Text style={[styles.nothingOpen, { color: tokens.fg3 }]}>{t('habits.nothingOpen')}</Text>
 }
 
-export function HabitListFrequencyEmptyState({ frequencyUnit }: Readonly<{ frequencyUnit: HabitFrequencyFilter }>) {
+export function HabitListFrequencyEmptyState({ frequencyUnit, onClear }: Readonly<{ frequencyUnit: HabitFrequencyFilter; onClear?: () => void }>) {
   const { t } = useTranslation()
   const option = HABIT_FREQUENCY_FILTER_OPTIONS.find(({ value }) => value === frequencyUnit)!
   return <HabitListEmptyState
     title={t(option.labelKey)} description={t('habits.nothingOpen')}
-    actionLabel={t('common.all')}
-    onAction={() => useUIStore.getState().setFilters({ frequencyUnit: undefined })}
+    actionLabel={t('habits.filter.clear')}
+    onAction={onClear ?? (() => useUIStore.getState().setFilters({ frequencyUnit: undefined }))}
   />
 }
 

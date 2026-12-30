@@ -16,10 +16,10 @@ export function useSearchScreen() {
   const createHabit = (title = '') => router.push(buildHabitCreateHref({ title, from: '/search' }))
   const logHabit = useLogHabit()
   const skipHabit = useSkipWithQuestion()
-  const { data, query, today } = search
-  const entries = useMemo(() => buildSearchEntries(data, query, commandPage, today), [data, query, commandPage, today])
+  const { data, query, resultQuery, today } = search
+  const entries = useMemo(() => buildSearchEntries(resultQuery || commandPage ? data : undefined, resultQuery, commandPage, today), [data, resultQuery, commandPage, today])
   const sections = useMemo(() => buildSearchSections(entries), [entries])
-  const hideCreate = !!query && entries.length === 0 && !search.busy
+  const hideCreate = !!query && entries.length === 0 && !search.busy && !search.isError
   const commands = searchCommands(search.text, commandPage, t).filter((command) => !hideCreate || command.id !== 'create')
   const leaveCommandPage = () => { setCommandPage(null); search.changeText('') }
   function back() {

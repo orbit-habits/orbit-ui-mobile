@@ -484,6 +484,7 @@ vi.mock('@/stores/ui-store', async (importOriginal) => {
       registerOpenOverlay: actual.useUIStore.getState().registerOpenOverlay,
       unregisterOpenOverlay: actual.useUIStore.getState().unregisterOpenOverlay,
       endBulkMotion: actual.useUIStore.getState().endBulkMotion,
+      activeFilters: actual.useUIStore.getState().activeFilters,
       setFilters: setFrequencyFilters,
       toggleSelectMode,
       toggleSelectionCascade,
@@ -576,6 +577,7 @@ function openRowMenu(scope: { findAll: (predicate: (node: any) => boolean) => an
 }
 
 function seedHabits(habits: NormalizedHabit[]) {
+  mockHabitsData = { ...mockHabitsData }
   mockHabitsData.habitsById = new Map(habits.map((habit) => [habit.id, habit]))
   mockHabitsData.childrenByParent = new Map<string, string[]>()
   mockHabitsData.topLevelHabits = habits.filter((habit) => !habit.parentId)
@@ -1166,7 +1168,9 @@ describe('HabitList', () => {
 
   it.each([false, true])('scopes Hoje search with appended general habits, matching descendant=%s', (matchesDescendant) => {
     useActualHabitVisibility = true
-    Object.assign(mockHabitsData, normalizeHabitQueryData(createAppendedGeneralSearchItems(matchesDescendant)))
+    const items = createAppendedGeneralSearchItems(matchesDescendant)
+    items[1]!.children[0]!.scheduledDates = [TODAY]
+    Object.assign(mockHabitsData, normalizeHabitQueryData(items))
     const query = matchesDescendant ? 'Needle child' : 'zzzz-no-match'
     const onClearSearch = vi.fn()
     let tree: ReturnType<typeof TestRenderer.create>
@@ -1186,14 +1190,14 @@ describe('HabitList', () => {
     }
   })
 
-  it.each(['today', 'all', 'general'] as const)('says that nothing was found in %s only when the answer of the search is there', (view) => {
+  it.each(['today', 'all', 'general'] as const)('shows an empty local search in %s during a refetch', (view) => {
     seedHabits([])
     const list = <HabitList view={view} filters={{ search: 'zzzz' }} searchQuery="zzzz" showCompleted={false} onCreatePress={vi.fn()} />
     listQueryState.isFetching = true
     let tree!: ReturnType<typeof TestRenderer.create>
     try {
       TestRenderer.act(() => { tree = createTestTree(list) })
-      expect(tree.root.findAllByType(SearchEmpty)).toHaveLength(0)
+      expect(tree.root.findAllByType(SearchEmpty)).toHaveLength(1)
     } finally { listQueryState.isFetching = false }
     TestRenderer.act(() => { tree = createTestTree(list) })
     expect(tree.root.findAllByType(SearchEmpty)).toHaveLength(1)
@@ -2112,7 +2116,7 @@ describe('HabitList', () => {
       tree = createTestTree(<HabitList view="today" filters={{ frequencyUnit: 'Week' }} showCompleted={false} onCreatePress={vi.fn()} />)
     })
     expect(flattenRenderedText(tree!.toJSON())).toContain('habits.filter.weekly')
-    const button = tree!.root.findAll((node: import('react-test-renderer').ReactTestInstance) => node.props.accessibilityRole === 'button' && node.findAll((child) => String(child.type) === 'Text' && child.props.children === 'common.all').length > 0)[0]!
+    const button = tree!.root.findAll((node: import('react-test-renderer').ReactTestInstance) => node.props.accessibilityRole === 'button' && node.findAll((child) => String(child.type) === 'Text' && child.props.children === 'habits.filter.clear').length > 0)[0]!
     TestRenderer.act(() => button.props.onPress())
     expect(setFrequencyFilters).toHaveBeenCalledWith({ frequencyUnit: undefined })
   })

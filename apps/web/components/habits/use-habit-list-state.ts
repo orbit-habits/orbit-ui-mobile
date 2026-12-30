@@ -10,7 +10,7 @@ import { useMemo,useCallback,useEffect,useId,useState,useRef,useImperativeHandle
 import { useTranslations,useLocale } from 'next-intl'
 import { useOpenHabit } from '@/hooks/use-open-habit'
 import { useConfig } from '@/hooks/use-config'
-import { createAllViewNextDateReader,filterHabitViewRoots,collectVisibleHabitTreeIds,sameHabitIds,formatAPIDate,isTodayLaunchCache,EMPTY_CHILDREN_BY_PARENT,EMPTY_HABITS_BY_ID,EMPTY_NORMALIZED_HABITS,getFriendlyErrorMessage,rescheduleMoveIds,rescheduleNextDay,canMoveTurnFrom,type HabitFlowStepKey } from '@orbit/shared/utils'
+import { annotateHabitFilterMatches,filterHabitsByFrequency,createAllViewNextDateReader,filterHabitViewRoots,collectVisibleHabitTreeIds,sameHabitIds,formatAPIDate,isTodayLaunchCache,EMPTY_CHILDREN_BY_PARENT,EMPTY_HABITS_BY_ID,EMPTY_NORMALIZED_HABITS,getFriendlyErrorMessage,rescheduleMoveIds,rescheduleNextDay,canMoveTurnFrom,type HabitFlowStepKey } from '@orbit/shared/utils'
 import type { HabitView } from './habit-list/tree-helpers'
 import type { TodayLayout } from '@orbit/shared/stores'
 import { useHabits, useHabitCountLoaded } from '@/hooks/use-habit-queries'
@@ -31,15 +31,16 @@ import { useDragAccessibility } from '@/components/ui/drag-accessibility'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import type { MoveParentIntent } from './habit-list/move-parent-controller'
 import { useAccountGeneration,useAccountScopedState,useResetOnAccountChange } from '@/hooks/use-session-reset'
+import { useUIStore } from '@/stores/ui-store'
 import { useOffline } from '@/hooks/use-offline'
 import { motionDurations } from '@orbit/shared/theme'
 import type { HabitListProps,HabitListHandleInputs } from './habit-list'
 import type { useParentPromptQueue } from './use-parent-prompt-queue'
 import type { useHabitListConfirmations } from './use-habit-list-confirmations'
 
-type HabitListQueriesInputs = { view: HabitView } & { requestedDate: HabitListProps['selectedDate'] } & Pick<HabitListProps, 'filters'>
+type HabitListQueriesInputs = { view: HabitView } & { requestedDate: HabitListProps['selectedDate'] } & Pick<HabitListProps, 'filters' | 'searchQuery'>
 
-export function useHabitListQueries({ view, requestedDate, filters }: Pick<HabitListQueriesInputs, 'view' | 'requestedDate' | 'filters'>) {
+export function useHabitListQueries({ view, requestedDate, filters, searchQuery }: HabitListQueriesInputs) {
   const selectedDate = view === 'today' ? requestedDate : undefined
   const accountGeneration = useAccountGeneration()
   const t = useTranslations()
@@ -67,16 +68,20 @@ export function useHabitListQueries({ view, requestedDate, filters }: Pick<Habit
   const duplicateHabitMut = useDuplicateHabit()
   const reorderHabitsMut = useReorderHabits()
 
-  const data = habitsQuery.data
+  const { data: loaded } = habitsQuery
+  const data = useMemo(() => annotateHabitFilterMatches(loaded, searchQuery ?? '', filters.dateFrom), [loaded, searchQuery, filters.dateFrom])
+  const selectedFrequency = useUIStore((state) => state.activeFilters.frequencyUnit) ?? filters.frequencyUnit
+  const frequencyUnit = view === 'general' ? undefined : selectedFrequency
   const habitsById = data?.habitsById ?? EMPTY_HABITS_BY_ID
   const dragAccessibility = useDragAccessibility(t, (id) => habitsById.get(String(id))?.title, t('dragAndDrop.habitInstructions'))
   const childrenByParent = data?.childrenByParent ?? EMPTY_CHILDREN_BY_PARENT
-  const topLevelHabits = data?.topLevelHabits ?? EMPTY_NORMALIZED_HABITS
+  const roots = data?.topLevelHabits ?? EMPTY_NORMALIZED_HABITS
+  const topLevelHabits = useMemo(() => filterHabitsByFrequency(roots, view, frequencyUnit), [roots, view, frequencyUnit])
 
   const getChildren = habitsQuery.getChildren
 
   const movesTurn = canMoveTurnFrom(selectedDateStr, todayStr, config.moveKeepsOtherDays)
-  return { selectedDateStr, movesTurn, habitsById, childrenByParent, habitsQuery, todayStr, topLevelHabits, getChildren, dndContextId, reorderHabitsMut, t, selectedDate, isOnline, accountGeneration, profile, skipHabit, logHabit, openHabit, duplicateHabitMut, deleteHabitMut, bulkLog, bulkSkip, showError, displayTime, locale, accountHabitCount, dragAccessibility, launchFromCache }
+  return { selectedDateStr, frequencyUnit, movesTurn, habitsById, childrenByParent, habitsQuery, todayStr, topLevelHabits, getChildren, dndContextId, reorderHabitsMut, t, selectedDate, isOnline, accountGeneration, profile, skipHabit, logHabit, openHabit, duplicateHabitMut, deleteHabitMut, bulkLog, bulkSkip, showError, displayTime, locale, accountHabitCount, dragAccessibility, launchFromCache }
 }
 
 type HabitRecentCompletionStateInputs = Pick<ReturnType<typeof useHabitListQueries>, 'selectedDateStr'>
@@ -100,6 +105,7 @@ export function useHabitListVisibility({ habitsById, childrenByParent, selectedD
     childrenByParent,
     selectedDate: selectedDateStr,
     searchQuery,
+    searchMatchesComplete: true,
     showCompleted,
     recentlyCompletedIds,
   })

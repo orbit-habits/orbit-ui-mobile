@@ -1264,7 +1264,9 @@
       "weekly": "Semanal",
       "monthly": "Mensal",
       "yearly": "Anual",
-      "oneTime": "Uma vez"
+      "oneTime": "Uma vez",
+      "clear": "Limpar filtro",
+      "clearNamed": "Limpar filtro: {filter}"
     },
     "breakdown": {
       "limit": "{limit, plural, =0 {Limite de # hábitos. Remova um para adicionar outro.} one {Limite de # hábito. Remova um para adicionar outro.} other {Limite de # hábitos. Remova um para adicionar outro.}}",

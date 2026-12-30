@@ -58,7 +58,6 @@ export function useTodayPage(
   }, [clearSelection, closeSearch, nav.pinnedDateStr, setActiveView])
   const data = useTodayHabitsData({
     activeView,
-    searchQuery: search.query,
     dateStr: nav.dateStr,
     today: nav.today,
     isTodayDate: nav.isTodaySelected,

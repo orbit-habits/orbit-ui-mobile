@@ -2,7 +2,13 @@
 
 import { useEffect, useState } from 'react'
 import { createStore, useStore } from 'zustand'
-import { createHabitViewSearchField, isHabitViewFiltering } from '@orbit/shared/hooks'
+import { createHabitViewSearchField, isHabitViewFiltering, type HabitViewSearchField } from '@orbit/shared/hooks'
+import { useUIStore } from '@/stores/ui-store'
+
+export function clearHabitViewFrequency(field: HabitViewSearchField) {
+  useUIStore.getState().setFilters({ frequencyUnit: undefined })
+  field.requestFocus()
+}
 
 /** The filter of one list view. The letters live in `field`, so a letter renders the field and never the page. */
 export function useHabitViewSearch(view: string) {
@@ -13,5 +19,5 @@ export function useHabitViewSearch(view: string) {
   const query = useStore(field.store, (state) => state.query)
   const filtering = useStore(field.store, isHabitViewFiltering)
   useEffect(() => field.stop, [field])
-  return { view, field, query, filtering, clear: field.clear, changeText: field.changeText }
+  return { view, field, query, filtering, clearFrequency: () => clearHabitViewFrequency(field), clear: field.clear, changeText: field.changeText }
 }

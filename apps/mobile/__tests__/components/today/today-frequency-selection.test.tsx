@@ -102,7 +102,7 @@ const transitions = [
   ['switch', undefined, en.habits.filter.monthly, 'Month', 'daily', false],
   ['toggle off', 'Month', en.habits.filter.monthly, undefined, 'monthly', false],
   ['All', 'Month', en.common.all, undefined, 'monthly', false],
-  ['empty recovery', 'Month', en.common.all, undefined, 'monthly', true],
+  ['empty recovery', 'Month', en.habits.filter.clear, undefined, 'monthly', true],
 ] as const
 
 it.each(transitions.flatMap((transition) => (['confirmBulkDelete', 'confirmBulkLog', 'confirmBulkSkip'] as const)
@@ -114,7 +114,7 @@ it.each(transitions.flatMap((transition) => (['confirmBulkDelete', 'confirmBulkL
     selection.setShowBulkDeleteConfirm(true)
   })
   expect(useUIStore.getState().selectedHabitIds).toEqual(new Set([selected]))
-  if (recovery) await press(en.common.all)
+  if (recovery) await press(en.habits.filter.clear)
   else await chooseFrequency(label)
   expect(useUIStore.getState().activeFilters.frequencyUnit).toBe(expected)
   expect(tree.root.findAll((node) => node.props.testID === 'visible')[0]!.props.children).toBe(expected === 'Month' ? 'monthly' : 'daily,monthly')

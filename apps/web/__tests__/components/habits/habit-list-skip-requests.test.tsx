@@ -12,9 +12,8 @@ const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0
 const [ROOT, PARENT, CHILD, SECOND] = [uuid(1), uuid(2), uuid(3), uuid(4)] as const
 const pendingOn = (date: string = TODAY) => ({ dueDate: date, scheduledDates: [date], instances: [{ date, status: 'Pending' as const, logId: null }] })
 const doneOn = (date: string = TODAY) => ({ dueDate: date, scheduledDates: [date], isCompleted: true, isLoggedInRange: true, instances: [{ date, status: 'Completed' as const, logId: `done-${date}` }] })
-const matchesTodayRowSearch = (id: string) => [{ field: 'title' as const, value: id }]
-const makeChild = (id: string, overrides: Partial<HabitScheduleChild> = {}): HabitScheduleChild => createMockHabitScheduleChild({ id, title: id, ...pendingOn(), searchMatches: matchesTodayRowSearch(id), hasSubHabits: Boolean(overrides.children?.length), ...overrides })
-const makeRoot = (id: string, overrides: Partial<HabitScheduleItem> = {}): HabitScheduleItem => createMockHabitScheduleItem({ id, title: id, ...pendingOn(), searchMatches: matchesTodayRowSearch(id), hasSubHabits: Boolean(overrides.children?.length), ...overrides })
+const makeChild = (id: string, overrides: Partial<HabitScheduleChild> = {}): HabitScheduleChild => createMockHabitScheduleChild({ id, title: id, ...pendingOn(), description: 'Routine', hasSubHabits: Boolean(overrides.children?.length), ...overrides })
+const makeRoot = (id: string, overrides: Partial<HabitScheduleItem> = {}): HabitScheduleItem => createMockHabitScheduleItem({ id, title: id, ...pendingOn(), description: 'Routine', hasSubHabits: Boolean(overrides.children?.length), ...overrides })
 const skipCalls = (id: string) => apiCalls('POST', API.habits.skip(id))
 const parentWrites = (id: string) => [...skipCalls(id), ...apiCalls('POST', API.habits.log(id))]
 const afterFirstFrame = () => act(() => new Promise<void>((resolve) => { requestAnimationFrame(() => setTimeout(resolve, 0)) }))
@@ -23,7 +22,7 @@ const answerSkip = async (words: string) => { fireEvent.click(await screen.findB
 const drillInto = async (client: QueryClient, id: string) => { await clickRowMenuAction(id, 'habits.actions.openSubHabits'); await settle(client) }
 const confirmAllAncestors = async (title: string) => { await findPromptDialog(title); fireEvent.click(screen.getAllByRole('checkbox')[1]!); await confirmSheet(title, 'chat.pendingOp.action.applyChanges') }
 const noDialog = (name: string) => expect(queryPromptDialog(name)).toBeNull()
-const dayOf = (date: string) => ({ view: 'today' as const, searchQuery: 'title', filters: { dateFrom: date, dateTo: date, includeOverdue: true }, selectedDate: new Date(`${date}T12:00:00Z`) })
+const dayOf = (date: string) => ({ view: 'today' as const, searchQuery: 'routine', filters: { dateFrom: date, dateTo: date, includeOverdue: true }, selectedDate: new Date(`${date}T12:00:00Z`) })
 const rowMenuItems = async (id: string) => {
   await act(async () => { fireEvent.click(document.querySelector<HTMLElement>(`[data-habit-id="${id}"] [data-habit-row-control="menu"]`)!) })
   await waitForLazyContent()

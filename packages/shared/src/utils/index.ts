@@ -843,6 +843,8 @@ export { chooseSkipItem, habitsThatLeave, isSkipItemChosen, skipQuestionItems, t
 export { getHabitCheckLabelKeys, getHabitRowCleanDays, getHabitsToAvoid, resolveDetailCleanDays } from './habit-clean-days'
 
 export { proactiveActionLabelKey, getProactiveActionReason, getTodayAiLine, getTodayAiSlot } from './proactive'
+export { annotateHabitFilterMatches } from './habit-filter-search'
+export { matchesHabitFrequency, filterHabitsByFrequency } from './habit-frequency-filter'
 export { buildHabitViewFilters, type HabitViewFiltersInput } from './habit-view-filters'
 
 export { asNextOccurrence, buildHabitDateBuckets, createAllViewNextDateReader, formatHabitDateBucketLabel, type HabitDateBucket } from './habit-list-progress'

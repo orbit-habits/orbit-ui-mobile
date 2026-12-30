@@ -31,6 +31,7 @@ import { useHabitListCollapse,useHabitListRoots,useHabitRecentCompletions,useHab
 import { useParentPromptQueue } from './habits/use-parent-prompt-queue'
 import { useHabitListConfirmations } from './habits/use-habit-list-confirmations'
 import { useHabitListDrag } from './habits/use-habit-list-drag'
+import { useKeyboardVisible } from '@/hooks/use-keyboard-visible'
 import { useResetOnTodayReset } from '@/hooks/use-reset-on-today-reset'
 
 export interface HabitListProps {
@@ -43,6 +44,7 @@ export interface HabitListProps {
   onShowCompleted?: () => void
   searchQuery?: string
   onClearSearch?: () => void
+  onClearFrequency?: () => void
   isSelectMode?: boolean
   onBulkMove?: (habitIds: string[], parentId: string | null) => Promise<BulkMoveHabitParentResult | undefined>
   selectedHabitIds?: Set<string>
@@ -178,6 +180,11 @@ const NO_ITEMS: HabitListRow[] = []
 const LIST_WINDOW = { initialNumToRender: 10, maxToRenderPerBatch: 8, windowSize: 7 } as const
 const HOME_SCENE = { act: 'home' } as const
 
+function HabitListOrbit() {
+  const keyboardVisible = useKeyboardVisible()
+  return keyboardVisible ? null : <SceneSlot scene={HOME_SCENE} talk />
+}
+
 interface HabitListCellContext {
   view: NonNullable<HabitListProps['view']>
   measure: (id: string, height: number) => void
@@ -208,9 +215,7 @@ function renderDayListEmptyState(
   accountCount: number,
   renderFirstRun: () => ReactElement,
   sectionInsetStyle: ReturnType<typeof createStyles>['sectionInset'],
-  frequencyUnit: HabitsFilter['frequencyUnit'],
 ): ReactElement | null {
-  if (frequencyUnit) return <HabitListFrequencyEmptyState frequencyUnit={frequencyUnit} />
   if (isCountLoaded && accountCount === 0) return renderFirstRun()
   return <View style={sectionInsetStyle}><HabitListNothingOpen /></View>
 }
@@ -225,6 +230,7 @@ export const HabitList = forwardRef<HabitListHandle, HabitListProps>(
       showCompleted,
       onShowCompleted,
       searchQuery,
+      onClearFrequency,
       onClearSearch,
       isSelectMode,
       selectedHabitIds,
@@ -241,7 +247,7 @@ export const HabitList = forwardRef<HabitListHandle, HabitListProps>(
     },
     ref,
   ) {
-    const state = useHabitListModel({ view, todayLayout, filters, requestedDate, showCompleted, onShowCompleted, searchQuery, onClearSearch, isSelectMode, selectedHabitIds, onBulkMove, listFooter, onCreatePress, onDetailHabit, onEditHabit, onScrollBeginDrag, onScroll, onAllCollapsedChange: view === 'today' ? undefined : onAllCollapsedChange, onSurfaceOpenChange, onAllLoadedIdsChange, ref })
+    const state = useHabitListModel({ view, todayLayout, filters, requestedDate, showCompleted, onShowCompleted, searchQuery, onClearSearch, onClearFrequency, isSelectMode, selectedHabitIds, onBulkMove, listFooter, onCreatePress, onDetailHabit, onEditHabit, onScrollBeginDrag, onScroll, onAllCollapsedChange: view === 'today' ? undefined : onAllCollapsedChange, onSurfaceOpenChange, onAllLoadedIdsChange, ref })
     const { t, styles } = state.account
     const { scrollContainerRef, revealListFocus, bulkBarStyle, handleMainListOffsetChange } = state.scroll
     const { launchFromCache } = state.queries
@@ -259,7 +265,7 @@ export const HabitList = forwardRef<HabitListHandle, HabitListProps>(
     const { dial } = state
     const listChosen = view === 'today' && todayLayout === 'list'
     const dialShown = !listChosen && view === 'today' && !drill.currentParentId && !isSelectMode && !searchQuery?.trim() && status === 'ready' && dial.roots.length > 0
-    const commonOverlays = <><HabitListOverlays state={state} />{dialShown || isSelectMode || listChosen ? null : <SceneSlot scene={HOME_SCENE} talk />}</>
+    const commonOverlays = <><HabitListOverlays state={state} />{dialShown || isSelectMode || listChosen ? null : <HabitListOrbit />}</>
     const dialAllCollapsed = state.dial.collapse.allCollapsed
     useEffect(() => { if (view === 'today') onAllCollapsedChange?.(dialAllCollapsed) }, [view, dialAllCollapsed, onAllCollapsedChange])
     if (drill.currentParentId) return <BulkMotionScope scope={scope}>{renderHabitDrillState({ ...state, commonOverlays })}</BulkMotionScope>
@@ -490,21 +496,21 @@ function useHabitListRefresh({ isFetching, isLoading, refetch }: HabitListRefres
 }
 
 function renderCurrentViewEmptyState(context: HabitListRenderingContext) {
-  const { searchQuery, renderEmptyState, filters, view, accountHabitCount, styles, isFetching } = context
+  const { searchQuery, renderEmptyState, frequencyUnit, onClearFrequency, view, accountHabitCount, styles } = context
 
-  if (searchQuery?.trim()) return isFetching ? null : renderEmptyState()
-  if (filters.frequencyUnit) return <HabitListFrequencyEmptyState frequencyUnit={filters.frequencyUnit} />
+  if (searchQuery?.trim()) return renderEmptyState()
+  if (frequencyUnit) return <HabitListFrequencyEmptyState frequencyUnit={frequencyUnit} onClear={onClearFrequency} />
   if (view !== 'today') return renderEmptyState()
-  return renderDayListEmptyState(accountHabitCount.isLoaded, accountHabitCount.count, renderEmptyState, styles.sectionInset, filters.frequencyUnit)
+  return renderDayListEmptyState(accountHabitCount.isLoaded, accountHabitCount.count, renderEmptyState, styles.sectionInset)
 }
 
-type HabitListRenderingContext = Pick<HabitListProps, 'searchQuery' | 'filters'> & Pick<ReturnType<typeof useHabitListEmptyRendering>, 'renderEmptyState'> & { view: NonNullable<HabitListProps['view']> } & Pick<ReturnType<typeof useHabitListAccount>, 'accountHabitCount' | 'styles'> & Pick<ReturnType<typeof useHabitListQueries>, 'isFetching'>
+type HabitListRenderingContext = Pick<HabitListProps, 'searchQuery' | 'onClearFrequency'> & Pick<ReturnType<typeof useHabitListEmptyRendering>, 'renderEmptyState'> & { view: NonNullable<HabitListProps['view']> } & Pick<ReturnType<typeof useHabitListAccount>, 'accountHabitCount' | 'styles'> & Pick<ReturnType<typeof useHabitListQueries>, 'frequencyUnit'>
 
 function createHabitListRendering(context: HabitListRenderingContext) {
   return { renderCurrentViewEmptyState: renderCurrentViewEmptyState.bind(null, context) }
 }
 
-type HabitListModelInputs = { view: NonNullable<HabitListProps['view']> } & { todayLayout: TodayLayout } & Pick<HabitListProps, 'filters' | 'showCompleted' | 'onShowCompleted' | 'searchQuery' | 'onClearSearch' | 'isSelectMode' | 'selectedHabitIds' | 'onBulkMove' | 'listFooter' | 'onCreatePress' | 'onDetailHabit' | 'onEditHabit' | 'onScrollBeginDrag' | 'onScroll' | 'onAllCollapsedChange' | 'onSurfaceOpenChange' | 'onAllLoadedIdsChange'> & { requestedDate: HabitListProps['selectedDate'] } & { ref: React.ForwardedRef<HabitListHandle> }
+type HabitListModelInputs = { view: NonNullable<HabitListProps['view']> } & { todayLayout: TodayLayout } & Pick<HabitListProps, 'filters' | 'showCompleted' | 'onShowCompleted' | 'searchQuery' | 'onClearSearch' | 'onClearFrequency' | 'isSelectMode' | 'selectedHabitIds' | 'onBulkMove' | 'listFooter' | 'onCreatePress' | 'onDetailHabit' | 'onEditHabit' | 'onScrollBeginDrag' | 'onScroll' | 'onAllCollapsedChange' | 'onSurfaceOpenChange' | 'onAllLoadedIdsChange'> & { requestedDate: HabitListProps['selectedDate'] } & { ref: React.ForwardedRef<HabitListHandle> }
 
 function useHabitListModel(parameters: HabitListModelInputs) {
   const habitListAccount = useHabitListAccount(parameters)
@@ -538,7 +544,7 @@ function useHabitListModel(parameters: HabitListModelInputs) {
   const habitListSubHabitActions = useHabitListSubHabitActions(habitListCollapseState, habitListCollapse, habitListModalState)
   const habitListEmptyRendering = useHabitListEmptyRendering(habitListAccount, parameters)
   const habitListRefresh = useHabitListRefresh(habitListQueries)
-  const habitListRendering = createHabitListRendering({ ...parameters, ...habitListEmptyRendering, ...habitListAccount, isFetching: habitListQueries.isFetching })
+  const habitListRendering = createHabitListRendering({ ...parameters, ...habitListEmptyRendering, ...habitListAccount, frequencyUnit: habitListQueries.frequencyUnit })
   const parentPromptQueue = useParentPromptQueue({ additionalHabitsById: habitListDrill.drill.settlementHabitsById, additionalHabitsUpdatedAtById: habitListDrill.drill.settlementUpdatedAtById, ...habitListAccount, ...habitListQueries, ...habitListVisibility, ...parameters, ...habitRecentCompletions })
   const listShown = parameters.isSelectMode || Boolean(parameters.searchQuery?.trim())
   const { allCollapsed: listCollapsed, collapseAll: collapseList, expandAll: expandList } = habitListCollapse

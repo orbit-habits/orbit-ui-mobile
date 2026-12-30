@@ -20,7 +20,7 @@ import { useUIStore } from '@/stores/ui-store'
 const boundary = vi.hoisted(() => ({ cookieToken: undefined as string | undefined }))
 vi.mock('next/headers', () => ({ headers: async () => new Headers(), cookies: async () => ({ get: (name: string) => (name === 'auth_token' && boundary.cookieToken ? { value: boundary.cookieToken } : undefined), set: vi.fn() }) }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), useSearchParams: () => new URLSearchParams(), usePathname: () => '/', unstable_isUnrecognizedActionError: () => false }))
-vi.mock('next-intl', () => ({ useLocale: () => 'en', useTranslations: () => (key: string, params?: Record<string, unknown>) => (params && Object.keys(params).length > 0 ? `${key}(${JSON.stringify(params)})` : key) }))
+vi.mock('next-intl', () => ({ useLocale: () => 'en', useTranslations: () => Object.assign((key: string, params?: Record<string, unknown>) => (params && Object.keys(params).length > 0 ? `${key}(${JSON.stringify(params)})` : key), { rich: (key: string) => key }) }))
 
 export interface RecordedRequest { method: string; path: string; body: unknown; search?: string }
 export const requests: RecordedRequest[] = [], unexpectedRequests: string[] = []
@@ -151,6 +151,7 @@ export async function renderHabitList(props: Partial<HabitListProps> = {}, optio
   const tree = (nextProps: Partial<HabitListProps>, extra = options.extra) => React.createElement(QueryClientProvider, { client }, React.createElement(TodayProvider, null, React.createElement(HabitList, { ref, filters, view: 'all', ...nextProps }), React.createElement(SkipQuestionHost), React.createElement(AppToastHost), extra))
   const view = render(tree(props))
   mounted.push({ view, client })
+  await waitForLazyContent()
   await waitFor(() => expect(view.container.querySelector('[data-habit-list], [data-scene="dial"]')).not.toBeNull())
   await settle(client)
   return { ...view, client, ref, rerenderList: (nextProps: Partial<HabitListProps> = props, extra = options.extra) => view.rerender(tree(nextProps, extra)) }

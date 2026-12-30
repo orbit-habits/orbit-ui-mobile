@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createHabitQueryCore } from '@orbit/shared/hooks'
 import { getAccountGeneration } from '@/lib/session-epoch'
-import { CancelledError, keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
+import { CancelledError, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   habitKeys,
   habitListQueryOptions,
@@ -62,12 +62,10 @@ export function useHabits(filters: HabitsFilter, initialItems?: HabitScheduleIte
     select: selectNormalizedHabits,
     initialData: initialItems,
     initialDataUpdatedAt: options.initialDataUpdatedAt,
-    /** https://tanstack.com/query/v5/docs/framework/react/guides/paginated-queries#better-paginated-queries-with-placeholderdata: the list keeps its rows while the request of a typed filter runs. */
-    placeholderData: filters.search ? keepPreviousData : undefined,
     refetchOnReconnect: true,
   })
   const extras = useHabitListExtras(filters, options, queryClient, query)
-  return pickQueryFields(query, ['data', 'dataUpdatedAt', 'error', 'errorUpdateCount', 'isError', 'isFetching', 'isLoading', 'isPending', 'isPlaceholderData', 'isRefetchError', 'isSuccess'], extras)
+  return pickQueryFields(query, ['data', 'dataUpdatedAt', 'error', 'errorUpdateCount', 'isError', 'isFetching', 'isLoading', 'isPending', 'isRefetchError', 'isSuccess'], extras)
 }
 
 /** The detail read of one habit. */
@@ -119,6 +117,10 @@ export function useHabitCountLoaded(): { count: number; isLoaded: boolean; isPen
   return { count: query.data ?? 0, isLoaded: query.isSuccess, isPending: query.isPending && query.errorUpdateCount === 0 }
 }
 
+function selectSearchHabits(response: PaginatedResponse<HabitScheduleItem>): NormalizedHabitQueryData {
+  return normalizeHabitQueryData(response.items, response, 'response')
+}
+
 export function useSearchHabits(filters: HabitsFilter) {
   'use no memo' // WHY: React Compiler would cache the query select, so it would not run again on a new day. https://react.dev/reference/react-compiler/directives/use-no-memo
   return useQuery({
@@ -126,7 +128,7 @@ export function useSearchHabits(filters: HabitsFilter) {
     queryFn: () => fetchJson<PaginatedResponse<HabitScheduleItem>>(
       buildUrlWithQuery(API.habits.list, buildHabitQueryString(filters)),
     ),
-    select: (response): NormalizedHabitQueryData => normalizeHabitQueryData(response.items, response, 'response'),
+    select: selectSearchHabits,
     staleTime: QUERY_STALE_TIMES.habits,
   })
 }

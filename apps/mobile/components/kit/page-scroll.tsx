@@ -39,7 +39,7 @@ export function GrowScroll({ children }: Readonly<{ children: ReactNode }>) {
   const page = <PageScrollContext.Provider value={value}>{children}</PageScrollContext.Provider>
   return (
     <View ref={frame} collapsable={false} style={styles.page}>
-      <ScrollView ref={scroller} testID="page-grow-scroll" style={styles.page} contentContainerStyle={styles.grow} scrollEnabled={scrolls} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" scrollEventThrottle={16}
+      <ScrollView ref={scroller} testID="page-grow-scroll" style={styles.page} contentContainerStyle={styles.grow} scrollEnabled={scrolls} showsVerticalScrollIndicator={false} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" scrollEventThrottle={16}
         onLayout={(event) => { const view = event.nativeEvent.layout.height; setRoom((now) => (now.view === view ? now : { ...now, view })) }}
         onContentSizeChange={(_width, content) => { setRoom((now) => (now.content === content ? now : { ...now, content })) }}
         onScroll={(event) => { offset.current = event.nativeEvent.contentOffset.y; moved?.() }}>

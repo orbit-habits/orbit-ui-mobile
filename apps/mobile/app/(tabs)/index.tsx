@@ -9,7 +9,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { useShellScrollToTopSlot } from '@/components/shell/shell-scroll-to-top-slot'
 import { ScrollToTopButton } from '@/components/ui/scroll-to-top-button'
-import { getAllDoneOnDate, getOpenReturn, getReturnBacklog, getTodayBoundary, hasOpenHabitOnDate, isHabitDoneForRange, shouldShowOrganizeTodayTasks, showsCompletedHabits, showsCompletedOnView, updateScrollToTopState, resolveHabitDetailRouteDate, EMPTY_HABITS_BY_ID, type HabitFlowStepKey, type ReturningInterval } from '@orbit/shared/utils'
+import { getAllDoneOnDate, getOpenReturn, getReturnBacklog, getTodayBoundary, hasOpenHabitOnDate, isHabitDoneForRange, matchesHabitFrequency, shouldShowOrganizeTodayTasks, showsCompletedHabits, showsCompletedOnView, updateScrollToTopState, resolveHabitDetailRouteDate, EMPTY_HABITS_BY_ID, type HabitFlowStepKey, type ReturningInterval } from '@orbit/shared/utils'
 import { getOrbitRest } from '@orbit/shared/chat'
 import type { HabitsFilter, NormalizedHabit } from '@orbit/shared/types/habit'
 import { useHabitCountLoaded, useHabits } from '@/hooks/use-habit-queries'
@@ -351,7 +351,7 @@ function TodayScreenContent() {
   }, [])
   const isSelectMode = useUIStore((state) => state.isSelectMode)
   const todayLayout = useUIStore((state) => state.todayLayout)
-  const frequencyUnit = useUIStore((state) => state.activeFilters.frequencyUnit ?? null)
+  const frequencyUnit = useUIStore((state) => state.activeFilters.frequencyUnit)
   const selectedHabitIds = useUIStore((state) => state.selectedHabitIds)
   const showCreateModal = useUIStore((state) => state.showCreateModal)
   const setShowCreateModal = useUIStore((state) => state.setShowCreateModal)
@@ -365,14 +365,12 @@ function TodayScreenContent() {
     view: activeView,
     dateStr: date.dateStr,
     isTodayDate: date.dateStr === date.today,
-    searchQuery: search.query,
-    selectedFrequency: frequencyUnit,
     selectedTagIds: [],
     showGeneralOnToday,
-  }), [activeView, date.dateStr, date.today, frequencyUnit, search.query, showGeneralOnToday])
+  }), [activeView, date.dateStr, date.today, showGeneralOnToday])
   const habitsQuery = useHabits(filters, habitViewQueryOptions(activeView, date.today))
   const habitsById = habitsQuery.data?.habitsById ?? EMPTY_HABITS_BY_ID
-  const completedDay = !filtering && isDayCompleted(activeView, filters.frequencyUnit, date, habitsQuery.data)
+  const completedDay = !filtering && isDayCompleted(activeView, frequencyUnit, date, habitsQuery.data)
   const [doneSeen, seeDone] = useDoneSeen(completedDay || filtering)
   const motion = useTodayMotion({
     filterMotionKey: date.dateStr,
@@ -438,7 +436,7 @@ function TodayScreenContent() {
     ),
   )
 
-  const topLevel = useMemo(() => [...habitsById.values()].filter((habit) => !habit.parentId), [habitsById])
+  const topLevel = useMemo(() => [...habitsById.values()].filter((habit) => !habit.parentId && matchesHabitFrequency(habit, frequencyUnit)), [habitsById, frequencyUnit])
   const progress = useMemo(() => ({ done: topLevel.filter((habit) => isHabitDoneForRange(habit)).length, total: topLevel.length }), [topLevel])
   const isToday = activeView === 'today'
   const { pick, switchLayout } = todayLayoutState(isToday, isSelectMode, todayLayout)
@@ -488,7 +486,7 @@ function TodayScreenContent() {
   const top = isSelectMode
     ? <SelectTop count={selection.selectedCount} allSelected={selection.allSelected} onClose={clearSelection} onSelectAll={selection.handleSelectAll} onDeselectAll={selection.handleDeselectAll} />
     : <TodayTop view={activeView} onChangeView={changeView} onSearch={() => router.push('/search')} menu={isToday ? undefined : listMenu} />
-  const empty = emptyWords(accountHabitCount, activeView, { select: isSelectMode || filtering, loaded: habitsQuery.data !== undefined, size: habitsById.size, filtered: frequencyUnit !== null })
+  const empty = emptyWords(accountHabitCount, activeView, { select: isSelectMode || filtering, loaded: habitsQuery.data !== undefined, size: habitsById.size, filtered: frequencyUnit !== undefined })
   const create = () => setShowCreateModal(true)
   const showToday = () => changeView('today')
   const toNextDay = getSeeUpcomingAction(activeView, date.nextDisabled, date.goToNextDay)
@@ -507,6 +505,7 @@ function TodayScreenContent() {
           todayLayout={todayLayout}
           searchQuery={search.query}
           onClearSearch={closeSearch}
+          onClearFrequency={search.clearFrequency}
           filters={filters}
           selectedDate={isToday ? date.selectedDate : undefined}
           showCompleted={showsCompletedHabits(activeView, showCompleted, isSelectMode)}

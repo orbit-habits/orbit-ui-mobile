@@ -93,7 +93,7 @@ const transitions = [
   ['switch', undefined, en.habits.filter.monthly, 'Month', 'daily', false],
   ['toggle off', 'Month', en.habits.filter.monthly, undefined, 'monthly', false],
   ['All', 'Month', en.common.all, undefined, 'monthly', false],
-  ['empty recovery', 'Month', en.common.all, undefined, 'monthly', true],
+  ['empty recovery', 'Month', en.habits.filter.clear, undefined, 'monthly', true],
 ] as const
 
 it.each(transitions.flatMap((transition) => (['confirmBulkDelete', 'confirmBulkLog', 'confirmBulkSkip'] as const)
@@ -105,7 +105,7 @@ it.each(transitions.flatMap((transition) => (['confirmBulkDelete', 'confirmBulkL
     selection.setShowBulkDeleteConfirm(true)
   })
   expect(useUIStore.getState().selectedHabitIds).toEqual(new Set([selected]))
-  if (recovery) fireEvent.click(screen.getByRole('button', { name: en.common.all }))
+  if (recovery) fireEvent.click(screen.getByRole('button', { name: label }))
   else await chooseFrequency(label)
   expect(useUIStore.getState().activeFilters.frequencyUnit).toBe(expected)
   expect(screen.getByRole('status')).toHaveTextContent(expected === 'Month' ? 'monthly' : 'daily,monthly')

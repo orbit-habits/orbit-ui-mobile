@@ -59,6 +59,7 @@ export {
   visibleMutationForAccount,
 } from './calendar-auto-sync-core'
 export { createCalendarDataHooks } from './calendar-data-core'
+export { createUseHabitSearch } from './habit-search-core'
 export { createUseHabitVisibility } from './habit-visibility-hook-core'
 export { createNotificationInboxHooks } from './notification-inbox-core'
 export { createUseOnboardingPlan } from './onboarding-plan-core'

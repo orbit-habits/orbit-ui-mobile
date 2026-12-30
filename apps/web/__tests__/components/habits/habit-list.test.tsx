@@ -1068,13 +1068,13 @@ describe('HabitList', () => {
     expect(screen.queryByText('No habits yet')).not.toBeInTheDocument()
   })
 
-  it.each(['today', 'all', 'general'] as const)('says that nothing was found in %s only when the answer of the search is there', (view) => {
+  it.each(['today', 'all', 'general'] as const)('reports no matches in %s from the loaded list even during a refresh', (view) => {
     dragLocale.english = true
-    const list = <HabitList view={view} filters={{ search: 'missing routine' }} searchQuery="missing routine" />
+    const list = <HabitList view={view} filters={{}} searchQuery="missing routine" />
     searchRunning = true
     try {
       renderWithProviders(list)
-      expect(screen.queryByText('Nothing found for', { exact: false })).toBeNull()
+      expect(screen.getByText('Nothing found for', { exact: false })).toHaveTextContent('missing routine')
     } finally { searchRunning = false }
     cleanup()
     renderWithProviders(list)
@@ -1545,7 +1545,7 @@ describe('HabitList', () => {
         id, title: id, position, parentId: surface === 'children' ? parent.id : null,
         scheduledDates: hidden && hiddenReason === 'another day' ? [TOMORROW] : [TODAY],
         isCompleted: hidden && hiddenReason === 'completed',
-        searchMatches: hidden ? [] : [{ field: 'title', value: id }],
+        description: hidden ? null : 'Routine',
       })
     })
     for (const habit of siblings) mockHabitsData.habitsById.set(habit.id, habit)
@@ -1554,13 +1554,12 @@ describe('HabitList', () => {
       mockHabitsData.topLevelHabits = [parent]
       mockHabitsData.childrenByParent.set(parent.id, storedOrder)
     } else {
-      mockHabitsData.topLevelHabits = hiddenReason === 'search'
-        ? siblings.filter((habit) => !habit.id.startsWith('hidden')) : siblings
+      mockHabitsData.topLevelHabits = siblings
     }
     reorderHabitsMutate.mockImplementation((_request, options) => options?.onSuccess?.())
     const filters = { dateFrom: TODAY, dateTo: TODAY, includeOverdue: true }
     return renderWithProviders(<HabitList view="today" filters={filters} showCompleted={false}
-      searchQuery={hiddenReason === 'search' ? 'title' : ''} />)
+      searchQuery={hiddenReason === 'search' ? 'routine' : ''} />)
   }
 
   const hiddenSiblingCases = (['roots', 'children'] as const).flatMap((surface) =>
@@ -1894,7 +1893,7 @@ describe('HabitList', () => {
     accountHabitCount.count = 3
     renderWithProviders(<HabitList view="all" filters={{ ...defaultFilters, frequencyUnit: 'Week' }} />)
     expect(screen.getByText('habits.filter.weekly')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'common.all' }))
+    fireEvent.click(screen.getByRole('button', { name: 'habits.filter.clear' }))
   })
 
   it('keeps the plain line visible if the account count cannot load', () => {

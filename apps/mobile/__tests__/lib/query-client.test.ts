@@ -503,7 +503,7 @@ describe('mobile query client', () => {
     }
 
     function loadToday(today: string) {
-      const filters = buildHabitViewFilters({ dateStr: today, isTodayDate: true, searchQuery: '', selectedFrequency: null, selectedTagIds: [], showGeneralOnToday: false })
+      const filters = buildHabitViewFilters({ dateStr: today, isTodayDate: true, selectedTagIds: [], showGeneralOnToday: false })
       for (const day of [filters, ...adjacentHabitDayFilters(filters, today)]) queryClient.setQueryData(listKey(day), [], { updatedAt: noonOf(today) })
     }
 
