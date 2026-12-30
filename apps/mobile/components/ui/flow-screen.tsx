@@ -20,6 +20,7 @@ interface FlowScreenProps {
   label: string
   onDismiss: () => void
   presentation?: 'overlay' | 'route'
+  routeNotice?: boolean
   open?: boolean
   onDismissed?: () => void
   result?: ReactNode
@@ -59,11 +60,11 @@ function FlowNotice({ flowId, color }: Readonly<{ flowId: string; color: string 
 }
 
 /** The one host of a one-question flow on Android and iOS. Every flow mounts inside it, and so does its result dialog. The page inside reaches the edge of the window and keeps its own words above the system bar, so its paper has no strip of another color below it. */
-export function FlowScreen({ label, onDismiss, presentation = 'overlay', open = true, onDismissed, result, children }: Readonly<FlowScreenProps>) {
+export function FlowScreen({ label, onDismiss, presentation = 'overlay', routeNotice = false, open = true, onDismissed, result, children }: Readonly<FlowScreenProps>) {
   const { currentScheme, currentTheme } = useAppTheme()
   const tokens = createTokensV2(currentScheme, currentTheme)
   const reducedMotion = usePrefersReducedMotion()
-  const flowId = useOpenOverlay(presentation === 'overlay' && open)
+  const flowId = useOpenOverlay(open && (presentation === 'overlay' || routeNotice))
   const showsResult = Boolean(result)
   const resultClose: FlowWindowResultClose = useRef(null)
   useEffect(() => {
@@ -82,7 +83,13 @@ export function FlowScreen({ label, onDismiss, presentation = 'overlay', open = 
     </View>
   )
   // WHY: the app shell already keeps a route above the keyboard, and no parent of a Modal does. https://reactnative.dev/docs/modal
-  if (presentation === 'route') return <>{screen}{result}</>
+  if (presentation === 'route') return (
+    <>
+      {screen}
+      {routeNotice ? <FlowNotice flowId={flowId} color={tokens.bg} /> : null}
+      {result}
+    </>
+  )
   return (
     <Modal visible={open} onDismiss={onDismissed} animationType={reducedMotion ? 'none' : 'fade'} statusBarTranslucent onShow={openKeyboard} onRequestClose={() => closeOnBack(resultClose.current ?? onDismiss)}>
       <EdgeSwipeBack onBack={() => (resultClose.current ?? onDismiss)()}>

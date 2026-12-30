@@ -113,7 +113,7 @@ for (const language of ['en', 'pt-BR'] as const) {
       await sheet.getByRole('button', { name: copy.pickDay, exact: true }).click()
       const calendar = page.getByRole('dialog', { name: words.common.selectDate })
       await expect(calendar).toBeVisible()
-      if (thirdStr.slice(0, 7) !== addDays(tomorrowStr, 1).slice(0, 7)) await calendar.getByRole('button', { name: words.common.nextMonth, exact: true }).click()
+      if (await calendar.locator(`button[data-day="${thirdStr}"]`).count() === 0) await calendar.getByRole('button', { name: words.common.nextMonth, exact: true }).click()
       await calendar.locator(`button[data-day="${thirdStr}"]`).click()
 
       await expect(sheet).toHaveCount(0)

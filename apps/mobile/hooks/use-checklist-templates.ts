@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { addChecklistTemplateHandlers, checklistTemplateKeys, QUERY_STALE_TIMES, removeChecklistTemplateHandlers } from '@orbit/shared/query'
+import type { CreateChecklistTemplateContext } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import type {
   ChecklistTemplate,
@@ -17,14 +18,14 @@ export function useChecklistTemplates() {
   })
 }
 
-export function useCreateChecklistTemplate() {
+export function useCreateChecklistTemplate(onFailed?: () => void) {
   const queryClient = useQueryClient()
 
   return useAccountScopedMutation<
     CreateChecklistTemplateResponse,
     Error,
     CreateChecklistTemplateRequest,
-    { previous: ChecklistTemplate[] | undefined }
+    CreateChecklistTemplateContext
   >({
     mutationFn: (data) =>
       apiClient<CreateChecklistTemplateResponse>(API.checklistTemplates.create, {
@@ -32,11 +33,11 @@ export function useCreateChecklistTemplate() {
         body: JSON.stringify(data),
       }),
 
-    ...addChecklistTemplateHandlers(queryClient),
+    ...addChecklistTemplateHandlers(queryClient, onFailed),
   })
 }
 
-export function useDeleteChecklistTemplate() {
+export function useDeleteChecklistTemplate(onDeleted?: (template: ChecklistTemplate) => void) {
   const queryClient = useQueryClient()
 
   return useAccountScopedMutation<
@@ -49,6 +50,6 @@ export function useDeleteChecklistTemplate() {
       await apiClient(API.checklistTemplates.delete(id), { method: 'DELETE' })
     },
 
-    ...removeChecklistTemplateHandlers(queryClient),
+    ...removeChecklistTemplateHandlers(queryClient, onDeleted),
   })
 }

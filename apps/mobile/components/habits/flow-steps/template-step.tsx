@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native'
 import { EntranceView } from '@/components/ui/entrance'
 import { useTranslation } from 'react-i18next'
 import type { FlowStepView } from '@orbit/shared/contracts/flow'
+import { isLocalChecklistTemplate } from '@orbit/shared/query'
 import type { ChecklistTemplate } from '@orbit/shared/types/checklist-template'
 import type { ChecklistItem } from '@orbit/shared/types/habit'
 import { applyChecklistTemplate } from '@orbit/shared/utils'
@@ -19,6 +20,9 @@ import { isRowHighlighted, nestedPressFill, useRowPressFeedback } from '@/hooks/
 import { useListRowMotion } from './list-row-motion'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
 import { useSubmitHold } from '@/hooks/use-submit-hold'
+import { useAppToast } from '@/hooks/use-app-toast'
+import { useUndoToast } from '@/hooks/use-undo-toast'
+import { getAccountGeneration } from '@/lib/session-epoch'
 
 const QUICK_TEMPLATES = 4
 
@@ -42,7 +46,7 @@ function TemplateRow({ template, label, loadable, tokens, onLoad, onDelete }: Re
       {loadable
         ? <MotionPressable accessibilityRole="button" accessibilityLabel={label} {...loadFeedback.handlers} style={({ pressed }) => [styles.load, { backgroundColor: isRowHighlighted(loadFeedback.state, pressed) ? tokens.bgHover : 'transparent' }]} onPress={onLoad}>{name}</MotionPressable>
         : <View style={styles.load}>{name}</View>}
-      <MotionPressable accessibilityRole="button" accessibilityLabel={`${t('common.delete')}: ${template.name}`} focusInset {...deleteFeedback.handlers}
+      <MotionPressable accessibilityRole="button" accessibilityLabel={`${t('common.delete')}: ${template.name}`} disabled={isLocalChecklistTemplate(template.id)} focusInset {...deleteFeedback.handlers}
         style={({ pressed }) => [styles.delete, { backgroundColor: nestedPressFill(deleteFeedback.state, tokens, pressed) }]} onPress={onDelete}>
         <Icon name="trash" size={20} color={tokens.statusBad} />
       </MotionPressable>
@@ -59,7 +63,15 @@ export function useTemplateQuestionView({ showing, onLoad, onWrite }: Readonly<{
   const tokens = useSheetTokens()
   const { data: templates = [], isLoading, isError, refetch } = useChecklistTemplates()
   const motion = useListRowMotion(templates.map((template) => template.id), showing && !isLoading)
-  const deleteTemplate = useDeleteChecklistTemplate()
+  const { showError } = useAppToast()
+  const showUndoToast = useUndoToast()
+  const restoreTemplate = useCreateChecklistTemplate(() => showError(t('undo.restoreFailed')))
+  const deleteTemplate = useDeleteChecklistTemplate(({ name, items }) => {
+    const accountGeneration = getAccountGeneration()
+    showUndoToast(t('undo.templateDeleted'), () => {
+      if (getAccountGeneration() === accountGeneration) restoreTemplate.mutate({ name, items })
+    })
+  })
   const [deleteError, setDeleteError] = useState('')
   const label = (template: ChecklistTemplate) => t('habits.flow.templates.option', { name: template.name, count: template.items.length })
   const load = (template: ChecklistTemplate) => onLoad(applyChecklistTemplate(template))

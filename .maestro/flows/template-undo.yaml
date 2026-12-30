@@ -1,0 +1,63 @@
+appId: org.useorbit.app
+---
+- retry:
+    maxRetries: 2
+    commands:
+      - runFlow: parts/sign-in.yaml
+- runScript: parts/seed-checklist-template.js
+- runFlow: parts/open-create.yaml
+- tapOn:
+    id: "input-control"
+- inputText: Pack for the hike
+- tapOn: "Continue|Continuar"
+- runFlow: parts/finish-create.yaml
+- tapOn: "More options|Mais opções"
+- tapOn: "Checklist"
+- tapOn: "Use template|Usar modelo"
+- tapOn:
+    text: "Delete: Before the hike|Apagar: Before the hike"
+    waitToSettleTimeoutMs: 0
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: "Template deleted|Modelo apagado"
+    timeout: 15000
+# On Android a second hierarchy lookup can outlast the notice. Tap Undo at its position on the factory phone.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          point: "65%,83%"
+          waitToSettleTimeoutMs: 0
+          retryTapIfNoChange: false
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          id: "toast-action"
+          point: "50%,50%"
+          waitToSettleTimeoutMs: 0
+          retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: "Delete: Before the hike|Apagar: Before the hike"
+    timeout: 15000
+- tapOn: "Before the hike, 4|Before the hike"
+- assertVisible: "Fill bottle"
+- assertVisible:
+    text: "Pack snacks"
+    below: "Fill bottle"
+- scrollUntilVisible:
+    element: "Check weather"
+    direction: DOWN
+- assertVisible:
+    text: "Find keys"
+    below: "Pack snacks"
+- assertVisible:
+    text: "Check weather"
+    below: "Find keys"
+- runScript:
+    file: parts/seed-checklist-template.js
+    env:
+      VERIFY_RESTORE: "true"
+- takeScreenshot: restored-template

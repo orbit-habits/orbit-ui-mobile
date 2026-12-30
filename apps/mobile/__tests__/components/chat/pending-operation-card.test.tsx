@@ -2010,6 +2010,8 @@ it.each(['en', 'pt-BR'])('labels editable goal progress visibly and accessibly i
 
 describe('offered preview fields on Android', () => {
   beforeEach(() => { visibleLocale.actual = true; visibleLocale.language = 'en' })
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-10-29T12:00:00Z')) })
+  afterEach(() => { vi.useRealTimers() })
   it.each(['en', 'pt-BR'])('keeps a child reminder removed when saving the open Edit draft in %s', async locale => {
     visibleLocale.language = locale
     const messages = locale === 'en' ? en : ptBR

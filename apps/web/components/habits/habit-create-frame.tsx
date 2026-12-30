@@ -23,7 +23,7 @@ export function HabitCreateFrame({ presentation, children, title, leaving, onAtt
   const label = title ?? ''
   const dismiss = () => onAttemptDismiss?.()
   if (presentation === 'sheet') return <FlowScreen label={label} onDismiss={dismiss}>{children}</FlowScreen>
-  return <HabitCreateScreen leaving={leaving} dirty={!onClose} onNavigate={onNavigate} onReturn={onReturn}><FlowScreen presentation="route" label={label} onDismiss={dismiss}>{children}</FlowScreen></HabitCreateScreen>
+  return <HabitCreateScreen leaving={leaving} dirty={!onClose} onNavigate={onNavigate} onReturn={onReturn}><FlowScreen presentation="route" routeNotice label={label} onDismiss={dismiss}>{children}</FlowScreen></HabitCreateScreen>
 }
 
 function HabitCreateScreen({ children, leaving, dirty, onNavigate, onReturn }: Readonly<{ children: ReactNode; leaving: boolean; dirty: boolean; onNavigate: (action: () => void) => void; onReturn: () => void }>) {

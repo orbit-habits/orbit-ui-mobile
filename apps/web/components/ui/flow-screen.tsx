@@ -28,6 +28,7 @@ interface FlowScreenProps {
   label: string
   onDismiss: () => void
   presentation?: 'overlay' | 'route'
+  routeNotice?: boolean
   initialFocus?: () => HTMLElement | null | undefined
   children: ReactNode
 }
@@ -38,9 +39,10 @@ export function FlowScreen({ presentation = 'overlay', ...props }: Readonly<Flow
   return <FlowScreenOverlay {...props} />
 }
 
-function FlowScreenRoute({ label, onDismiss, children }: Readonly<Omit<FlowScreenProps, 'presentation' | 'initialFocus'>>) {
+function FlowScreenRoute({ label, onDismiss, routeNotice, children }: Readonly<Omit<FlowScreenProps, 'presentation' | 'initialFocus'>>) {
   const regionRef = useRef<HTMLDivElement>(null)
-  const routeId = `flow-route:${useId()}`
+  const id = useId()
+  const routeId = `${routeNotice ? 'flow-screen' : 'flow-route'}:${id}`
   // WHY: an automatic invitation waits while an overlay is open, and a person who writes in a flow page must not lose the page to it. https://github.com/orbit-habits/orbit-ui-mobile/blob/main/packages/shared/src/stores/ui-store.ts
   useLayoutEffect(() => {
     useUIStore.getState().registerOpenOverlay(routeId)
@@ -55,10 +57,19 @@ function FlowScreenRoute({ label, onDismiss, children }: Readonly<Omit<FlowScree
     document.addEventListener('keydown', dismissOnEscape)
     return () => document.removeEventListener('keydown', dismissOnEscape)
   }, [onDismiss])
-  return <div ref={regionRef} data-flow-screen="" data-presentation="route" aria-label={label} role="region" className="flex min-h-0 w-full flex-1 flex-col">{children}</div>
+  return (
+    <div ref={regionRef} data-flow-screen="" data-presentation="route" aria-label={label} role="region" className="flex min-h-0 w-full flex-1 flex-col">
+      {children}
+      {routeNotice ? <FlowNotice flowId={routeId} /> : null}
+    </div>
+  )
 }
 
-function FlowScreenOverlay({ label, onDismiss, initialFocus, children }: Readonly<Omit<FlowScreenProps, 'presentation'>>) {
+function FlowNotice({ flowId }: Readonly<{ flowId: string }>) {
+  return <div data-flow-notice="" className="mx-auto w-full max-w-[440px] shrink-0 px-4 pb-4 empty:hidden"><AppToastHost flowId={flowId} /></div>
+}
+
+function FlowScreenOverlay({ label, onDismiss, initialFocus, children }: Readonly<Omit<FlowScreenProps, 'presentation' | 'routeNotice'>>) {
   const overlayId = `flow-screen:${useId()}`
   const reducedMotion = useViewportMatch('(prefers-reduced-motion: reduce)')
   const preset = motionPresets['route-push']
@@ -95,7 +106,7 @@ function FlowScreenOverlay({ label, onDismiss, initialFocus, children }: Readonl
               className="flow-screen-enter flex min-h-0 flex-1 flex-col pt-[var(--safe-top)] pb-[var(--safe-bottom)]"
             >
               {children}
-              <div data-flow-notice="" className="mx-auto w-full max-w-[440px] shrink-0 px-4 pb-4 empty:hidden"><AppToastHost flowId={overlayId} /></div>
+              <FlowNotice flowId={overlayId} />
             </div>
           </Dialog.Popup>
         </Dialog.Portal>
