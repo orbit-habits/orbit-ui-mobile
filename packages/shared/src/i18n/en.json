@@ -4149,6 +4149,7 @@
     "empty": "No goals yet",
     "create": "Create goal",
     "reorderHint": "Hold to reorder",
+    "dragToReorder": "Drag to reorder",
     "form": {
       "habitsExplainer": "A goal tracks progress from the habits linked to it.",
       "habitFormError": "Could not open the habit form. Try again.",

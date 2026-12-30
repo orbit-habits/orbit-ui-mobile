@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
-import { useOpenHabit } from '@/hooks/use-open-habit'
+import { habitHref, useOpenHabit } from '@/hooks/use-open-habit'
 import { useTimeFormat } from '@/hooks/use-time-format'
 import { calendarEntryOutcome, formatCalendarDayTitle, filterRecurringEntries, type CalendarEventsDisplayState } from '@orbit/shared/utils'
 import type { CalendarDayEntry } from '@orbit/shared/types/calendar'
@@ -97,6 +97,7 @@ export function CalendarDayDetail({
           const outcome = calendarEntryOutcome(entry)
           return (
             <CalendarHabitRow
+              href={habitHref(entry.habitId, dateStr)}
               title={entry.title}
               emoji={entry.emoji}
               meta={entry.dueTime ? displayTime(entry.dueTime) : ''}

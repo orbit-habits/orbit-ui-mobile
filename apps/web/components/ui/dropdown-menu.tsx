@@ -1,6 +1,8 @@
 'use client'
 
 import { useContext, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
+import type { MenuPosition } from './menu-position'
 import { useComposedRefs } from '@radix-ui/react-compose-refs'
 import * as Primitive from '@radix-ui/react-dropdown-menu'
 import { useMenuState } from '@/hooks/use-menu-state'
@@ -41,20 +43,27 @@ function useContentModule(load: boolean) {
   return content
 }
 
-export function Root({ open, onOpenChange, children }: Readonly<{ open?: boolean; onOpenChange?: (open: boolean) => void; children: ReactNode }>) {
+export function Root({ open, onOpenChange, children, position }: Readonly<{ position?: MenuPosition; open?: boolean; onOpenChange?: (open: boolean) => void; children: ReactNode }>) {
   const state = useMenuState(open, onOpenChange)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const triggerId = useId()
   const contentId = useId()
-  const context = useMemo(() => ({ ...state, triggerRef, triggerId, contentId }), [state, triggerId, contentId])
-  return <MenuContext.Provider value={context}><Primitive.Root open={state.open} onOpenChange={state.changeOpen} modal={false}>{children}</Primitive.Root></MenuContext.Provider>
+  const context = useMemo(() => ({ ...state, triggerRef, triggerId, contentId, position }), [state, triggerId, contentId, position])
+  // WHY: transformed ancestors change the origin of fixed elements on the dial. https://developer.mozilla.org/docs/Web/CSS/Reference/Properties/position#fixed
+  return <MenuContext.Provider value={context}>
+    <Primitive.Root open={state.open} onOpenChange={state.changeOpen} modal={false}>
+      {position && createPortal(<Primitive.Trigger disabled aria-hidden="true" tabIndex={-1} className="pointer-events-none fixed size-0 border-0 p-0" style={{ left: position.x, top: position.y, height: position.height }} />, document.body)}
+      {children}
+    </Primitive.Root>
+  </MenuContext.Provider>
 }
 
 type TriggerProps = ComponentProps<typeof Primitive.Trigger>
 
 export function Trigger({ ref, onPointerEnter, onFocus, onClick, ...props }: TriggerProps) {
-  const { triggerRef, triggerId, contentId, open, changeOpen } = useMenu()
+  const { triggerRef, triggerId, contentId, open, changeOpen, position } = useMenu()
   const composedRef = useComposedRefs(triggerRef, ref)
+  if (position && props.asChild) return props.children
   return <Primitive.Trigger ref={composedRef} id={triggerId} aria-controls={open ? contentId : undefined} {...props} data-menu-trigger=""
     onClick={(event) => {
       onClick?.(event)
@@ -68,7 +77,7 @@ export function Trigger({ ref, onPointerEnter, onFocus, onClick, ...props }: Tri
 export const Portal = Primitive.Portal
 
 export function Content(props: Readonly<ContentProps>) {
-  const { open, canRestoreFocus, triggerRef, contentId } = useMenu()
+  const { open, canRestoreFocus, triggerRef, contentId, position } = useMenu()
   const firstItemRef = useRef<HTMLButtonElement>(null)
   const MenuContent = useContentModule(open)?.Content
   const items = props.items ?? []
@@ -78,7 +87,7 @@ export function Content(props: Readonly<ContentProps>) {
     onFocusOutside={(event) => event.preventDefault()}
     onCloseAutoFocus={(event) => {
       event.preventDefault()
-      if (!open && canRestoreFocus()) (props.returnFocus?.() ?? triggerRef.current)?.focus()
+      if (!open && canRestoreFocus()) (position?.source ?? props.returnFocus?.() ?? triggerRef.current)?.focus()
     }} /></Primitive.Portal>
 }
 

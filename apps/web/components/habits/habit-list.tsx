@@ -1,5 +1,6 @@
 'use client'
 
+import { habitHref } from '@/hooks/use-open-habit'
 import { ContentFade } from '@/components/motion/list-motion'
 import { BulkMotionScope } from './habit-list/bulk-motion-scope'
 import { TodayLaunchContent } from '@/components/today/today-launch-content'
@@ -411,6 +412,7 @@ function HabitCard({ context, habit, depth, hasChildren, hasSubHabits, options }
     <>
       <HabitRow
         habit={shown}
+        href={habitHref(habit.id, selectedDateStr)}
         reorderInstructionsId={options?.reorderInstructionsId}
         structuralColumn
         drillInsteadOfExpand={drillsIn}
@@ -560,7 +562,7 @@ function renderList(context: HabitListRenderingContext): React.ReactNode {
     onAction={() => { void habitsQuery.refetch() }} variant="secondary" /></PageScroll>
 
   if (view === 'today' && context.todayLayout === 'orbit' && !context.isSelectMode && !searchQuery.trim() && !drill.currentParent && habits.length > 0) {
-    return <TodayLaunchContent enabled fromCache={launchFromCache} empty={false}><TodayDial stepsEnabled={selectedDateStr === context.todayStr} roots={habits} getVisibleChildren={context.getVisibleChildren} open={context.dialOpen} onToggleOpen={context.toggleDial}
+    return <TodayLaunchContent enabled fromCache={launchFromCache} empty={false}><TodayDial hrefOf={(id) => habitHref(id, selectedDateStr)} stepsEnabled={selectedDateStr === context.todayStr} roots={habits} getVisibleChildren={context.getVisibleChildren} open={context.dialOpen} onToggleOpen={context.toggleDial}
       refusedId={context.isOnline ? null : context.refusedSubHabitParentId} factsOf={(row, done, partsLabel) => dialFactsOf(context, row, done, partsLabel)} canMove={context.canMoveHabit}
       doneOf={(habit) => isDoneOnDial(context.recentlyCompletedIds, habit)} rowOf={(habit, depth, hasChildren) => dialRowInfo(context, habit, depth, hasChildren)} onScene={context.onDialScene ?? noScene} />
       <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">{reorderAnnouncements[0]}</div>

@@ -14,6 +14,8 @@ import { VirtualRows } from '@/components/ui/virtual-rows'
 import { useViewportMatch } from '@/hooks/use-viewport-match'
 import { agendaDayHeight, agendaHourHeight } from '@/lib/row-heights'
 import type { RowRoom } from '@/lib/text-lines'
+import { habitHref } from '@/hooks/use-open-habit'
+import { DetailLink } from '@/components/ui/detail-link'
 import { CalendarEntryDetails } from './calendar-entry-details'
 
 interface CalendarAgendaViewProps {
@@ -29,7 +31,7 @@ interface CalendarAgendaViewProps {
 
 type AgendaRow =
   | { key: string; heading: string; empty: boolean }
-  | { key: string; heading?: undefined; item: CalendarAgendaItem | null }
+  | { key: string; heading?: undefined; dateKey: string; item: CalendarAgendaItem | null }
 
 const DAYS = 7
 const NOW_HEIGHT = 68
@@ -37,10 +39,10 @@ const NOW_HEIGHT = 68
 const eventNote = (source: string, event: CalendarSyncEvent, showEventSource: boolean) => [source, showEventSource ? event.calendarName : null].filter(Boolean).join(', ')
 
 function rowsOf(dateKey: string, heading: string, items: CalendarAgendaItem[], nowTime: string | null): AgendaRow[] {
-  const hours: AgendaRow[] = items.map((item) => ({ key: `${dateKey}:${item.key}`, item }))
+  const hours: AgendaRow[] = items.map((item) => ({ key: `${dateKey}:${item.key}`, dateKey, item }))
   if (nowTime) {
     const next = items.findIndex((item) => (item.time ?? '99:99') > nowTime)
-    hours.splice(next === -1 ? hours.length : next, 0, { key: `${dateKey}:now`, item: null })
+    hours.splice(next === -1 ? hours.length : next, 0, { key: `${dateKey}:now`, dateKey, item: null })
   }
   return [{ key: dateKey, heading, empty: hours.length === 0 }, ...hours]
 }
@@ -72,7 +74,7 @@ export function CalendarAgendaView({ startDate, dayMap, events, displayTime, tod
     const { item } = row
     if (!item) return <div className="k-nowline"><time>{displayTime(nowTime ?? '00:00')}</time><i data-scene="nowline" /></div>
     const time = item.time ? displayTime(item.time) : t(item.kind === 'event' ? 'calendar.timeGrid.allDay' : 'calendar.timeGrid.noSetTime')
-    if (item.kind === 'habit') return <button type="button" className="k-hour k-press text-start" data-scene="hour" aria-label={t('calendar.entryLabel', { title: item.entry.title, time, status: t(calendarEntryOutcome(item.entry).labelKey) })} onClick={() => setSelectedEntry(item.entry)}><time style={{ width: 96 }}>{time}</time><span className="k-txt"><b><PersonalText unclamped>{item.entry.title}</PersonalText></b></span></button>
+    if (item.kind === 'habit') return <DetailLink href={habitHref(item.entry.habitId, row.dateKey)} className="k-hour k-press text-start" data-scene="hour" aria-label={t('calendar.entryLabel', { title: item.entry.title, time, status: t(calendarEntryOutcome(item.entry).labelKey) })} onClick={() => setSelectedEntry(item.entry)}><time style={{ width: 96 }}>{time}</time><span className="k-txt"><b><PersonalText unclamped>{item.entry.title}</PersonalText></b></span></DetailLink>
     return <button type="button" className="k-hour k-event k-press text-start" data-scene="hour" onClick={() => setSelectedEvent(item.event)}><time style={{ width: 96 }}>{time}</time><span className="k-txt"><b><PersonalText unclamped>{item.event.title}</PersonalText></b><small>{eventNote(t('calendar.googleCalendar'), item.event, showEventSource)}</small></span></button>
   }, [t, displayTime, nowTime, showEventSource, setSelectedEntry, setSelectedEvent])
   return (

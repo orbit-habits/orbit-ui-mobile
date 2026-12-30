@@ -10,6 +10,7 @@ import { HabitCheck } from './habit-check'
 import * as Menu from '@/components/ui/dropdown-menu'
 import { CheckCircle } from './habit-row-check-circle'
 import type { HabitRowActions } from './habit-row'
+import type { MenuPosition } from '@/components/ui/menu-position'
 import { useRowMenuGesture } from './use-row-menu-gesture'
 import type { MenuItem } from '@orbit/shared/contracts/overlay'
 import type { HabitStatus } from '@orbit/shared/contracts/lists'
@@ -108,15 +109,16 @@ export function HabitRowCompletion(props: Readonly<HabitRowTrailingProps>) {
 export function HabitRowTrailing(props: Readonly<HabitRowTrailingProps & { leadCheck?: boolean }>) {
   const { habit, menuItems, onMenuPress, onMenuSelect, onMenuClose, leadCheck = false } = props
   const t = useTranslations()
-  const [menuOpen, setMenuOpen] = useState(false)
+  const [menu, setMenu] = useState<MenuPosition | boolean>(false)
+  const menuOpen = Boolean(menu)
   const menuAnchorRef = useRef<HTMLButtonElement>(null)
   const menuId = useId()
   const hasMenu = menuItems.length > 0
-  const openMenu = useCallback(() => setMenuOpen(true), [])
+  const openMenu = useCallback((position?: MenuPosition) => setMenu(position ?? true), [])
   useRowMenuGesture(menuAnchorRef, hasMenu, openMenu)
 
   return (
-    <Menu.Root open={menuOpen} onOpenChange={(open) => { setMenuOpen(open); if (!open && menuOpen) onMenuClose?.() }}>
+    <Menu.Root open={menuOpen} position={typeof menu === 'object' ? menu : undefined} onOpenChange={(open) => { setMenu(open); if (!open && menuOpen) onMenuClose?.() }}>
       <div className={leadCheck ? 'contents' : 'flex items-center shrink-0'} style={{ gap: SPACING.s8 }}>
         {leadCheck ? null : <HabitRowCompletion {...props} />}
         {menuItems.length > 0 && (

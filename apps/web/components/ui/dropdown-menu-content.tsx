@@ -37,7 +37,7 @@ function visibleTabStop(element: HTMLElement) {
 type LoadedContentProps = ContentProps & { children: ReactNode; firstItemRef: RefObject<HTMLButtonElement | null> }
 
 export function Content({ id, items = [], onSelect, title, shortTitle, titleMode, presentation = 'auto', wideFrom = 900, align = 'end', onItemPress, returnFocus, restoreFocusOnSelect = true, children, firstItemRef }: Readonly<LoadedContentProps>) {
-  const { open, close, triggerRef, canRestoreFocus } = useMenu()
+  const { open, close, triggerRef, canRestoreFocus, position } = useMenu()
   const wide = useViewportMatch(`(min-width: ${wideFrom}px)`)
   const selected = useRef(false)
   const restoreFocus = useRef(true)
@@ -53,7 +53,7 @@ export function Content({ id, items = [], onSelect, title, shortTitle, titleMode
   const onSelectStart = useCallback(() => { selected.current = true; restoreFocus.current = restoreFocusOnSelect }, [restoreFocusOnSelect])
   const activate = useCallback((id: string) => { onSelectStart(); onClose(); onSelect?.(id) }, [onClose, onSelect, onSelectStart])
   const focusDestination = () => {
-    const target = returnFocus?.() ?? triggerRef.current
+    const target = position?.source ?? returnFocus?.() ?? triggerRef.current
     const active = target?.ownerDocument.activeElement
     const actionMovedFocus = selected.current && active != null && !active.isSameNode(target?.ownerDocument.body ?? null)
       && !active.isSameNode(target ?? null) && !firstItemRef.current?.closest('[role="menu"]')?.contains(active)
@@ -82,13 +82,13 @@ export function Content({ id, items = [], onSelect, title, shortTitle, titleMode
     return <MenuSheet id={id} layout={menuLayout(items, { width: pageWidth() - SHEET_SIDES - SHEET_FILL_ROOM })} onItemPress={onItemPress} onSelect={activate} onClose={onClose} title={title} shortTitle={shortTitle} titleMode={titleMode} firstItemRef={firstItemRef} onSelectStart={onSelectStart} finalFocus={focusDestination} contentRef={contentRef} onContentFocus={focusInitialItem}>{children}</MenuSheet>
   }
   return <MenuItemsContext.Provider value={activate}><Portal>
-    <Primitive.Content ref={contentRef} {...(id ? { id } : {})} aria-label={title} aria-labelledby={undefined} align={align} sideOffset={8} collisionPadding={8} loop data-paper="flip" className="orbit-menu-panel" data-positioned="" inert={!open} aria-hidden={!open || undefined} onFocus={focusInitialItem} onEscapeKeyDown={handleAnchoredEscape} onPointerDownOutside={(event) => {
+    <Primitive.Content ref={contentRef} {...(id ? { id } : {})} aria-label={title} aria-labelledby={undefined} align={position ? 'start' : align} sideOffset={position ? 0 : 8} collisionPadding={8} loop data-paper="flip" className="orbit-menu-panel" data-positioned="" inert={!open} aria-hidden={!open || undefined} onFocus={focusInitialItem} onEscapeKeyDown={handleAnchoredEscape} onPointerDownOutside={(event) => {
       event.detail.originalEvent.preventDefault()
       restoreAnchoredFocus()
     }} onKeyDown={(event) => {
       if (event.key !== 'Tab') return
       event.preventDefault()
-      const trigger = triggerRef.current
+      const trigger = position?.source ?? triggerRef.current
       const candidates = Array.from(document.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex]'))
         .filter((element) => element.tabIndex >= 0 && !element.hasAttribute('disabled') && !element.closest('[role="menu"], [aria-hidden="true"], [inert]') && visibleTabStop(element))
       const index = trigger ? candidates.indexOf(trigger) : -1

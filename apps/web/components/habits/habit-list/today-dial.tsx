@@ -6,6 +6,7 @@ import type { DialAction, DialHabit, DialMoon, SceneSpec } from '@orbit/shared/c
 import type { HabitStatus } from '@orbit/shared/contracts/lists'
 import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import { buildHabitRowMenuItems, dialFrontAfterCheck, dialFrontAfterSkip, flattenDialRows, getHabitCheckLabelKeys, keepById, keepDialFront, runHabitRowMenuAction, sceneObjectOf, type buildDialFacts, type DialItem } from '@orbit/shared/utils'
+import type { MenuPosition } from '@/components/ui/menu-position'
 import { DayDial } from '@/components/kit/day-dial'
 import { cheerOrbit, sighOrbit } from '@/components/scene'
 import { OfflineRefusal } from '@/components/ui/offline-refusal'
@@ -30,6 +31,7 @@ export interface DialRowInfo {
 }
 
 interface TodayDialProps {
+  hrefOf?: (id: string) => string
   roots: readonly NormalizedHabit[]
   getVisibleChildren: (id: string) => readonly NormalizedHabit[]
   open: ReadonlySet<string>
@@ -60,7 +62,7 @@ const Roster = memo(function Roster({ label, entries, count, onPick, onReach }: 
   )
 })
 
-export function TodayDial({ roots, getVisibleChildren, open, onToggleOpen, doneOf, rowOf, factsOf, canMove, refusedId, onScene, stepsEnabled }: Readonly<TodayDialProps>) {
+export function TodayDial({ hrefOf, roots, getVisibleChildren, open, onToggleOpen, doneOf, rowOf, factsOf, canMove, refusedId, onScene, stepsEnabled }: Readonly<TodayDialProps>) {
   const t = useTranslations()
   const setup = useSetupSteps(stepsEnabled)
   const stepIds = new Set((setup?.items ?? []).map((item) => `step:${item.key}`))
@@ -83,7 +85,7 @@ export function TodayDial({ roots, getVisibleChildren, open, onToggleOpen, doneO
   const firstOpen = useMemo(() => keepDialFront(items, null), [items])
   const current = front !== null && placeOf.has(front) ? front : firstOpen
   const index = current === null ? 0 : placeOf.get(current) ?? 0
-  const [menuFor, setMenuFor] = useState<string | null>(null)
+  const [menu, setMenu] = useState<{ id: string; position?: MenuPosition } | null>(null)
   const byId = useMemo(() => new Map(rows.map((row) => [row.habit.id, row])), [rows])
   const infoOf = useMemo(() => keepById((id: string) => {
     const row = byId.get(id)
@@ -171,7 +173,7 @@ export function TodayDial({ roots, getVisibleChildren, open, onToggleOpen, doneO
     return list
   }
 
-  const menuRow = menuFor ? infoOf(menuFor) : undefined
+  const menuRow = menu && (menu.position || menu.id === current) ? infoOf(menu.id) : undefined
   const menuItems = menuRow ? buildHabitRowMenuItems(t, {
     actions: menuRow.actions, completionReadOnly: menuRow.readOnly, isGeneral: menuRow.habit.isGeneral,
     isDone: menuRow.state === 'done', canDrillInto: menuRow.canDrill, today: true,
@@ -200,8 +202,10 @@ export function TodayDial({ roots, getVisibleChildren, open, onToggleOpen, doneO
 
   return (
     <>
-      <Menu.Root open={menuFor !== null && menuFor === current} onOpenChange={(next) => setMenuFor(next ? current : null)}>
+      <Menu.Root open={Boolean(menuRow)} position={menu?.position} onOpenChange={(next) => setMenu(next && current ? { id: current } : null)}>
         <DayDial
+          hrefOf={hrefOf}
+          onMenu={(id, position) => setMenu({ id, position })}
           onRadius={setRadius}
           habits={items}
           habitOf={habitOf}

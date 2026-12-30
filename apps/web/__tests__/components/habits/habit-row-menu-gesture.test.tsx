@@ -50,7 +50,7 @@ describe('the menu of a habit row on a touch screen', () => {
     const listen = vi.spyOn(HTMLElement.prototype, 'addEventListener')
     const target = row()
     const heard = () => listen.mock.calls.flatMap(([type], index) => listen.mock.contexts[index] === target ? [type] : [])
-    expect(heard()).toEqual(['contextmenu', 'pointerdown'])
+    expect(heard()).toEqual(['keydown', 'contextmenu', 'pointerdown'])
     touch(target, 'pointerdown', 20)
     expect(heard()).toContain('pointermove')
     listen.mockRestore()

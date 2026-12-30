@@ -4,6 +4,7 @@ import { SPACING, TOUCH_TARGET_MIN } from '@orbit/shared/theme'
 
 import { memo, useId, type CSSProperties, type KeyboardEvent, type ReactNode, type RefCallback } from 'react'
 import { agreeHourArticle, buildHabitRowMenuItems, getHabitRowSelectionSpacerWidth, getHabitRowTypeLabelKey, HABIT_ROW_MIN_HEIGHT, isHabitDoneForRange, isLoggedParentHabitRow, runHabitRowMenuAction, stripInlineMarkdown, visibleHabitRowMetaTokens } from '@orbit/shared/utils'
+import { DetailLink } from '@/components/ui/detail-link'
 import { PersonalTextAction } from '@/components/ui/personal-text-action'
 import { useTimeFormat } from '@/hooks/use-time-format'
 import { useTranslations } from 'next-intl'
@@ -46,6 +47,7 @@ export interface HabitRowActions {
 }
 
 interface HabitRowProps {
+  href?: string
   habit: NormalizedHabit
   state?: HabitStatus
   meta?: HabitRowMetaToken[]
@@ -183,6 +185,7 @@ function useRowMenuPress(habit: NormalizedHabit, actions: HabitRowActions, leave
 }
 
 function HabitRowView({
+  href,
   habit,
   state = 'empty',
   meta: supplementalMeta = EMPTY_META,
@@ -304,12 +307,12 @@ function HabitRowView({
   const rowContents = (
     <>
       {leadControl}
-      <HabitRowPrimaryButton onClick={handleRowClick} supportingMeta={supportingMeta}
+      <HabitRowPrimary href={href} onClick={handleRowClick} supportingMeta={supportingMeta}
         description={description}
-        largeText={largeText} isChild={isChild} rowPadding={rowPadding} meta={meta} visibleMeta={visibleMeta} independentText={selectMode} leading={Boolean(leadControl)} label={`${habit.title}, ${t(getHabitRowTypeLabelKey(habit))}`}
+        largeText={largeText} isChild={isChild} rowPadding={rowPadding} meta={meta} visibleMeta={visibleMeta} selectMode={selectMode} leading={Boolean(leadControl)} label={`${habit.title}, ${t(getHabitRowTypeLabelKey(habit))}`}
         onReorder={actions.onReorder} reorderInstructionsId={reorderInstructionsId}>
         {primaryContent}
-      </HabitRowPrimaryButton>
+      </HabitRowPrimary>
       {supportingMeta ? <div data-habit-row-controls="" className={supportingControlsClass(Boolean(leadControl))} style={{ gap: SPACING.s4, paddingBlockStart: isChild ? SPACING.s4 : SPACING.s8 }}>{controls}</div> : <div data-habit-row-controls="" className="flex shrink-0 items-center" style={{ gap: SPACING.s4 }}>{controls}</div>}
     </>
   )
@@ -333,10 +336,11 @@ function selectTextClass(supportingMeta: boolean, leading: boolean) {
   return `${leading ? 'col-start-2 col-end-[-1]' : 'col-start-1 col-span-full'} row-start-1 row-span-2 grid grid-cols-subgrid grid-rows-subgrid`
 }
 
-function HabitRowPrimaryButton({ onClick, supportingMeta, largeText, isChild, rowPadding, meta, visibleMeta, onReorder, reorderInstructionsId, children, independentText, leading, label, description }: Readonly<{
+function HabitRowPrimary({ href, onClick, supportingMeta, largeText, isChild, rowPadding, meta, visibleMeta, onReorder, reorderInstructionsId, children, selectMode, leading, label, description }: Readonly<{
+  href?: string
   onClick: () => void
   leading: boolean
-  independentText: boolean
+  selectMode: boolean
   label: string
   description?: HabitRowDescription
   supportingMeta: boolean
@@ -356,8 +360,8 @@ function HabitRowPrimaryButton({ onClick, supportingMeta, largeText, isChild, ro
   const accessibleLabel = [label, meta.filter((token) => typeof token === 'string' || token.kind !== 'type').map((token) => typeof token === 'string' ? token : token.label).join('·')].filter(Boolean).join(' ')
   const layoutClass = supportingMeta ? 'grid grid-cols-subgrid grid-rows-subgrid' : 'flex'
   const control = (
-      <button
-        type="button"
+      <DetailLink
+        href={selectMode ? undefined : href}
         {...reorder}
         {...activation}
         onKeyDown={(event) => {
@@ -377,9 +381,9 @@ function HabitRowPrimaryButton({ onClick, supportingMeta, largeText, isChild, ro
           </div>
         ) : children}
         {supportingMeta ? <HabitRowSupportingFooter visibleMeta={visibleMeta} largeText={largeText} description={description} /> : null}
-      </button>
+      </DetailLink>
   )
-  return independentText ? <PersonalTextAction label={accessibleLabel} contentId={contentId} className={selectTextClass(supportingMeta, leading)} contentClassName={`${layoutClass} col-start-1 col-span-full row-start-1 row-span-2 min-w-0 items-center self-stretch rounded-[20px] text-left`} contentStyle={rowPadding} control={control} /> : control
+  return selectMode ? <PersonalTextAction label={accessibleLabel} contentId={contentId} className={selectTextClass(supportingMeta, leading)} contentClassName={`${layoutClass} col-start-1 col-span-full row-start-1 row-span-2 min-w-0 items-center self-stretch rounded-[20px] text-left`} contentStyle={rowPadding} control={control} /> : control
 }
 
 function HabitRowSupportingFooter({ visibleMeta, largeText, description }: Readonly<{
@@ -415,7 +419,7 @@ function HabitRowLayout({ measureRef, habitId, habitTitle, depth, state, isChild
   return (
     <div ref={measureRef} data-leaving={leaving || undefined} className={leaving ? 'pointer-events-none opacity-0 transition-[opacity,translate] duration-[var(--dur-fast)] ease-[var(--motion-ease-exit)] motion-safe:translate-y-[10px]' : undefined}>
       <div data-testid="habit-row" data-habit-id={habitId} data-habit-title={habitTitle} data-depth={depth} data-status={state} data-done={done || undefined} data-selecting={selecting || undefined} tabIndex={-1}
-        role="group" aria-label={habitTitle}
+        role="group" aria-label={habitTitle} onContextMenuCapture={selecting ? (event) => event.preventDefault() : undefined}
         className={`habit-row relative rounded-[20px] ${supportingMeta ? 'grid' : 'flex'} ${contentLayoutClass}`}
         style={{ minHeight, '--habit-row-heading': compact ? `${HABIT_ROW_MIN_HEIGHT}px` : undefined, '--habit-row-indent': `${depth * SPACING.s16}px` } as CSSProperties}>
         {children}
@@ -427,7 +431,7 @@ function HabitRowLayout({ measureRef, habitId, habitTitle, depth, state, isChild
 function habitRowReorderProps(onReorder: ((direction: -1 | 1) => void) | undefined) {
   if (!onReorder) return {}
   return {
-    onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => {
+    onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
       if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return
       event.preventDefault()
       onReorder(event.key === 'ArrowUp' ? -1 : 1)

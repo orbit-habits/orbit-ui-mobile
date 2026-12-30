@@ -4149,6 +4149,7 @@
     "empty": "Nenhuma meta ainda",
     "create": "Criar meta",
     "reorderHint": "Segure para reordenar",
+    "dragToReorder": "Arraste para reordenar",
     "form": {
       "habitsExplainer": "O progresso vem dos hábitos vinculados.",
       "habitFormError": "Não foi possível abrir o formulário do hábito. Tente de novo.",
