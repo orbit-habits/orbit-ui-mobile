@@ -5,7 +5,7 @@ import { CapacityNotice } from '@/components/ui/capacity-notice'
 import { DescriptionCopyButton } from './description-copy-button'
 import { ActionRow } from '@/components/ui/action-row'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AccessibilityInfo, Linking, Pressable, StyleSheet, Text, View, findNodeHandle, useWindowDimensions } from 'react-native'
+import { AccessibilityInfo, Linking, Pressable, StyleSheet, Text, View, findNodeHandle } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useIsFocused, useRouter } from 'expo-router'
 import { useBackLabel } from '@/hooks/use-back-label'
@@ -63,6 +63,7 @@ import { PageSkeleton } from '@/components/kit/page-skeleton'
 import { TopBar, TopTool } from '@/components/kit/top-bar'
 import { PassedName, usePassedTitle, type PassedTitle } from '@/components/kit/passed-name'
 import { usePaperTokens } from '@/components/kit/paper'
+import { useScreen } from '@/components/kit/use-screen'
 import * as Menu from '@/components/ui/dropdown-menu'
 import { Sheet } from '@/components/ui/sheet'
 import { RescheduleSheet } from './reschedule-sheet'
@@ -207,32 +208,58 @@ function KidsSky({ size }: Readonly<{ size: number }>) {
   return <View ref={sky} collapsable={false} style={{ height: size }} />
 }
 
-function RingCentre({ cleanDays, emoji, title, hasObject, color }: Readonly<{ cleanDays: number | null; emoji?: string | null; title: string; hasObject: boolean; color: string }>) {
-  if (cleanDays !== null) return <Text accessible={false} style={[kitType.ringNumber, styles.centre, { color }]}>{cleanDays}</Text>
+function RingCentre({ cleanDays, emoji, title, hasObject, color, compactSize }: Readonly<{ cleanDays: number | null; emoji?: string | null; title: string; hasObject: boolean; color: string; compactSize?: number }>) {
+  if (cleanDays !== null) {
+    const compactType = compactSize === undefined ? null : { fontSize: compactSize * 0.38, lineHeight: compactSize * 0.42, letterSpacing: -3 }
+    return <Text accessible={false} style={[kitType.ringNumber, styles.centre, compactType, { color }]}>{cleanDays}</Text>
+  }
   return hasObject ? null : <View style={styles.centre}><HabitMark emoji={emoji} title={title} size="ring" /></View>
+}
+
+function HeaderActions({ logged, isBadHabit, canUseReminderTime, completionDisabled, tokens, onLog, onUseReminderTime }: Readonly<{ logged: boolean; isBadHabit: boolean; canUseReminderTime: boolean; completionDisabled: boolean; tokens: ReturnType<typeof createTokensV2>; onLog: () => void; onUseReminderTime: () => void }>) {
+  const { t } = useTranslation()
+  return <ActionRow>
+    <PillButton variant={logged || isBadHabit ? 'ghost' : 'primary'} disabled={completionDisabled} leadingIcon={logged || isBadHabit ? undefined : <Check size={20} strokeWidth={3} color={tokens.fgOnPrimary} />} onPress={onLog}>{logged ? t('habits.detail.undoLog') : t(isBadHabit ? 'habits.actions.logSlip' : 'habits.logHabit')}</PillButton>
+    {canUseReminderTime && !logged ? <ToolPill icon={Clock} disabled={completionDisabled} onPress={onUseReminderTime}>{t('habits.useReminderTime')}</ToolPill> : null}
+  </ActionRow>
 }
 
 function Header({ passedTitle, ring, emoji, hasObject, habit, cleanDays, line, logged, canUseReminderTime, tokens, onLog, onUseReminderTime, onOpenHistory, completionDisabled }: Readonly<{ passedTitle: PassedTitle; ring: HabitRingModel | null; emoji?: string | null; hasObject: boolean; habit: NormalizedHabit; cleanDays: number | null; line: string; logged: boolean; canUseReminderTime: boolean; tokens: ReturnType<typeof createTokensV2>; onLog: () => void; onUseReminderTime: () => void; onOpenHistory: () => void; completionDisabled: boolean }>) {
   const { t } = useTranslation()
-  const { width } = useWindowDimensions()
-  const titleType = responsiveTypeStyle('habitTitle', width)
-  const titleSize = resolveResponsiveTypeRole('habitTitle', width).size
-  const takesThreeLines = titleLineRatio(habit.title) * titleSize > 2 * Math.min(width - 2 * SPACING.s16, DETAIL_COLUMN)
+  const { width, height, left, right } = useScreen()
+  const compact = width > height && height < 520
+  const size = compact ? Math.min(160, width * 0.28) : ringSize(width)
+  const titleWidth = compact
+    ? Math.min(width - left - right, DETAIL_COLUMN) - size - SPACING.s24
+    : Math.min(width - 2 * SPACING.s16, DETAIL_COLUMN)
+  const typeWidth = compact ? titleWidth : width
+  const titleType = responsiveTypeStyle('habitTitle', typeWidth)
+  const titleSize = resolveResponsiveTypeRole('habitTitle', typeWidth).size
+  const takesThreeLines = titleLineRatio(habit.title) * titleSize > 2 * titleWidth
   const titleLineHeight = takesThreeLines ? titleSize * 1.4 : Math.round(titleSize * 1.12)
-  const size = ringSize(width)
+  const showHabitName = cleanDays === null
   const ringLabel = ring ? t(`habits.detail.ring.${ring.unit}`, { count: ring.count, every: ring.every }) : ''
   return (
     <View testID="habit-detail-header-row" style={styles.header}>
-      {ring ? <Pressable accessibilityRole="button" accessibilityLabel={`${t('habits.detail.history')}, ${ringLabel}`} onPress={onOpenHistory}><DayCircle days={ring.points} size={size} label={ringLabel}><RingCentre cleanDays={cleanDays} emoji={emoji} title={habit.title} hasObject={hasObject} color={tokens.fg1} /></DayCircle></Pressable> : <KidsSky size={size} />}
-      <View onLayout={passedTitle.onBlockLayout} style={styles.headerCopy}>
-        <Text onLayout={passedTitle.onTitleLayout} accessibilityRole="header" accessibilityLabel={cleanDays === null ? habit.title : undefined} selectable style={[titleType, { color: tokens.fg1, lineHeight: titleLineHeight }]}>{cleanDays === null ? habit.title : t('habits.cleanDays', { count: cleanDays })}</Text>
-        {cleanDays === null ? null : <Lead>{habit.title}</Lead>}
-        {line ? <Lead>{line}</Lead> : null}
+      <View style={[styles.header, compact && styles.compactHeader]}>
+        <View style={compact ? { width: size } : undefined}>
+          {ring ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={`${t('habits.detail.history')}, ${ringLabel}`} onPress={onOpenHistory}>
+              <DayCircle days={ring.points} size={size} label={ringLabel}>
+                <RingCentre cleanDays={cleanDays} emoji={emoji} title={habit.title} hasObject={hasObject} color={tokens.fg1} compactSize={compact ? size : undefined} />
+              </DayCircle>
+            </Pressable>
+          ) : <KidsSky size={size} />}
+        </View>
+        <View onLayout={passedTitle.onBlockLayout} style={[styles.header, compact && styles.compactWords]}>
+          <View style={styles.headerCopy}>
+            <Text onLayout={passedTitle.onTitleLayout} accessibilityRole="header" accessibilityLabel={showHabitName ? habit.title : undefined} selectable style={[titleType, { color: tokens.fg1, lineHeight: titleLineHeight }]}>{showHabitName ? habit.title : t('habits.cleanDays', { count: cleanDays })}</Text>
+            {!showHabitName && <Lead>{habit.title}</Lead>}
+            {Boolean(line) && <Lead>{line}</Lead>}
+          </View>
+          <HeaderActions logged={logged} isBadHabit={habit.isBadHabit} canUseReminderTime={canUseReminderTime} completionDisabled={completionDisabled} tokens={tokens} onLog={onLog} onUseReminderTime={onUseReminderTime} />
+        </View>
       </View>
-      <ActionRow>
-        <PillButton variant={logged || habit.isBadHabit ? 'ghost' : 'primary'} disabled={completionDisabled} leadingIcon={logged || habit.isBadHabit ? undefined : <Check size={20} strokeWidth={3} color={tokens.fgOnPrimary} />} onPress={onLog}>{logged ? t('habits.detail.undoLog') : t(habit.isBadHabit ? 'habits.actions.logSlip' : 'habits.logHabit')}</PillButton>
-        {canUseReminderTime && !logged ? <ToolPill icon={Clock} disabled={completionDisabled} onPress={onUseReminderTime}>{t('habits.useReminderTime')}</ToolPill> : null}
-      </ActionRow>
       {habit.description ? <HabitDescription key={`${habit.id}:${habit.description}`} description={habit.description} tokens={tokens} /> : null}
     </View>
   )
@@ -815,6 +842,8 @@ const styles = StyleSheet.create({
   summary: { fontFamily: 'Geist_400Regular', fontSize: 12, lineHeight: 16, fontVariant: ['tabular-nums'] },
   surface: { gap: 8 },
   header: { gap: 16 },
+  compactHeader: { flexDirection: 'row', alignItems: 'center', gap: SPACING.s24 },
+  compactWords: { flex: 1, minWidth: 0 },
   centre: { position: 'absolute', textAlign: 'center' },
   headerCopy: { width: '100%', minWidth: 0, gap: 8 },
   muted: { fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 20 },

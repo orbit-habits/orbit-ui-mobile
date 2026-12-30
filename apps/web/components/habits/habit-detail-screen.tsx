@@ -1,6 +1,7 @@
 'use client'
 
 import { RepeatReminderDetail } from './repeat-reminder-detail'
+import styles from './habit-detail-layout.module.css'
 
 import { IconButton } from '@/components/ui/icon-button'
 import * as Menu from '@/components/ui/dropdown-menu'
@@ -199,16 +200,16 @@ function HabitDescription({ description }: Readonly<{ description: string }>) {
   </section>
 }
 
-const RING_FIT = '[&_.k-round30]:!h-[190px] [&_.k-round30]:!w-[190px] min-[390px]:[&_.k-round30]:!h-[225px] min-[390px]:[&_.k-round30]:!w-[225px]'
+const RING_FIT = '[&_.k-round30]:!size-[var(--habit-scene-size,190px)] min-[390px]:[&_.k-round30]:!size-[var(--habit-scene-size,225px)]'
 
 function HabitRing({ kids, ring, cleanDays, emoji, title, hasObject, wide, onOpen }: Readonly<{ kids: boolean; ring: HabitRingModel | null; cleanDays: number | null; emoji: string | null | undefined; title: string; hasObject: boolean; wide: boolean; onOpen: () => void }>) {
   const t = useTranslations('habits.detail')
-  if (kids) return <div data-scene="sky" aria-hidden="true" className={wide ? 'h-[170px]' : 'h-[190px] min-[390px]:h-[225px]'} />
+  if (kids) return <div data-scene="sky" aria-hidden="true" className={wide ? 'h-[170px]' : 'h-[var(--habit-scene-size,190px)] min-[390px]:h-[var(--habit-scene-size,225px)]'} />
   if (!ring) return null
   const label = t(`ring.${ring.unit}`, { count: ring.count, every: ring.every })
   const centre = cleanDays === null
     ? (hasObject ? null : <span data-habit-detail-mark="" className="absolute inset-0 grid place-items-center"><HabitMark emoji={emoji} title={title} size="ring" /></span>)
-    : <strong className="k-huge absolute inset-0 grid place-items-center">{cleanDays}</strong>
+    : <strong className={`${styles.cleanDays} k-huge absolute inset-0 grid place-items-center`}>{cleanDays}</strong>
   return <button type="button" aria-label={`${t('history')}, ${label}`} onClick={onOpen} className={`mx-auto block rounded-full ${wide ? 'w-full max-w-[440px]' : RING_FIT}`}><DayCircle days={ring.points} size={wide ? 440 : 225} label={label}>{centre}</DayCircle></button>
 }
 
@@ -836,11 +837,11 @@ function HabitDetailContent({ habitId, date, parentId, profile }: Readonly<Habit
 
   return (
     <HabitDetailFrame kids={kids} object={object} header={<HabitDetailNavigation parentId={parentId} date={dateStr} name={<PassedName title={headingRef}>{habit.title}</PassedName>} onBack={goBack} onEdit={() => openEdit()} editLabel={t(getHabitTypeLabelKey(habit) === 'habits.form.typeTask' ? 'habits.editTask' : 'habits.editHabit')} menu={<HabitDetailMenu title={habit.title} items={menuItems} onSelect={selectMenu} />} />}>
-      <div className="flex flex-col gap-6 min-[1024px]:grid min-[1024px]:grid-cols-[minmax(0,1fr)_minmax(380px,1fr)] min-[1024px]:items-center min-[1024px]:gap-16">
+      <div className={`${styles.layout} flex flex-col gap-6 min-[1024px]:grid min-[1024px]:grid-cols-[minmax(0,1fr)_minmax(380px,1fr)] min-[1024px]:items-center min-[1024px]:gap-16`}>
         <div className="min-[1024px]:sticky min-[1024px]:top-12 min-[1024px]:grid min-[1024px]:h-[calc(100dvh-96px)] min-[1024px]:content-center min-[1024px]:self-start">
           <HabitRing kids={kids} ring={ring} cleanDays={cleanDays} emoji={habit.emoji} title={habit.title} hasObject={Boolean(object)} wide={wideDesktop} onOpen={openHistory} />
         </div>
-        <div className="flex min-w-0 flex-col gap-6">
+        <div className={`${styles.body} flex min-w-0 flex-col gap-6`}>
           <div>
             <HabitWords headingRef={headingRef} habit={habit} wide={wideDesktop} cleanDays={cleanDays} line={kids ? progressLine : line} logged={logged} canUseReminderTime={Boolean(habit.dueTime) && !kids} onLog={() => { void writeLog(habitId, logged ? 'unlog' : 'log') }} onUseReminderTime={() => setTakenOpen(true)} completionDisabled={completionDisabled} />
             <LogDateError visible={invalidLogDate?.date === dateStr && invalidLogDate.habitId === habitId} />

@@ -569,12 +569,27 @@ async function upAndroid(target) {
     const log = background(target, "emulator", join(SDK, "emulator", "emulator"), ["-avd", ports.avd, "-port", String(ports.emulatorPort), "-no-window", "-no-audio", "-no-boot-anim", "-no-metrics"], { env: { ...process.env, ...PHONE_ENV } })
     await until("The Android emulator", booted, 240, log)
   }
-  // A loaded Mac starves the phone, and Android kills its system server when a thread waits 60 s, so the phone restarts it in a loop.
-  // The watchdog and the not-responding timeouts scale with this property from the next system server start. It can be set once per boot.
-  adb("shell", "su", "0", "setprop", "ro.hw_timeout_multiplier", "10")
+  // The boot property survives framework restarts. Wait for the current system server to finish booting before installing.
+  const services = () => /\bmSystemReady=true mBooted=true\b/.test(adb("shell", "dumpsys", "activity", "processes").stdout ?? "") && adb("shell", "settings", "get", "global", "adb_enabled").stdout?.trim() === "1"
+  await until("The Android system services", services, 600)
+  // Android caches the startup timeout in the framework. Restart zygote once after setting its multiplier.
+  // https://android.googlesource.com/platform/frameworks/base/+/refs/heads/android16-release/services/core/java/com/android/server/am/ActivityManagerService.java
+  const startupReady = "debug.orbit.factory.startup_timeouts"
+  if (adb("shell", "getprop", startupReady).stdout?.trim() !== "1") {
+    const root = (...args) => must(ADB, ["-s", serial, "shell", "su", "0", ...args])
+    if (adb("shell", "getprop", "ro.hw_timeout_multiplier").stdout?.trim() !== "10") {
+      root("setprop", "ro.hw_timeout_multiplier", "10")
+    }
+    adb("shell", "settings", "put", "global", "system_server_watchdog_timeout_ms", "600000")
+    const server = must(ADB, ["-s", serial, "shell", "pidof", "system_server"])
+    root("setprop", "ctl.restart", "zygote")
+    await until("The restarted Android framework", () => {
+      const current = adb("shell", "pidof", "system_server").stdout?.trim()
+      return Boolean(current && current !== server && booted() && services())
+    }, 600)
+    root("setprop", startupReady, "1")
+  }
   const [file] = await Promise.all([app, upMetro(target)])
-  // A starved emulator restarts its system server, and its services and providers are gone for minutes although the phone reports a finished boot.
-  const services = () => /: found/.test(adb("shell", "service", "check", "package").stdout ?? "") && adb("shell", "settings", "get", "global", "adb_enabled").stdout?.trim() === "1"
   let installed
   for (let attempt = 0; attempt < 3; attempt += 1) {
     await until("The Android system services", services, 600)
@@ -890,9 +905,15 @@ async function runPhoneFlow(target, platform, device, file, { extra = [], onOutp
   const { ports, state } = target
   const output = join(state, "flows", platform, basename(file, ".yaml"))
   rmSync(output, { recursive: true, force: true })
-  const runFlow = (fixture = []) => new Promise((resolve, reject) => {
+  const runOnce = (fixture) => new Promise((resolve, reject) => {
     const child = spawn("maestro", ["--device", device, "test", "-e", `EMAIL=${TEST_ACCOUNTS[platform].email}`, "-e", `PRO_EMAIL=${TEST_ACCOUNTS[platform].proEmail}`, "-e", `CODE=${TEST_CODE}`, "-e", `API=http://localhost:${ports.api}`, "-e", `SENTRY=http://localhost:${ports.sentry}`, ...extra, ...fixture, "--test-output-dir", output, file], {
-      env: { ...process.env, ...PHONE_ENV, MAESTRO_CLI_NO_ANALYTICS: "1" },
+      env: {
+        ...process.env,
+        ...PHONE_ENV,
+        MAESTRO_CLI_NO_ANALYTICS: "1",
+        // On a busy host Android can take longer than Maestro's 15 s to start instrumentation.
+        ...(platform === "android" ? { MAESTRO_DRIVER_STARTUP_TIMEOUT: process.env.MAESTRO_DRIVER_STARTUP_TIMEOUT ?? "240000" } : {}),
+      },
     })
     let stdout = ""
     let stderr = ""
@@ -904,6 +925,14 @@ async function runPhoneFlow(target, platform, device, file, { extra = [], onOutp
     child.once("error", reject)
     child.once("close", (status) => resolve({ status, stdout, stderr }))
   })
+  const runFlow = async (fixture = []) => {
+    const result = await runOnce(fixture)
+    // A busy emulator can disappear from adb briefly before Maestro starts the flow.
+    const disconnected = `Device with id ${device} is not connected`
+    if (platform !== "android" || result.status === 0 || ![result.stdout, result.stderr].some((output) => output.trim() === disconnected)) return result
+    await until("The Android device to reconnect", () => run(ADB, ["-s", device, "get-state"]).stdout?.trim() === "device", 120)
+    return runOnce(fixture)
+  }
   const tags = phoneFlowTags(file)
   const result = tags.includes("minimum-version")
     ? await withMinimumVersion(target, platform, runFlow)

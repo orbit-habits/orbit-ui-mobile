@@ -1,0 +1,79 @@
+appId: org.useorbit.app
+---
+- setOrientation: PORTRAIT
+- runScript:
+    file: parts/seed-habits.js
+    env:
+      COUNT: 1
+      LANGUAGE: pt-BR
+      THEME: light
+      TITLE: Caminhar no parque
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      # A cold emulator can take several minutes to load Metro and render the intro.
+      - runScript:
+          file: parts/dev-client-link.js
+      - retry:
+          maxRetries: 2
+          commands:
+            - runFlow:
+                when:
+                  visible: "(System UI|Pixel Launcher|Orbit) isn.t responding"
+                commands:
+                  - tapOn: Wait
+            - runFlow:
+                when:
+                  visible:
+                    id: "com.google.android.apps.nexuslauncher:id/hotseat"
+                commands:
+                  - openLink: ${output.link}
+            - extendedWaitUntil:
+                visible: "Skip intro|Pular introdução|Don.t Allow|Não Permitir"
+                timeout: 360000
+- runFlow: parts/sign-in.yaml
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      # A development build can refresh and show these prompts again.
+      - retry:
+          maxRetries: 2
+          commands:
+            - extendedWaitUntil:
+                visible: "Caminhar no parque|Uma versão nova está na loja|Talvez depois"
+                timeout: 60000
+            - runFlow:
+                when:
+                  visible: Uma versão nova está na loja
+                commands:
+                  - tapOn: Depois
+            - runFlow:
+                when:
+                  visible: Talvez depois
+                commands:
+                  - tapOn: Talvez depois
+            - extendedWaitUntil:
+                visible: Caminhar no parque
+                timeout: 15000
+- extendedWaitUntil:
+    visible: Caminhar no parque
+    timeout: 60000
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd
+- tapOn: Caminhar no parque
+- extendedWaitUntil:
+    visible: Voltar para Hoje
+    timeout: 60000
+- extendedWaitUntil:
+    visible: Analisar hábito
+    timeout: 60000
+- assertVisible: Caminhar no parque
+- assertVisible: Registrar hábito
+- takeScreenshot: habit-landscape
+- setOrientation: PORTRAIT
+- extendedWaitUntil:
+    visible: Caminhar no parque
+    timeout: 15000
+- takeScreenshot: habit-portrait
