@@ -97,8 +97,8 @@ export function useCalendarNavigation() {
     if (getAccountGeneration() !== accountGeneration) return
     const nextView = typeof next === 'function' ? next(view) : next
     setLocalView(nextView)
-    router.replace(calendarHref(search, nextView, dates), { scroll: false })
-  }, [accountGeneration, dates, router, search, view])
+    window.history.replaceState(null, '', calendarHref(search, nextView, dates))
+  }, [accountGeneration, dates, search, view])
 
   function dateSetter<Key extends keyof CalendarDates>(key: Key): Dispatch<SetStateAction<CalendarDates[Key]>> {
     return (next) => {
@@ -106,7 +106,7 @@ export function useCalendarNavigation() {
       const value = typeof next === 'function' ? next(dates[key]) : next
       const nextDates = { ...dates, [key]: value }
       setDates(nextDates)
-      router.replace(calendarHref(search, view, nextDates), { scroll: false })
+      window.history.replaceState(null, '', calendarHref(search, view, nextDates))
     }
   }
 
@@ -115,7 +115,7 @@ export function useCalendarNavigation() {
     const nextDates = { ...dates, selectedDay }
     setDates(nextDates)
     setLocalView('month')
-    router.replace(calendarHref(search, 'month', nextDates), { scroll: false })
+    window.history.replaceState(null, '', calendarHref(search, 'month', nextDates))
   }
 
   return {

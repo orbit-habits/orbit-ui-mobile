@@ -42,7 +42,7 @@ describe('calendar session readiness', () => {
       { status },
     )
     const readBody = vi.spyOn(response, 'json')
-    const fetch = vi.fn().mockResolvedValue(response)
+    const fetch = vi.fn().mockResolvedValueOnce(response).mockImplementation(() => Response.json({ habits: [], logs: {} }))
     vi.stubGlobal('fetch', fetch)
 
     const { result } = renderHook(() => useCalendarData(new Date(2025, 0, 1)), {

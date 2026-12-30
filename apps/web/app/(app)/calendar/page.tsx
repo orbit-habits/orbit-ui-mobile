@@ -34,7 +34,7 @@ function CalendarPageState() {
   const { selectedDay, setSelectedDay, view, setView } = navigation
   const monthKey = selectedDay.slice(0, 7)
   const currentMonth = useMemo(() => calendarMonthForDay(`${monthKey}-01`), [monthKey])
-  const monthQuery = useCalendarData(currentMonth, useToday(profile?.timeZone))
+  const monthQuery = useCalendarData(currentMonth, useToday(profile?.timeZone), view === 'month')
 
   return (
     <CalendarPageContent

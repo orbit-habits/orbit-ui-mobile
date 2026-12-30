@@ -42,3 +42,15 @@ it('draws only the two days that change after a press, and only today when the m
   rerender(view('2026-09-15', '09:01'))
   expect([...draws.keys()]).toEqual(['2026-09-16'])
 })
+
+it('shows the count for habits without a time and leaves days with no habits blank', () => {
+  const entries: CalendarDayEntry[] = ['Read', 'Walk', 'Cook', 'Write'].map((title, i) => ({
+    habitId: title, title, status: i < 2 ? 'completed' : 'upcoming', isBadHabit: false, dueTime: null, isOneTime: false,
+  }))
+  render(<NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+    <CalendarStrings columns={columns} dayMap={new Map([['2026-09-17', entries]])} events={events}
+      selectedDay={null} nowTime={null} onSelectDay={vi.fn()} displayTime={time} />
+  </NextIntlClientProvider>)
+  expect(screen.getByRole('button', { name: 'Thursday, September 17: 2 of 4 logged' }).textContent).toContain('2/4')
+  expect(screen.queryByText('0/0')).toBeNull()
+})

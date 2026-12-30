@@ -158,7 +158,7 @@ const readCounts = () => ({
   gamification: count(API.gamification.profile),
 })
 
-const monthTitles = () => queryClient.getQueriesData<CalendarMonthResponse>({ queryKey: habitKeys.calendarPrefix() })
+const visibleMonthTitles = () => queryClient.getQueriesData<CalendarMonthResponse>({ queryKey: habitKeys.calendarPrefix(), type: 'active' })
   .flatMap(([, month]) => month?.habits.map(({ title }) => title) ?? [])
 
 describe('the reads of one write with Calendário and Progresso visited', () => {
@@ -236,7 +236,8 @@ describe('the reads of one write with Calendário and Progresso visited', () => 
 
     await focus('calendar')
     expect(count(API.habits.calendarMonth)).toBe(before.calendar + 1)
-    expect(monthTitles()).toEqual(['After'])
+    expect(visibleMonthTitles()).toEqual(['After'])
+    expect(queryClient.getQueryCache().findAll({ queryKey: habitKeys.calendarPrefix(), type: 'inactive', stale: true })).toHaveLength(2)
 
     await focus('progress')
     expect(count(API.habits.retrospective)).toBe(before.retrospective + 1)
@@ -277,6 +278,7 @@ describe('the reads of one write with Calendário and Progresso visited', () => 
     await settleReads()
     await focus('calendar')
 
-    expect(monthTitles()).toEqual(['After'])
+    expect(visibleMonthTitles()).toEqual(['After'])
+    expect(queryClient.getQueryCache().findAll({ queryKey: habitKeys.calendarPrefix(), type: 'inactive', stale: true })).toHaveLength(2)
   })
 })

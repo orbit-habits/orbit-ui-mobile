@@ -4,7 +4,7 @@ import { memo, useCallback, useEffect, useMemo, useRef } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import type { CalendarDayEntry } from '@orbit/shared/types/calendar'
 import type { CalendarSyncEvent } from '@orbit/shared'
-import { CALENDAR_WIRE_MARKS, calendarWireNotes, calendarWirePart, eventsByDay, getDateTimeFormat } from '@orbit/shared/utils'
+import { CALENDAR_WIRE_MARKS, calendarWeekCountWidth, calendarWireNotes, calendarWirePart, eventsByDay, getDateTimeFormat } from '@orbit/shared/utils'
 
 export interface TimeGridColumn {
   date: Date
@@ -68,6 +68,9 @@ const DayString = memo(function DayString({ column, entries, events, selected, n
         })}
         {now !== null ? <u data-scene="wire-now" style={{ left: percent(Math.max(now, ORBIT_CLEAR_OF_DAY_NAME)) }} /> : null}
       </span>
+      <span aria-hidden="true" className="k-week-count" data-full={done === entries.length}>
+        {entries.length > 0 ? `${done}/${entries.length}` : null}
+      </span>
     </button>
   )
 })
@@ -80,7 +83,7 @@ export function CalendarStrings({ columns, dayMap, events, selectedDay, nowTime,
   const onSelect = useCallback((date: string) => select.current(date), [])
   const dayEvents = useMemo(() => eventsByDay(events), [events])
   return (
-    <div className="k-strings" data-testid="calendar-strings">
+    <div className="k-strings" data-testid="calendar-strings" style={{ '--count-width': `${calendarWeekCountWidth(columns, dayMap)}px` } as React.CSSProperties}>
       <div className="k-string" aria-hidden="true">
         <small />
         <span className="k-wire k-bare">{CALENDAR_WIRE_MARKS.map((hour) => <em key={hour} style={{ left: percent(calendarWirePart(`${hour}:00`)!) }}>{displayTime(`${String(hour % 24).padStart(2, '0')}:00`)}</em>)}</span>
