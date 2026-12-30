@@ -463,6 +463,13 @@ describe('CalendarDayDetail', () => {
     expect(onEntryChange).toHaveBeenCalledTimes(1)
   })
 
+  function enabledCheck() {
+    const check = screen.getByRole('button', { name: 'Read' })
+    expect(check).toBeEnabled()
+    expect(check).not.toHaveAttribute('aria-disabled', 'true')
+    return check
+  }
+
   it('shows the next day server state without carrying over a pending toggle', () => {
     const pendingChange = new Promise<void>(() => {})
     const dayAEntry = makeEntry({ title: 'Read', status: 'missed' })
@@ -481,9 +488,8 @@ describe('CalendarDayDetail', () => {
       />,
     )
 
-    const dayBRow = screen.getByRole('button', { name: 'Read' })
+    const dayBRow = enabledCheck()
     expect(dayBRow).toHaveAttribute('aria-pressed', 'false')
-    expect(dayBRow).toBeEnabled()
     fireEvent.click(dayBRow)
     expect(onEntryChange).toHaveBeenCalledTimes(2)
     expect(onEntryChange).toHaveBeenLastCalledWith(dayBEntry, true)
@@ -543,11 +549,20 @@ describe('CalendarDayDetail', () => {
       />,
     )
 
-    const unlockedRow = screen.getByRole('button', { name: 'Read' })
-    expect(unlockedRow).not.toHaveAttribute('aria-disabled', 'true')
-    fireEvent.click(unlockedRow)
+    fireEvent.click(enabledCheck())
     expect(onEntryChange).toHaveBeenCalledTimes(2)
+    expect(onEntryChange).toHaveBeenLastCalledWith({ ...entry, status: 'completed' }, false)
   })
+
+  async function retryFailedCheck(entry: CalendarDayEntry, onEntryChange: NonNullable<RenderProps['onEntryChange']>) {
+    const check = enabledCheck()
+    expect(check).toHaveAttribute('aria-pressed', 'false')
+    expect(onEntryChange).toHaveBeenCalledTimes(1)
+    await act(async () => { fireEvent.click(check) })
+    expect(onEntryChange).toHaveBeenCalledTimes(2)
+    expect(onEntryChange).toHaveBeenLastCalledWith(entry, true)
+    expect(check).toHaveAttribute('aria-pressed', 'true')
+  }
 
   async function rejectReturnedDayToggle() {
     let rejectChange: ((reason?: unknown) => void) | undefined
@@ -555,7 +570,7 @@ describe('CalendarDayDetail', () => {
       rejectChange = reject
     })
     const entry = makeEntry({ title: 'Read', status: 'missed' })
-    const onEntryChange = vi.fn(() => pendingChange)
+    const onEntryChange = vi.fn(async () => {}).mockImplementationOnce(() => pendingChange)
     const rendered = renderDetail({ entries: [entry], loggable: true, onEntryChange })
 
     fireEvent.click(screen.getByRole('button', { name: 'Read' }))
@@ -576,9 +591,7 @@ describe('CalendarDayDetail', () => {
       await expect(pendingChange).rejects.toThrow('write failed')
     })
 
-    const rejectedRow = screen.getByRole('button', { name: 'Read' })
-    expect(rejectedRow).toHaveAttribute('aria-pressed', 'false')
-    expect(rejectedRow).toBeEnabled()
+    expect(enabledCheck()).toHaveAttribute('aria-pressed', 'false')
     return { entry, onEntryChange, rendered }
   }
 
@@ -595,11 +608,12 @@ describe('CalendarDayDetail', () => {
       />,
     )
 
-    expect(screen.getByRole('button', { name: 'Read' })).toBeEnabled()
+    await retryFailedCheck(entry, onEntryChange)
   })
 
   it('restores and enables a returned day after rejection with identical source data', async () => {
-    await rejectReturnedDayToggle()
+    const { entry, onEntryChange } = await rejectReturnedDayToggle()
+    await retryFailedCheck(entry, onEntryChange)
   })
 
   it('controls and serializes a row toggle, then rolls it back when the write fails', async () => {
@@ -608,7 +622,7 @@ describe('CalendarDayDetail', () => {
       rejectChange = reject
     })
     const entry = makeEntry({ title: 'Read', status: 'missed' })
-    const onEntryChange = vi.fn(() => pendingChange)
+    const onEntryChange = vi.fn(async () => {}).mockImplementationOnce(() => pendingChange)
     const rendered = renderDetail({ entries: [entry], loggable: true, onEntryChange })
 
     const row = screen.getByRole('button', { name: 'Read' })
@@ -641,7 +655,7 @@ describe('CalendarDayDetail', () => {
       />,
     )
 
-    expect(screen.getByRole('button', { name: 'Read' })).toBeEnabled()
+    await retryFailedCheck(entry, onEntryChange)
   })
 
   it('summarizes the filtered rows and keeps the no-habits line when recurring rows are hidden', () => {

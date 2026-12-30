@@ -148,7 +148,7 @@ async function run(program, args, cwd) {
 
 const app = (...args) => run("node", [join(here, "app.mjs"), ...args], ui)
 
-/** Runs device flows in sequence and gives flows that raise the API version floor exclusive access. */
+/** Runs independent device flows in parallel and gives flows that raise the API version floor exclusive access. */
 async function runFlows({ web, phone, api: tests, scripts = [] }) {
   const platforms = ["android", "ios"]
   const phoneFlows = phone.map((file) => ({ file, tags: phoneFlowTags(join(ui, file)) }))
@@ -164,13 +164,13 @@ async function runFlows({ web, phone, api: tests, scripts = [] }) {
     const passesOnOldCode = regressions.length > 0 && !regressions.includes(`regression-${platform}`)
     return { file: `${file} (${platform})`, flow: file, passesOnOldCode, ...(await app("flow", platform, join(ui, file))) }
   }
-  const results = [
-    await line(web, async (file) => ({ file, ...(await app("flow", "web", join(ui, file))) })),
-    await apiTests(tests),
-    await line(scripts, async (file) => ({ file, ...(await run("node", ["--test", file], ui)) })),
-  ]
+  const results = await Promise.all([
+    line(web, async (file) => ({ file, ...(await app("flow", "web", join(ui, file))) })),
+    ...platforms.map((platform) => line(independent, (flow) => runPhone(platform, flow))),
+    apiTests(tests),
+    line(scripts, async (file) => ({ file, ...(await run("node", ["--test", file], ui)) })),
+  ])
   for (const platform of platforms) {
-    results.push(await line(independent, (flow) => runPhone(platform, flow)))
     results.push(await line(minimumVersion, (flow) => runPhone(platform, flow)))
   }
   return results.flat()
