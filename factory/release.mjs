@@ -52,7 +52,18 @@ const SUSPENDED = "Render suspended its staging service until the free hours com
 const COMMIT = /"commit":"([0-9a-f]{40})"|name="orbit-build" content="([0-9a-f]{40})"/
 
 const gh = (...args) => execFileSync("gh", args, { encoding: "utf8", maxBuffer: 1 << 26 }).trim()
-const api = (path, filter) => JSON.parse(gh("api", path, "--jq", filter))
+export function readCommand(program, args) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return execFileSync(program, args, { encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "pipe"] }).trim()
+    } catch (error) {
+      const detail = `${error.message} ${error.stderr ?? ""}`
+      if (attempt >= 2 || !/unexpected EOF|connection reset|connection refused|timed out|TLS handshake timeout|temporary failure|HTTP 5\d\d/i.test(detail)) throw error
+      console.error(`release: GitHub read failed, retrying (${attempt + 1}/2)`)
+    }
+  }
+}
+const api = (path, filter) => JSON.parse(readCommand("gh", ["api", path, "--jq", filter]))
 
 /** The commit that a service serves, or null when Render suspended it. A free staging service sleeps, so the first answers can be errors. */
 export async function servedCommit(url, { get = fetch, pause = () => sleep(10_000) } = {}) {
