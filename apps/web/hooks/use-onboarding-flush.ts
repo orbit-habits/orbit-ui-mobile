@@ -1,5 +1,7 @@
 'use client'
 
+import { firstSession } from '@/lib/first-session'
+import { firstSessionApplyResult, firstSessionFailure } from '@orbit/shared/utils/first-session'
 import { setOnboardingProPending } from '@/hooks/use-onboarding-pro-pending'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
@@ -62,6 +64,12 @@ export function useOnboardingFlush(): void {
   const shouldFlush =
     hydrated && hasPendingAnswers && !pushRegistrationFailed && !!profile && !profile.hasCompletedOnboarding
 
+  useEffect(() => {
+    if (!hydrated || !profile) return
+    if (profile.hasCompletedOnboarding) void firstSession?.save('existing_account')
+    else if (!hasPendingAnswers) void firstSession?.save('no_draft')
+  }, [hydrated, hasPendingAnswers, profile])
+
   useSendAgain(shouldFlush ? failures : 0, sendAgain)
   useEffect(() => {
     if (failures === 0) toldRef.current = false
@@ -85,9 +93,10 @@ export function useOnboardingFlush(): void {
 
     let onboardingApplied = false
     void applyOnboarding(store.buildApplyPayload(), accountIntentWithOrigin(intendedAccountId))
-      .then(async () => {
+      .then(async (result) => {
         if (!stillCurrent()) return
         onboardingApplied = true
+        void firstSession?.save(firstSessionApplyResult(result.applied))
         if (pushPermissionGranted) {
           // WHY: only an onboarding with push allowed needs the push code here, so the layout of every page, Today included, loads it then and not before, https://github.com/orbit-habits/orbit-tickets/issues/3160
           const { subscribeToPushNotifications } = await import('@/hooks/use-push-notification-preferences')
@@ -114,6 +123,7 @@ export function useOnboardingFlush(): void {
         if (!stillCurrent()) return
         if (onboardingApplied && pushPermissionGranted) store.markPushRegistrationFailed()
         else if (!onboardingApplied) {
+          void firstSession?.save(firstSessionFailure(error))
           failedAttemptRef.current = retryGeneration
           setFailures((count) => count + 1)
         }

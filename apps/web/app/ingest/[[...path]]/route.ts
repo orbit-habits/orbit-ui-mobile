@@ -5,7 +5,7 @@ const POSTHOG_PATH_PREFIXES = [
   '/api/web_experiments/', '/api/conversations/v1/widget/',
 ]
 const POSTHOG_ORIGINS = {
-  api: 'https://us.i.posthog.com',
+  api: process.env.NEXT_PUBLIC_FACTORY_ANALYTICS ?? 'https://us.i.posthog.com',
   assets: 'https://us-assets.i.posthog.com',
 }
 

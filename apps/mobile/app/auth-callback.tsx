@@ -1,3 +1,5 @@
+import { firstSession } from '@/lib/first-session'
+import { firstSessionFailure } from '@orbit/shared/utils/first-session'
 import { AppleAuthCallback } from '@/components/auth/apple-auth-callback'
 import { addBreadcrumb, captureMessage } from '@sentry/react-native'
 import { AuthCallbackError, createAuthCallbackFailureReporter, isAuthCallbackCancel, readAuthCallbackInput, type AuthCallbackFailureReason } from '@orbit/shared/utils/auth-callback-failure'
@@ -75,6 +77,7 @@ function GoogleAuthCallbackScreen() {
         if (candidateUrl && !await recoverPendingGoogleAuthCallbackUrl(candidateUrl) && mounted
           && !isAuthenticated && sessionEpoch === getSessionGeneration().epoch) {
           const callback = extractGoogleAuthParams(candidateUrl)
+          void firstSession?.challenge('google', isAuthCallbackCancel(callback.error) ? 'cancelled' : 'rejected')
           reportFailure(readAuthCallbackInput(Boolean(callback.error), callback.code, callback.state).reason ?? 'state_mismatch')
           setState('failed')
         }
@@ -98,6 +101,11 @@ function GoogleAuthCallbackScreen() {
     processedAttemptRef.current = returnUrlAttemptId
     returnUrlAttemptRef.current = returnUrlAttemptId
     const sessionEpoch = getSessionGeneration().epoch
+    function recordExchangeFailure(reason: AuthCallbackFailureReason, url: string, error: unknown) {
+      if (reason !== 'exchange_failed') return
+      const cancelled = isAuthCallbackCancel(extractGoogleAuthParams(url).error)
+      void firstSession?.challenge('google', cancelled ? 'cancelled' : firstSessionFailure(error))
+    }
     async function handleCallback(url: string): Promise<GoogleAuthCompletion> {
       let failureReason: AuthCallbackFailureReason = 'exchange_failed'
       try {
@@ -108,6 +116,7 @@ function GoogleAuthCallbackScreen() {
         if (!isAuthReturnUrlAttemptCurrent(returnUrlAttemptId) || sessionEpoch !== getSessionGeneration().epoch) { reportFailure('session_changed'); return }
         await clearPendingGoogleAuthSession(returnUrlAttemptId)
         if (sessionEpoch !== getSessionGeneration().epoch) { reportFailure('session_changed'); return }
+        void firstSession?.challenge('google', 'success')
         if (response.wasReactivated) {
           return { status: 'reactivated', response, sessionEpoch }
         }
@@ -117,6 +126,7 @@ function GoogleAuthCallbackScreen() {
           userId: response.userId, name: response.name, email: response.email,
         }, sessionEpoch)
         if (!isCurrentLoginSession?.() || !isAuthReturnUrlAttemptCurrent(returnUrlAttemptId)) { reportFailure('session_changed'); return }
+        void firstSession?.authenticated('google')
         if (referral) await clearStoredReferralCode()
         if (!ownsReturnUrl(isCurrentLoginSession, returnUrlAttemptId)) { reportFailure('session_changed'); return }
         const storedReturnUrl = await getStoredAuthReturnUrl(returnUrlAttemptId)
@@ -127,6 +137,7 @@ function GoogleAuthCallbackScreen() {
       } catch (error: unknown) {
         reportFailure(error instanceof AuthCallbackError ? error.reason : failureReason)
         if (!ownsReturnUrl(() => sessionEpoch === getSessionGeneration().epoch, returnUrlAttemptId)) return
+        recordExchangeFailure(failureReason, url, error)
         await clearPendingGoogleAuthSession(returnUrlAttemptId)
         return { status: 'failed', errorKey: getAuthCallbackErrorKey('google', error) }
       }
@@ -167,6 +178,7 @@ function GoogleAuthCallbackScreen() {
         userId: accountBack.userId, name: accountBack.name, email: accountBack.email,
       }, expectedEpoch)
       if (!isCurrentLoginSession?.() || !isAuthReturnUrlAttemptCurrent(returnUrlAttemptId)) return
+      void firstSession?.authenticated('google')
       const referralCode = await getStoredReferralCode()
       if (!ownsReturnUrl(isCurrentLoginSession, returnUrlAttemptId)) return
       if (referralCode) {

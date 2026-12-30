@@ -1,5 +1,7 @@
 'use client'
 
+import { firstSession } from '@/lib/first-session'
+import { firstSessionFailure } from '@orbit/shared/utils/first-session'
 import { API } from '@orbit/shared/api'
 import { getAuthCallbackErrorKey } from '@orbit/shared/utils'
 import { AuthCallbackError, createAuthCallbackFailureReporter, isAuthCallbackCancel, readAuthCallbackInput, type AuthCallbackFailureReason, type AuthCallbackState } from '@orbit/shared/utils/auth-callback-failure'
@@ -21,6 +23,15 @@ import { PillLink } from '@/components/ui/pill-button'
 import { capturePreAccountFinished } from '@/lib/posthog'
 import { getGoogleAuthAppIntent, resolveAuthCallbackParams } from '@/lib/google-auth-app-intent'
 import type { LoginResponse } from '@orbit/shared/types/auth'
+
+function callbackInput(params: URLSearchParams, apple: boolean, pending: string | null) {
+  const code = apple ? params.get('handoff') : params.get('code')
+  const oauthState = params.get('state')
+  const invalidAppleState = apple && (oauthState !== pending || params.getAll('state').length !== 1 || params.getAll('handoff').length !== 1)
+  const inputFailure = readAuthCallbackInput(params.has('error'), code, oauthState).reason
+    ?? (invalidAppleState ? 'state_mismatch' as const : null)
+  return { code, oauthState, inputFailure }
+}
 
 function AppHandoff({ href }: Readonly<{ href: string }>) {
   const t = useTranslations()
@@ -50,18 +61,20 @@ export function AuthCallbackContent({ pendingWebStates, connectsCalendar = false
   const [loading, setLoading] = useState(false)
   const processed = useRef(false)
   const [provider, setProvider] = useState<'apple' | 'google'>('google')
-  usePreAccountCount(params.get('provider') === 'apple' || !connectsCalendar, false)
+  const apple = params.get('provider') === 'apple'
+  const method = apple ? 'apple' : 'google'
+  const signingIn = apple || !connectsCalendar
+  const attempt = signingIn ? firstSession : null
+  usePreAccountCount(signingIn, false)
 
   useEffect(() => {
     if (processed.current) return
     processed.current = true
-    const apple = params.get('provider') === 'apple'
     if (apple) {
       globalThis.history.replaceState(null, '', '/auth-callback')
       queueMicrotask(() => setProvider('apple'))
     }
-    const code = apple ? params.get('handoff') : params.get('code')
-    const oauthState = params.get('state')
+    const { code, oauthState, inputFailure } = callbackInput(params, apple, pendingWebState)
     const intent = getGoogleAuthAppIntent({
       callback: { protocol: globalThis.location.protocol, host: globalThis.location.host, search: `?${params}` },
       userAgent: navigator.userAgent, pendingWebState,
@@ -71,12 +84,13 @@ export function AuthCallbackContent({ pendingWebStates, connectsCalendar = false
       queueMicrotask(() => setAppIntent(intent))
       return
     }
-    const inputFailure = readAuthCallbackInput(params.has('error'), code, oauthState).reason
-      ?? (apple && (oauthState !== pendingWebState || params.getAll('state').length !== 1 || params.getAll('handoff').length !== 1) ? 'state_mismatch' : null)
     if (inputFailure) {
       const storedReturn = sessionStorage.getItem('auth_return_url')
       const calendarReturn = storedReturn === '/calendar?import=1' || storedReturn === '/calendar?mode=review'
       const cancelled = isAuthCallbackCancel(params.get('error'))
+      if (params.has('error') || pendingWebState) {
+        void attempt?.challenge(method, cancelled ? 'cancelled' : 'rejected')
+      }
       const finish = () => {
         if (storedReturn && calendarReturn && cancelled) router.replace(storedReturn)
         else { reportFailure(inputFailure, pendingWebState !== null); setState(cancelled ? 'cancelled' : 'failed') }
@@ -102,14 +116,18 @@ export function AuthCallbackContent({ pendingWebStates, connectsCalendar = false
         })
         if (generation !== getAccountGeneration()) throw new AuthCallbackError('session_changed')
         if (!response.ok) {
-          setFailureKey(getAuthCallbackErrorKey(apple ? 'apple' : 'google', await response.json().catch(() => null)))
+          const body: unknown = await response.json().catch(() => null)
+          setFailureKey(getAuthCallbackErrorKey(method, body))
+          void attempt?.challenge(method, firstSessionFailure({ status: response.status, body }))
           throw new AuthCallbackError('exchange_failed')
         }
         const result = await response.json() as LoginResponse
         if (generation !== getAccountGeneration()) throw new AuthCallbackError('session_changed')
+        void attempt?.challenge(method, 'success')
         if (!result.wasReactivated) {
-          capturePreAccountFinished(apple ? 'apple' : 'google')
+          capturePreAccountFinished(method)
           setAuth(result)
+          void attempt?.authenticated(method)
           ownedGeneration = getAccountGeneration()
         }
         return result
@@ -134,10 +152,13 @@ export function AuthCallbackContent({ pendingWebStates, connectsCalendar = false
       router.push(safeUrl)
     }
     void complete().catch((error: unknown) => {
+      if (failureReason === 'exchange_failed' && !(error instanceof AuthCallbackError)) {
+        void attempt?.challenge(method, firstSessionFailure(error))
+      }
       reportFailure(error instanceof AuthCallbackError ? error.reason : failureReason)
       if (ownedGeneration === getAccountGeneration()) setState('failed')
     })
-  }, [locale, params, pendingWebState, reportFailure, router, setAuth])
+  }, [apple, attempt, method, locale, params, pendingWebState, reportFailure, router, setAuth])
 
   async function continueAccount() {
     const expectedGeneration = accountBackGeneration.current
@@ -148,6 +169,7 @@ export function AuthCallbackContent({ pendingWebStates, connectsCalendar = false
     try {
       capturePreAccountFinished(provider)
       setAuth(accountBack)
+      void attempt?.authenticated(provider)
       ownedGeneration = getAccountGeneration()
       await hydrateProfilePresentation()
       if (ownedGeneration !== getAccountGeneration()) { reportFailure('session_changed'); return }

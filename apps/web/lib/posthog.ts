@@ -1,5 +1,6 @@
 'use client'
 
+import { firstSession } from '@/lib/first-session'
 import { mediaQueryMatches } from '@/lib/media-query'
 
 import type { CaptureResult } from 'posthog-js'
@@ -191,7 +192,10 @@ export function subscribeAnalyticsOptOut(listener: () => void): () => void {
 export async function setAnalyticsOptOut(next: boolean): Promise<void> {
   localStorage.setItem(PREFERENCE_KEY, String(next))
   optedOut = next
-  if (next) endPreAccount()
+  if (next) {
+    void firstSession?.stop()
+    endPreAccount()
+  }
   preferenceListeners.forEach((listener) => listener())
   await applyPostHogGate(serverEnabled)
 }
@@ -211,6 +215,7 @@ export function identifyPostHogUser(userId: string): void {
 }
 
 export function resetPostHogUser(): void {
+  if (accountId) void firstSession?.stop()
   accountId = null
   pendingEvents = []
   pendingReset = true

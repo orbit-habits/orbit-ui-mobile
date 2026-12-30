@@ -337,7 +337,7 @@ async function freshAccounts({ ports }, platform) {
 }
 
 // The production settings of the web app name the real API for live events, so a production build needs the local address here.
-export const webEnvironment = (ports) => ({ ...process.env, API_BASE: `http://localhost:${ports.api}`, NEXT_PUBLIC_EVENT_API_BASE: `http://localhost:${ports.api}`, NEXT_PUBLIC_SITE_URL: `http://localhost:${ports.web}`, NEXT_PUBLIC_SENTRY_DSN: sentryDsn(ports), NEXT_TELEMETRY_DISABLED: "1" })
+export const webEnvironment = (ports) => ({ ...process.env, API_BASE: `http://localhost:${ports.api}`, NEXT_PUBLIC_EVENT_API_BASE: `http://localhost:${ports.api}`, NEXT_PUBLIC_SITE_URL: `http://localhost:${ports.web}`, NEXT_PUBLIC_SENTRY_DSN: sentryDsn(ports), NEXT_PUBLIC_FACTORY_ANALYTICS: `http://localhost:${ports.sentry}`, NEXT_TELEMETRY_DISABLED: "1" })
 
 const buildWeb = ({ ports, ui }) => must(join(ui, "node_modules", ".bin", "turbo"), ["run", "build", "--filter=@orbit/web", "--env-mode=loose"], { cwd: ui, env: webEnvironment(ports) })
 
@@ -537,6 +537,7 @@ async function startMetro(target) {
       ORBIT_IOS_APP_STORE_ID: IOS_APP_STORE_ID,
       EXPO_PUBLIC_API_BASE: `http://localhost:${ports.api}`,
       EXPO_PUBLIC_SENTRY_DSN: sentryDsn(ports),
+      EXPO_PUBLIC_FACTORY_ANALYTICS: `http://localhost:${ports.sentry}`,
       // The local API has the same filler Google client, so the Google button opens its page and a flow can finish it.
       EXPO_PUBLIC_GOOGLE_CLIENT_ID: "local",
     },
@@ -815,10 +816,11 @@ async function phoneFlow(target, platform, files) {
   let failed = 0
   for (const file of files) {
     await freshAccounts(target, platform)
+    const flowStart = Date.now()
     openFresh[platform](target)
     const monthEnd = platform === "android" && readFileSync(file, "utf8").includes("parts/next-weekday.js") ? toMonthEnd(device) : null
     try {
-      failed += await runPhoneFlow(target, platform, device, file, monthEnd ?? {})
+      failed += await runPhoneFlow(target, platform, device, file, { ...monthEnd, extra: [...(monthEnd?.extra ?? []), "-e", `FLOW_START=${flowStart}`] })
     } finally {
       monthEnd?.stop()
     }

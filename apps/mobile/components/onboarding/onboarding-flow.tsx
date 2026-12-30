@@ -1,4 +1,5 @@
-import { useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { firstSession } from '@/lib/first-session'
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { API } from '@orbit/shared/api'
@@ -73,6 +74,10 @@ export function OnboardingFlow({ finalStepOnly = false, covered = false }: Reado
   const locale = i18n.language === 'pt-BR' ? 'pt-BR' : 'en'
   const actions = useOnboardingActions()
   const isLive = useOnboardingIsLive()
+  const hasDraft = useOnboardingDraftStore(state => !isLive && state.habits.length > 0)
+  useEffect(() => {
+    if (!isLive) void firstSession?.open(locale, hasDraft)
+  }, [isLive, locale, hasDraft])
   const deferredPushFailure = useOnboardingDraftStore((state) => isLive && state.pushRegistrationFailed)
   const deferredHabit = useOnboardingDraftStore((state) => deferredPushFailure ? state.habits[0] : undefined)
   const [resolvingDeferredPush] = useState(deferredPushFailure)

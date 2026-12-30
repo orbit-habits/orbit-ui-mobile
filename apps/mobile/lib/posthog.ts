@@ -1,3 +1,4 @@
+import { firstSession } from '@/lib/first-session'
 import { PostHog } from 'posthog-react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as Sentry from '@sentry/react-native'
@@ -96,7 +97,10 @@ export function applyPostHogGate(enabled: boolean | undefined): Promise<void> {
 
 export async function setAnalyticsOptOut(next: boolean): Promise<void> {
   await getAnalyticsOptOut()
-  if (next) endPreAccount()
+  if (next) {
+    void firstSession?.stop()
+    endPreAccount()
+  }
   const version = ++preferenceVersion
   optedOut = next
   const gateUpdate = applyPostHogGate(serverEnabled)
@@ -127,6 +131,7 @@ export function identifyPostHogUser(userId: string, previousUserId?: string | nu
 }
 
 export function resetPostHogUser(): void {
+  if (accountId) void firstSession?.stop()
   accountId = null
   pendingAndroidUpdateCaptures = []
   if (!posthog) return

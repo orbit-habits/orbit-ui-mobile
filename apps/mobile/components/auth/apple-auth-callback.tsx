@@ -1,6 +1,8 @@
+import { firstSession } from '@/lib/first-session'
+import { firstSessionFailure } from '@orbit/shared/utils/first-session'
 import { useEffect, useRef, useState } from 'react'
 import { addBreadcrumb, captureMessage } from '@sentry/react-native'
-import { AuthCallbackError, createAuthCallbackFailureReporter, readAuthCallbackInput, type AuthCallbackFailureReason } from '@orbit/shared/utils/auth-callback-failure'
+import { AuthCallbackError, createAuthCallbackFailureReporter, isAuthCallbackCancel, readAuthCallbackInput, type AuthCallbackFailureReason } from '@orbit/shared/utils/auth-callback-failure'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import type { BackendLoginResponse } from '@orbit/shared/types/auth'
 import { completeAppleHandoff, hasAppleAuthAttempt } from '@/lib/apple-auth'
@@ -40,6 +42,7 @@ export function AppleAuthCallback() {
     if (!currentSession) { reportFailure('session_changed'); return }
     const ownsOutcome = () => currentSession() && currentAttempt()
     if (!ownsOutcome()) { reportFailure('session_changed'); return }
+    void firstSession?.authenticated('apple')
     await clearStoredReferralCode()
     if (!ownsOutcome()) { reportFailure('session_changed'); return }
     const returnUrl = await getStoredAuthReturnUrl(attemptId)
@@ -63,12 +66,16 @@ export function AppleAuthCallback() {
       if (input.reason) throw new AuthCallbackError(input.reason)
       const owner = await completeAppleHandoff(input.code, input.state)
       if (!isCurrentExchange()) { reportFailure('session_changed'); return }
+      void firstSession?.challenge('apple', 'success')
       if (owner.response.wasReactivated) { setAccount(owner); setState('account'); return }
       failureReason = 'profile_hydration_failed'
       await finish(owner, isCurrentCallback)
     }
     void complete().catch((error: unknown) => {
       if (!isCurrentCallback()) return
+      if (started && failureReason === 'exchange_failed' && isCurrentExchange()) {
+        void firstSession?.challenge('apple', isAuthCallbackCancel(params.error) ? 'cancelled' : firstSessionFailure(error))
+      }
       reportFailure(error instanceof AuthCallbackError ? error.reason : failureReason, started)
       if (isCurrentExchange()) setState('failed')
     })

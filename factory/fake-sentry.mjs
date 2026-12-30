@@ -40,6 +40,7 @@ export const eventsOf = (envelope) => itemsOf(envelope, "event")
 export function serve(port) {
   const kept = []
   const events = []
+  const firstSession = []
   return createServer((request, response) => {
     const { pathname, searchParams } = new URL(request.url, "http://localhost")
     const json = (status, value) => response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(value))
@@ -50,6 +51,24 @@ export function serve(port) {
     if (request.method === "GET" && pathname === "/events") {
       const since = Number(searchParams.get("since") ?? 0)
       return json(200, events.filter(({ at }) => at >= since).map(({ event }) => event))
+    }
+    if (request.method === "GET" && pathname === "/first-session") {
+      const since = Number(searchParams.get("since") ?? 0)
+      return json(200, firstSession.filter(({ at }) => at >= since).map(({ properties }) => properties))
+    }
+    if (request.method === "POST" && pathname === "/i/v0/e/") {
+      const chunks = []
+      request.on("data", chunk => chunks.push(chunk))
+      request.on("end", () => {
+        try {
+          const { event, properties } = JSON.parse(Buffer.concat(chunks).toString())
+          if (event !== "first_session_v2" || properties.token !== "local") return json(400, {})
+          firstSession.push({ at: Date.now(), properties })
+          firstSession.splice(0, Math.max(0, firstSession.length - KEPT))
+          json(200, {})
+        } catch { json(400, {}) }
+      })
+      return
     }
     if (request.method !== "POST" || !/^\/api\/\d+\/envelope\/$/.test(pathname)) return json(404, {})
     const chunks = []
