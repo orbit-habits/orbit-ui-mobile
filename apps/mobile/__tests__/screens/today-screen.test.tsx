@@ -475,7 +475,7 @@ describe('Hoje date boundaries', () => {
     await TestRenderer.act(() => tree.unmount())
   })
 
-  it('applies frequency choices to the day query and retains them across date and screen changes', async () => {
+  it('retains frequency choices locally across date and screen changes', async () => {
     let tree!: import('react-test-renderer').ReactTestRenderer
     await TestRenderer.act(() => { tree = TestRenderer.create(<TodayScreen />) })
     for (const unit of ['Day', 'Week', 'Month', 'Year', 'none'] as const) {
@@ -485,14 +485,15 @@ describe('Hoje date boundaries', () => {
       expect(frequencies.title).toBe(en.habits.frequencyFilter)
       expect(frequencies.items).toHaveLength(6)
       await selectTodayMenuItem(tree, unit)
-      expect(mocks.habitFilters.at(-1)?.frequencyUnit).toBe(unit)
+      expect(useUIStore.getState().activeFilters.frequencyUnit).toBe(unit)
+      expect(mocks.habitFilters.at(-1)?.frequencyUnit).toBeUndefined()
     }
     mocks.date.dateStr = '2026-04-07'
     await TestRenderer.act(() => { tree.update(<TodayScreen />) })
-    expect(mocks.habitFilters.at(-1)).toMatchObject({ dateFrom: '2026-04-07', frequencyUnit: 'none', includeOverdue: false })
+    expect(mocks.habitFilters.at(-1)).toMatchObject({ dateFrom: '2026-04-07', includeOverdue: false })
     await TestRenderer.act(() => { tree.update(<></>) })
     await TestRenderer.act(() => { tree = TestRenderer.create(<TodayScreen />) })
-    expect(mocks.habitFilters.at(-1)?.frequencyUnit).toBe('none')
+    expect(useUIStore.getState().activeFilters.frequencyUnit).toBe('none')
     await openTodayMenu(tree)
     await selectTodayMenuItem(tree, 'frequency')
     const frequencies = todayMenu(tree)

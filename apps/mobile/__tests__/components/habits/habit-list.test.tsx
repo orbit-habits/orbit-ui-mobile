@@ -484,6 +484,7 @@ vi.mock('@/stores/ui-store', async (importOriginal) => {
       registerOpenOverlay: actual.useUIStore.getState().registerOpenOverlay,
       unregisterOpenOverlay: actual.useUIStore.getState().unregisterOpenOverlay,
       endBulkMotion: actual.useUIStore.getState().endBulkMotion,
+      activeFilters: actual.useUIStore.getState().activeFilters,
       setFilters: setFrequencyFilters,
       toggleSelectMode,
       toggleSelectionCascade,
