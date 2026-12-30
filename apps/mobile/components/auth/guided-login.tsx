@@ -1,3 +1,4 @@
+import { firstSession } from '@/lib/first-session'
 import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
 import { AccessibilityInfo, View, Platform } from 'react-native'
 import { useRouter } from 'expo-router'
@@ -44,6 +45,9 @@ const WAIT_SCENE: SceneSpec = { act: 'busy', options: { target: 'sky', fy: 0.66,
 
 function EmailScreen({ flow, callback, onDismissCallback, turnstileWidget, top }: Readonly<Parts>) {
   const { t } = flow
+  useEffect(() => {
+    void firstSession?.open(flow.locale, flow.plannedHabitCount > 0, true)
+  }, [flow.locale, flow.plannedHabitCount])
   const pendingProvider = getPendingAuthProvider(callback)
   const isGoogleLoading = flow.isGoogleLoading || pendingProvider === 'google'
   const isAppleLoading = flow.isAppleLoading || pendingProvider === 'apple'
@@ -181,7 +185,10 @@ function useSignInCompletion(completed: boolean) {
 
 function useLoginTop(flow: LoginFlow, coding: boolean): ReactNode {
   const router = useRouter()
-  const close = () => { if (router.canGoBack()) router.back(); else router.replace('/') }
+  const close = () => {
+    if (flow.step === 'code') void firstSession?.challenge('magic_code', 'cancelled')
+    if (router.canGoBack()) router.back(); else router.replace('/')
+  }
   const progressLabel = flow.t('habits.flow.progress', { position: coding ? 2 : 1, total: 2 })
   return <FlowTop position={1} total={1} progressLabel={progressLabel} backLabel={flow.t('auth.changeEmail')} closeLabel={flow.t('common.close')}
     onBack={coding && !flow.isSubmitting ? flow.backToEmail : undefined} onClose={close} />

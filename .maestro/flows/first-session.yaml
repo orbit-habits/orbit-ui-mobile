@@ -1,0 +1,12 @@
+appId: org.useorbit.app
+onFlowStart:
+  - runFlow:
+      when:
+        platform: Android
+      commands:
+        - extendedWaitUntil:
+            visible: "Skip intro|Pular introdução|Don.t Allow|Não Permitir|Orbit isn.t responding|Could not connect to development server.*|There was a problem loading the project.*|Unable to load script.*|Searching for development servers.*|Development Build"
+            timeout: 420000
+---
+- runFlow: parts/sign-in.yaml
+- runScript: parts/assert-first-session.js

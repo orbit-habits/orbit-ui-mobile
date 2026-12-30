@@ -1,8 +1,9 @@
 'use client'
 
+import { firstSession } from '@/lib/first-session'
 import { getPendingAuthProvider, getAuthCallbackErrorKey, deriveLoginEmailErrors, loginCodeLine, loginRefusalHint, formatLoginCountdown } from '@orbit/shared/utils'
 import type { AuthCallbackState } from '@orbit/shared/utils/auth-callback-failure'
-import { useLayoutEffect, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
 import { LazyMotion, domMin } from 'motion/react'
 import { Desk } from '@/components/kit/desk'
 import { MomentScreen, SentenceScreen } from '@/components/kit/screens'
@@ -56,6 +57,9 @@ export function useSignInCompletion(completed: boolean) {
 /** The email screen of the sign-in. It is exported for the layout fixture. */
 export function EmailScreen({ flow, callback, onDismissCallback, turnstileWidget, wide, onClose }: Readonly<SignInProps>) {
   const { t } = flow
+  useEffect(() => {
+    void firstSession?.open(flow.locale, flow.pendingHabitCount > 0, true)
+  }, [flow.locale, flow.pendingHabitCount])
   const pendingProvider = getPendingAuthProvider(callback)
   const isGoogleLoading = flow.isGoogleLoading || pendingProvider === 'google'
   const isAppleLoading = flow.isAppleLoading || pendingProvider === 'apple'
@@ -91,8 +95,8 @@ export function EmailScreen({ flow, callback, onDismissCallback, turnstileWidget
       <p className="k-cap" aria-hidden="true">{t('auth.orContinueWith')}</p>
       <div className="k-doors">
         <LoginProviderActions disabled={isBusy || !flow.isOnline} isGoogleLoading={isGoogleLoading} isAppleLoading={isAppleLoading} isOnline={flow.isOnline}
-          error={errors.provider} onSignInWithGoogle={() => { onDismissCallback(); flow.signInWithGoogle() }}
-          onSignInWithApple={() => { onDismissCallback(); flow.signInWithApple() }} t={t} />
+          error={errors.provider} onSignInWithGoogle={() => { onDismissCallback(); void flow.signInWithGoogle() }}
+          onSignInWithApple={() => { onDismissCallback(); void flow.signInWithApple() }} t={t} />
       </div>
       <LoginLegalConsent t={t} />
     </>
@@ -177,7 +181,10 @@ export function LoginContent({ callback }: Readonly<{ callback?: LoginCallback }
   const widthKnown = useIsClient()
   const router = useRouter()
   // WHY: a page opened with no earlier page has nothing to go back to, so the close leads to the start page. https://developer.mozilla.org/docs/Web/API/History/length
-  const close = () => { if (window.history.length > 1) router.back(); else router.replace('/') }
+  const close = () => {
+    if (flow.step === 'code') void firstSession?.challenge('magic_code', 'cancelled')
+    if (window.history.length > 1) router.back(); else router.replace('/')
+  }
   const [callbackDismissed, setCallbackDismissed] = useState(false)
   const account = Boolean(flow.accountBack) || callback?.state === 'account'
   useSignInCompletion(account || flow.signedIn)

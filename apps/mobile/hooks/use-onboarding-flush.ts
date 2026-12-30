@@ -1,3 +1,5 @@
+import { firstSession } from '@/lib/first-session'
+import { firstSessionApplyResult, firstSessionFailure } from '@orbit/shared/utils/first-session'
 import { setOnboardingProPending } from '@/hooks/use-onboarding-pro-pending'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState } from 'react-native'
@@ -74,6 +76,12 @@ export function useOnboardingFlush(): void {
     !!profile &&
     !profile.hasCompletedOnboarding
 
+  useEffect(() => {
+    if (!hasHydrated || !profile || !isAuthenticated) return
+    if (profile.hasCompletedOnboarding) void firstSession?.save('existing_account')
+    else if (!pendingAnswers) void firstSession?.save('no_draft')
+  }, [hasHydrated, pendingAnswers, profile, isAuthenticated])
+
   useSendAgain(shouldFlush ? failures : 0, sendAgain)
   useEffect(() => {
     if (failures === 0) toldRef.current = false
@@ -98,9 +106,10 @@ export function useOnboardingFlush(): void {
     async function flush() {
       let onboardingApplied = false
       try {
-        await applyOnboarding(stillCurrent)
+        const result = await applyOnboarding(stillCurrent)
         if (!stillCurrent()) return
         onboardingApplied = true
+        void firstSession?.save(firstSessionApplyResult(result.applied))
         if (pushPermissionGranted) {
           const outcome = await requestPermissionOutcome(true, stillCurrent)
           if (outcome !== 'granted') throw new Error('Failed to register deferred push subscription')
@@ -123,6 +132,7 @@ export function useOnboardingFlush(): void {
       } catch (error) {
         if (!stillCurrent()) return
         if (!onboardingApplied) {
+          void firstSession?.save(firstSessionFailure(error))
           failedAttemptRef.current = retryGeneration
           setFailures((count) => count + 1)
         } else if (pushPermissionGranted) useOnboardingDraftStore.getState().markPushRegistrationFailed()

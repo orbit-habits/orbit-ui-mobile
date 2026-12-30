@@ -1,6 +1,7 @@
 'use client'
 
 
+import { firstSession } from '@/lib/first-session'
 import { useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
 import { Dialog } from '@base-ui/react/dialog'
 import { useLocale, useTranslations } from 'next-intl'
@@ -98,6 +99,10 @@ export function OnboardingFlow({ finalStepOnly = false, onExit }: Readonly<{ fin
   const actions = useOnboardingActions()
   const { showPersistentError } = useAppToast()
   const isLive = useOnboardingIsLive()
+  const hasDraft = useOnboardingDraftStore(state => !isLive && state.habits.length > 0)
+  useEffect(() => {
+    if (!isLive) void firstSession?.open(locale, hasDraft)
+  }, [isLive, locale, hasDraft])
   const end = useSavedEnd(isLive, actions.recordCompletion)
   const deferredPushFailure = useOnboardingDraftStore((state) => isLive && state.pushRegistrationFailed)
   const deferredHabit = useOnboardingDraftStore((state) => deferredPushFailure ? state.habits[0] : undefined)

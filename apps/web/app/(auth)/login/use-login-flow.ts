@@ -1,3 +1,5 @@
+import { firstSession } from '@/lib/first-session'
+import { firstSessionFailure } from '@orbit/shared/utils/first-session'
 import { API } from '@orbit/shared/api'
 import { unmappedBackendFormError } from '@orbit/shared/hooks'
 import { extractBackendFieldErrors, extractBackendErrorDetails, extractBackendErrorCode, getBackendFieldError } from '@orbit/shared/utils'
@@ -149,10 +151,12 @@ export function useLoginFlow(isAuthCallback = false) {
       const pending = linkAttempt.current
       if (!active || !pending || pending.submitted || !attemptScope.owns(pending.attempt, getSessionEpoch())) return
       pending.submitted = true
+      void firstSession?.open(locale, pendingHabitCount > 0)
+      void firstSession?.select('magic_code')
       entry.onCodeChange(incomingLink.code, true)
     })
     return () => { active = false }
-  }, [attemptScope, incomingLink, isOnline, isSubmitting, turnstileSiteKey, turnstileToken, entry])
+  }, [attemptScope, incomingLink, isOnline, isSubmitting, turnstileSiteKey, turnstileToken, entry, locale, pendingHabitCount])
 
   const waitsForLock = codeFailure === 'locked' || codeFailure === 'blocked'
   const codeClosed = codeFailure === 'expired' || codeFailure === 'spent'
@@ -188,7 +192,7 @@ export function useLoginFlow(isAuthCallback = false) {
     return pathname === '/login' || pathname === '/auth-callback' ? '/' : url
   }
 
-  async function sendCode() {
+  async function sendCode(held = false) {
     if (!available() || !email.trim()) return
     const submission = deriveLoginEmailSubmission(email, attempts.current, Date.now())
     if (submission.status === 'invalid') {
@@ -203,8 +207,9 @@ export function useLoginFlow(isAuthCallback = false) {
       setErrorKey(null)
       return
     }
+    if (!held) void firstSession?.select('magic_code')
     const protection = takeTurnstileToken()
-    if (!protection) { holdSend(() => void sendCode()); setErrorKey(null); return }
+    if (!protection) { holdSend(() => void sendCode(true)); setErrorKey(null); return }
     const attempt = attemptScope.capture(email, getSessionEpoch())
     const isCurrent = () => attemptScope.owns(attempt, getSessionEpoch())
     busy.current = true
@@ -219,6 +224,7 @@ export function useLoginFlow(isAuthCallback = false) {
       setSuccessMessage(t('auth.codeSent'))
       entry.startResendCountdown()
     } catch (error: unknown) {
+      if (isCurrent()) void firstSession?.challenge('magic_code', firstSessionFailure(error))
       if (isCurrent() && !reportCodeBlock(error) && !reportValidationFailure(error)) setErrorKey(resolveLoginErrorState(error, t, 'send').key)
     } finally { busy.current = false; setIsSubmitting(false) }
   }
@@ -254,6 +260,7 @@ export function useLoginFlow(isAuthCallback = false) {
   }
 
   function reportVerificationFailure(error: unknown) {
+    void firstSession?.challenge('magic_code', firstSessionFailure(error))
     if (reportValidationFailure(error)) return
 
     const key = resolveLoginErrorState(error, t).key
@@ -274,6 +281,7 @@ export function useLoginFlow(isAuthCallback = false) {
       attemptScope.release(attempt)
       capturePreAccountFinished('magic_code')
       setAuth(verified)
+      void firstSession?.authenticated('magic_code')
       attempt.epoch = getSessionEpoch()
     }, router, () => destination, isCurrent)
   }
@@ -310,6 +318,7 @@ export function useLoginFlow(isAuthCallback = false) {
         signal: controller.signal, isCurrent,
         onSuccess: async (verified) => {
           const response = verified as LoginResponse
+          void firstSession?.challenge('magic_code', 'success')
           if (response.wasReactivated) { accountAttempt.current = attempt; setAccountBack(response) }
           else await completeLogin(response, attempt)
         },
@@ -353,18 +362,22 @@ export function useLoginFlow(isAuthCallback = false) {
     setSuccessMessage(null)
     setErrorKey(null)
     try {
+      void firstSession?.select('magic_code')
       await fetchAuthEndpoint('/api/auth/send-code', { email: email.trim(), language: locale, ...protection })
       if (!isCurrent()) return
       entry.resetCodeDigits()
       setCodeFailure(null)
       setSuccessMessage(t('auth.codeResent'))
       entry.startResendCountdown()
-    } catch (error: unknown) { if (isCurrent() && !reportCodeBlock(error) && !reportValidationFailure(error)) setErrorKey(resolveLoginErrorState(error, t, 'send').key) }
-    finally { busy.current = false; setIsSubmitting(false); setIsResending(false) }
+    } catch (error: unknown) {
+      if (isCurrent()) void firstSession?.challenge('magic_code', firstSessionFailure(error))
+      if (isCurrent() && !reportCodeBlock(error) && !reportValidationFailure(error)) setErrorKey(resolveLoginErrorState(error, t, 'send').key)
+    } finally { busy.current = false; setIsSubmitting(false); setIsResending(false) }
   }
 
   function backToEmail() {
     if (busy.current) return
+    void firstSession?.challenge('magic_code', 'cancelled')
     attemptScope.invalidate()
     setIncomingLink(null)
     if (turnstileSiteKey) resetTurnstileToken()
@@ -378,32 +391,36 @@ export function useLoginFlow(isAuthCallback = false) {
     entry.resetCodeDigits()
   }
 
-  function signInWithApple() {
+  async function signInWithApple() {
     if (!available() || !process.env.NEXT_PUBLIC_APPLE_CLIENT_ID) return
     dropSend()
     busy.current = true
     setIsAppleLoading(true)
     setErrorKey(null)
     try {
+      if (firstSession) await firstSession.select('apple')
       sessionStorage.setItem('auth_return_url', getReturnUrl())
       globalThis.location.assign(`${API.auth.appleStart}?language=${encodeURIComponent(locale)}`)
-    } catch {
+    } catch (error) {
+      void firstSession?.challenge('apple', firstSessionFailure(error))
       busy.current = false
       setIsAppleLoading(false)
       setErrorKey('auth.errors.appleError')
     }
   }
 
-  function signInWithGoogle() {
+  async function signInWithGoogle() {
     if (!available()) return
     dropSend()
     busy.current = true
     setIsGoogleLoading(true)
     setErrorKey(null)
     try {
+      if (firstSession) await firstSession.select('google')
       sessionStorage.setItem('auth_return_url', getReturnUrl())
       globalThis.location.assign('/api/auth/google/start?purpose=signin')
-    } catch {
+    } catch (error) {
+      void firstSession?.challenge('google', firstSessionFailure(error))
       setErrorKey('auth.errors.googleError')
       busy.current = false
       setIsGoogleLoading(false)
@@ -434,7 +451,7 @@ export function useLoginFlow(isAuthCallback = false) {
     setErrorKey(null)
   }
 
-  return { t, step, email, signedIn, setEmail: changeEmail, emailFocusRequest, isSubmitting, isResending, isGoogleLoading, isAppleLoading, errorKey,
+  return { t, locale, step, email, signedIn, setEmail: changeEmail, emailFocusRequest, isSubmitting, isResending, isGoogleLoading, isAppleLoading, errorKey,
     emailFieldError: getBackendFieldError(validationError, 'Email'),
     codeFieldError: getBackendFieldError(validationError, 'Code'),
     codeFocusRequest,
@@ -444,7 +461,13 @@ export function useLoginFlow(isAuthCallback = false) {
     validationGeneralError: unmappedBackendFormError(validationError, [step === 'email' ? 'Email' : 'Code']),
     errorMessage: errorKey ? t(errorKey) : null, successMessage, referralCode, fromOnboarding, signedOut: searchParams.get('signedOut') === '1',
     turnstileSiteKey, turnstileToken, turnstileResetKey, onTurnstileToken: handleTurnstileToken, awaitsCheck: turnstileWaiting && isOnline,
-    onTurnstileState: (state: TurnstileWidgetState) => checkState(state, pendingAutoCode.current !== null || linkAttempt.current?.submitted === false),
+    onTurnstileState: (state: TurnstileWidgetState) => {
+      const codeWaits = pendingAutoCode.current !== null || linkAttempt.current?.submitted === false
+      if ((turnstileWaiting || codeWaits) && (state === 'failed' || state === 'expired')) {
+        void firstSession?.challenge('magic_code', state === 'expired' ? 'expired' : 'rejected')
+      }
+      checkState(state, codeWaits)
+    },
     pendingHabitCount, isOnline, authStepMotion, ...entry, onCodeChange, codeFailure, lockCountdown, accountBack,
     sendCode, refuseEmptyEmail, verifyCode, resendCode, backToEmail, signInWithGoogle, signInWithApple, continueAccount }
 }
