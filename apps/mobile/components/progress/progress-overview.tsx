@@ -156,7 +156,7 @@ export function ProgressOverviewRoute() {
   const top = <ProgressTop />
   if (status === 'loading') return <PageSkeleton shape="sun" label={t('progressScreen.loading')} top={top} />
   if (status === 'empty' || status === 'quiet') {
-    return <MomentScreen long top={top} scene={{ act: 'beside', options: { target: 'sky', name: 'plant', thing: 1.9, tall: 1.12, size: 1.2 } }} title={t(`progressScreen.window.${status}`)} line={t(`progressScreen.orbit.${status === 'empty' ? 'empty' : 'quietWindow'}`)} ways={<PillButton onClick={() => router.navigate('/(tabs)')}>{t(`progressScreen.window.${status}Action`)}</PillButton>}><SectionRows onOpen={open} /><AvoidGroup onOpen={open} /></MomentScreen>
+    return <MomentScreen long top={top} talk scene={{ act: 'beside', options: { target: 'sky', name: 'plant', thing: 1.9, tall: 1.12, size: 1.2 } }} title={t(`progressScreen.window.${status}`)} line={t(`progressScreen.orbit.${status === 'empty' ? 'empty' : 'quietWindow'}`)} ways={<PillButton onClick={() => router.navigate('/(tabs)')}>{t(`progressScreen.window.${status}Action`)}</PillButton>}><SectionRows onOpen={open} /><AvoidGroup onOpen={open} /></MomentScreen>
   }
   if (status === 'error') return <ProgressFailed onOpen={open} onRetry={() => void retrospective.refetch()} />
   if (status === 'locked') {
