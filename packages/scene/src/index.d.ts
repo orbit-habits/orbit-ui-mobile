@@ -101,7 +101,7 @@ export class Stage {
   readonly lens: { readonly fov: number; readonly from: readonly number[]; readonly to: readonly number[] }
   readonly scene: { traverse(visit: (thing: Solid) => void): void }
   readonly star: object | undefined
-  readonly where: { readonly rect: Rect } | undefined
+  readonly where: { readonly rect: Rect; readonly ground?: number } | undefined
   invalidate(seconds?: number): void
   /** True while a part moves fast, the layout moves, the pointer is near or Orbit is glad: the scene gets up to 60 pictures a second, and 30 at rest. */
   readonly quick: boolean
