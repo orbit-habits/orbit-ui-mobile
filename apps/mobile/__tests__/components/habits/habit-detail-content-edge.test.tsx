@@ -71,6 +71,7 @@ describe('habit detail content edge', () => {
     let tree!: ReturnType<typeof create> & { unmount: () => void }
     await act(() => { tree = create(<HabitDetailScreen habitId="habit-1" />) })
     const viewport = Yoga.Node.create()
+    const frame = Yoga.Node.create()
     const scroller = Yoga.Node.create()
     const column = Yoga.Node.create()
     const content = Yoga.Node.create()
@@ -80,7 +81,14 @@ describe('habit detail content edge', () => {
       applyColumnStyle(scroller, StyleSheet.flatten(scrollView.props.style as ViewStyle))
       applyColumnStyle(column, StyleSheet.flatten(scrollView.props.contentContainerStyle as ViewStyle))
       applyColumnStyle(content, StyleSheet.flatten(body.props.style as ViewStyle))
-      viewport.insertChild(scroller, 0)
+      let parent = scrollView.parent
+      while (parent && StyleSheet.flatten(parent.props.style as ViewStyle)?.maxWidth !== 740) parent = parent.parent
+      if (width >= 1024) {
+        expect(parent).not.toBeNull()
+        applyColumnStyle(frame, StyleSheet.flatten(parent!.props.style as ViewStyle))
+      } else frame.setWidth('100%')
+      viewport.insertChild(frame, 0)
+      frame.insertChild(scroller, 0)
       scroller.insertChild(column, 0)
       column.insertChild(content, 0)
       viewport.calculateLayout(width, 915, Yoga.DIRECTION_LTR)
@@ -89,8 +97,8 @@ describe('habit detail content edge', () => {
       const margin = padding.paddingLeft as number
       expect(padding.paddingRight).toBe(margin)
       expect(margin).toBe(isSmallScreen(width, 915) ? SCREEN_MARGIN.small : SCREEN_MARGIN.phone)
-      expect(content.getComputedWidth()).toBe(Math.min(column.getComputedWidth() - 2 * margin, 620))
-      expect(scroller.getComputedLeft() + column.getComputedLeft()).toBe((width - column.getComputedWidth()) / 2)
+      expect(content.getComputedWidth()).toBe(column.getComputedWidth() - 2 * margin)
+      expect(frame.getComputedLeft() + scroller.getComputedLeft() + column.getComputedLeft()).toBe((width - column.getComputedWidth()) / 2)
     } finally {
       viewport.freeRecursive()
       await act(() => { tree.unmount() })

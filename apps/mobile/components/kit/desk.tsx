@@ -19,6 +19,10 @@ const RISE = { duration: 420, easing: Easing.bezier(0.16, 1, 0.3, 1) }
 const ABOVE_SYSTEM_BAR = 8
 const DESK_SHARE = 0.55
 
+function captionFor(note: DeskProps['note'], typing: boolean, small: boolean) {
+  return note && !(typing && small) ? note : null
+}
+
 function DeskPaper({ note, ways, children }: Readonly<DeskProps>) {
   const tokens = usePaperTokens()
   const { left: paddingLeft, right: paddingRight, small } = useScreen()
@@ -34,7 +38,7 @@ function DeskPaper({ note, ways, children }: Readonly<DeskProps>) {
   }, [away, still])
   const place = useAnimatedStyle(() => ({ transform: [{ translateY: away.value }] }))
   const below = small ? SIZES.desk.bottomSmall : SIZES.desk.bottom
-  const caption = note && !(typing && small) ? note : null
+  const caption = captionFor(note, typing, small)
   return (
     <Animated.View style={[styles.place, place]}>
       {!side ? <View style={[styles.under, { backgroundColor: tokens.bg }]} /> : null}

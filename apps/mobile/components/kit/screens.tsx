@@ -109,6 +109,10 @@ function useSpaceBelow(bare: boolean) {
   return bare ? Math.max(bottom + SIZES.ways.topSmall, small ? SIZES.ways.bottomSmall : SIZES.ways.bottom) : 0
 }
 
+function sentenceRoom(typing: boolean, title: ReactNode, heading: number, page: number, desk: boolean, height: number) {
+  return typing ? Math.max(SENTENCE_LEAST, title ? heading + SIZES.ask.gap : 0, page - (desk ? DESK_LEAST : 0)) : height * SENTENCE_SHARE
+}
+
 /**
  * The sentence and its desk. A long sentence scrolls: its last words stay in view, or the word that a person changes now.
  * Only the desk shrinks. Yoga gave the natural height to two scrollers that shrink together, so the sentence has a fixed limit.
@@ -138,7 +142,7 @@ export function SentenceScreen({ title, sentence, desk, top, scene, talk, bar }:
   const settle = useCallback(() => { reveal(); requestAnimationFrame(reveal) }, [reveal])
   const showWord = useCallback((word: number | null) => { place.current.word = word; settle() }, [settle])
   useEffect(settle, [settle, sentence])
-  const most = typing ? Math.max(SENTENCE_LEAST, title ? heading + SIZES.ask.gap : 0, page - (desk ? DESK_LEAST : 0)) : height * SENTENCE_SHARE
+  const most = sentenceRoom(typing, title, heading, page, Boolean(desk), height)
   return (
     <Screen top={top} scene={room ? scene : deskScene(scene)} talk={talk} keyboard>
       <View style={[styles.screen, wide && styles.sentenceWide]} onLayout={(event) => setPage(event.nativeEvent.layout.height)}>

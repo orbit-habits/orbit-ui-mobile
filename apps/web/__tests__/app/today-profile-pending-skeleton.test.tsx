@@ -22,7 +22,7 @@ it('draws the date header skeleton and the habit list skeleton, and no other ske
   const status = screen.getByRole('progressbar', { name: 'common.loading' })
   expect(status).toHaveAttribute('aria-busy', 'true')
   expect(view.container.querySelector('.k-daytop[aria-hidden="true"]')).not.toBeNull()
-  expect(status.querySelectorAll('.k-load-day')).toHaveLength(3)
+  expect(Array.from(status.querySelectorAll('.k-load-day')).map((node) => node.getAttribute('data-for'))).toEqual(['phone', 'small', 'tall', 'wide'])
   expect(view.container.querySelectorAll('[data-variant]:not(button)')).toHaveLength(0)
   expect(status.querySelector('[data-habit-id]')).toBeNull()
 })
