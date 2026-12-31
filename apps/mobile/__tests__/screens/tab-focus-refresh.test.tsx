@@ -53,6 +53,7 @@ const BODIES: Record<string, () => unknown> = {
 }
 
 let requests: URL[] = []
+let renderer: ReturnType<typeof TestRenderer.create>
 
 const settle = () => TestRenderer.act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
 
@@ -88,7 +89,7 @@ describe.each(TABS)('the mounted %s tab', (_name, Screen, endpoints) => {
     })
     useAuthStore.setState({ isAuthenticated: true })
     TestRenderer.act(() => {
-      TestRenderer.create(<QueryClientProvider client={queryClient}><Screen /></QueryClientProvider>)
+      renderer = TestRenderer.create(<QueryClientProvider client={queryClient}><Screen /></QueryClientProvider>)
     })
     await vi.waitFor(async () => {
       await settle()
@@ -99,6 +100,7 @@ describe.each(TABS)('the mounted %s tab', (_name, Screen, endpoints) => {
   })
 
   afterEach(() => {
+    TestRenderer.act(() => { renderer?.unmount() })
     queryClient.clear()
     useAuthStore.setState({ isAuthenticated: false })
     vi.unstubAllGlobals()
