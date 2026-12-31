@@ -53,7 +53,7 @@ const BODIES: Record<string, () => unknown> = {
 }
 
 let requests: URL[] = []
-let renderer: ReturnType<typeof TestRenderer.create>
+let renderer: import('react-test-renderer').ReactTestRenderer
 
 const settle = () => TestRenderer.act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
 
@@ -95,7 +95,10 @@ describe.each(TABS)('the mounted %s tab', (_name, Screen, endpoints) => {
       await settle()
       expect(requestCounts(endpoints)).toEqual(initialCounts)
       expect(queryClient.isFetching()).toBe(0)
-      if (Screen === ProfileScreen) expect(renderer.root.findAllByProps({ testID: 'profile-content' }).length).toBeGreaterThan(0)
+      if (Screen === ProfileScreen) {
+        expect(renderer.root.findAll((node) => node.props.testID === 'profile-content').length).toBeGreaterThan(0)
+        expect(renderer.root.findAll((node) => String(node.type) === 'View' && node.props.testID === 'profile-settings-groups')).toHaveLength(1)
+      }
     }, { timeout: 10_000 })
     if (Screen === CalendarScreen) expect(new Set(monthReads()).size).toBe(3)
   })

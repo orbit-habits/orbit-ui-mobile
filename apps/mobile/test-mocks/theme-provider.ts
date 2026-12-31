@@ -1,4 +1,4 @@
-import { createContext, createElement, useContext, type ReactNode } from 'react'
+import { createContext, createElement, useContext, useMemo, type ReactNode } from 'react'
 import type { PaperMode } from '@orbit/shared/theme'
 
 interface TestShadow {
@@ -18,7 +18,8 @@ export interface ThemeContextValue {
 const PaperContext = createContext<ThemeContextValue | null>(null)
 
 export function PaperThemeProvider({ theme, paper, children }: Readonly<{ theme: ThemeContextValue; paper: PaperMode; children?: ReactNode }>) {
-  return createElement(PaperContext.Provider, { value: { ...theme, currentTheme: paper } }, children)
+  const value = useMemo(() => theme.currentTheme === paper ? theme : { ...theme, currentTheme: paper }, [theme, paper])
+  return createElement(PaperContext.Provider, { value }, children)
 }
 
 export function useThemeContext(): ThemeContextValue | null {

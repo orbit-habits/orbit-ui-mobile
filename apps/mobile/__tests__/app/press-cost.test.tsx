@@ -205,7 +205,17 @@ const press = async (node: Node) => {
 const tab = (id: string) => press(pressable((props) => String(props.testID).startsWith(`tab-${id}-`)))
 const segment = (id: string) => press(pressable((props) => String(props.testID).startsWith(`segment-${id}-`)))
 const view = (id: string) => press(pressable((props) => props.accessibilityLabel === `habits.view${id}`))
-const type = (text: string) => run(() => { (tree!.root.findAll((node) => String(node.type) === 'TextInput' && typeof node.props.onChangeText === 'function').at(-1)!.props.onChangeText as (next: string) => void)(text) })
+async function type(text: string) {
+  const field = tree!.root.findAll((node) => String(node.type) === 'TextInput' && node.props.accessibilityLabel === 'habits.search.question')[0]!
+  const changeText = field.props.onChangeText as (next: string) => void
+  await run(() => changeText(text))
+  await vi.waitFor(() => {
+    expect(field.props.value).toBe(text)
+    const [list] = tree!.root.findAll((node) => String(node.type) === 'ScrollView' && node.props.role === 'list' && node.props.accessibilityState !== undefined)
+    expect(list?.props.accessibilityState).toMatchObject({ busy: false })
+    expect(list!.findAll((node) => String(node.type) === 'Pressable' && node.props.testID === 'search-result-row')).toHaveLength(SEARCH_PAGE)
+  }, { timeout: 10_000 })
+}
 const back = () => run(() => { nav.pathname = nav.tab; nav.listeners.forEach((listener) => listener()) })
 const go = (path: string) => run(() => { nav.pathname = path; nav.listeners.forEach((listener) => listener()) })
 

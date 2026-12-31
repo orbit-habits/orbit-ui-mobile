@@ -154,6 +154,7 @@ function createHostComponent(name: string) {
     const [pressed, setPressed] = React.useState(false)
     const tracksPressed = name === 'Pressable' && (typeof children === 'function' || typeof props.style === 'function')
     const ancestors = React.useContext(HostAncestors)
+    const childAncestors = React.useMemo(() => [...ancestors, nativeTag], [ancestors, nativeTag])
     React.useLayoutEffect(() => {
       const existing = nativeHosts.get(nativeTag)
       nativeHosts.set(nativeTag, {
@@ -204,7 +205,7 @@ function createHostComponent(name: string) {
       return name === 'ScrollView' ? { ...handle, getNativeScrollRef: () => handle } : handle
     }, [nativeTag, props])
 
-    return React.createElement(HostAncestors.Provider, { value: [...ancestors, nativeTag] },
+    return React.createElement(HostAncestors.Provider, { value: childAncestors },
       React.createElement(name, {
         ...props,
         __nativeTag: nativeTag,
