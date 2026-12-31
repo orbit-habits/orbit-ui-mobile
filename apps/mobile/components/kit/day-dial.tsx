@@ -34,6 +34,7 @@ const LIGHT_BAND = 16
 const SEAT_REACH = 8
 const FRONT_SEAT = 64
 const FRONT_WORDS_END = 23
+const ACTION_SIZE = 44
 const FRONT_ACTIONS_END = 69
 const MIDDLE_BAND = 40
 // WHY: a screen reader skips a view with no opacity, and each habit of the day stays in its list. https://developer.android.com/reference/android/view/View#setAlpha(float)
@@ -78,14 +79,14 @@ function sample(list: readonly number[], at: number) {
   return list[low]! + (list[next]! - list[low]!) * (t - low)
 }
 
-function Seat({ habit, front, tokens, index }: Readonly<Pick<Moon, 'habit' | 'front' | 'tokens' | 'index'>>) {
+function Seat({ habit, front, tokens, index, reserve }: Readonly<Pick<Moon, 'habit' | 'front' | 'tokens' | 'index'> & { reserve: boolean }>) {
   const anchor = useSceneAnchor('moon', index)
   const live = useSceneLive()
   const drawn = front && live && Boolean(habit.object)
   const point = habit.step || (habit.depth && !front)
   if (point) return <View style={[styles.partSeat, { borderColor: tokens.bg, backgroundColor: tokens.bg }]}><View style={[styles.partDot, { backgroundColor: tokens.fg4 }]} /></View>
   return (
-    <View ref={anchor} collapsable={false} style={[front ? styles.frontSeat : styles.seat, front ? null : { backgroundColor: tokens.bg }, habit.done ? styles.doneSeat : null, drawn ? styles.drawn : null]}>
+    <View ref={anchor} collapsable={false} style={[front ? styles.frontSeat : styles.seat, reserve && (habit.depth ? styles.partMark : styles.raisedMark), front ? null : { backgroundColor: tokens.bg }, habit.done ? styles.doneSeat : null, drawn ? styles.drawn : null]}>
       <HabitMark emoji={habit.emoji} title={habit.title} size={front ? 'front' : 'moon'} />
     </View>
   )
@@ -167,7 +168,7 @@ function MoonActions({ actions, tokens }: Readonly<Pick<Moon, 'actions' | 'token
 function MoonCheck({ habit, front, label, onCheck }: Readonly<{ habit: DialHabit; front: boolean; label: string; onCheck: (id: string) => void }>) {
   const mark = habit.loggable === false
   if (mark && !(habit.step && habit.done)) return null
-  return <HabitCheck checked={habit.done} label={label} front={front} small={Boolean(habit.depth)} slip={habit.slip} onPress={mark ? undefined : () => onCheck(habit.id)} />
+  return <HabitCheck dial checked={habit.done} label={label} front={front} small={Boolean(habit.depth)} slip={habit.slip} onPress={mark ? undefined : () => onCheck(habit.id)} />
 }
 
 const DialMoon = memo(function DialMoon({ habit, index, front, pos, seats, row, homeRow, fresh, place, layout, edges, room, height, tokens, actions, checkLabel, onPress, onCheck }: Moon) {
@@ -207,8 +208,8 @@ const DialMoon = memo(function DialMoon({ habit, index, front, pos, seats, row, 
       style={[styles.moon, { width: room - SIZES.dial.right, zIndex: front ? 1 : 0 }, lit]}>
       <Animated.View style={[styles.group, underCheck ? styles.groupBelow : null, { width: groupWidth }, across]}>
         <Press pressScale={0.98} testID={`dial-habit-${habit.id}`} accessibilityRole="button" accessibilityLabel={habit.spoken} accessibilityState={habit.expanded === undefined ? { selected: front } : { selected: front, expanded: habit.expanded }}
-          onPress={() => onPress(habit.id)} style={[styles.open, { columnGap: front ? SIZES.dial.gapFront : SIZES.dial.gap, paddingEnd: front ? end : 0 }]}>
-          <Seat habit={habit} front={front} tokens={tokens} index={index} />
+          onPress={() => onPress(habit.id)} style={[styles.open, reserve && !underCheck && styles.aboveActions, { columnGap: front ? SIZES.dial.gapFront : SIZES.dial.gap, paddingEnd: front ? end : 0 }]}>
+          <Seat habit={habit} front={front} tokens={tokens} index={index} reserve={reserve} />
           <MoonWords habit={habit} front={front} reserve={reserve} below={underCheck} room={frontWordRoom(groupWidth, end)} tokens={tokens} />
         </Press>
         {reserve ? <MoonActions actions={actions} tokens={tokens} /> : null}
@@ -469,7 +470,7 @@ const styles = StyleSheet.create({
   moon: { position: 'absolute', left: 0, top: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   group: { justifyContent: 'center' },
   groupBelow: { height: FRONT_ACTIONS_END * 2 },
-  open: { width: '100%', minWidth: 0, flexDirection: 'row', alignItems: 'center' },
+  open: { width: '100%', minWidth: 0, minHeight: 44, flexDirection: 'row', alignItems: 'center' },
   seat: { width: 34, height: 34, marginLeft: -16, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   frontSeat: { width: FRONT_SEAT, height: FRONT_SEAT, marginLeft: -FRONT_SEAT / 2, alignItems: 'center', justifyContent: 'center' },
   doneSeat: { opacity: 0.45 },
@@ -479,7 +480,10 @@ const styles = StyleSheet.create({
   words: { flex: 1, minWidth: 0 },
   wordsAbove: { flex: 1, minWidth: 0, height: FRONT_WORDS_END * 2, justifyContent: 'flex-end' },
   wordsUp: { minHeight: FRONT_WORDS_END * 2, justifyContent: 'center' },
-  reserve: { paddingBottom: SIZES.dial.actionsRoom },
+  aboveActions: { marginBottom: ACTION_SIZE },
+  raisedMark: { marginTop: 12, marginBottom: -FRONT_SEAT / 2 },
+  partMark: { marginVertical: FRONT_WORDS_END - FRONT_SEAT / 2 },
+  reserve: { paddingBottom: SIZES.dial.actionsRoom - ACTION_SIZE },
   partTitle: { ...kitType.row, fontSize: 15, lineHeight: 20 },
   facts: { flexDirection: 'row', flexWrap: 'wrap', overflow: 'hidden' },
   fact: { flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '100%' },
@@ -489,6 +493,6 @@ const styles = StyleSheet.create({
   loud: { fontFamily: 'Geist_500Medium' },
   frontMeta: { fontSize: 15, lineHeight: 21 },
   actions: { position: 'absolute', left: SIZES.dial.actionsLeft, bottom: 0, flexDirection: 'row' },
-  action: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  action: { minWidth: ACTION_SIZE, minHeight: ACTION_SIZE, alignItems: 'center', justifyContent: 'center' },
   actionFace: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
 })

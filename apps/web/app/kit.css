@@ -135,6 +135,10 @@ button.k-views { width:fit-content; min-height:44px; align-items:center; }
 .k-code span { width:36px; height:56px; border-bottom:3px solid var(--hairline-strong); font:600 34px/54px var(--font-display); text-align:center; }
 .k-code .k-now { border-color:var(--primary-soft); }
 .k-code.k-bad span { border-color:var(--status-bad-text); }
+@media (width < 1024px) {
+  [data-date-swipe] .k-screen, [data-date-swipe] .k-scroll { touch-action:pan-y pinch-zoom; }
+  .k-daytop .k-when { margin-top:-2px; }
+}
 .k-dial { --front:116px; position:relative; flex:1; min-height:274px; overflow:hidden; overflow:clip; touch-action:none; -webkit-user-select:none; user-select:none; }
 /* WHY: the least height of the dial is dialLeast() of @orbit/shared. A lower window scrolls the page under its tabs, and the line under the dial follows it. https://www.w3.org/WAI/WCAG22/Understanding/reflow.html */
 .k-screen:has(> .k-columns > .k-dial), .k-columns:has(> .k-dial) { min-height:auto; }
@@ -316,7 +320,16 @@ b [data-personal-text], b [data-personal-text] > span { text-decoration:inherit;
 :is(.k-moon, .k-probe).k-child.k-on .k-txt b { --title:21px; }
 /* On a phone a sub-habit starts further right, so its actions stand below the round button, and its words end above them. */
 @media (max-width: 1023px) {
-  .k-moon.k-child.k-on[data-acts] .k-txt { padding-bottom:0; translate:0 min(0px, calc(23px - 50%)); }
+  .k-moon .k-open { min-height:44px; }
+  .k-moon.k-child:not(.k-on) > .k-check { height:44px; }
+  .k-moon.k-child.k-on > .k-check { height:48px; }
+  .k-moon.k-on[data-acts]:not(.k-child) .k-open { margin-bottom:44px; }
+  .k-moon.k-on[data-acts]:not(.k-child) .k-txt { padding-bottom:12px; }
+  .k-moon.k-on[data-acts]:not(.k-child) .k-emo { margin-block:12px -32px; }
+  .k-moon.k-child.k-on[data-acts] .k-in { height:46px; }
+  .k-moon.k-child.k-on[data-acts] .k-open { align-self:flex-end; min-height:46px; }
+  .k-moon.k-child.k-on[data-acts] .k-emo { align-self:flex-end; margin-block:-9px; }
+  .k-moon.k-child.k-on[data-acts] .k-txt { padding-bottom:0; }
   .k-moon.k-child.k-on .k-acts { top:calc(50% + 25px); bottom:auto; }
 }
 .k-row.k-lead1 .k-txt b { font:600 22px/1.15 var(--font-display); letter-spacing:-.03em; }

@@ -2,13 +2,13 @@ import { createUseCalendarEventState,createUseCalendarRangeState,buildCalendarGr
 import { buildCalendarHeaderState,resolveCalendarProfileSettings,type CalendarProfile } from '@orbit/shared/utils/calendar-navigation'
 import { useOpenHabit } from '@/hooks/use-open-habit'
 import { useCalendars } from '@/hooks/use-calendars'
-import { useState,useMemo,useCallback,useEffect,useLayoutEffect,useRef,type Dispatch,type SetStateAction,type ReactNode } from 'react'
+import { useState,useMemo,useCallback,useEffect,useLayoutEffect,type Dispatch,type SetStateAction,type ReactNode } from 'react'
 import { enUS } from 'date-fns/locale/en-US'
 import { ptBR } from 'date-fns/locale/pt-BR'
 import { useLocale,useTranslations } from 'next-intl'
 import { useRouter,useSearchParams } from 'next/navigation'
 import { buildHabitCreateHref } from '@orbit/shared/utils'
-import { formatWeekdayLabels,formatCalendarSpanEnds,formatCalendarSpanTitle,formatCalendarDayTitle,orderCalendarDayEntries,filterCalendarSyncEventsByDate,isCalendarDayLoggable,isQuietCalendarMonth,filterRecurringEntries,buildCalendarRangeModel,calendarRangeDayKey,CALENDAR_HORIZONTAL_SWIPE_DIRECTION_RATIO,CALENDAR_MONTH_SWIPE_THRESHOLD,filterRecurringDayMap,resolveCalendarMonthDisplayState,shouldOpenCalendarImportSheet,calendarImportRouteRequestKey,canReturnFromCalendarImportTo } from '@orbit/shared/utils'
+import { formatWeekdayLabels,formatCalendarSpanEnds,formatCalendarSpanTitle,formatCalendarDayTitle,orderCalendarDayEntries,filterCalendarSyncEventsByDate,isCalendarDayLoggable,isQuietCalendarMonth,filterRecurringEntries,buildCalendarRangeModel,calendarRangeDayKey,filterRecurringDayMap,resolveCalendarMonthDisplayState,shouldOpenCalendarImportSheet,calendarImportRouteRequestKey,canReturnFromCalendarImportTo } from '@orbit/shared/utils'
 import { getCalendarEntryMutationKey } from '@orbit/shared/hooks'
 import { useCalendarEntryMutationLock } from '@/hooks/use-calendar-entry-mutation-lock'
 import { useCalendarData,useCalendarRange } from '@/hooks/use-calendar-data'
@@ -272,38 +272,12 @@ function useCalendarViewModel({ selectedDay, locale, todayKey, t, currentMonth, 
   return { monthStats, rangeLabel, rangeTitle, monthDisplayState, monthStatTiles, rangeModel, weekdayLabels, rangeStatTiles, dayDetailTitle }
 }
 
-type CalendarMonthSwipeInputs = Pick<ReturnType<typeof useCalendarDateActions>, 'nextMonth' | 'prevMonth'> & Pick<ReturnType<typeof useCalendarScreenSession>, 'isOnline' | 'setShowCreateRefusal' | 'router'>
-
-function useCalendarMonthSwipe({ nextMonth, prevMonth, isOnline, setShowCreateRefusal, router }: CalendarMonthSwipeInputs) {
-  const touchStart = useRef<{ x: number; y: number } | null>(null)
-
-  const handleTouchStart = useCallback((e: React.TouchEvent) => {
-    const touch = e.touches[0]
-    if (touch) touchStart.current = { x: touch.clientX, y: touch.clientY }
-  }, [])
-
-  const handleTouchEnd = useCallback((e: React.TouchEvent) => {
-    if (touchStart.current === null) return
-    const touch = e.changedTouches[0]
-    const start = touchStart.current
-    touchStart.current = null
-    if (!touch) return
-    const deltaX = touch.clientX - start.x
-    const deltaY = touch.clientY - start.y
-    if (Math.abs(deltaX) <= CALENDAR_MONTH_SWIPE_THRESHOLD) return
-    if (Math.abs(deltaX) <= Math.abs(deltaY) * CALENDAR_HORIZONTAL_SWIPE_DIRECTION_RATIO) return
-    if (deltaX < 0) {
-      nextMonth()
-    } else {
-      prevMonth()
-    }
-  }, [nextMonth, prevMonth])
-
+function useHabitCreation({ isOnline, setShowCreateRefusal, router }: Pick<ReturnType<typeof useCalendarScreenSession>, 'isOnline' | 'setShowCreateRefusal' | 'router'>) {
   const openHabitCreation = useCallback((date?: string) => {
     if (!isOnline) { setShowCreateRefusal(true); return }
     router.push(buildHabitCreateHref({ date, from: '/calendar' }))
   }, [isOnline, setShowCreateRefusal, router])
-  return { handleTouchStart, handleTouchEnd, openHabitCreation }
+  return openHabitCreation
 }
 
 type CalendarHeaderStateInputs = { orbitLine: ReactNode } & Pick<ReturnType<typeof useCalendarViewModel>, 'rangeLabel' | 'rangeTitle'> & Pick<CalendarPageContentProps, 'view' | 'setView' | 'currentMonth' | 'selectedDay' | 'profile' | 'profileError'> & Pick<ReturnType<typeof useCalendarScreenSession>, 't' | 'todayKey' | 'weekStartsOn' | 'rangeOffset' | 'agendaOffset' | 'locale' | 'setRangeOffset' | 'setAgendaOffset'> & Pick<ReturnType<typeof useCalendarRangeState>, 'weekStart' | 'agendaStart' | 'agendaEnd'> & Pick<ReturnType<typeof useCalendarDisplayState>, 'weekLabel' | 'activeError'> & Pick<ReturnType<typeof useCalendarDateActions>, 'prevWeek' | 'nextWeek' | 'goToCurrentWeek' | 'previousRange' | 'nextRange' | 'prevMonth' | 'nextMonth' | 'goToCurrentMonth' | 'selectMonth' | 'selectDate'>
@@ -339,13 +313,13 @@ export function useCalendarScreenState(props: Readonly<CalendarPageContentProps>
   const calendarViewModel = useCalendarViewModel({ ...props, ...calendarScreenSession, ...calendarDisplayState, ...calendarRangeState })
   const selectedDay = props.view === 'range' ? calendarRangeDayKey(calendarViewModel.rangeModel, props.selectedDay) : props.selectedDay
   const calendarEntryState = useCalendarEntryState({ ...props, ...calendarDisplayState, ...calendarScreenSession, ...calendarEventState, selectedDay })
-  const calendarMonthSwipe = useCalendarMonthSwipe({ ...calendarDateActions, ...calendarScreenSession })
+  const openHabitCreation = useHabitCreation(calendarScreenSession)
   const orbitLine = <CalendarOrbitLine {...props} {...calendarScreenSession} {...calendarRangeState} {...calendarDisplayState} {...calendarViewModel} />
   const calendarHeaderState = useCalendarHeaderState({ ...calendarViewModel, ...props, ...calendarScreenSession, ...calendarRangeState, ...calendarDisplayState, ...calendarDateActions, orbitLine })
   const dayIsPage = !calendarScreenSession.isWideDesktop
   const quietMonth = props.view === 'month' && isQuietCalendarMonth({ state: calendarViewModel.monthDisplayState, hasEntries: calendarViewModel.monthStats.hasEntries, currentMonth: props.currentMonth, events: calendarEntryState.allCalendarEvents })
   const closeDayPage = useDayPageHistory({ open: dayPageOpen && dayIsPage, selectedDay: props.selectedDay, onClose: () => { if (calendarScreenSession.showImportSheet) calendarScreenSession.closeImport(); setDayPageOpen(false) } })
-  return { dayPageOpen: dayPageOpen && dayIsPage, openDayPage: () => { if (dayIsPage) setDayPageOpen(true) }, closeDayPage, quietMonth, dayFailed: Boolean(calendarRangeState.error) && !calendarDisplayState.activeDayMap.has(props.selectedDay), pickerOpen, openPicker: () => setPickerOpen(true), closePicker: () => setPickerOpen(false), ...props, ...calendarScreenSession, ...calendarEventState, ...calendarRangeState, ...calendarDisplayState, ...calendarDateActions, ...calendarEntryState, ...calendarViewModel, ...calendarMonthSwipe, ...calendarHeaderState, selectedDay }
+  return { dayPageOpen: dayPageOpen && dayIsPage, openDayPage: () => { if (dayIsPage) setDayPageOpen(true) }, closeDayPage, quietMonth, dayFailed: Boolean(calendarRangeState.error) && !calendarDisplayState.activeDayMap.has(props.selectedDay), pickerOpen, openPicker: () => setPickerOpen(true), closePicker: () => setPickerOpen(false), ...props, ...calendarScreenSession, ...calendarEventState, ...calendarRangeState, ...calendarDisplayState, ...calendarDateActions, ...calendarEntryState, ...calendarViewModel, openHabitCreation, ...calendarHeaderState, selectedDay }
 }
 
 export type CalendarScreenState = ReturnType<typeof useCalendarScreenState>

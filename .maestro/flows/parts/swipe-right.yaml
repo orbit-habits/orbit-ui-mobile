@@ -1,0 +1,18 @@
+appId: org.useorbit.app
+---
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - swipe:
+          start: 13%,63%
+          end: 88%,63%
+          duration: 250
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - swipe:
+          start: 16%,63%
+          end: 83%,63%
+          duration: 250

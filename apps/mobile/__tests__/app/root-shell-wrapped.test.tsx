@@ -86,9 +86,6 @@ vi.mock('expo-router', () => {
 
 vi.mock('expo-linking', () => ({ useLinkingURL: () => null }))
 vi.mock('expo-status-bar', () => ({ StatusBar: () => null }))
-vi.mock('react-native-gesture-handler', () => ({
-  GestureHandlerRootView: ({ children }: Readonly<{ children?: ReactNode }>) => children,
-}))
 vi.mock('@sentry/react-native', () => ({ wrap: (component: unknown) => component }))
 vi.mock('@/lib/providers', () => ({
   Providers: ({ children }: Readonly<{ children?: ReactNode }>) =>

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { StyleSheet, useWindowDimensions, View } from 'react-native'
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { useTranslation } from 'react-i18next'
 import { format } from 'date-fns'
-import { resolveMotionPreset } from '@orbit/shared/theme'
+import { resolveMotionPreset, WIDE_DESKTOP_BREAKPOINT } from '@orbit/shared/theme'
 import { getDateTimeFormat, isCalendarMonthToCome } from '@orbit/shared/utils'
 import { calendarDayLoadingLabel } from '@orbit/shared/utils/calendar-navigation'
 import type { SceneSpec } from '@orbit/shared/contracts/kit'
@@ -66,6 +66,7 @@ export function CalendarDayPanel({ state, showTitle = true }: Readonly<{ state: 
 }
 
 function MonthView({ state }: Readonly<{ state: CalendarScreenState }>) {
+  const { width } = useWindowDimensions()
   const { t, i18n } = useTranslation()
   const { create, refused } = useCalendarCreateHabit()
   const { currentMonth, selectedDay, todayKey, calendarGridRef, selectedDayRef, swipeGesture, selectMonthDay, openDayPage, gridDays, weekdayHeaders, monthDisplayState, monthSlide, monthStatTiles, quietMonth } = state
@@ -84,7 +85,7 @@ function MonthView({ state }: Readonly<{ state: CalendarScreenState }>) {
   return (
     <>
       {sentence ? <Caption>{t(sentence)}</Caption> : null}
-      <CalendarGrid gridDays={gridDays} weekdayHeaders={weekdayHeaders} selectedDay={selectedDay} monthKey={format(currentMonth, 'yyyy-MM')} slideDirection={monthSlide} swipeGesture={swipeGesture} gridRef={calendarGridRef} selectedRef={selectedDayRef} onSelectDay={(date) => { selectMonthDay(date); if (date !== todayKey) openDayPage() }} dayLabel={(date) => dayFormat.format(date)} todayKey={todayKey} />
+      <CalendarGrid gridDays={gridDays} weekdayHeaders={weekdayHeaders} selectedDay={selectedDay} monthKey={format(currentMonth, 'yyyy-MM')} slideDirection={monthSlide} swipeGesture={width >= WIDE_DESKTOP_BREAKPOINT ? swipeGesture : undefined} gridRef={calendarGridRef} selectedRef={selectedDayRef} onSelectDay={(date) => { selectMonthDay(date); if (date !== todayKey) openDayPage() }} dayLabel={(date) => dayFormat.format(date)} todayKey={todayKey} />
       {sentence ? null : <View style={styles.stats}><CalendarStats stats={monthStatTiles} /></View>}
       <CalendarDayPanel state={state} />
     </>

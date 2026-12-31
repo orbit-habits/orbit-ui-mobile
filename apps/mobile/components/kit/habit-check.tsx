@@ -44,11 +44,12 @@ function CheckCircle({ checked, front, small, slip }: Readonly<{ checked: boolea
 }
 
 /** The round check of a habit. The habit in front has a large orange one, and its mark is there before the press. With no `onPress` it only says "done". */
-export function HabitCheck({ checked, label, front = false, small = false, slip = false, disabled = false, onPress }: Readonly<HabitCheckProps>) {
+export function HabitCheck({ dial = false, checked, label, front = false, small = false, slip = false, disabled = false, onPress }: Readonly<HabitCheckProps & { dial?: boolean }>) {
   const circle = <CheckCircle checked={checked} front={front} small={small} slip={slip} />
-  if (!onPress) return <View accessible accessibilityRole="image" accessibilityLabel={label} style={styles.target}>{circle}</View>
+  const target = dial && small ? [styles.target, { height: front ? 48 : 44 }] : styles.target
+  if (!onPress) return <View accessible accessibilityRole="image" accessibilityLabel={label} style={target}>{circle}</View>
   return (
-    <Press pressScale={0.78} hitSlop={{ top: 4, bottom: 4 }} accessibilityRole="checkbox" accessibilityLabel={label} accessibilityState={{ checked, disabled }} disabled={disabled} onPress={onPress} style={[styles.target, disabled ? styles.off : null]}>{circle}</Press>
+    <Press pressScale={0.78} hitSlop={dial ? undefined : { top: 4, bottom: 4 }} accessibilityRole="checkbox" accessibilityLabel={label} accessibilityState={{ checked, disabled }} disabled={disabled} onPress={onPress} style={[target, disabled ? styles.off : null]}>{circle}</Press>
   )
 }
 

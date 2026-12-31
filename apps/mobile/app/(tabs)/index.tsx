@@ -1,3 +1,4 @@
+import { DateSwipe } from '@/components/kit/date-swipe'
 import { habitViewQueryOptions } from '@orbit/shared/utils/habit-list-pagination-core'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { TFunction } from 'i18next'
@@ -63,6 +64,14 @@ function getBoundaryMessageKey(
   if (boundary === 'read-only') return 'habits.todayBoundary.readOnly'
   if (boundary === 'future') return 'habits.todayBoundary.future'
   return null
+}
+
+function todaySwipe(date: ReturnType<typeof useTodayDate>, view: ActiveView, selecting: boolean, surfaceOpen: boolean, editing: boolean) {
+  return {
+    enabled: view === 'today' && !selecting && !surfaceOpen && !editing,
+    onPrevious: date.goToPreviousDay,
+    onNext: getSeeUpcomingAction(view, date.nextDisabled, date.goToNextDay),
+  }
 }
 
 function getSeeUpcomingAction(view: ActiveView, nextDisabled: boolean, goToNextDay: () => void) {
@@ -491,13 +500,16 @@ function TodayScreenContent() {
   const empty = emptyWords(accountHabitCount, activeView, { select: isSelectMode || filtering, loaded: habitsQuery.data !== undefined, size: habitsById.size, filtered: frequencyUnit !== null })
   const create = () => setShowCreateModal(true)
   const showToday = () => changeView('today')
-  const toNextDay = getSeeUpcomingAction(activeView, date.nextDisabled, date.goToNextDay)
-
+  const [headHeight, setHeadHeight] = useState(0)
+  const swipe = todaySwipe(date, activeView, isSelectMode, listSurfaceOpen, editHabit !== null)
+  const toNextDay = swipe.onNext
   const body = (
     <View testID="today-content-column" onLayout={(event) => { viewportHeight.current = event.nativeEvent.layout.height }} style={styles.fill}>
       <ScreenReaderHeading ref={headingRef} title={t('nav.today')} />
-      {isToday && !isSelectMode ? dayHead : null}
-      <ListFilter field={search.field} layout={switchLayout} />
+      <View onLayout={event => setHeadHeight(event.nativeEvent.layout.height)}>
+        {isToday && !isSelectMode ? dayHead : null}
+        <ListFilter field={search.field} layout={switchLayout} />
+      </View>
       <TodayOrganizeTasks show={canOrganizeTasks} hasProAccess={profile?.hasProAccess === true} />
       <SelectSky show={pick} />
       <Animated.View style={[styles.listBand, motion.dayAnimatedStyle]}>
@@ -561,12 +573,15 @@ function TodayScreenContent() {
     loading: waitsForFirstHabits(habitsQuery, { filtering, size: habitsById.size, countPending: accountHabitCount.isPending, createdFirst: profile?.hasCreatedFirstHabit === true, select: isSelectMode }),
     onDone: () => { setCompletedDaySeen(true); seeDone() }, onCreate: create, onLog: accountHabitCount.count > 0 ? showToday : create,
   })
-  if (stateScreen) return stateScreen
   const dock = (
     <TodayDock hidden={isSelectMode || !todayFocused} today={date.today} isTodaySelected={date.dateStr === date.today}
       suppressed={[completedDay, showCreateModal, editHabit !== null, listSurfaceOpen, !habitsQuery.data].some(Boolean)} />
   )
-  return <PageScreen fill top={top} dock={dock} scene={pickScene(pick)}><GrowScroll>{body}</GrowScroll></PageScreen>
+  return (
+    <DateSwipe {...swipe} headHeight={stateScreen ? 0 : headHeight}>
+      {stateScreen ?? <PageScreen fill top={top} dock={dock} scene={pickScene(pick)}><GrowScroll>{body}</GrowScroll></PageScreen>}
+    </DateSwipe>
+  )
 }
 
 const styles = StyleSheet.create({

@@ -306,15 +306,16 @@ function useCalendarHeaderState({ orbitLine, openDayPage, selectDate, currentMon
   const viewSelector = <SegmentedControl<CalendarView> options={viewOptions} value={view} onChange={(nextView) => {
         setView(nextView)
       }} label={t('calendar.view.switchLabel')} />
+  const header = buildCalendarHeaderState({
+    view, selectedDay, todayKey, weekStart, weekStartsOn, rangeOffset, agendaOffset,
+    weekLabel, rangeLabel, rangeTitle, agendaStart, agendaEnd, locale: i18n.language, translate: t,
+    prevWeek, nextWeek, goToCurrentWeek, previousRange, nextRange, setRangeOffset, setAgendaOffset
+  })
   const calendarHeader = (
     <CalendarHeader
       currentMonth={currentMonth}
       todayKey={todayKey}
-      {...buildCalendarHeaderState({
-        view, selectedDay, todayKey, weekStart, weekStartsOn, rangeOffset, agendaOffset,
-        weekLabel, rangeLabel, rangeTitle, agendaStart, agendaEnd, locale: i18n.language, translate: t,
-        prevWeek, nextWeek, goToCurrentWeek, previousRange, nextRange, setRangeOffset, setAgendaOffset
-      })}
+      {...header}
       previousMonthLabel={t('common.previousMonth')}
       nextMonthLabel={t('common.nextMonth')}
       onPreviousMonth={prevMonth}
@@ -325,7 +326,7 @@ function useCalendarHeaderState({ orbitLine, openDayPage, selectDate, currentMon
     />
   )
   const calendarPicker = pickerOpen ? <CalendarPicker currentMonth={currentMonth} todayKey={todayKey} onCurrentMonth={goToCurrentMonth} onSelectMonth={selectMonth} onSelectDate={(date) => { selectDate(date); if (date !== todayKey) openDayPage() }} onClose={() => setPickerOpen(false)} /> : null
-  return { calendarHeader, calendarPicker, viewSelector, openPicker: () => setPickerOpen(true) }
+  return { period: header.period, calendarHeader, calendarPicker, viewSelector, openPicker: () => setPickerOpen(true) }
 }
 
 export function useCalendarScreenState(props: Readonly<CalendarScreenContentProps>) {

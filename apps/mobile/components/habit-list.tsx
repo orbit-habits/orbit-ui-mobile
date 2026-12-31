@@ -1,10 +1,12 @@
+import { useAppToast } from '@/hooks/use-app-toast'
 import { KeyboardAwareFlatList,KeyboardAwareScrollHost } from '@/components/ui/keyboard-aware-scroll-view'
 import { HabitListMotionRow } from '@/components/motion/habit-list-row'
 import { ContentFade } from '@/components/motion/content-fade'
 import { BulkMotionScope } from '@/components/habit-list/bulk-motion-scope'
 import { TodayLaunchContent } from '@/components/today/today-launch-content'
 import { forwardRef,memo,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactElement,type RefObject } from 'react'
-import { View,Text,RefreshControl } from 'react-native'
+import { View,Text,Platform } from 'react-native'
+import { ListRefreshControl } from './habit-list/list-refresh-control'
 import { useTranslation } from 'react-i18next'
 import DraggableFlatList,{ type RenderItemParams } from 'react-native-draggable-flatlist'
 import { asNextOccurrence,canSkipHabitOnDate,createAllViewNextDateReader,computeHabitReorderPositions,formatAPIDate,rescheduleWay,type HabitFlowStepKey,type HabitResolution } from '@orbit/shared/utils'
@@ -472,19 +474,27 @@ function useHabitListEmptyRendering({ styles, t }: Pick<HabitListEmptyRenderingI
 
 type HabitListRefreshInputs = Pick<ReturnType<typeof useHabitListQueries>, 'isFetching' | 'isLoading' | 'refetch'>
 
-function useHabitListRefresh({ isFetching, isLoading, refetch }: HabitListRefreshInputs) {
+function useHabitListRefresh({ isFetching, isLoading, refetch }: HabitListRefreshInputs, atTop: boolean) {
+  const { t } = useTranslation()
+  const { showSuccess, showError } = useAppToast()
+  const refresh = useCallback(async () => {
+    const result = await refetch()
+    if (result.isError) showError(t('habits.loadError'))
+    else if (result.isSuccess) showSuccess(t('habits.listUpdated'))
+  }, [refetch, showError, showSuccess, t])
   const refreshControl = useMemo(
     () => (
-      <RefreshControl
+      <ListRefreshControl
+        enabled={atTop}
         refreshing={false}
-        onRefresh={() => void refetch()}
+        onRefresh={() => void refresh()}
         colors={['transparent']}
         progressBackgroundColor="transparent"
         tintColor="transparent"
         progressViewOffset={-192}
       />
     ),
-    [refetch],
+    [refresh, atTop],
   )
   return { refreshControl, pending: isFetching && !isLoading }
 }
@@ -508,11 +518,19 @@ type HabitListModelInputs = { view: NonNullable<HabitListProps['view']> } & { to
 
 function useHabitListModel(parameters: HabitListModelInputs) {
   const habitListAccount = useHabitListAccount(parameters)
-  const habitListScroll = useHabitListScroll(parameters)
   const habitListQueries = useHabitListQueries(parameters, habitListAccount)
   const ownCollapseState = useHabitListCollapseState()
   const habitRecentCompletionState = useHabitRecentCompletionState(habitListAccount)
   const habitListDrill = useHabitListDrill(habitListQueries, habitListAccount, parameters, habitRecentCompletionState)
+  const list = habitListDrill.drill.currentParentId ?? parameters.view
+  const [scrolledList, setScrolledList] = useState<string | null>(null)
+  if (scrolledList !== null && scrolledList !== list) setScrolledList(null)
+  const { onScroll: notifyScroll } = parameters
+  const onScroll = useCallback((offset: number) => {
+    if (Platform.OS === 'android') setScrolledList(offset > 0 ? list : null)
+    notifyScroll?.(offset)
+  }, [list, notifyScroll])
+  const habitListScroll = useHabitListScroll({ ...parameters, onScroll })
   const confirmations = useHabitListConfirmations(habitListQueries)
   const habitListModalState = useHabitListModalState()
   const habitListMoveState = useHabitListMoveState()
@@ -537,7 +555,7 @@ function useHabitListModel(parameters: HabitListModelInputs) {
   const habitListMoveActions = useHabitListMoveActions(habitListMoveState, habitListQueries, parameters, habitMoveParentSelection, habitListAccount)
   const habitListSubHabitActions = useHabitListSubHabitActions(habitListCollapseState, habitListCollapse, habitListModalState)
   const habitListEmptyRendering = useHabitListEmptyRendering(habitListAccount, parameters)
-  const habitListRefresh = useHabitListRefresh(habitListQueries)
+  const habitListRefresh = useHabitListRefresh(habitListQueries, scrolledList === null && !drag.isDraggingList)
   const habitListRendering = createHabitListRendering({ ...parameters, ...habitListEmptyRendering, ...habitListAccount, isFetching: habitListQueries.isFetching })
   const parentPromptQueue = useParentPromptQueue({ additionalHabitsById: habitListDrill.drill.settlementHabitsById, additionalHabitsUpdatedAtById: habitListDrill.drill.settlementUpdatedAtById, ...habitListAccount, ...habitListQueries, ...habitListVisibility, ...parameters, ...habitRecentCompletions })
   const listShown = parameters.isSelectMode || Boolean(parameters.searchQuery?.trim())
