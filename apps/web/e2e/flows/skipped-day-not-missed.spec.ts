@@ -41,7 +41,8 @@ for (const language of ['en', 'pt-BR'] as const) {
       await expect(stat(detail.longestStreak, '3')).toBeVisible()
       await expect(stat(detail.monthlyRate, '100%')).toBeVisible()
 
-      await page.getByRole('button', { name: detail.history, exact: true }).first().click()
+      const activity = `${detail.history}: ${detail.currentStreak.toLowerCase()} 3, ${detail.longestStreak.toLowerCase()} 3, ${detail.monthlyRate.toLowerCase()} 100%`
+      await page.getByRole('button', { name: activity, exact: true }).click()
       const dayLabel = (offset: number) => new Intl.DateTimeFormat(language, { dateStyle: 'full' }).format(dayOf(offset))
       const skippedDay = page.locator(`[aria-label^="${dayLabel(-2)}, "]`)
       await expect(skippedDay).toHaveAttribute('aria-label', new RegExp(`^${dayLabel(-2)}, ${detail.notScheduledWord}`))
@@ -50,7 +51,8 @@ for (const language of ['en', 'pt-BR'] as const) {
 
       await page.goto('/progress/goals')
       await expect(page.getByText('Walk a week', { exact: true })).toBeVisible()
-      await expect(page.getByText(/^3 \/ 7 days$/)).toBeVisible()
+      const lane = page.getByRole('button', { name: /^Walk a week\. 3 \/ 7 days\./ })
+      await expect(lane.getByText(/^3 \/ 7 days\s*$/)).toBeVisible()
       await page.screenshot({ path: test.info().outputPath('goals.png'), fullPage: true })
     })
   })

@@ -185,7 +185,7 @@ it('runs out the delayed delete failure and holds it while the pointer rests on 
   actionMocks.deleteNotification.mockReturnValueOnce(deferred.promise)
   render(shell(true))
 
-  fireEvent.click(screen.getByRole('button', { name: /Reminder\. unread/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Reminder. Time to complete your habit! 618d ago. unread' }))
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }))
   await advance(400)
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()

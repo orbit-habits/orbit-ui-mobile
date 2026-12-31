@@ -87,7 +87,8 @@ describe('ChatEmptyState', () => {
   it('keeps one live suggestion group above the input in an empty conversation', () => {
     const { suggestions } = emptyConversation('idle')
 
-    expect(within(screen.getByRole('feed')).queryAllByRole('button')).toEqual([])
+    expect(screen.queryByRole('feed')).not.toBeInTheDocument()
+    expect(within(screen.getByTestId('conversation-thread')).queryAllByRole('button')).toEqual([])
     expect(screen.getByRole('button', { name: 'common.options' })).toBeInTheDocument()
     const strip = screen.getByRole('group', { name: 'live suggestions' })
     expect(screen.getAllByRole('group', { name: 'live suggestions' })).toHaveLength(1)
@@ -108,7 +109,8 @@ describe('ChatEmptyState', () => {
     const { suggestions } = emptyConversation('atLimit')
 
     expect(screen.queryByRole('group', { name: 'live suggestions' })).toBeNull()
-    expect(within(screen.getByRole('feed')).queryAllByRole('button')).toEqual([])
+    expect(screen.queryByRole('feed')).not.toBeInTheDocument()
+    expect(within(screen.getByTestId('conversation-thread')).queryAllByRole('button')).toEqual([])
     expect(screen.getByRole('button', { name: 'common.options' })).toBeInTheDocument()
     for (const chip of suggestions) expect(screen.queryByRole('button', { name: chip.label })).toBeNull()
     expect(screen.getByText('No messages today')).toBeInTheDocument()

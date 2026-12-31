@@ -203,7 +203,7 @@ export function GoalPage({ goalId, onBack, backLabel }: Readonly<{ goalId: strin
       <Steps goal={goal} />
       <div className="k-s28" />
       <div style={{ containerType: 'inline-size' }}>
-        <BigTitle level={2}>{`${goal.title}|${t('goals.progressOf', goalAmounts(goal, locale))}`}</BigTitle>
+        <BigTitle subtitle={t('goals.progressOf', goalAmounts(goal, locale))}>{goal.title}</BigTitle>
       </div>
       <div className="k-s8" />
       <Lead>{lead}</Lead>
@@ -223,5 +223,5 @@ export function GoalPage({ goalId, onBack, backLabel }: Readonly<{ goalId: strin
     </>
   )
   const top = <TopBar onBack={onBack} backLabel={backLabel} tools={<GoalMenu goal={goal} actions={actions} run={{ edit: () => setMode('edit'), review: openAi, remove: () => setDeleting(true) }}><IconButton label={t('habits.actions.more')}><MoreVertical size={20} strokeWidth={2} aria-hidden="true" /></IconButton></GoalMenu>} />
-  return <PageScreen name={goal.title} top={top} talk scene={{ act: 'stairs', options: { target: 'step', now: Math.max(0, goalClimb(goal).on - 1) } }} {...pageParts(wide, main, rest)} />
+  return <PageScreen top={top} talk scene={{ act: 'stairs', options: { target: 'step', now: Math.max(0, goalClimb(goal).on - 1) } }} {...pageParts(wide, main, rest)} />
 }

@@ -52,7 +52,8 @@ async function dictate(page: Page, width: number, messages: typeof en) {
   await conversation.getByRole('button', { name: messages.shell.composer.voice.start, exact: true }).click()
   const voice = conversation.locator('[data-conversation-voice]')
   await expect(voice).toBeVisible()
-  const title = voice.getByRole('heading', { level: 1, name: messages.shell.composer.voice.recording, exact: true })
+  await expect(conversation.getByRole('heading', { level: 1 })).toHaveAccessibleName(messages.chat.title)
+  const title = voice.getByRole('heading', { level: 2, name: messages.shell.composer.voice.recording, exact: true })
   await expect(title).toBeVisible()
   await expect(voice.locator('[data-composer-waveform]')).toBeVisible()
   await expect(conversation.locator('[data-composer-input]')).toHaveCount(0)
@@ -82,7 +83,7 @@ async function dictate(page: Page, width: number, messages: typeof en) {
   await expect.poll(async () => Math.max(...(await barScales(page))), { timeout: 10_000 }).toBeGreaterThan(0.6)
 
   await stop.click()
-  const waiting = voice.getByRole('heading', { level: 1, name: messages.shell.composer.voice.transcribing, exact: true })
+  const waiting = voice.getByRole('heading', { level: 2, name: messages.shell.composer.voice.transcribing, exact: true })
   await expect(waiting).toBeVisible()
   await expect(stop).toBeDisabled()
   const transcribing = await inside(waiting)

@@ -658,6 +658,7 @@ export function AiConversation({ chat, notice }: Readonly<{ chat: ChatController
       <ConversationStage recording={recording} loading={historyBusy && messages.length === 0} start={(atStart || moment) && !historyBusy && !asking} rest={rest} limit={{ title: chat.limitTitle, line: chat.limitLine }} pro={chat.hasProAccess} composerProps={composerProps} onStop={stopVoice} onClose={close} />
       <div
         ref={registerChatContainer}
+        data-testid="conversation-thread"
         data-filled={!showSuggestions}
         onScroll={onFeedScroll}
         className="cv-feed relative z-6"

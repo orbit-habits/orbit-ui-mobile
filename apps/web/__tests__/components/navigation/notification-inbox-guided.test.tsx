@@ -65,6 +65,7 @@ async function chooseInboxAction(optionsLabel: string, label: string) {
   fireEvent.click(screen.getByRole('menuitem', { name: label }))
 }
 
+const rowName = (title: string, state: 'read' | 'unread') => `${title}. Time to complete your habit! 618d ago. ${state}`
 const rowNames = () => within(screen.getByRole('list', { name: view.locale === 'en' ? 'Alerts' : 'Avisos' })).getAllByRole('button')
   .map((button) => button.getAttribute('aria-label') ?? '').filter((name) => !name.startsWith(view.locale === 'en' ? 'Delete' : 'Apagar'))
 const marks = (container: HTMLElement) => [...container.querySelectorAll<HTMLElement>('[data-unread-mark]')]
@@ -136,7 +137,7 @@ describe('the Avisos inbox on the Orbit logic', () => {
     const { container } = mount()
     const order = rowNames()
     fireEvent.click(screen.getByRole('button', { name: 'Delete: Second' }))
-    expect(rowNames()).toEqual(['First. unread', 'Third. read'])
+    expect(rowNames()).toEqual([rowName('First', 'unread'), rowName('Third', 'read')])
     const leaving = container.querySelector<HTMLElement>('.k-virtual-row[inert]')!
     expect(within(leaving).getByText('Second')).toBeInTheDocument()
     expect(container.querySelectorAll('.k-virtual-row:not([inert])')).toHaveLength(2)
@@ -161,7 +162,7 @@ describe('the Avisos inbox on the Orbit logic', () => {
     const fresh = createMockNotification({ id: 'new', title: 'New', isRead: false })
     seed([fresh, ...three()])
     await advance(0)
-    expect(rowNames()).toEqual(['New. unread', 'First. unread', 'Second. unread', 'Third. read'])
+    expect(rowNames()).toEqual([rowName('New', 'unread'), rowName('First', 'unread'), rowName('Second', 'unread'), rowName('Third', 'read')])
     expect(row('First')).toBe(firstBefore)
     expect(row('Third')).toBe(thirdBefore)
     expect(row('New').style.opacity).toBe('')
@@ -172,7 +173,7 @@ describe('the Avisos inbox on the Orbit logic', () => {
     await advance(6000)
     expect(actionMocks.deleteNotification).toHaveBeenCalledTimes(1)
     await advance(0)
-    expect(rowNames()).toEqual(['New. unread', 'First. unread', 'Third. read'])
+    expect(rowNames()).toEqual([rowName('New', 'unread'), rowName('First', 'unread'), rowName('Third', 'read')])
     expect(row('First')).toBe(firstBefore)
     expect(row('Third')).toBe(thirdBefore)
     expect(row('New')).toBe(newBefore)
@@ -185,7 +186,7 @@ describe('the Avisos inbox on the Orbit logic', () => {
     await advance(5000)
     await advance(0)
     expect(screen.getByText(en.notifications.deleteError)).toBeInTheDocument()
-    expect(rowNames()).toEqual(['First. unread', 'Second. unread', 'Third. read'])
+    expect(rowNames()).toEqual([rowName('First', 'unread'), rowName('Second', 'unread'), rowName('Third', 'read')])
     actionMocks.deleteNotification.mockResolvedValue({ ok: true as const, data: undefined })
     fireEvent.click(screen.getByRole('button', { name: en.common.retry }))
     await advance(5000)
@@ -196,7 +197,7 @@ describe('the Avisos inbox on the Orbit logic', () => {
   it.each(['/social', '/public-profile/ana', '/u/ana'])('renders no notification that targets %s', (url) => {
     seed([createMockNotification({ id: 'retired', title: 'Retired', isRead: false, url }), createMockNotification({ id: 'kept', title: 'Kept', isRead: false })])
     mount()
-    expect(rowNames()).toEqual(['Kept. unread'])
+    expect(rowNames()).toEqual([rowName('Kept', 'unread')])
     expect(screen.queryByText('Retired')).toBeNull()
     expect(screen.getByRole('img', { name: 'Alerts, 1 unread' })).toBeInTheDocument()
   })

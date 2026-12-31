@@ -26,13 +26,19 @@ for (const width of [412, 1352]) {
       await openShellConversation(page, width, pt)
       const conversation = page.locator('[data-shell-conversation="overlay"]')
       const feed = conversation.getByRole('feed', { name: pt.chat.title, exact: true })
-      await expect(feed).toBeAttached()
+      const thread = conversation.getByTestId('conversation-thread')
+      await expect(thread).toBeAttached()
+      await expect(conversation.getByRole('feed')).toHaveCount(0)
       for (const attribute of ['aria-live', 'aria-relevant', 'aria-atomic']) {
-        await expect(feed).not.toHaveAttribute(attribute)
+        await expect(thread).not.toHaveAttribute(attribute)
       }
       for (const [index, question] of ['Como posso revisar a minha rotina?', 'E amanhã?'].entries()) {
         await conversation.locator('[data-composer-input]').fill(question)
         await conversation.getByRole('button', { name: pt.shell.composer.send, exact: true }).click()
+        await expect(feed).toBeAttached()
+        for (const attribute of ['aria-live', 'aria-relevant', 'aria-atomic']) {
+          await expect(feed).not.toHaveAttribute(attribute)
+        }
         await expect(feed.getByRole('article')).toHaveCount((index + 1) * 2)
         await expect(feed).toHaveAttribute('aria-busy', 'false')
         await expect(feed.getByRole('article').last().locator('[aria-live="polite"]')).toHaveText(reply)
