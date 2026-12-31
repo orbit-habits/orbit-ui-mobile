@@ -29,14 +29,15 @@ export function MomentScreen({ name, top, scene, figure, figureHidden, title, li
   )
 }
 
-export function SentenceScreen({ top, scene, title, sentence, desk, talk, bar }: Readonly<SentenceScreenProps>) {
+export function SentenceScreen({ name, top, scene, title, sentence, desk, talk, bar }: Readonly<SentenceScreenProps & { name?: string }>) {
   useBarOff(bar === false)
   return (
     <div data-screen="sentence" className="k-screen">
+      <PageName>{name}</PageName>
       {top}
       <div data-scene="sky" className="k-sky k-grow" />
       <SentenceMid>
-        {title ? <div className="k-ask"><BigTitle>{title}</BigTitle></div> : null}
+        {title ? <div className="k-ask"><BigTitle level={name ? 2 : 1}>{title}</BigTitle></div> : null}
         {sentence}
       </SentenceMid>
       {desk}
@@ -46,7 +47,7 @@ export function SentenceScreen({ top, scene, title, sentence, desk, talk, bar }:
 }
 
 /** `sceneSlot` is a scene that follows its own state, so that a step of it does not render the page. */
-export function PageScreen({ name, top, scene, sceneSlot, title, head, children, side, dock, talk, fill, scrollKey }: Readonly<PageScreenProps & { sceneSlot?: ReactNode }>) {
+export function PageScreen({ name, top, scene, sceneSlot, title, head, children, side, sideLabel, dock, talk, fill, scrollKey }: Readonly<PageScreenProps & { sceneSlot?: ReactNode; sideLabel?: string }>) {
   return (
     <div data-screen="page" data-side={side ? true : undefined} data-page-viewport={dock ? '' : undefined} className="k-screen">
       <PageName>{name}</PageName>
@@ -55,7 +56,7 @@ export function PageScreen({ name, top, scene, sceneSlot, title, head, children,
       {head}
       <div className="k-columns">
         {fill ? children : <PageScroll key={scrollKey}>{children}</PageScroll>}
-        {side ? <section className="k-side">{side}</section> : null}
+        {side ? <section className="k-side" aria-label={sideLabel} tabIndex={sideLabel ? 0 : undefined}>{side}</section> : null}
       </div>
       {dock ? <div className="k-page-dock">{dock}</div> : null}
       {sceneSlot ?? <SceneSlot scene={scene} talk={talk} />}

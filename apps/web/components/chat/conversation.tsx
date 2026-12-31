@@ -175,7 +175,7 @@ function VoiceView({ composerProps, onStop }: Readonly<{ composerProps: ChatCont
   const title = transcribing ? composerProps.voiceWords.transcribing : composerProps.voiceWords.recording
   const stop = t('shell.composer.voice.stop')
   return <section data-conversation-voice="" className="cv-ask" aria-label={composerProps.words.inputLabel ?? composerProps.words.placeholder}>
-    <BigTitle>{twoLines(title)}</BigTitle>
+    <BigTitle level={2}>{twoLines(title)}</BigTitle>
     <div className="flex h-16 items-center gap-3"><VoiceWaveform />{transcribing ? null : <RecordingTimer />}</div>
     {composerProps.words.offlineReason ? <p role="status" className="cv-sub">{composerProps.words.offlineReason}</p> : null}
     <div className="cv-ways"><PillButton disabled={transcribing} onClick={onStop}>{stop}</PillButton></div>
@@ -444,7 +444,7 @@ function useConversationKeys(feedRef: { current: HTMLDivElement | null }, librar
       moveBetweenTurns(event, feedRef.current)
       if (event.key !== 'Escape' || event.defaultPrevented) return
       if (libraryOpen) { event.preventDefault(); returnToConversation(); return }
-      if (isWritingIn(event.target)) return
+      if (event.isComposing || isWritingInOtherField(event.target)) return
       close()
     }
     document.addEventListener('keydown', handleKeydown)
@@ -462,8 +462,8 @@ function useDeferredFlag(value: boolean) {
   return flag
 }
 
-function isWritingIn(target: EventTarget | null) {
-  if (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement) return target.value.trim().length > 0
+function isWritingInOtherField(target: EventTarget | null) {
+  if (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement) return !target.hasAttribute('data-composer-input') && target.value.trim().length > 0
   return target instanceof HTMLElement && target.isContentEditable && Boolean(target.textContent.trim())
 }
 
@@ -509,6 +509,7 @@ function usePeek(limited: boolean, keepsThread: () => boolean) {
 }
 
 /** The press that opens the conversation draws its frame and its field, and the turns follow in short pieces, the newest first. */
+// eslint-disable-next-line sonarjs/cognitive-complexity -- WHY: chat state and its refs stay in the same mounted component across admission and composer changes. https://react.dev/learn/preserving-and-resetting-state
 export function AiConversation({ chat, notice }: Readonly<{ chat: ChatController; notice?: ReactNode }>) {
   const t = useTranslations()
   const history = useConversationHistory()
@@ -657,13 +658,14 @@ export function AiConversation({ chat, notice }: Readonly<{ chat: ChatController
       <ConversationStage recording={recording} loading={historyBusy && messages.length === 0} start={(atStart || moment) && !historyBusy && !asking} rest={rest} limit={{ title: chat.limitTitle, line: chat.limitLine }} pro={chat.hasProAccess} composerProps={composerProps} onStop={stopVoice} onClose={close} />
       <div
         ref={registerChatContainer}
+        data-testid="conversation-thread"
         data-filled={!showSuggestions}
         onScroll={onFeedScroll}
         className="cv-feed relative z-6"
         hidden={recording || moment}
-        role="feed"
+        role={messages.length > 0 ? 'feed' : undefined}
         aria-busy={replyWorking || isPendingOperationBusy}
-        aria-label={t('chat.title')}
+        aria-label={messages.length > 0 ? t('chat.title') : undefined}
       >
         <div ref={threadContentRef} className="cv-thread">
         <ConversationTurns messages={messages} contexts={messageContexts} feedRef={chatContainerRef} threadScroll={threadScroll} shared={turnShared} />

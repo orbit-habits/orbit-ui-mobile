@@ -111,7 +111,9 @@ function renderScrollingConversation(operations: CardOperation[] = ['clarificati
   Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get: () => height })
   Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => 500 })
   const view = render(<CardConversation operations={operations} scrollOwner={scrollOwner} />)
-  const feed = screen.getByRole('feed')
+  const feed = screen.getByTestId('conversation-thread')
+  if (operations.length) expect(screen.getByRole('feed')).toBe(feed)
+  else expect(screen.queryByRole('feed')).not.toBeInTheDocument()
   return { view, feed, scrolling, grow: () => { height = 1800; for (const resize of resizeCallbacks) resize([]) } }
 }
 
@@ -133,6 +135,7 @@ it('follows a new message after reopening an empty conversation with retained sc
     owner.view.rerender(<CardConversation operations={['clarification']} scrollOwner={scrollOwner} />)
     await new Promise(requestAnimationFrame)
   })
+  expect(screen.getByRole('feed')).toBe(owner.feed)
   owner.feed.scrollTop = 100
   fireEvent.scroll(owner.feed)
   expect(scrollOwner.isFollowing()).toBe(true)

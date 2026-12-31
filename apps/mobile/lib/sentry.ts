@@ -1,5 +1,5 @@
 import * as Sentry from '@sentry/react-native'
-import type { ErrorEvent } from '@sentry/react-native'
+import type { Breadcrumb, ErrorEvent } from '@sentry/react-native'
 import { isExpectedApiClientError } from '@orbit/shared/utils/expected-api-error'
 import { sampleOrbitSpan } from '@orbit/shared/utils/tap-response'
 import { startTodayLaunch } from './today-launch'
@@ -8,6 +8,12 @@ import { scrubAuthNavigation, scrubSpanEvent } from '@orbit/shared/utils/auth-na
 import { titleSentryEventByContent } from '@orbit/shared/utils/sentry-event-title'
 
 const dsn = process.env.EXPO_PUBLIC_SENTRY_DSN
+
+export function beforeBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb {
+  if (breadcrumb.category !== 'touch' && !breadcrumb.category?.startsWith('ui.')) return breadcrumb
+  const { message: _message, data: _data, ...safe } = breadcrumb
+  return safe
+}
 
 /**
  * Strips PII from a Sentry event before it leaves the device: removes the user's email, username,
@@ -26,6 +32,10 @@ export function scrubEvent(event: ErrorEvent): ErrorEvent {
     const scrubbed: NonNullable<ErrorEvent['breadcrumbs']> = []
     for (const breadcrumb of event.breadcrumbs) {
       if (breadcrumb.category === 'console') continue
+      if (breadcrumb.category === 'touch' || breadcrumb.category?.startsWith('ui.')) {
+        scrubbed.push(beforeBreadcrumb(breadcrumb))
+        continue
+      }
       if (breadcrumb.category === 'http' && breadcrumb.data) {
         const scrubbedData = { ...breadcrumb.data }
         delete scrubbedData.Authorization
@@ -60,6 +70,7 @@ export function initSentry(): void {
     sendDefaultPii: false,
     tracesSampler: sampleOrbitSpan,
     beforeSend: beforeSendEvent,
+    beforeBreadcrumb,
     beforeSendTransaction: scrubSpanEvent,
   })
   startTodayLaunch()

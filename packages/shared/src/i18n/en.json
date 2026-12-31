@@ -2888,7 +2888,7 @@
       "more": "More of Orbit"
     },
     "settingsRows": {
-      "editName": "{name}: Edit name, {email}",
+      "editName": "{name}, {email}: Edit name",
       "timezone": "Time zone",
       "timezoneValue": "Time zone {timeZone}",
       "wrapped": "Orbit Wrapped",
@@ -3473,6 +3473,7 @@
     }
   },
   "onboarding": {
+    "title": "Get started",
     "flow": {
       "sendFailed": "Your first habit is not saved yet. Orbit will try again.",
       "completionFailed": "Onboarding could not finish. Try again.",

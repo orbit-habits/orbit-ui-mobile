@@ -1,5 +1,7 @@
 'use client'
 
+// eslint-disable react/no-unescaped-entities -- WHY: the parser reports TSX attribute delimiters as literal text. https://github.com/jsx-eslint/eslint-plugin-react/blob/master/docs/rules/no-unescaped-entities.md
+
 import { ConversationComposerMotionProvider } from './conversation-composer-motion'
 import { motion } from 'motion/react'
 import { useKeyboardViewport } from '@/hooks/use-keyboard-viewport'
@@ -31,6 +33,7 @@ import { useModalFocusTrap } from './use-modal-focus-trap'
 import { getShellHeading } from './shell-heading'
 import { getConversationFocusTarget } from './conversation-focus'
 import { OrbitOverlayLayer } from '@/components/ui/orbit-overlay-layer'
+import { PageName } from '@/components/kit/big-title'
 
 function getShellConversationFocusTarget(shell: HTMLElement): HTMLElement {
   const conversation = shell.querySelector<HTMLElement>('[data-shell-conversation]')
@@ -38,7 +41,7 @@ function getShellConversationFocusTarget(shell: HTMLElement): HTMLElement {
 }
 
 function getConversationReturnTarget(target: HTMLElement, shell: HTMLElement | null): HTMLElement {
-  if (!target.closest('[data-composer-root]')) return target
+  if (target.matches('[data-composer-input]') || !target.closest('[data-composer-root]')) return target
   return shell?.querySelector<HTMLElement>('[data-shell-conversation-entry]') ?? target
 }
 
@@ -63,6 +66,7 @@ function RailItem({ item, active, current, collapsed, onSelect }: Readonly<{
       href={item.href}
       data-habit-create-navigation={onSelect ? '' : undefined}
       className={`k-way k-press${active ? ' k-on' : ''}`}
+      aria-label={item.label}
       aria-current={current ? 'page' : undefined}
       title={collapsed ? item.label : undefined}
       onClick={(event) => {
@@ -210,7 +214,7 @@ function ShellConversation({ conversationId, label, wide, children }: Readonly<{
             tabIndex={-1}
             data-shell-conversation="overlay"
             className="z-modal fixed inset-0 overflow-hidden bg-[var(--bg)] pt-[var(--safe-top)] pb-[var(--safe-bottom)] lg:absolute lg:pb-0"
-          ><main className="h-full">{children}</main></motion.div>
+          ><main className="h-full"><PageName>{label}</PageName>{children}</main></motion.div>
 }
 
 function ShellWideBackground({
@@ -298,7 +302,7 @@ export function ShellWide(props: Readonly<ResponsiveShellProps>) {
       }}
       onClickCapture={(event) => {
         if (!conversationOpen && event.target instanceof Element) {
-          const trigger = event.target.closest<HTMLElement>('button, a[href], [role="button"]')
+          const trigger = event.target.closest<HTMLElement>('button, a[href], [role="button"], [data-composer-input]')
           if (trigger) returnFocusTriggerRef.current = getConversationReturnTarget(trigger, shellRef.current)
         }
       }}

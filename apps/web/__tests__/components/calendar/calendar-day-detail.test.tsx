@@ -173,7 +173,7 @@ describe('CalendarDayDetail', () => {
   it.each([false, true])('opens the selected dated habit without a title sheet with loggable=%s', (loggable) => {
     navigation.push.mockClear()
     renderDetail({ dateStr: '2025-06-14', entries: [makeEntry({ title: 'Read' })], loggable })
-    fireEvent.click(screen.getByRole('button', { name: 'Read, done' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Read, 08:00, done' }))
     expect(navigation.push).toHaveBeenCalledExactlyOnceWith('/habits/1?date=2025-06-14')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
@@ -185,8 +185,12 @@ describe('CalendarDayDetail', () => {
       createMockHabitScheduleItem({ id: 'fallback', title: 'Walk', emoji: null, scheduledDates: [date], instances: [] }),
     ], logs: {} }, { from: date, to: date }).get(date)!
     renderDetail({ entries, loggable })
-    expect(screen.getByText('📚')).toBeInTheDocument()
-    expect(screen.getByText('W', { exact: true })).toHaveAttribute('aria-hidden', 'true')
+    const read = screen.getByRole('button', { name: /^Read, / })
+    const walk = screen.getByRole('button', { name: /^Walk, / })
+    expect(read.querySelector('[data-mark-glyph]')).toHaveAttribute('data-mark-glyph', '📚')
+    const fallback = walk.querySelector('[data-mark-glyph]')
+    expect(fallback).toHaveAttribute('data-mark-glyph', 'W')
+    expect(fallback).toHaveAttribute('aria-hidden', 'true')
   })
 
   describe.each(['UTC', 'America/Sao_Paulo', 'Pacific/Auckland'])('day card headings in %s', (timeZone) => {
@@ -330,13 +334,13 @@ describe('CalendarDayDetail', () => {
       ],
     })
 
-    expect(screen.getByRole('button', { name: 'Read, done' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Read, 08:00, done' })).toBeInTheDocument()
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
     expect(screen.getByText('08:00')).toBeInTheDocument()
     expect(screen.getByText('09:00')).toBeInTheDocument()
     expect(screen.getByText('10:00')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Walk, not logged' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Swim, calendar.status.upcoming' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Walk, 09:00, not logged' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Swim, 10:00, calendar.status.upcoming' })).toBeInTheDocument()
   })
 
   it('labels a missed avoid-habit row as resisted and an upcoming one as upcoming', () => {
@@ -349,9 +353,23 @@ describe('CalendarDayDetail', () => {
     })
 
     expect(screen.getAllByText('08:00')).toHaveLength(3)
-    expect(screen.getByRole('button', { name: 'Sweets, indulged' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Smoking, resisted' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Beer, calendar.status.upcoming' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Sweets, 08:00, indulged' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Smoking, 08:00, resisted' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Beer, 08:00, calendar.status.upcoming' })).toBeInTheDocument()
+  })
+
+  it('keeps focus on a pending check and refuses a repeat press', () => {
+    const onCheck = vi.fn()
+    const renderRow = (loading: boolean) => <CalendarHabitRow title="Correr" meta="18:00" checked={loading} statusLabel="agendado" checkLabel="Registrar hábito" loading={loading} onCheck={onCheck} onOpen={() => undefined} />
+    const { rerender } = render(renderRow(false))
+    expect(screen.getByRole('button', { name: 'Correr, 18:00, agendado' })).toBeInTheDocument()
+    const check = screen.getByRole('button', { name: 'Registrar hábito' })
+    check.focus()
+    rerender(renderRow(true))
+    expect(check).toHaveFocus()
+    expect(check).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(check)
+    expect(onCheck).not.toHaveBeenCalled()
   })
 
   it('opens the habit from every part of a row that cannot be logged, its mark of the day too', () => {
@@ -445,6 +463,13 @@ describe('CalendarDayDetail', () => {
     expect(onEntryChange).toHaveBeenCalledTimes(1)
   })
 
+  function enabledCheck() {
+    const check = screen.getByRole('button', { name: 'Read' })
+    expect(check).toBeEnabled()
+    expect(check).not.toHaveAttribute('aria-disabled', 'true')
+    return check
+  }
+
   it('shows the next day server state without carrying over a pending toggle', () => {
     const pendingChange = new Promise<void>(() => {})
     const dayAEntry = makeEntry({ title: 'Read', status: 'missed' })
@@ -463,9 +488,8 @@ describe('CalendarDayDetail', () => {
       />,
     )
 
-    const dayBRow = screen.getByRole('button', { name: 'Read' })
+    const dayBRow = enabledCheck()
     expect(dayBRow).toHaveAttribute('aria-pressed', 'false')
-    expect(dayBRow).toBeEnabled()
     fireEvent.click(dayBRow)
     expect(onEntryChange).toHaveBeenCalledTimes(2)
     expect(onEntryChange).toHaveBeenLastCalledWith(dayBEntry, true)
@@ -501,7 +525,7 @@ describe('CalendarDayDetail', () => {
     )
 
     const returnedRow = screen.getByRole('button', { name: 'Read' })
-    expect(returnedRow).toBeDisabled()
+    expect(returnedRow).toHaveAttribute('aria-disabled', 'true')
     fireEvent.click(returnedRow)
     expect(onEntryChange).toHaveBeenCalledTimes(1)
 
@@ -511,7 +535,7 @@ describe('CalendarDayDetail', () => {
     })
 
     const settledReturnedRow = screen.getByRole('button', { name: 'Read' })
-    expect(settledReturnedRow).toBeDisabled()
+    expect(settledReturnedRow).toHaveAttribute('aria-disabled', 'true')
     fireEvent.click(settledReturnedRow)
     expect(onEntryChange).toHaveBeenCalledTimes(1)
 
@@ -525,8 +549,20 @@ describe('CalendarDayDetail', () => {
       />,
     )
 
-    expect(screen.getByRole('button', { name: 'Read' })).toBeEnabled()
+    fireEvent.click(enabledCheck())
+    expect(onEntryChange).toHaveBeenCalledTimes(2)
+    expect(onEntryChange).toHaveBeenLastCalledWith({ ...entry, status: 'completed' }, false)
   })
+
+  async function retryFailedCheck(entry: CalendarDayEntry, onEntryChange: NonNullable<RenderProps['onEntryChange']>) {
+    const check = enabledCheck()
+    expect(check).toHaveAttribute('aria-pressed', 'false')
+    expect(onEntryChange).toHaveBeenCalledTimes(1)
+    await act(async () => { fireEvent.click(check) })
+    expect(onEntryChange).toHaveBeenCalledTimes(2)
+    expect(onEntryChange).toHaveBeenLastCalledWith(entry, true)
+    expect(check).toHaveAttribute('aria-pressed', 'true')
+  }
 
   async function rejectReturnedDayToggle() {
     let rejectChange: ((reason?: unknown) => void) | undefined
@@ -534,7 +570,7 @@ describe('CalendarDayDetail', () => {
       rejectChange = reject
     })
     const entry = makeEntry({ title: 'Read', status: 'missed' })
-    const onEntryChange = vi.fn(() => pendingChange)
+    const onEntryChange = vi.fn(async () => {}).mockImplementationOnce(() => pendingChange)
     const rendered = renderDetail({ entries: [entry], loggable: true, onEntryChange })
 
     fireEvent.click(screen.getByRole('button', { name: 'Read' }))
@@ -555,9 +591,7 @@ describe('CalendarDayDetail', () => {
       await expect(pendingChange).rejects.toThrow('write failed')
     })
 
-    const rejectedRow = screen.getByRole('button', { name: 'Read' })
-    expect(rejectedRow).toHaveAttribute('aria-pressed', 'false')
-    expect(rejectedRow).toBeEnabled()
+    expect(enabledCheck()).toHaveAttribute('aria-pressed', 'false')
     return { entry, onEntryChange, rendered }
   }
 
@@ -574,11 +608,12 @@ describe('CalendarDayDetail', () => {
       />,
     )
 
-    expect(screen.getByRole('button', { name: 'Read' })).toBeEnabled()
+    await retryFailedCheck(entry, onEntryChange)
   })
 
   it('restores and enables a returned day after rejection with identical source data', async () => {
-    await rejectReturnedDayToggle()
+    const { entry, onEntryChange } = await rejectReturnedDayToggle()
+    await retryFailedCheck(entry, onEntryChange)
   })
 
   it('controls and serializes a row toggle, then rolls it back when the write fails', async () => {
@@ -587,7 +622,7 @@ describe('CalendarDayDetail', () => {
       rejectChange = reject
     })
     const entry = makeEntry({ title: 'Read', status: 'missed' })
-    const onEntryChange = vi.fn(() => pendingChange)
+    const onEntryChange = vi.fn(async () => {}).mockImplementationOnce(() => pendingChange)
     const rendered = renderDetail({ entries: [entry], loggable: true, onEntryChange })
 
     const row = screen.getByRole('button', { name: 'Read' })
@@ -595,7 +630,7 @@ describe('CalendarDayDetail', () => {
 
     expect(row).toHaveAttribute('aria-pressed', 'true')
     expect(row.closest('[data-scene="row"]')).toHaveAttribute('aria-busy', 'true')
-    expect(row).toBeDisabled()
+    expect(row).toHaveAttribute('aria-disabled', 'true')
     expect(screen.getByText('08:00')).toBeInTheDocument()
     fireEvent.click(row)
     expect(onEntryChange).toHaveBeenCalledTimes(1)
@@ -607,6 +642,7 @@ describe('CalendarDayDetail', () => {
 
     expect(row).toHaveAttribute('aria-pressed', 'false')
     expect(row).toBeEnabled()
+    expect(row).not.toHaveAttribute('aria-disabled')
     expect(screen.getByText('08:00')).toBeInTheDocument()
 
     rendered.rerender(
@@ -619,7 +655,7 @@ describe('CalendarDayDetail', () => {
       />,
     )
 
-    expect(screen.getByRole('button', { name: 'Read' })).toBeEnabled()
+    await retryFailedCheck(entry, onEntryChange)
   })
 
   it('summarizes the filtered rows and keeps the no-habits line when recurring rows are hidden', () => {
@@ -646,7 +682,7 @@ describe('CalendarDayDetail', () => {
     const region = screen.getByRole('region', { name: 'Today, June 15' })
     expect(region).toContainElement(screen.getByText(personalText('1 of 1 logged')))
     expect(region).toContainElement(screen.getByRole('link', { name: 'Open in Today' }))
-    expect(screen.getByRole('button', { name: 'Meditate, done' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Meditate, 08:00, done' })).toBeInTheDocument()
   })
 
 })

@@ -355,10 +355,21 @@ function ComposerInputRow({ props }: Readonly<{ props: WebComposerProps }>) {
           disabled={inputDisabled}
           placeholder={props.words.placeholder}
           value={props.value}
-          onChange={(event) => props.onChangeValue(event.target.value)}
-          onKeyDown={(event) => handleSendKeyDown(event, props)}
+          onChange={(event) => {
+            props.onChangeValue(event.target.value)
+            if (!(event.nativeEvent as InputEvent).isComposing) props.onOpenConversation?.()
+          }}
+          onCompositionEnd={props.onOpenConversation}
+          onKeyDown={(event) => {
+            if (props.onOpenConversation && event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault()
+              props.onOpenConversation()
+              return
+            }
+            handleSendKeyDown(event, props)
+          }}
           onPaste={props.onPaste}
-          onFocus={props.onOpenConversation}
+          onClick={props.onOpenConversation}
           // eslint-disable-next-line local/require-focus-replacement -- WHY: the composer row draws the textarea focus ring, including in forced colors.
           className={`col-start-1 row-start-1 w-0 min-w-full max-h-[calc(5lh+24px)] min-h-[48px] resize-none appearance-none border-0 bg-transparent ${composerInputMetrics} text-[var(--fg-1)] focus-visible:outline-0 placeholder:text-[var(--fg-3)] placeholder:whitespace-normal disabled:cursor-not-allowed disabled:opacity-50 [field-sizing:content] [white-space:pre-wrap] [overflow-wrap:break-word]`}
         /></div>}

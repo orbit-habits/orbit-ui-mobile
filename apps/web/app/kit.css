@@ -25,8 +25,8 @@
 /* The drawn sizes that a part outside this file needs, by name. */
 :root { --size-talk: 19px; --size-field: 26px; --size-object: 56px; --size-name: 56px; }
 .k-big { font:600 32px/1.08 var(--font-display); letter-spacing:-.045em; color:var(--title); }
-.k-big>span { display:block; width:fit-content; white-space:nowrap; }
-.k-big>span+span { color:var(--primary-soft); }
+.k-big>:is(span,h1,h2) { display:block; width:fit-content; white-space:nowrap; }
+.k-big>:is(span,h1,h2)+span { color:var(--primary-soft); }
 .k-big i { font-style:normal; }
 .k-lead { color:var(--fg-2); font-size:16px; line-height:1.45; max-width:20em; text-wrap:pretty; }
 .k-cap { color:var(--fg-3); font-size:13px; line-height:1.45; text-wrap:pretty; }
@@ -213,7 +213,8 @@ to { stroke-dashoffset:0; }
 .k-mark[data-size="ring"] { width:auto; font-size:var(--size-object); }
 .k-mark[data-size="place"] { width:auto; font-size:inherit; }
 .k-mark[data-letter] { width:24px; height:24px; border-radius:50%; background:var(--bg-elev-2); color:var(--fg-1); font-family:var(--font-sans); font-size:13px; font-weight:500; }
-.k-mark[data-letter]:empty::after { content:""; width:4px; height:4px; border-radius:50%; background:var(--fg-3); }
+.k-mark[data-letter]:empty:not([data-mark-glyph])::after { content:""; width:4px; height:4px; border-radius:50%; background:var(--fg-3); }
+.k-mark[data-mark-glyph]::after { content:attr(data-mark-glyph); }
 .k-mark[data-letter][data-size="small"] { width:20px; height:20px; margin-inline:2px; font-size:12px; }
 .k-mark[data-letter][data-size="ring"] { width:72px; height:72px; font-size:32px; }
 .k-mark[data-letter][data-size="place"] { width:var(--mark); height:var(--mark); font-size:var(--letter); }
@@ -326,6 +327,8 @@ b [data-personal-text], b [data-personal-text] > span { text-decoration:inherit;
 .k-turn .k-big { font-size:30px; min-width:44px; min-height:44px; text-align:start; }
 .k-turn .k-ib { color:var(--fg-2); }
 .k-month { display:grid; grid-template-columns:repeat(7,1fr); row-gap:2px; margin:8px max(-1 * var(--screen-margin), (7 * var(--d) - 100%) / 12) 0; }
+.k-month > [role="row"] { display:grid; grid-column:1 / -1; grid-template-columns:subgrid; }
+.k-month [role="gridcell"] > .k-day { width:100%; }
 .k-month small { height:26px; color:var(--fg-3); font-size:12px; text-align:center; }
 .k-month { --d:40px; }
 .k-day { display:grid; place-items:center; height:56px; }
@@ -547,9 +550,10 @@ b [data-personal-text], b [data-personal-text] > span { text-decoration:inherit;
 .k-wait-seat { right: 0; }
 .k-big { font-size: clamp(var(--title-min, 20px), calc(100cqi / var(--title-ratio)), var(--title-max)); outline: none; }
 .k-big[data-long] { --title-min: 24px; text-wrap: balance; }
-.k-big[data-long] > span { width: auto; white-space: normal; }
+.k-big[data-long] > :is(span,h1,h2) { width: auto; white-space: normal; }
 .k-big[data-plain] > span + span { color: var(--title); }
 button.k-big:focus-visible { outline: 2px solid var(--fg-1); outline-offset: 2px; border-radius: 8px; }
+.k-facts [data-label-first] dd { order:-1; }
 .k-facts dd { font: 600 24px/1.1 var(--font-display); letter-spacing: -.04em; }
 .k-facts dt { color: var(--fg-3); font-size: 13px; white-space: nowrap; }
 @media (max-width: 389px) { .k-facts:has(:nth-child(3)) { column-gap: 12px; } .k-facts:has(:nth-child(3)) dt { font-size: 12px; } }
@@ -777,6 +781,7 @@ p.k-note, .k-note > .k-note-words { padding-block: 12px; }
   /* WHY: the scroller clips what hangs out at its edges, such as the hover shape of a row or the press area of an edge icon action, so it keeps 16 px of its own on each side and pulls them back over the page margin. */
   .k-columns > .k-scroll { padding-inline: 16px; margin-inline: -16px; }
   .k-scroll:has([data-habit-page-composer]) { overflow: visible; padding-bottom: 0; }
+  [data-shell-scroller]:has([data-habit-page-composer]) { --habit-composer-height: 84px; scroll-padding-bottom: var(--habit-composer-height); }
   /* WHY: a row of the list of habits keeps its check near its name, so the rows and the first steps under them are at most 720 wide and start at the left edge of the page. A row hangs its hover shape 12 px out at each end. */
   .k-scroll.k-low > * { max-width: 696px; }
   .k-screen[data-side] > .k-columns { display: grid; grid-template-columns: minmax(0, 1fr) min(400px, 44%); gap: 56px; padding-inline-end: 64px; }
@@ -934,9 +939,9 @@ p.k-note, .k-note > .k-note-words { padding-block: 12px; }
   button.k-check.k-on:not(:disabled, [aria-disabled="true"]):hover i::before { opacity: 1; }
   .k-moon.k-on button.k-check:not(.k-on, :disabled, [aria-disabled="true"]):hover i { background: var(--primary-hover); }
   .k-goal:hover > b, a.k-goal:hover > small, .k-moon .k-open:hover .k-txt b { text-decoration-color: currentColor; }
-  button.k-day:not([data-selected="true"]):hover i:not([data-mark="now"]) { background-color: var(--bg-hover); }
-  button.k-day:not([data-selected="true"]):hover [data-mark="now"] { background-color: var(--primary-hover); }
-  button.k-day:not([data-selected="true"]):hover :is([data-mark="none"], [data-mark="quiet"]) b { color: var(--fg-2); }
+  button.k-day:hover i:not([data-mark="now"]) { background-color: var(--bg-hover); }
+  button.k-day:hover [data-mark="now"] { background-color: var(--primary-hover); }
+  button.k-day:hover :is([data-mark="none"], [data-mark="quiet"]) b { color: var(--fg-2); }
   .k-sun g[role="button"]:not([aria-pressed="true"]):hover path { opacity: .62; }
   .k-btn:not(.k-red, .k-quiet):hover, .k-primary:not(:disabled, [aria-disabled="true"]):hover { background-color: var(--primary-hover); }
   .k-band .k-btn:not(.k-red, .k-quiet):hover { background-color: #FFE9DD; }

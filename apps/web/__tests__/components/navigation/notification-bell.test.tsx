@@ -147,7 +147,7 @@ describe('alerts', () => {
     stylesheet.textContent = `${textStyles}\n${readFileSync('app/kit.css', 'utf8').match(/\.k-txt small \{[^}]+\}/)?.[0] ?? ''}`
     document.head.append(stylesheet)
     try {
-      const row = screen.getByRole('button', { name: 'Reminder. unread. Calendar' })
+      const row = screen.getByRole('button', { name: /^Reminder\. .*Calendar\. unread$/ })
       const rowLabels = { 'row words': 'Time for a walk 5 min ago · Calendar' }
       let element: HTMLElement
       if (field === 'detail body' || field === 'detail metadata') {
@@ -178,16 +178,16 @@ describe('alerts', () => {
       document.head.append(stylesheet)
       fireEvent.keyDown(document, { key: 'Tab' })
       const theme = resolveWebThemeVariables('purple', mode)
-      for (const name of ['Alert 0. unread. Progress', 'Delete: Alert 0']) {
+      for (const name of [/^Alert 0\. .*Progress\. unread$/, 'Delete: Alert 0']) {
         const control = screen.getByRole('button', { name })
         control.focus()
         expect(control).toHaveFocus()
-        expect(control.matches('button:focus-visible'), name).toBe(true)
+        expect(control.matches('button:focus-visible'), String(name)).toBe(true)
         const outline = (stylesheet.sheet!.cssRules[0] as CSSStyleRule).style.getPropertyValue('outline')
-        expect(outline, name).toContain('2px solid')
+        expect(outline, String(name)).toContain('2px solid')
         const color = outline.match(/var\(([^)]+)\)/)![1] as `--${string}`
         expect(color).toBe('--primary')
-        expect(contrastOnSurface(theme[color]!, [theme['--bg']!]), name).toBeGreaterThanOrEqual(3)
+        expect(contrastOnSurface(theme[color]!, [theme['--bg']!]), String(name)).toBeGreaterThanOrEqual(3)
       }
     } finally {
       stylesheet.remove()
@@ -205,7 +205,7 @@ describe('alerts', () => {
       expect(screen.getByRole('menuitem', { name })).toBeInTheDocument()
     }
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'close-overlay' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Alert 0. unread. Progress' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Alert 0\. .*Progress\. unread$/ }))
     expect(within(screen.getByRole('dialog')).getByRole('button', { name: en.notifications.markAsRead })).toHaveAttribute('data-variant', 'ghost')
     expect(screen.getByRole('button', { name: 'Delete' })).toHaveAttribute('data-variant', 'destructive')
   })
@@ -325,7 +325,7 @@ describe('alerts', () => {
     const row = screen.getByRole('listitem')
     expect(row).toHaveClass('k-unread')
     expect(row.querySelector('[data-notification-title]')).toHaveStyle({ fontWeight: 600 })
-    fireEvent.click(screen.getByRole('button', { name: 'Alert 0. unread. Progress' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Alert 0\. .*Progress\. unread$/ }))
     const detailAction = within(screen.getByRole('dialog')).getByRole('button', { name: 'Mark read' })
     expect(detailAction).toBeInTheDocument()
     expect(state.mark).not.toHaveBeenCalled()
@@ -342,10 +342,10 @@ describe('alerts', () => {
     state.notifications = [createMockNotification({ title: 'Reminder', url: '/', habitId: 'a12b34cd-1234-4567-89ab-123456789abc', isRead: false })]
     state.unreadCount = 1
     const view = showInbox()
-    expect(screen.getByRole('button', { name: `Reminder. ${messages.notifications.unread}. ${messages.notifications.habit}` })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: new RegExp(`^Reminder\\. .*${messages.notifications.habit}\\. ${messages.notifications.unread}$`) })).toBeInTheDocument()
     state.notifications[0] = { ...state.notifications[0]!, isRead: true }
     view.rerender(<NotificationInbox />)
-    expect(screen.getByRole('button', { name: `Reminder. ${messages.notifications.read}. ${messages.notifications.habit}` })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: new RegExp(`^Reminder\\. .*${messages.notifications.habit}\\. ${messages.notifications.read}$`) })).toBeInTheDocument()
   })
 
   it('marks all read and removes the header action at zero', async () => {
@@ -354,7 +354,7 @@ describe('alerts', () => {
     await chooseInboxAction(en.notifications.markAllReadMenu)
     view.rerender(<NotificationInbox />)
     expect(screen.queryByRole('button', { name: en.notifications.markAllReadMenu })).toBeNull()
-    expect(screen.getAllByRole('button', { name: /Alert \d. read/ })).toHaveLength(2)
+    expect(screen.getAllByRole('button', { name: /^Alert \d\. .*\. read$/ })).toHaveLength(2)
     fireEvent.pointerDown(screen.getByRole('button', { name: en.notifications.options }), { button: 0, ctrlKey: false })
     await act(async () => { await vi.dynamicImportSettled() })
     expect(screen.getByRole('menuitem', { name: 'Delete all' })).toBeInTheDocument()
@@ -363,25 +363,25 @@ describe('alerts', () => {
   it('deletes through the sibling row action and offers undo until its delete commits', () => {
     seed(2)
     showInbox()
-    const body = screen.getByRole('button', { name: 'Alert 0. unread. Progress' })
+    const body = screen.getByRole('button', { name: /^Alert 0\. .*Progress\. unread$/ })
     const remove = screen.getByRole('button', { name: 'Delete: Alert 0' })
     expect(remove.parentElement).toBe(body.parentElement)
     expect(body.contains(remove)).toBe(false)
     fireEvent.click(remove)
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(screen.getByRole('button', { name: 'Alert 1. unread. Progress' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Alert 0. unread. Progress' })).toBeNull()
+    expect(screen.getByRole('button', { name: /^Alert 1\. .*Progress\. unread$/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Alert 0\. .*Progress\. unread$/ })).toBeNull()
     expect(state.remove).not.toHaveBeenCalled()
     void act(() => vi.advanceTimersByTime(4000))
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
-    expect(screen.getByRole('button', { name: 'Alert 0. unread. Progress' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Alert 0\. .*Progress\. unread$/ })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
     void act(() => vi.advanceTimersByTime(5000))
     expect(state.remove).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Delete: Alert 0' }))
     void act(() => vi.advanceTimersByTime(5000))
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Alert 0. unread. Progress' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Alert 0\. .*Progress\. unread$/ })).toBeNull()
     expect(state.remove).toHaveBeenCalledOnce()
   })
 
@@ -427,7 +427,7 @@ describe('alerts', () => {
   it('groups the small intrinsic detail actions at the trailing edge', () => {
     seed(1)
     showInbox()
-    fireEvent.click(screen.getByRole('button', { name: 'Alert 0. unread. Progress' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Alert 0\. .*Progress\. unread$/ }))
     const row = screen.getByRole('dialog').querySelector('[data-slot="sheet-actions"]')!.firstElementChild as HTMLElement
     expect(row).toHaveAttribute('data-slot', 'action-row')
     expect(row).toHaveClass('k-ways-row')
@@ -451,7 +451,7 @@ describe('alerts', () => {
     state.notifications = [createMockNotification({ title, body, url: '/progress', habitId: null, isRead: false })]
     state.unreadCount = 1
     showInbox()
-    const row = screen.getByRole('button', { name: `${title}. unread. Progress` })
+    const row = screen.getByRole('button', { name: new RegExp(`^${title}\\. .*Progress\\. unread$`) })
     expect(within(row).getByText(/ · Progress$/)).toBeInTheDocument()
     fireEvent.click(row)
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Open' }))
@@ -470,7 +470,7 @@ describe('alerts', () => {
     const messages = locale === 'en' ? en : pt
     showInbox()
     fireEvent.click(screen.getByRole('button', {
-      name: `Reminder. ${messages.notifications.unread}. ${messages.nav.calendar}`,
+      name: new RegExp(`^Reminder\\. .*${messages.nav.calendar}\\. ${messages.notifications.unread}$`),
     }))
     expect(screen.getByText(metadata, { exact: true }).textContent).toBe(metadata)
   })

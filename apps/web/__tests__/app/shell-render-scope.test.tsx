@@ -53,12 +53,27 @@ async function typeInShell(pathname: string, conversationOpen: boolean, chatStat
   renders.reset()
   render(<AppLayout>{pathname === '/' ? <TodayPageClient initialToday="2026-09-12" initialHabits={null} /> : null}</AppLayout>)
   await waitForLazyContent()
-  const field = await screen.findByRole('textbox')
+  let field = await screen.findByRole('textbox')
   await pause(300)
   expect(Object.keys(renders.counts)).toEqual(expect.arrayContaining(pathname === '/' ? ['ShellWide', 'BottomTabBar', 'TodayPageClient'] : ['ShellWide']))
   renders.reset()
-  for (const value of ['O', 'Or', 'Orb', 'Orbi', 'Orbit']) await act(async () => { fireEvent.change(field, { target: { value } }) })
-  expect(field).toHaveValue('Orbit')
+  const prefix = conversationOpen ? '' : 'O'
+  if (!conversationOpen) {
+    act(() => field.focus())
+    expect(useUIStore.getState().aiConversationOpen).toBe(false)
+    expect(renders.counts).toEqual({})
+    fireEvent.change(field, { target: { value: prefix } })
+    await waitForLazyContent()
+    field = await screen.findByRole('textbox')
+    expect(field).toHaveValue(prefix)
+    expect(useUIStore.getState().aiConversationOpen).toBe(true)
+    renders.reset()
+  }
+  const draft = conversationOpen ? 'Orbit' : 'Orbit!'
+  for (let length = prefix.length + 1; length <= draft.length; length++) {
+    await act(async () => { fireEvent.change(field, { target: { value: draft.slice(0, length) } }) })
+  }
+  expect(field).toHaveValue(draft)
   expect(renders.counts).toEqual({})
   return field
 }
@@ -82,7 +97,7 @@ it('renders no shell, tab bar or Hoje when the send fails', async () => {
   expect(renders.counts).toEqual({})
 })
 
-it('renders no shell or tab bar for typing in the pinned composer with the conversation closed', async () => {
+it('keeps focus in the pinned field until typing opens Orbit, then avoids shell renders for five more letters', async () => {
   await typeInShell('/habits/habit-1', false)
-  expect(useUIStore.getState().aiConversationOpen).toBe(false)
+  expect(useUIStore.getState().aiConversationOpen).toBe(true)
 })

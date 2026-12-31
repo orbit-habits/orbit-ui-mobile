@@ -21,7 +21,7 @@ describe('initSentry deployment environment', () => {
       vi.stubEnv('EXPO_PUBLIC_SENTRY_ENVIRONMENT', environment)
       vi.stubEnv('EXPO_PUBLIC_SENTRY_DSN', 'https://public@example.com/1')
 
-      const { initSentry, beforeSendEvent } = await import('@/lib/sentry')
+      const { initSentry, beforeSendEvent, beforeBreadcrumb } = await import('@/lib/sentry')
       initSentry()
 
       expect(Sentry.init).toHaveBeenCalledExactlyOnceWith({
@@ -31,6 +31,7 @@ describe('initSentry deployment environment', () => {
         sendDefaultPii: false,
         tracesSampler: expect.any(Function),
         beforeSend: beforeSendEvent,
+        beforeBreadcrumb,
         beforeSendTransaction: expect.any(Function),
       })
     },
@@ -87,4 +88,12 @@ describe('the Sentry beforeSend hook', () => {
       expect((await send(error))?.user).toEqual({ id: 'opaque' })
     },
   )
+})
+
+it.each(['touch', 'ui.multiClick'])('scrubs %s before native breadcrumb sync', async (category) => {
+  const { initSentry } = await import('@/lib/sentry')
+  initSentry()
+  const beforeBreadcrumb = vi.mocked(Sentry.init).mock.calls[0]?.[0]?.beforeBreadcrumb
+  const result = beforeBreadcrumb?.({ category, message: 'Medication, 18:25, done', data: { path: 'days free 17' } }, {})
+  expect(result).toEqual({ category })
 })

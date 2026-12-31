@@ -61,6 +61,7 @@ import {
   resolveDetailCleanDays,
   normalizeDrillDetailChild,
   parseAPIDate,
+  habitActivityName,
   shouldShowHabitMetrics,
   titleLineRatio,
 } from '@orbit/shared/utils'
@@ -102,6 +103,7 @@ import { LogTimeSheet } from './log-time-sheet'
 import { EditHabitModal } from './edit-habit-modal'
 import { HabitChecklist } from './habit-checklist'
 import { HabitKidRow } from './habit-kid-row'
+import { observeResize } from '@/lib/shared-resize-observer'
 import { useHabitDetail, useHabitLogs, useHabitMetrics, useHabits } from '@/hooks/use-habit-queries'
 import { useDeleteHabit } from '@/hooks/use-delete-habit'
 import { useLogHabit } from '@/hooks/use-habit-logging'
@@ -328,6 +330,14 @@ function HistorySection({ habit, logs, today, locale, weekStartsOn }: Readonly<{
   )
 }
 
+function HabitActivityButton({ name, values, loading, onOpen }: Readonly<{ name: string; values: readonly { label: string; value: string }[]; loading: boolean; onOpen: () => void }>) {
+  return (
+    <button type="button" aria-label={habitActivityName(name, loading ? values.map((item) => ({ ...item, value: '...' })) : values)} onClick={onOpen} className="block w-full text-start">
+      <div aria-hidden="true"><Facts>{values.map((item) => <Fact key={item.label} labelFirst label={item.label} value={loading ? '...' : item.value} />)}</Facts></div>
+    </button>
+  )
+}
+
 function MetricsSection({ visible, loading, error, metrics, isBadHabit, cleanDays, onOpen, onRetry }: Readonly<{ onOpen: () => void; onRetry: () => void; visible: boolean; loading: boolean; error: boolean; metrics: ReturnType<typeof useHabitMetrics>['data']; isBadHabit: boolean; cleanDays: number | null }>) {
   const t = useTranslations('habits.detail')
   const common = useTranslations('common')
@@ -342,7 +352,7 @@ function MetricsSection({ visible, loading, error, metrics, isBadHabit, cleanDay
       ]
   return (
     <div data-habit-detail-stat-card="" role={loading ? 'status' : undefined} aria-busy={loading || undefined} aria-label={loading ? common('loading') : undefined}>
-      {values.length > 0 ? <button type="button" aria-label={t('history')} onClick={onOpen} className="block w-full text-start"><Facts>{values.map((item) => <Fact key={item.label} label={item.label} value={loading ? '...' : item.value} />)}</Facts></button> : null}
+      {values.length > 0 ? <HabitActivityButton name={t('history')} values={values} loading={loading} onOpen={onOpen} /> : null}
       {error ? <RetryLine words={t('metricsError')} onRetry={onRetry} /> : null}
     </div>
   )
@@ -503,7 +513,33 @@ function DeclareComposerSlot({ slot }: Readonly<{ slot: PageComposerSlot }>) {
 
 function HabitPageComposer({ wide, field = false }: Readonly<{ wide: boolean; field?: boolean }>) {
   useDeclarePageComposerSlot(wide ? 'page' : 'shell')
-  return wide && field ? <div data-habit-page-composer="" className="sticky bottom-0 -mx-4 bg-[var(--bg)] py-4"><ShellChatComposer kind="habit" /></div> : null
+  const pinned = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const composer = pinned.current
+    const scroller = composer?.closest<HTMLElement>('[data-shell-scroller]')
+    if (!composer || !scroller) return
+    const unwatch = observeResize(composer, () => scroller.style.setProperty('--habit-composer-height', `${composer.offsetHeight}px`))
+    // WHY: a sticky element can cover a focus stop that the browser sees inside the scrollport. https://www.w3.org/WAI/WCAG22/Techniques/css/C43
+    const showFocusedRow = (event: FocusEvent) => {
+      const row = event.target
+      if (!(row instanceof HTMLElement) || composer.contains(row)) return
+      requestAnimationFrame(() => {
+        if (document.activeElement !== row || !composer.isConnected) return
+        const box = row.getBoundingClientRect()
+        const cover = composer.getBoundingClientRect()
+        if (box.bottom > cover.top && box.right > cover.left && box.left < cover.right) {
+          row.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+        }
+      })
+    }
+    scroller.addEventListener('focusin', showFocusedRow)
+    return () => {
+      unwatch()
+      scroller.style.removeProperty('--habit-composer-height')
+      scroller.removeEventListener('focusin', showFocusedRow)
+    }
+  }, [wide, field])
+  return wide && field ? <div ref={pinned} data-habit-page-composer="" className="sticky bottom-0 -mx-4 bg-[var(--bg)] py-4"><ShellChatComposer kind="habit" /></div> : null
 }
 
 function HabitDetailUnavailableView({ header, gone, error, retryLabel, onRetry }: Readonly<{ header: React.ReactNode; gone: boolean; error: unknown; retryLabel: string; onRetry: () => void }>) {

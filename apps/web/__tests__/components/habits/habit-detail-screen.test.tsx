@@ -340,7 +340,7 @@ afterEach(() => {
 })
 
 const TWO_FAKE_ANIMATION_FRAMES_WITH_SLACK_MS = 100
-const openHistory = () => fireEvent.click(screen.getAllByRole('button', { name: 'history' })[0]!)
+const openHistory = () => fireEvent.click(screen.getByRole('button', { name: /^history: (?:currentstreak|daysfree) \d+, longeststreak \d+, monthlyrate (?:\d+%|-)$/ }))
 const dateQuestion = /^confirm-habits\.detail\.logDate(Unlog)?Question/
 const isLogged = () => screen.queryByRole('button', { name: 'habits.detail.undoLog' }) !== null
 

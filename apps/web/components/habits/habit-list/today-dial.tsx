@@ -8,6 +8,9 @@ import type { NormalizedHabit } from '@orbit/shared/types/habit'
 import { buildHabitRowMenuItems, dialFrontAfterCheck, dialFrontAfterSkip, flattenDialRows, getHabitCheckLabelKeys, keepById, keepDialFront, runHabitRowMenuAction, sceneObjectOf, type buildDialFacts, type DialItem } from '@orbit/shared/utils'
 import type { MenuPosition } from '@/components/ui/menu-position'
 import { DayDial } from '@/components/kit/day-dial'
+import { focusDialFront } from '@/components/kit/dial-motion'
+import { getShellHeading } from '@/components/shell/shell-heading'
+import { afterPaint } from '@/lib/after-paint'
 import { cheerOrbit, sighOrbit } from '@/components/scene'
 import { OfflineRefusal } from '@/components/ui/offline-refusal'
 import * as Menu from '@/components/ui/dropdown-menu'
@@ -48,6 +51,20 @@ interface TodayDialProps {
 interface RosterEntry { id: string; text: string; place: number }
 
 const ROSTER_STEP = 10
+const DIAL_MENU = 'today-dial-menu'
+
+function keepFocusOnDial() {
+  const active = document.activeElement
+  const dial = document.querySelector('[data-scene="dial"]')
+  const inMenu = active?.closest(`#${DIAL_MENU}`)
+  const shell = dial?.closest('[data-shell]')
+  if (!dial || !shell || (!dial.contains(active) && !inMenu)) return
+  afterPaint(() => {
+    const focused = document.activeElement
+    if (!shell.isConnected || (focused !== active && focused !== document.body && !dial.contains(focused))) return
+    if (!focusDialFront(dial.isConnected ? dial : null) && focused === document.body) getShellHeading(shell)?.focus({ preventScroll: true })
+  })
+}
 
 function rosterSpan(count: number, at: number) {
   const step = Math.floor(at / ROSTER_STEP) * ROSTER_STEP
@@ -124,6 +141,7 @@ export function TodayDial({ hrefOf, roots, getVisibleChildren, open, onToggleOpe
     const row = infoOf(id)
     if (!row || (!row.loggable && !doneAt(row.habit))) return
     const nowDone = !doneAt(row.habit)
+    keepFocusOnDial()
     setPressed({ id, done: nowDone })
     setFront(dialFrontAfterCheck(items, id, nowDone))
     if (nowDone) (row.habit.isBadHabit ? sighOrbit : cheerOrbit)()
@@ -156,6 +174,7 @@ export function TodayDial({ hrefOf, roots, getVisibleChildren, open, onToggleOpe
     let leaving: readonly string[] = []
     void Promise.resolve(row.actions.onSkip?.((choice) => {
       leaving = choice.leaving
+      keepFocusOnDial()
       setFront(dialFrontAfterSkip(items, row.habit.id, choice.ids))
       setSkipping((now) => new Set([...now, ...leaving]))
     })).finally(() => setSkipping((now) => new Set([...now].filter((id) => !leaving.includes(id)))))
@@ -218,7 +237,7 @@ export function TodayDial({ hrefOf, roots, getVisibleChildren, open, onToggleOpe
           actions={actionsFor}
           checkLabel={(id) => { const row = infoOf(id); return row ? checkLabelOf(row) : stepLabel(id) }}
         />
-        {menuRow ? <Menu.Content id="today-dial-menu" align="start" title={menuRow.habit.title} titleMode="typed" items={menuItems} onSelect={onMenuSelect} /> : null}
+        {menuRow ? <Menu.Content id={DIAL_MENU} align="start" title={menuRow.habit.title} titleMode="typed" items={menuItems} onSelect={onMenuSelect} /> : null}
       </Menu.Root>
       <div aria-live="polite" aria-atomic="true" className="contents">
         {refusedId !== null && refusedId === current ? <div className="flex-none px-[var(--screen-margin)] pb-3"><OfflineRefusal icon="create" embedded title={t('offline.create.title')} reason={t('offline.create.reason')} /></div> : null}

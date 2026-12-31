@@ -113,6 +113,13 @@ function integrate(motion: Motion, seconds: number) {
   }
 }
 
+/** The dial places the front habit itself, so focus must not scroll to its position during a turn. */
+export function focusDialFront(dial: ParentNode | null | undefined) {
+  const front = dial?.querySelector<HTMLElement>('.k-moon[data-front] [data-dial-open]')
+  front?.focus({ preventScroll: true })
+  return front !== null && front !== undefined
+}
+
 /**
  * The turn of the day. One number, `pos`, moves with a spring, a drag, a wheel or a key, and each frame writes the
  * transform and the opacity of the few habits that are drawn from it. No frame renders React.
@@ -247,7 +254,7 @@ export function useDialMotion(view: DialView) {
         event.preventDefault()
         aim(Math.round(motion.current.goal) + step)
         // WHY: the dial brings the habit in front into view at the seat where it stops, and a focus scroll would follow the seat that it passes. https://developer.mozilla.org/docs/Web/API/HTMLElement/focus#preventscroll
-        requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('[data-front] [data-dial-open]')?.focus({ preventScroll: true }))
+        requestAnimationFrame(() => focusDialFront(root.current))
       },
     },
   }

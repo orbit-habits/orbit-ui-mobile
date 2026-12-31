@@ -89,7 +89,8 @@ function pressPillButton(root: TestNode, label: string) {
 
 
 function openHistory(tree: { root: TestNode }) {
-  const opener = tree.root.findAll((node) => node.props.accessibilityLabel === 'habits.detail.history' && typeof node.props.onPress === 'function')[0]
+  const activity = /^habits\.detail\.history: habits\.detail\.(?:currentstreak|daysfree) \d+, habits\.detail\.longeststreak \d+, habits\.detail\.monthlyrate (?:\d+%|-)$/
+  const opener = tree.root.findAll((node) => typeof node.props.accessibilityLabel === 'string' && activity.test(node.props.accessibilityLabel) && typeof node.props.onPress === 'function')[0]
   if (!opener) throw new Error('No control opens the history')
   TestRenderer.act(() => { (opener.props.onPress as () => void)() })
 }

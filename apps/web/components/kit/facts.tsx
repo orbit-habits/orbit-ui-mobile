@@ -31,9 +31,10 @@ function Rolling({ value, from }: Readonly<{ value: string; from: string }>) {
 }
 
 /** The value rolls up from `from` when it changed since the last visit. A person who asks for less motion sees the value at once. */
-export function Fact({ value, label, from }: Readonly<FactProps>) {
+export function Fact({ value, label, from, labelFirst = false }: Readonly<FactProps & { labelFirst?: boolean }>) {
   const [rolls] = useState(() => rollsFrom(from, value))
-  return <div><dd>{rolls && from !== undefined ? <Rolling value={value} from={from} /> : value}</dd><dt>{label}</dt></div>
+  const figure = <dd>{rolls && from !== undefined ? <Rolling value={value} from={from} /> : value}</dd>
+  return labelFirst ? <div data-label-first=""><dt>{label}</dt>{' '}{figure}{' '}</div> : <div>{figure}<dt>{label}</dt></div>
 }
 
 /** Two or three numbers with their names, in one line. */

@@ -69,11 +69,12 @@ function ShareFeedback({ hasError, savedFileName }: Readonly<{ hasError: boolean
 }
 
 interface ShareCardSheetProps {
+  opener?: HTMLElement
   onClose: () => void
 }
 
 /** The card that a person sends: the period, the poster with their number, and the ways to send it. */
-export function ShareCardSheet({ onClose }: Readonly<ShareCardSheetProps>) {
+export function ShareCardSheet({ onClose, opener }: Readonly<ShareCardSheetProps>) {
   const t = useTranslations()
   const invitation = useReferralInvitation()
   const [period, setPeriod] = useState<RecapSharePeriod>('week')
@@ -96,7 +97,7 @@ export function ShareCardSheet({ onClose }: Readonly<ShareCardSheetProps>) {
     if (document.activeElement === document.body) periods.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true })
   }, [noCard])
   return (
-    <MomentOverlay label={question} onClose={close} dataAttributes={{ 'data-share-card-sheet': '' }}>
+    <MomentOverlay label={question} opener={opener} onClose={close} dataAttributes={{ 'data-share-card-sheet': '' }}>
       <div className="mx-auto flex min-h-0 w-full max-w-[520px] flex-1 flex-col">
       {noCard ? <NoCard top={top} failed={isError} onRetry={() => void refetch()}>{views}</NoCard> : <PageScreen
         top={top}

@@ -109,24 +109,32 @@ export function CalendarGrid({ currentMonth, dateRange, dayMap, onSelectDay, sel
     none: t('calendar.dayCell.none'), partial: t('calendar.dayCell.partial'), full: t('calendar.dayCell.full'), notScheduled: t('calendar.dayCell.notScheduled'),
     of: t('calendar.dayCell.of'), today: t('calendar.dayCell.today'), readOnly: t('calendar.dayCell.readOnly'),
   }), [t])
+  const weeks = Array.from({ length: Math.ceil(gridDays.length / 7) }, (_, index) => gridDays.slice(index * 7, index * 7 + 7))
   const dateOf = (event: SyntheticEvent) => (event.target as HTMLElement).closest<HTMLElement>('[data-calendar-date]')?.dataset.calendarDate
   return (
     <div role="grid" aria-label={displayMonthYear(currentMonth)} data-testid="calendar-grid" className="k-month"
       onClick={(event) => { const dateStr = dateOf(event); if (dateStr) { moveTabStop(dateStr); onSelectDay(dateStr) } }}
       onKeyDown={(event) => { const dateStr = dateOf(event); if (dateStr) onKeyDown(dateStr, event) }}>
-      {weekdayLabels.map((label, index) => <small key={`${label}-${index}`} aria-hidden="true">{label}</small>)}
-      {gridDays.map((cell) => (
-        <CalendarGridDay
-          key={cell.dateStr}
-          cell={cell}
-          tabIndex={cell.dateStr === focusedDate ? 0 : -1}
-          selected={cell.isCurrentMonth && cell.dateStr === selectedDateStr}
-          words={words}
-          futureWord={t('calendar.dayCell.future')}
-          selectedWord={t('calendar.dayCell.selected')}
-          label={displayWeekdayDate(cell.date, true)}
-          todayKey={todayKey}
-        />
+      <div role="row">
+        {weekdayLabels.map((label, index) => <small key={`${label}-${index}`} role="columnheader">{label}</small>)}
+      </div>
+      {weeks.map((week) => (
+        <div role="row" key={week[0]!.dateStr}>
+          {week.map((cell) => (
+            <div role="gridcell" key={cell.dateStr}>
+              <CalendarGridDay
+                cell={cell}
+                tabIndex={cell.dateStr === focusedDate ? 0 : -1}
+                selected={cell.isCurrentMonth && cell.dateStr === selectedDateStr}
+                words={words}
+                futureWord={t('calendar.dayCell.future')}
+                selectedWord={t('calendar.dayCell.selected')}
+                label={displayWeekdayDate(cell.date, true)}
+                todayKey={todayKey}
+              />
+            </div>
+          ))}
+        </div>
       ))}
     </div>
   )

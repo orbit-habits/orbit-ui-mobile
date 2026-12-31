@@ -111,7 +111,6 @@ function OpenAiFromQuery({ pathname, onOpen }: Readonly<{
   onOpen: (open: boolean) => void
 }>) {
   const searchParams = useSearchParams()
-  const router = useRouter()
   const queryClient = useQueryClient()
 
   useEffect(() => {
@@ -119,8 +118,8 @@ function OpenAiFromQuery({ pathname, onOpen }: Readonly<{
     if (!entry) return
     if (entry === 'proactive') void openCurrentProactiveItem(queryClient)
     else onOpen(true)
-    router.replace(pathname)
-  }, [onOpen, pathname, queryClient, router, searchParams])
+    window.history.replaceState(null, '', pathname)
+  }, [onOpen, pathname, queryClient, searchParams])
 
   return null
 }

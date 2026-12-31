@@ -203,7 +203,7 @@ export function GoalPage({ goalId, onBack, backLabel }: Readonly<{ goalId: strin
       <Steps goal={goal} />
       <div className="k-s28" />
       <div style={{ containerType: 'inline-size' }}>
-        <BigTitle level={2}>{`${goal.title}|${t('goals.progressOf', goalAmounts(goal, locale))}`}</BigTitle>
+        <BigTitle subtitle={t('goals.progressOf', goalAmounts(goal, locale))}>{goal.title}</BigTitle>
       </div>
       <div className="k-s8" />
       <Lead>{lead}</Lead>

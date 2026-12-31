@@ -206,3 +206,19 @@ describe('the title of a synthetic event', () => {
     expect(exception?.mechanism?.synthetic).toBeUndefined()
   })
 })
+
+it('removes private control labels from interaction breadcrumbs in error reports', () => {
+  const event: ErrorEvent = {
+    type: undefined,
+    breadcrumbs: [
+      { category: 'ui.click', message: 'button[aria-label="Goal reminder. 12/30 sober days"]', data: { detail: '12/30 sober days' } },
+      { category: 'navigation', data: { from: '/notifications', to: '/progress' } },
+    ],
+  }
+  const reported = beforeSendEvent(event, {})
+  expect(JSON.stringify(reported)).not.toContain('12/30 sober days')
+  expect(reported?.breadcrumbs).toEqual([
+    { category: 'ui.click' },
+    { category: 'navigation', data: { from: '/notifications', to: '/progress' } },
+  ])
+})

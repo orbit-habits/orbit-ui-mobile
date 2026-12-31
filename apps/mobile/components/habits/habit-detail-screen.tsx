@@ -48,6 +48,7 @@ import {
   resolveDetailCleanDays,
   normalizeDrillDetailChild,
   parseAPIDate,
+  habitActivityName,
   shouldShowHabitMetrics,
   getHabitTypeLabelKey,
   type HabitFlowStepKey,
@@ -144,6 +145,10 @@ function UnscheduledChildReason({ reason, notScheduledReason, tokens }: Readonly
   return <Text style={[styles.muted, styles.childReason, { color: tokens.fg2 }]}>{reason}</Text>
 }
 
+function metricRate(metrics: ReturnType<typeof useHabitMetrics>['data'] | null) {
+  return metrics && metrics.hasRate !== false ? `${Math.round(metrics.monthlyCompletionRate)}%` : '-'
+}
+
 function Metrics({ onOpen, onRetry, visible, loading, error, metrics, isBadHabit, cleanDays }: Readonly<{ onOpen: () => void; onRetry: () => void; visible: boolean; loading: boolean; error: boolean; metrics: ReturnType<typeof useHabitMetrics>['data']; isBadHabit: boolean; cleanDays: number | null }>) {
   const { t } = useTranslation()
   const tokens = usePaperTokens()
@@ -154,11 +159,12 @@ function Metrics({ onOpen, onRetry, visible, loading, error, metrics, isBadHabit
     : [
         { label: t(isBadHabit ? 'habits.detail.daysFree' : 'habits.detail.currentStreak'), value: String(cleanDays ?? known?.currentStreak ?? 0) },
         { label: t('habits.detail.longestStreak'), value: String(known?.longestStreak ?? 0) },
-        { label: t('habits.detail.monthlyRate'), value: known && known.hasRate !== false ? `${Math.round(known.monthlyCompletionRate)}%` : '-' },
+        { label: t('habits.detail.monthlyRate'), value: metricRate(known) },
       ]
+  const name = loading ? t('habits.detail.history') : habitActivityName(t('habits.detail.history'), values)
   return (
     <View testID="habit-detail-stat-card" accessible={loading} accessibilityRole={loading ? 'progressbar' : undefined} accessibilityLabel={loading ? t('common.loading') : undefined}>
-      {values.length > 0 ? <Pressable accessibilityRole="button" accessibilityLabel={t('habits.detail.history')} onPress={onOpen}><Facts>{values.map((item) => <Fact key={item.label} label={item.label} value={loading ? '...' : item.value} />)}</Facts></Pressable> : null}
+      {values.length > 0 ? <Pressable accessibilityRole="button" accessibilityLabel={name} onPress={onOpen}><Facts>{values.map((item) => <Fact key={item.label} label={item.label} value={loading ? '...' : item.value} />)}</Facts></Pressable> : null}
       {error ? <RetryLine words={t('habits.detail.metricsError')} onRetry={onRetry} tokens={tokens} /> : null}
     </View>
   )

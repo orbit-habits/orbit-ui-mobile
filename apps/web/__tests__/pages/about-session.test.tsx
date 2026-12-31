@@ -219,13 +219,17 @@ it.each([
 ] as const)('opens the conversation entry %s=%s once while the shell rerenders and clears the query', (name, entry) => {
   mocks.pathname = '/'
   mocks.searchParams = new URLSearchParams({ [name]: entry })
+  window.history.replaceState(null, '', `/?${mocks.searchParams}`)
+  const replace = vi.spyOn(window.history, 'replaceState')
   mocks.fetch.mockResolvedValue(new Response(JSON.stringify({ expiresAt: Date.now() + 3_600_000 })))
 
   render(<QueryAppLayout><p>Today content</p></QueryAppLayout>)
 
   if (entry === 'open') expect(useUIStore.getState().aiConversationOpen).toBe(true)
   else expect(mocks.openCurrentProactiveItem).toHaveBeenCalledOnce()
-  expect(mocks.router.replace).toHaveBeenCalledExactlyOnceWith('/')
+  expect(replace).toHaveBeenCalledExactlyOnceWith(null, '', '/')
+  expect(window.location.search).toBe('')
+  replace.mockRestore()
 })
 
 it.each([false, true])('renders an authenticated unknown path without a composer at wide=%s', (wide) => {

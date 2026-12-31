@@ -39,7 +39,8 @@ for (const width of [412, 1280]) {
           await openShellConversation(page, width, words)
           const conversation = page.locator('[data-shell-conversation="overlay"]')
           await expect(conversation).toBeVisible()
-          const heading = conversation.getByRole('heading', { level: 1 })
+          await expect(conversation.getByRole('heading', { level: 1 })).toHaveAccessibleName(words.chat.title)
+          const heading = conversation.getByRole('heading', { level: 2 })
           const strip = conversation.getByRole('group', { name: words.shell.composer.suggestionsLabel, exact: true })
           await expect(conversation.getByText(words.aiDisclosure.notMedicalAdvice, { exact: true })).toBeVisible()
           if (atLimit) {
@@ -49,7 +50,10 @@ for (const width of [412, 1280]) {
             await expect(heading).not.toHaveText(words.shell.composer.placeholder)
           } else {
             await expect(heading).toHaveText(words.shell.composer.placeholder)
-            await expect(conversation.getByRole('feed', { name: words.chat.title }).getByRole('button')).toHaveCount(0)
+            await expect(conversation.getByRole('feed')).toHaveCount(0)
+            const thread = conversation.getByTestId('conversation-thread')
+            await expect(thread).toBeAttached()
+            await expect(thread.getByRole('button')).toHaveCount(0)
             await expect(conversation.getByRole('button', { name: words.common.options, exact: true })).toBeVisible()
             await expect(strip).toHaveCount(1)
             await expect(strip.getByRole('button').first()).toBeVisible()

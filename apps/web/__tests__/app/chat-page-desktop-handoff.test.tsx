@@ -154,12 +154,12 @@ describe('ChatPage', () => {
     expect(mocks.push).not.toHaveBeenCalled()
   })
 
-  it('renders the empty state when suggestions are shown', () => {
+  it('keeps the composer available without exposing an empty feed', () => {
     mocks.composer.showSuggestions = true
     render(<ChatPage />)
 
-    expect(screen.getByRole('feed')).toBeInTheDocument()
-    expect(within(screen.getByRole('feed')).queryAllByRole('button')).toEqual([])
+    expect(screen.getByRole('textbox', { name: 'placeholder' })).toBeInTheDocument()
+    expect(screen.queryByRole('feed')).not.toBeInTheDocument()
   })
 
   it('sends the selected live suggestion', () => {
@@ -172,7 +172,7 @@ describe('ChatPage', () => {
     })))]
     render(<ChatPage />)
 
-    expect(within(screen.getByRole('feed')).queryAllByRole('button')).toEqual([])
+    expect(screen.queryByRole('feed')).not.toBeInTheDocument()
     fireEvent.click(within(screen.getByRole('group', { name: 'live suggestions' })).getAllByRole('button')[0]!)
 
     expect(mocks.composer.sendMessage).toHaveBeenCalledWith(chips[0]!.prompt ?? chips[0]!.promptKey ?? chips[0]!.key)
@@ -188,6 +188,7 @@ describe('ChatPage', () => {
 
   it('marks the feed busy without adding a typing animation', () => {
     mocks.composer.isTyping = true
+    mocks.composer.messages = [{ id: 'm1' }]
 
     render(<ChatPage />)
 

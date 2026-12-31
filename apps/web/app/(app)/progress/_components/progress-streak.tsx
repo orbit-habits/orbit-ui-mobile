@@ -12,7 +12,7 @@ import {
   resolveStreakOrbitLine,
 } from '@orbit/shared/utils'
 import { STREAK_FROZEN_SCENE } from '@orbit/shared/utils/streak-scenes'
-import { BigTitle } from '@/components/kit/big-title'
+import { BigTitle, PageName } from '@/components/kit/big-title'
 import { Fact, Facts } from '@/components/kit/facts'
 import { PageSkeleton } from '@/components/kit/page-skeleton'
 import { MomentScreen, PageScreen } from '@/components/kit/screens'
@@ -126,14 +126,15 @@ function StreakGateMoment({ input }: Readonly<{ input: GateInput }>) {
   const t = useTranslations()
   const { access, streak, state, back, later, repaired } = input
   const { freeze } = streak
+  const name = t('progressScreen.sections.streak')
   if (access.available && freeze.streakQuery.isError && !freeze.streakQuery.data) {
-    return <MomentScreen announce="alert" top={back} scene={{ act: 'chain', options: { target: 'sky', state: 'cut' } }} title={t('progressSun.errorTitle')} line={t('progressScreen.error')} ways={<RetryWay label={t('progressScreen.retry')} onRetry={() => void freeze.streakQuery.refetch()} />} />
+    return <MomentScreen name={name} announce="alert" top={back} scene={{ act: 'chain', options: { target: 'sky', state: 'cut' } }} title={t('progressSun.errorTitle')} line={t('progressScreen.error')} ways={<RetryWay label={t('progressScreen.retry')} onRetry={() => void freeze.streakQuery.refetch()} />} />
   }
   if (repaired !== null) {
-    return <Paper tone="moment" className="flex min-h-0 flex-1 flex-col"><MomentScreen bar={false} scene={{ act: 'frost', options: { target: 'sky', thaw: true } }} paper="moment" title={t('progressSun.backTitle')} line={t('result.streak.repaired', { count: repaired })} ways={<PillButton onClick={() => input.onRepaired(null)}>{t('progressSun.seeStreak')}</PillButton>} /></Paper>
+    return <Paper tone="moment" className="flex min-h-0 flex-1 flex-col"><MomentScreen name={name} bar={false} scene={{ act: 'frost', options: { target: 'sky', thaw: true } }} paper="moment" title={t('progressSun.backTitle')} line={t('result.streak.repaired', { count: repaired })} ways={<PillButton onClick={() => input.onRepaired(null)}>{t('progressSun.seeStreak')}</PillButton>} /></Paper>
   }
   if (access.available && state.gapUnavailable && !later) {
-    return <MomentScreen bar={false} top={back} scene={{ act: 'beside', options: { target: 'sky', name: 'plant', thing: 1.9, tall: 1.12, size: 1.2 } }} title={t('progressSun.newTitle')} max={42} line={t('progressScreen.streak.gapUnavailable')} ways={<><PillLink href="/">{t('result.seeToday')}</PillLink><PillButton variant="ghost" onClick={input.onLater}>{t('progressSun.seeStreak')}</PillButton></>} />
+    return <MomentScreen name={name} bar={false} top={back} scene={{ act: 'beside', options: { target: 'sky', name: 'plant', thing: 1.9, tall: 1.12, size: 1.2 } }} title={t('progressSun.newTitle')} max={42} line={t('progressScreen.streak.gapUnavailable')} ways={<><PillLink href="/">{t('result.seeToday')}</PillLink><PillButton variant="ghost" onClick={input.onLater}>{t('progressSun.seeStreak')}</PillButton></>} />
   }
   if (access.available && state.showGap && state.canRepair && !later) return <StreakMend state={state} repair={streak.repair} onDone={input.onRepaired} onLater={input.onLater} />
   return null
@@ -156,14 +157,15 @@ export function StreakPage({ access }: Readonly<{ access: GamificationAccess }>)
   const [later, setLater] = useAccountScopedState(false)
   const [repaired, setRepaired] = useAccountScopedState<number | null>(null)
   const { freeze, current } = streak
+  const name = t('progressScreen.sections.streak')
   const back = <TopBar onBack={() => router.replace('/progress')} backLabel={t('progressScreen.back')} tools={<ShareCardButton />} />
   const plain = <TopBar onBack={() => router.replace('/progress')} backLabel={t('progressScreen.back')} />
-  if (streak.loading) return <PageSkeleton shape="streak" top={plain} label={t('progressScreen.loading')} />
+  if (streak.loading) return <><PageName>{name}</PageName><PageSkeleton shape="streak" top={plain} label={t('progressScreen.loading')} /></>
   const state = deriveStreakRepairState({ streak: freeze.streakInfo, freezesAvailable: freeze.freezesAvailable, banked: freeze.streakFreezesAccumulated, ceiling: freeze.maxStreakFreezesAccumulated, now: new Date(), accountTimeZone: streak.timeZone })
   const gate = streakGate({ access, streak, state, back: plain, later, repaired, onRepaired: setRepaired, onLater: () => { if (streak.repair.isError) streak.repair.reset(); setLater(true) } })
   if (gate) return gate
   if (!access.available) {
-    return <MomentScreen bar={false} top={plain} scene={{ act: 'frost', options: { target: 'sky' } }} title={t('progressSun.lockTitle')} line={t('progressScreen.streak.lockedBody')} ways={<PillLink href={buildUpgradeHref('/progress')}>{t('progressScreen.streak.lockedAction')}</PillLink>}><Figures streak={streak} available={false} /></MomentScreen>
+    return <MomentScreen name={name} bar={false} top={plain} scene={{ act: 'frost', options: { target: 'sky' } }} title={t('progressSun.lockTitle')} line={t('progressScreen.streak.lockedBody')} ways={<PillLink href={buildUpgradeHref('/progress')}>{t('progressScreen.streak.lockedAction')}</PillLink>}><Figures streak={streak} available={false} /></MomentScreen>
   }
   const line = freeze.streakInfo ? resolveStreakOrbitLine({ repair: state, banked: freeze.streakFreezesAccumulated, ceiling: freeze.maxStreakFreezesAccumulated, daysUntilNextFreeze: freeze.daysUntilNextFreeze }) : null
   const main = (
@@ -192,7 +194,7 @@ export function StreakPage({ access }: Readonly<{ access: GamificationAccess }>)
   )
   return (
     <Paper tone="moment" className="flex min-h-0 flex-1 flex-col">
-      <PageScreen top={back} talk scene={{ act: 'perch', options: { target: 'huge', x: 0.18, size: 1.05, dy: -0.1, room: 'sky', looks: [['strip', 0.5, 0.5, 13], ['huge', 0.2, 0.6], [0.2, 0.1]] } }} {...pageParts(wide, main, rest)} />
+      <PageScreen name={name} top={back} talk scene={{ act: 'perch', options: { target: 'huge', x: 0.18, size: 1.05, dy: -0.1, room: 'sky', looks: [['strip', 0.5, 0.5, 13], ['huge', 0.2, 0.6], [0.2, 0.1]] } }} {...pageParts(wide, main, rest)} />
     </Paper>
   )
 }

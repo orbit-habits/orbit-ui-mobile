@@ -216,7 +216,7 @@ describe('CalendarDayDetail (mobile)', () => {
   it.each([false, true])('opens the selected dated habit without a title sheet with loggable=%s', (loggable) => {
     navigation.push.mockClear()
     const tree = renderDetail({ selectedDate: '2025-06-14', entries: [makeEntry({ title: 'Read' })], loggable })
-    press(rowFor(tree, `Read, ${en.calendar.status.completed}`))
+    press(rowFor(tree, `Read, 08:00, ${en.calendar.status.completed}`))
     expect(navigation.push).toHaveBeenCalledExactlyOnceWith({ pathname: '/habits/[id]', params: { id: '1', date: '2025-06-14' } })
     expect(nodes(tree, 'Sheet')).toHaveLength(0)
   })
@@ -332,7 +332,7 @@ describe('CalendarDayDetail (mobile)', () => {
         makeEntry({ habitId: '3', title: 'Swim', status: 'upcoming' }),
       ],
     })
-    expect(openers(tree).map((row) => row.props.accessibilityLabel)).toEqual(['Read, done', 'Walk, not logged', 'Swim, scheduled'])
+    expect(openers(tree).map((row) => row.props.accessibilityLabel)).toEqual(['Read, 08:00, done', 'Walk, 08:00, not logged', 'Swim, 08:00, scheduled'])
     expect(statuses(tree)).toEqual(['done', 'not logged', 'scheduled'])
     expect(checks(tree)).toHaveLength(0)
     expect(textsOf(tree).filter((value) => value === '08:00')).toHaveLength(3)
@@ -366,7 +366,7 @@ describe('CalendarDayDetail (mobile)', () => {
 
   it('keeps each row at least 56 high with its own open target', () => {
     const tree = renderDetail({ entries: [makeEntry({ title: 'Read' })], loggable: true })
-    const row = rowFor(tree, 'Read, done')!
+    const row = rowFor(tree, 'Read, 08:00, done')!
     expect(Object.assign({}, ...[row.props.style].flat(2))).toMatchObject({ minHeight: 56 })
   })
 

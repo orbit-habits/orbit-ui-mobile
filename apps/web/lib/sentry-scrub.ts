@@ -31,6 +31,12 @@ export function scrubEvent(event: ErrorEvent): ErrorEvent {
     delete event.user.ip_address
   }
 
+  event.breadcrumbs = event.breadcrumbs?.map((breadcrumb) => {
+    if (!breadcrumb.category?.startsWith('ui.')) return breadcrumb
+    const { message: _message, data: _data, ...safe } = breadcrumb
+    return safe
+  })
+
   if (event.request) {
     if (event.request.headers) {
       for (const key of Object.keys(event.request.headers)) {
