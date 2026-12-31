@@ -53,6 +53,7 @@ describe('TabLayout during navigation', () => {
         </>,
       )
     })
+    expect(tree.toJSON()).toBe('/')
     expect({ renders: router.navigatorRenders, commits }).toEqual({ renders: 1, commits: 1 })
   })
 
@@ -68,7 +69,7 @@ describe('TabLayout during navigation', () => {
     for (const pathname of paths) {
       await act(() => router.go(pathname))
 
-      expect(tree.root.findByType(CurrentPath).children).toEqual([pathname])
+      expect(tree.toJSON()).toBe(pathname)
       expect({ renders: router.navigatorRenders, commits }, pathname).toEqual({ renders: 1, commits: 1 })
     }
   })
