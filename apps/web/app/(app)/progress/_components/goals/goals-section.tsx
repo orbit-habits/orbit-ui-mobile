@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { preventDragNavigation } from '@/components/ui/detail-link'
 import { DndContext, closestCenter } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { useTranslations } from 'next-intl'
@@ -14,6 +15,7 @@ import { goalLaneHeight } from '@/lib/row-heights'
 import type { RowRoom } from '@/lib/text-lines'
 import { Answers } from '@/components/kit/answers'
 import { Caption, ErrorText } from '@/components/kit/words'
+import { useViewportMatch } from '@/hooks/use-viewport-match'
 import { useReorderGoals } from '@/hooks/use-goals'
 import { useGoalDrag } from '../use-goal-drag'
 
@@ -39,6 +41,8 @@ function useReorderAnnouncements() {
 /** The goals as lines to their flags, in the order that the person set by hand. */
 export function GoalsSection({ goals, onOpenGoal, filter, setFilter }: Readonly<GoalsSectionProps>) {
   const t = useTranslations()
+  const mouse = useViewportMatch('(pointer: fine)')
+  const reorderHint = mouse ? t('goals.dragToReorder') : t('goals.reorderHint')
   const dragAccessibility = useDragAccessibility(t, (id) => goals.find((goal) => goal.id === id)?.title, t('dragAndDrop.goalInstructions'))
   const reorder = useReorderGoals()
   const { announcements, announce } = useReorderAnnouncements()
@@ -63,7 +67,7 @@ export function GoalsSection({ goals, onOpenGoal, filter, setFilter }: Readonly<
   }
   const ids = filtered.map((goal) => goal.id)
   const rows = filtered.map((goal, index) => ({ key: goal.id, goal, index }))
-  const renderLane = ({ goal, index }: (typeof rows)[number]) => <GoalLane goal={goal} index={index} total={filtered.length} canReorder={canReorder} onMove={move} onOpen={() => open(goal.id)} />
+  const renderLane = ({ goal, index }: (typeof rows)[number]) => <GoalLane goal={goal} index={index} total={filtered.length} canReorder={canReorder} reorderHint={mouse ? reorderHint : t('progressScreen.goals.reorderHint')} onMove={move} onOpen={() => open(goal.id)} />
   return (
     <section aria-label={t('progressScreen.sections.goals')}>
       <div className="pt-4"><Answers oneLine label={t('progressScreen.goals.views')} value={filter} onChange={setFilter} options={[{ value: 'active', label: t('progressScreen.goals.active') }, { value: 'all', label: t('progressScreen.goals.all') }, { value: 'completed', label: t('progressScreen.goals.completed') }, { value: 'abandoned', label: t('progressScreen.goals.abandoned') }]} /></div>
@@ -71,7 +75,7 @@ export function GoalsSection({ goals, onOpenGoal, filter, setFilter }: Readonly<
       {filtered.length === 0
         ? <div data-goals-empty className="flex flex-col items-start gap-3"><p className="k-lead">{t('progressScreen.goals.filterEmpty')}</p><PillButton variant="ghost" onClick={() => setFilter('all')}>{t('progressScreen.goals.clearFilter')}</PillButton></div>
         : (
-          <DndContext accessibility={dragAccessibility} sensors={drag.sensors} onDragStart={drag.onDragStart} onDragCancel={drag.onDragCancel} onDragEnd={drag.onDragEnd} collisionDetection={closestCenter}>
+          <DndContext accessibility={dragAccessibility} sensors={drag.sensors} onDragStart={(event) => { preventDragNavigation(event); drag.onDragStart(event) }} onDragCancel={drag.onDragCancel} onDragEnd={drag.onDragEnd} collisionDetection={closestCenter}>
             <SortableContext items={ids} strategy={verticalListSortingStrategy}>
               <div className="k-goals">
                 <VirtualRows still={drag.activeId !== null} rows={rows} estimate={laneHeight} renderRow={renderLane} keepKey={drag.activeId ?? opened} />
@@ -79,7 +83,7 @@ export function GoalsSection({ goals, onOpenGoal, filter, setFilter }: Readonly<
             </SortableContext>
           </DndContext>
         )}
-      {canReorder && filtered.length > 1 ? <><div className="k-s28" /><Caption>{t('goals.reorderHint')}</Caption></> : null}
+      {canReorder && filtered.length > 1 ? <><div className="k-s28" /><Caption>{reorderHint}</Caption></> : null}
       {announcements.map((message, index) => <p key={index} role="status" aria-live="polite" aria-atomic="true" data-testid="goal-reorder-status" className="sr-only">{message}</p>)}
       {reorder.isError ? <ErrorText>{t('progressScreen.goals.reorderError')}</ErrorText> : null}
     </section>

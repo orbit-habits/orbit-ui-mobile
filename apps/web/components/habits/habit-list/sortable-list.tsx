@@ -1,6 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
+import { preventDragNavigation } from '@/components/ui/detail-link'
 import { DndContext, PointerSensor, TouchSensor, closestCenter, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import type { useDragAccessibility } from '@/components/ui/drag-accessibility'
@@ -24,7 +25,7 @@ export function SortableHabitList({ id, accessibility, items, onDragStart, onDra
     useSensor(TouchSensor, { activationConstraint: { delay: 300, tolerance: 5 } }),
   )
   return (
-    <DndContext id={id} accessibility={accessibility} sensors={sensors} collisionDetection={closestCenter} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={onDragCancel}>
+    <DndContext id={id} accessibility={accessibility} sensors={sensors} collisionDetection={closestCenter} onDragStart={(event) => { preventDragNavigation(event); onDragStart(event) }} onDragEnd={onDragEnd} onDragCancel={onDragCancel}>
       <SortableContext items={items} strategy={verticalListSortingStrategy}>{children(SortableHabitItem)}</SortableContext>
     </DndContext>
   )

@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test'
 import en from '@orbit/shared/i18n/en.json'
 import ptBR from '@orbit/shared/i18n/pt-BR.json'
+import { WIDE_DESKTOP_BREAKPOINT } from '@orbit/shared/theme'
 import { agendaTitles, prepareAgendaCalendar } from './calendar-agenda-fixtures'
 import { chooseCalendarView } from './calendar-view-choice'
 import { expectLabelsFit, markUserText } from './label-fit-contract'
@@ -17,7 +18,7 @@ for (const width of [320, 412, 1100, 1352]) {
         await chooseCalendarView(page, words, 'agenda')
         const agenda = page.getByTestId('calendar-agenda-view')
         const heading = agenda.getByTestId('calendar-agenda-day').first().getByRole('heading')
-        const rows = agenda.locator('button.k-hour')
+        const rows = agenda.locator(width >= WIDE_DESKTOP_BREAKPOINT ? 'a.k-hour[href]' : 'button.k-hour')
         await expect(rows).toHaveCount(4)
         await expect(rows.locator('.k-txt b')).toHaveText(agendaRowTitles)
         await expect(rows.locator('time')).toHaveText(['08:00', '21:00', words.calendar.timeGrid.noSetTime, words.calendar.timeGrid.noSetTime])

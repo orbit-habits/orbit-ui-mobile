@@ -10,6 +10,8 @@ import { useDialMotion } from './dial-motion'
 import { HabitCheck, PartDots } from './habit-check'
 import { HabitMark } from './habit-mark'
 import * as Menu from '@/components/ui/dropdown-menu'
+import { DetailLink } from '@/components/ui/detail-link'
+import { menuKey, menuPosition, type MenuPosition } from '@/components/ui/menu-position'
 import { useMenu } from '@/components/ui/dropdown-menu-context'
 import { ListChecks } from '@/components/ui/icons'
 
@@ -142,7 +144,11 @@ function TitleProbes({ probes, habits }: Readonly<{ probes: RefObject<HTMLDivEle
  * The day turns round Orbit. The habit in front is large, and the others are smaller as they go away.
  * Only the habits near the front are drawn, and a frame of the turn writes their transform and opacity, nothing else.
  */
-export function DayDial({ habits, habitOf, front, onFront, onOpen, onToggleParts, onCheck, actions, checkLabel, label, onRadius }: Readonly<DayDialProps & { onRadius?: (radius: number) => void }>) {
+export function DayDial({ habits, habitOf, front, onFront, onOpen, onToggleParts, onCheck, actions, checkLabel, label, onRadius, hrefOf, onMenu }: Readonly<DayDialProps & {
+  onRadius?: (radius: number) => void
+  hrefOf?: (id: string) => string
+  onMenu?: (id: string, position: MenuPosition) => void
+}>) {
   const layout = useDialLayout()
   const index = Math.max(0, habits.findIndex((habit) => habit.id === front))
   const span = dialSpan(habits.length, index)
@@ -196,6 +202,8 @@ export function DayDial({ habits, habitOf, front, onFront, onOpen, onToggleParts
             <Moon
               key={habit.id}
               habit={habit}
+              href={habit.step ? undefined : hrefOf?.(habit.id)}
+              onMenu={habit.step || !onMenu ? undefined : (position) => onMenu(habit.id, position)}
               seat={seats.get(habit.id)}
               front={place === index}
               hidden={places[k]!.hidden}
@@ -262,8 +270,10 @@ function MenuOpener({ children }: Readonly<{ children: ReactElement }>) {
   )
 }
 
-function Moon({ habit, seat, front, hidden, actions, checkLabel, onOpen, onCheck }: Readonly<{
+function Moon({ habit, href, onMenu, seat, front, hidden, actions, checkLabel, onOpen, onCheck }: Readonly<{
   habit: DialHabit
+  href?: string
+  onMenu?: (position: MenuPosition) => void
   seat: CSSProperties | undefined
   front: boolean
   hidden: boolean
@@ -273,12 +283,19 @@ function Moon({ habit, seat, front, hidden, actions, checkLabel, onOpen, onCheck
   onCheck: () => void
 }>) {
   return (
-    <div role="listitem" data-habit-id={habit.id} data-front={front || undefined} data-away={hidden || undefined} data-acts={actions?.length ? '' : undefined} inert={hidden || undefined} className={moonClass(habit, front)} style={habit.depth ? { ...insetsOf(habit.depth), ...seat } : seat}>
+    <div role="listitem"
+      onContextMenuCapture={onMenu && ((event) => {
+        event.preventDefault()
+        const position = menuPosition(event)
+        if (position) onMenu(position)
+      })}
+      onKeyDownCapture={onMenu && ((event) => menuKey(event, onMenu))}
+      data-habit-id={habit.id} data-front={front || undefined} data-away={hidden || undefined} data-acts={actions?.length ? '' : undefined} inert={hidden || undefined} className={moonClass(habit, front)} style={habit.depth ? { ...insetsOf(habit.depth), ...seat } : seat}>
       <div className="k-in">
-        <button type="button" data-dial-open="" className="k-open" aria-current={front || undefined} aria-expanded={habit.expanded} onClick={onOpen}>
+        <DetailLink href={href} data-dial-open="" className="k-open" aria-current={front || undefined} aria-expanded={habit.expanded} onClick={onOpen}>
           <span className="k-emo" data-scene="moon" data-prop={habit.object}>{isPoint(habit, front) ? null : <HabitMark emoji={habit.emoji} title={habit.title} size="place" />}</span>
           <span className="k-txt">{front ? <FrontTitle title={habit.title} /> : <b>{habit.title}</b>}<MoonFacts habit={habit} /></span>
-        </button>
+        </DetailLink>
         {actions?.length ? (
           <div className="k-acts">
             {actions.map(({ id, label, icon: Drawn, onPress, opensMenu }) => {
