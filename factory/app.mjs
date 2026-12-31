@@ -559,37 +559,65 @@ function ensureAvd(name) {
   writeFileSync(config, `${[...kept, ...Object.entries(AVD_SETTINGS).map(([key, value]) => `${key}=${value}`)].join("\n")}\n`)
 }
 
-async function upAndroid(target) {
-  const { ports, ui } = target
+/** Starts again when the program that `start` made is gone, up to three starts. Any other error goes to the caller at once. */
+export async function whileGone(start, gone, tries = 3) {
+  for (let left = tries - 1; ; left -= 1) {
+    try {
+      return await start()
+    } catch (error) {
+      if (left === 0 || !(await gone())) throw error
+    }
+  }
+}
+
+/** Whether the Android system answers. The boot property survives framework restarts, so it alone is not enough. */
+const androidServices = (adb) => /\bmSystemReady=true mBooted=true\b/.test(adb("shell", "dumpsys", "activity", "processes").stdout ?? "") && adb("shell", "settings", "get", "global", "adb_enabled").stdout?.trim() === "1"
+
+/** Starts the emulator of the place, unless it runs, and gives its Android the long startup limits. */
+async function startAndroid(target) {
+  const { ports, state } = target
   const serial = `emulator-${ports.emulatorPort}`
   const adb = (...args) => run(ADB, ["-s", serial, ...args])
   const booted = () => adb("shell", "getprop", "sys.boot_completed").stdout?.trim() === "1"
-  const app = phoneApp("android", ui)
+  const services = () => androidServices(adb)
+  const log = join(state, "emulator.log")
   if (!booted()) {
     ensureAvd(ports.avd)
-    const log = background(target, "emulator", join(SDK, "emulator", "emulator"), ["-avd", ports.avd, "-port", String(ports.emulatorPort), "-no-window", "-no-audio", "-no-boot-anim", "-no-metrics", "-no-snapshot"], { env: { ...process.env, ...PHONE_ENV } })
+    background(target, "emulator", join(SDK, "emulator", "emulator"), ["-avd", ports.avd, "-port", String(ports.emulatorPort), "-no-window", "-no-audio", "-no-boot-anim", "-no-metrics", "-no-snapshot"], { env: { ...process.env, ...PHONE_ENV } })
     await until("The Android emulator", booted, 600, log)
   }
-  // The boot property survives framework restarts. Wait for the current system server to finish booting before installing.
-  const services = () => /\bmSystemReady=true mBooted=true\b/.test(adb("shell", "dumpsys", "activity", "processes").stdout ?? "") && adb("shell", "settings", "get", "global", "adb_enabled").stdout?.trim() === "1"
-  await until("The Android system services", services, 600)
+  await until("The Android system services", services, 600, log)
   // Android caches the startup timeout in the framework. Restart zygote once after setting its multiplier.
   // https://android.googlesource.com/platform/frameworks/base/+/refs/heads/android16-release/services/core/java/com/android/server/am/ActivityManagerService.java
   const startupReady = "debug.orbit.factory.startup_timeouts"
-  if (adb("shell", "getprop", startupReady).stdout?.trim() !== "1") {
-    const root = (...args) => must(ADB, ["-s", serial, "shell", "su", "0", ...args])
-    if (adb("shell", "getprop", "ro.hw_timeout_multiplier").stdout?.trim() !== "10") {
-      root("setprop", "ro.hw_timeout_multiplier", "10")
-    }
-    adb("shell", "settings", "put", "global", "system_server_watchdog_timeout_ms", "600000")
-    const server = must(ADB, ["-s", serial, "shell", "pidof", "system_server"])
-    root("setprop", "ctl.restart", "zygote")
-    await until("The restarted Android framework", () => {
-      const current = adb("shell", "pidof", "system_server").stdout?.trim()
-      return Boolean(current && current !== server && booted() && services())
-    }, 600)
-    root("setprop", startupReady, "1")
+  if (adb("shell", "getprop", startupReady).stdout?.trim() === "1") return
+  const root = (...args) => must(ADB, ["-s", serial, "shell", "su", "0", ...args])
+  if (adb("shell", "getprop", "ro.hw_timeout_multiplier").stdout?.trim() !== "10") {
+    root("setprop", "ro.hw_timeout_multiplier", "10")
   }
+  adb("shell", "settings", "put", "global", "system_server_watchdog_timeout_ms", "600000")
+  const server = must(ADB, ["-s", serial, "shell", "pidof", "system_server"])
+  root("setprop", "ctl.restart", "zygote")
+  await until("The restarted Android framework", () => {
+    const current = adb("shell", "pidof", "system_server").stdout?.trim()
+    return Boolean(current && current !== server && booted() && services())
+  }, 600, log)
+  root("setprop", startupReady, "1")
+}
+
+async function upAndroid(target) {
+  const { ports, ui, state } = target
+  const serial = `emulator-${ports.emulatorPort}`
+  const adb = (...args) => run(ADB, ["-s", serial, ...args])
+  const services = () => androidServices(adb)
+  const app = phoneApp("android", ui)
+  // The emulator can crash in its graphics when the framework restarts. The crash leaves a phone to delete, and a new one starts.
+  await whileGone(() => startAndroid(target), async () => {
+    await sleep(1000)
+    if (!ended(join(state, "emulator.log"))) return false
+    removeAvd(ports.avd)
+    return true
+  })
   const [file] = await Promise.all([app, upMetro(target)])
   let installed
   for (let attempt = 0; attempt < 3; attempt += 1) {

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { test } from "node:test"
-import { dropDeviceLogs, removeAvd, simulatorsOf } from "./app.mjs"
+import { dropDeviceLogs, removeAvd, simulatorsOf, whileGone } from "./app.mjs"
 import { freeGb, hasRoom } from "./run.mjs"
 
 // Ticket 3296: the phones of the places held 168 GB and their device logs 19 GB, because no step deleted them.
@@ -57,4 +57,25 @@ test("no new work starts below the free space of the config, and the factory say
   const room = hasRoom((line) => said.push(line))
   assert.deepEqual([80, 59, 58, 61, 90].map((free) => room(free, 60)), [true, false, false, true, true])
   assert.deepEqual(said, ["the disk has 59 GB free, less than 60: no new work starts", "the disk has 61 GB free: work starts again"])
+})
+
+test("an emulator that crashes at its start starts again, and any other error stops at once", async () => {
+  const starts = (outcomes) => {
+    let count = 0
+    const start = async () => {
+      const outcome = outcomes[count]
+      count += 1
+      if (outcome) throw new Error(outcome)
+      return count
+    }
+    return { start, count: () => count }
+  }
+  const crashed = starts(["crash", "crash", null])
+  assert.equal(await whileGone(crashed.start, async () => true), 3)
+  const always = starts(["crash", "crash", "crash", null])
+  await assert.rejects(whileGone(always.start, async () => true), /crash/)
+  assert.equal(always.count(), 3)
+  const other = starts(["no space", null])
+  await assert.rejects(whileGone(other.start, async () => false), /no space/)
+  assert.equal(other.count(), 1)
 })
