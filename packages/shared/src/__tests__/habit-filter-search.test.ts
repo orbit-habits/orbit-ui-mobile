@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createMockHabitScheduleChild, createMockHabitScheduleItem } from './factories'
+import { createAppendedGeneralSearchItems } from './habit-view-fixtures'
 import { annotateHabitFilterMatches, createHabitTextMatcher } from '../utils/habit-filter-search'
 import { normalizeHabitQueryData } from '../utils/habit-normalization'
 
@@ -25,6 +26,22 @@ describe('habit filter text parity with FuzzyMatcherTests.cs', () => {
 })
 
 describe('local habit match reasons', () => {
+  it('finds an open undated General child on Today and reports its name on the parent', () => {
+    const input = normalizeHabitQueryData(createAppendedGeneralSearchItems(false))
+    const day = annotateHabitFilterMatches(input, 'Needle child', '2026-12-29')!
+    expect(day.habitsById.get('general-parent')?.searchMatches).toEqual([{ field: 'child', value: 'Needle child' }])
+    expect(day.habitsById.get('general-match')?.searchMatches).toEqual([{ field: 'title', value: null }])
+    expect(day.habitsById.get('general-sibling')?.searchMatches).toBeNull()
+  })
+
+  it('ignores a completed General child on Today', () => {
+    const input = normalizeHabitQueryData(createAppendedGeneralSearchItems(false))
+    input.habitsById.get('general-match')!.isCompleted = true
+    const day = annotateHabitFilterMatches(input, 'Needle child', '2026-12-29')!
+    expect(day.habitsById.get('general-parent')?.searchMatches).toBeNull()
+    expect(day.habitsById.get('general-match')?.searchMatches).toBeNull()
+  })
+
   it('reports a matching tag and only relevant open descendants for the requested date', () => {
     const date = '2026-12-29'
     const child = (id: string, options = {}) => createMockHabitScheduleChild({
@@ -36,6 +53,7 @@ describe('local habit match reasons', () => {
       children: [
         child('due'),
         child('late', { scheduledDates: [], isOverdue: true }),
+        child('unscheduled', { scheduledDates: [], isOverdue: false }),
         child('later', { scheduledDates: ['2026-12-30'] }),
         child('done', { isCompleted: true, children: [child('under-done')] }),
       ],

@@ -91,6 +91,31 @@ test('Today, All and General filter loaded habits offline', async ({ page, conte
   }
 })
 
+test('Today keeps an undated General child and its parent when the child matches', async ({ page }) => {
+  test.setTimeout(120_000)
+  expect((await page.request.put('/api/calendar/dismiss')).ok()).toBe(true)
+  const { userId } = await (await page.request.get('/api/auth/session')).json() as { userId: string }
+  await page.addInitScript((id) => localStorage.setItem(`orbit_show_general_on_today:${id}`, 'true'), userId)
+  expect((await page.request.post('/api/habits', { data: { title: 'Drink water', frequencyUnit: 'Day', frequencyQuantity: 1 } })).ok()).toBe(true)
+  const parent = await page.request.post('/api/habits', { data: { title: 'Someday', isGeneral: true } })
+  expect(parent.ok()).toBe(true)
+  const { id } = await parent.json() as { id: string }
+  for (const title of ['Needle child', 'Other child']) {
+    expect((await page.request.post(`/api/habits/${id}/sub-habits`, { data: { title } })).ok()).toBe(true)
+  }
+
+  await page.goto('/')
+  await page.getByRole('button', { name: words.today.layout.list, exact: true }).click()
+  await page.getByRole('button', { name: words.common.expand, exact: true }).click()
+  const row = (title: string) => page.locator(`[data-testid="habit-row"][data-habit-title="${title}"]`)
+  await expect(row('Other child')).toBeVisible()
+  await page.getByRole('textbox', { name: words.habits.search.title }).fill('Needle child')
+  await expect(row('Other child')).toHaveCount(0)
+  await expect(row('Drink water')).toHaveCount(0)
+  await expect(row('Someday')).toBeVisible()
+  await expect(row('Needle child')).toBeVisible()
+})
+
 for (const language of ['en', 'pt-BR'] as const) {
   test.describe(language, () => {
     test.use({ language, viewport: { width: 360, height: 640 } })

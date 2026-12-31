@@ -85,7 +85,7 @@ export function annotateHabitFilterMatches(
   const habitsById = new Map(data.habitsById)
   const visit = (habit: NormalizedHabit): SearchMatch[] => {
     const relevant = !habit.parentId || (!habit.isCompleted &&
-      (date === undefined || habit.scheduledDates.includes(date) || habit.isOverdue))
+      (date === undefined || habit.isGeneral || habit.scheduledDates.includes(date) || habit.isOverdue))
     const own = relevant ? matchHabitFields(habit, matchesText) : []
     const descendants: SearchMatch[] = []
     for (const id of data.childrenByParent.get(habit.id) ?? []) {

@@ -1168,14 +1168,12 @@ describe('HabitList', () => {
 
   it.each([false, true])('scopes Hoje search with appended general habits, matching descendant=%s', (matchesDescendant) => {
     useActualHabitVisibility = true
-    const items = createAppendedGeneralSearchItems(matchesDescendant)
-    items[1]!.children[0]!.scheduledDates = [TODAY]
-    Object.assign(mockHabitsData, normalizeHabitQueryData(items))
+    Object.assign(mockHabitsData, normalizeHabitQueryData(createAppendedGeneralSearchItems(false)))
     const query = matchesDescendant ? 'Needle child' : 'zzzz-no-match'
     const onClearSearch = vi.fn()
     let tree: ReturnType<typeof TestRenderer.create>
     TestRenderer.act(() => {
-      tree = createTestTree(<HabitList view="today" filters={{ dateFrom: TODAY, dateTo: TODAY, includeGeneral: true, search: query }}
+      tree = createTestTree(<HabitList view="today" filters={{ dateFrom: TODAY, dateTo: TODAY, includeGeneral: true }}
         searchQuery={query} showCompleted={false} onCreatePress={vi.fn()} onClearSearch={onClearSearch} />)
     })
     const ids = tree!.root.findAllByType(HabitRow).filter(isInteractiveRow).map((row: { props: { habit: NormalizedHabit } }) => row.props.habit.id)
