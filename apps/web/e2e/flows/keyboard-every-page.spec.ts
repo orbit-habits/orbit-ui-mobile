@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import type { AxeResults } from 'axe-core'
+import { WIDE_DESKTOP_BREAKPOINT } from '@orbit/shared/theme'
 import { expect, test, WORDS } from './support'
 
 // WHY: concurrent scans of the whole app can stall navigation on a shared machine. https://playwright.dev/docs/test-parallel#parallelize-tests-in-a-single-file
@@ -146,6 +147,7 @@ async function walkPage(page: Page, path: string, documentId: number) {
 for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
   test.describe(`${viewport.width} × ${viewport.height}`, () => {
     test.use({ viewport, colorScheme: 'dark', language: 'pt-BR', person: 'pro' })
+    const detailRole = viewport.width >= WIDE_DESKTOP_BREAKPOINT ? 'link' : 'button'
 
     for (const [group, routes] of Object.entries(PAGE_GROUPS)) {
       test(`${group} pages have one main heading and work with Tab and axe`, async ({ page }) => {
@@ -161,6 +163,11 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
         for (const route of routes) {
           const path = route === 'habit' ? habit : route === 'goal' ? goal : route
           await onStableDocument(page, path, async (documentId) => {
+            if (path === '/progress/goals') {
+              const lane = page.getByRole(detailRole, { name: `${GOAL}. 0 / 10 km.` })
+              await expect(lane).toBeVisible()
+              if (detailRole === 'link') await expect(lane).toHaveAttribute('href', goal)
+            }
             if (path === '/calendar') {
               const month = page.getByTestId('calendar-grid')
               const retry = page.getByRole('button', { name: words.common.retry, exact: true })
@@ -251,7 +258,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
       await ready(page, '/calendar')
       const retry = page.getByRole('button', { name: words.common.retry, exact: true })
       const panel = page.getByTestId('calendar-day-detail').filter({ visible: true })
-      const namedHabit = panel.getByRole('button', { name: /^Alongar, (18:00|6:00 ?[ap]m), /i })
+      const namedHabit = panel.getByRole(detailRole, { name: /^Alongar, (18:00|6:00 ?[ap]m), /i })
       await expect(namedHabit.or(retry).filter({ visible: true }).first()).toBeVisible({ timeout: 120_000 })
       if (!await namedHabit.isVisible()) {
         await tabTo(page, retry)
