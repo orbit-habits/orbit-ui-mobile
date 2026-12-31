@@ -159,6 +159,7 @@ export function mountScene(host: HTMLElement, screen: Element, run: SceneRun, fr
   }
   const moved = () => {
     keepClear()
+    player?.setPaused(document.hidden)
     player?.invalidate(0.4)
     standIn.moved()
   }
@@ -209,6 +210,8 @@ export function mountScene(host: HTMLElement, screen: Element, run: SceneRun, fr
     host.append(canvas)
     let drawn = false
     const flush = () => {
+      const ground = stage.where?.ground
+      if (ground !== undefined && ground <= clearTop && !run.spec.options?.with) player?.setPaused(true)
       if (drawn) return
       drawn = true
       canvas.style.opacity = '1'

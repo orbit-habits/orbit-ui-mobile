@@ -77,7 +77,20 @@ test('Orbit stands still on each page when its motion is off, moves again at onc
     await page.mouse.move(180, 400)
     await page.mouse.wheel(0, 5000)
     await expect.poll(() => scroller.evaluate((area) => area.scrollTop + area.clientHeight >= area.scrollHeight - 1)).toBe(true)
-    expect(await picturesInTwoSecondsAfterRest(page), `${path} draws nothing with Orbit scrolled out of view`).toBe(0)
+    if (path === '/about') {
+      const header = page.locator('[data-screen] .k-top').first()
+      const cut = await header.evaluate((bar) => bar.getBoundingClientRect().bottom)
+      await expect.poll(() => page.locator('.k-orbit-touch').evaluate((orbit) => orbit.getBoundingClientRect().bottom)).toBeLessThanOrEqual(cut)
+      await page.waitForTimeout(1000)
+      const hidden = await picturesSoFar(page)
+      await page.waitForTimeout(2000)
+      const rested = await picturesSoFar(page)
+      await page.waitForTimeout(2000)
+      expect((await picturesSoFar(page)) - rested, 'About draws nothing after three seconds at rest').toBe(0)
+      expect(rested - hidden, 'About stops drawing even while Orbit reacts to the pointer').toBe(0)
+    } else {
+      expect(await picturesInTwoSecondsAfterRest(page), `${path} draws nothing with Orbit scrolled out of view`).toBe(0)
+    }
     const before = await picturesSoFar(page)
     await page.mouse.move(180, 400)
     await page.mouse.wheel(0, -5000)

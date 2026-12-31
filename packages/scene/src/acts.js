@@ -220,6 +220,8 @@ const hello = (sky, { fx = 0.5, fy = 0.82, size = 2.1, looks = [], face = {} } =
     const p = first ? tour(t, [{ t: -1, at: add(c, 0, 9) }, { t: 0.55, at: c, high: 0.2, air: 0.5 }]) : tour(m, [{ t: 0, at: c }, { t: 5.2, at: c, high: 1.1, air: 0.5 }]);
     const wave = ease.soft(span(m, 1.6, 1.9)) * (1 - ease.soft(span(m, 3, 3.3)));
     s.act(o, { at: p.at, size, seat: true, squash: p.squash * breathe(t), tilt: p.tilt + wave * 0.16 * Math.sin((m - 1.6) * 9), happy: Math.max(wave, face.happy ?? 0), wide: face.wide ?? 1, glance: p.since < 0.7 ? [0, -0.3] : around(s, add(c, 0, size), looks, m, 2.3), blink: Math.max(idle(t, 3.4), face.blink ?? 0), turn: first ? 0 : ease.inOut(span(m, 4.74, 5.3)) });
+    // The jump changes Orbit's box, but the ground stays at the fitted landing point.
+    s.where.ground = s.high / 2 - c[1] * s.unit;
     shadow.lay(c[0], c[1], p.at[1] - c[1]);
   };
 };
