@@ -161,7 +161,7 @@ export function ProgressOverviewRoute() {
   if (status === 'loading') return <ProgressLoading />
   if (status === 'empty' || status === 'quiet') {
     const key = status === 'empty' ? 'empty' : 'quiet'
-    return <MomentScreen name={name} top={<ProgressTop />} scene={QUIET_SCENE} title={t(`progressScreen.window.${key}`)} line={t(`progressScreen.orbit.${status === 'empty' ? 'empty' : 'quietWindow'}`)} ways={<PillLink href="/">{t(`progressScreen.window.${key}Action`)}</PillLink>}><div className="k-s16" /><SectionRows /><AvoidGroup /></MomentScreen>
+    return <MomentScreen name={name} top={<ProgressTop />} talk scene={QUIET_SCENE} title={t(`progressScreen.window.${key}`)} line={t(`progressScreen.orbit.${status === 'empty' ? 'empty' : 'quietWindow'}`)} ways={<PillLink href="/">{t(`progressScreen.window.${key}Action`)}</PillLink>}><div className="k-s16" /><SectionRows /><AvoidGroup /></MomentScreen>
   }
   if (status === 'error') return <ProgressFailed name={name} onRetry={() => void retrospective.refetch()} />
   if (status === 'locked') {

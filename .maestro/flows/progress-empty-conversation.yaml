@@ -1,0 +1,18 @@
+appId: org.useorbit.app
+tags:
+  - regression-android
+  - regression-ios
+---
+- runFlow:
+    file: parts/sign-in.yaml
+    env:
+      EMAIL: ${PRO_EMAIL}
+- tapOn: "Progress|Progresso"
+- extendedWaitUntil:
+    visible: "Nothing to measure yet|Nada para medir ainda"
+    timeout: 60000
+- tapOn: "Talk to Orbit|Falar com o Orbit"
+- extendedWaitUntil:
+    visible:
+      id: "composer-field"
+    timeout: 60000
