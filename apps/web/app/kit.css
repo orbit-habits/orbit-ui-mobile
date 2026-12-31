@@ -406,7 +406,7 @@ b [data-personal-text], b [data-personal-text] > span { text-decoration:inherit;
 .k-strip .k-end { width:18px; height:18px; }
 .k-keyed { display:inline-flex; align-items:center; gap:10px; min-height:40px; font-size:16px; }
 .k-goals .k-virtual-row:not([data-index="0"]) { padding-top:44px; }
-.k-goal { display:grid; gap:14px; width:100%; min-height:48px; align-content:center; }
+.k-goal { display:grid; gap:14px; width:calc(100% + 16px); margin:-8px; padding:8px; min-height:48px; align-content:center; }
 .k-goal>b { font:600 21px/1.2 var(--font-display); letter-spacing:-.03em; }
 .k-goal>b, a.k-goal>small, .k-moon .k-open .k-txt b { text-decoration:underline 1.500px transparent; text-underline-offset:4px; transition:text-decoration-color .2s; }
 .k-goal small { display:flex; justify-content:space-between; color:var(--fg-3); font-size:13px; }
