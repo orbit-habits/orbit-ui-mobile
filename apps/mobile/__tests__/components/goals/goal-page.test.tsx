@@ -80,15 +80,17 @@ describe('the goal page on the phone', () => {
     expect(named(en.habits.actions.more)).toBeDefined()
   })
 
-  it('draws the steps of the climb readable when no frame of their entrance runs', async () => {
+  it('shows the steps at full height and opacity from the first frame', async () => {
     await open()
     const steps = hosts().filter((node) => node.props.testID === 'goal-step')
     expect(steps.length).toBeGreaterThan(0)
     expect(hosts().filter((node) => 'entering' in node.props), 'a layout entrance can leave a part hidden on Android').toHaveLength(0)
     await renderer.act(() => { for (const value of sharedValues) value.value = 0 })
     for (const step of hosts().filter((node) => node.props.testID === 'goal-step')) {
-      const style = StyleSheet.flatten(step.props.style as object) as { opacity: number }
-      expect(style.opacity).toBeGreaterThanOrEqual(0.6)
+      const style = StyleSheet.flatten(step.props.style as object) as { opacity?: number; transform?: unknown; height: number }
+      expect(style.opacity ?? 1).toBe(1)
+      expect(style.transform).toBeUndefined()
+      expect(style.height).toBeGreaterThan(0)
     }
   })
 

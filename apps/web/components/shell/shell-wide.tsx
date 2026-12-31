@@ -1,7 +1,6 @@
 'use client'
 
 import { ConversationComposerMotionProvider } from './conversation-composer-motion'
-import { TabViewTransition } from '@/components/motion/tab-view-transition'
 import { motion } from 'motion/react'
 import { useKeyboardViewport } from '@/hooks/use-keyboard-viewport'
 import { useConversationMotion } from '@/hooks/use-conversation-motion'
@@ -49,7 +48,7 @@ type WithDestinationHrefs<Props> = Props extends { items: ShellWideItem[] }
   ? Omit<Props, 'items'> & { items: WebShellWideItem[]; themeAction?: ReactNode }
   : Props
 
-type ResponsiveShellProps = WithDestinationHrefs<ShellWideProps> & { tabBar?: ReactNode; scrollToTop?: ReactNode; createRefusal?: ReactNode; onSidebarNavigate?: () => void; tabViewTransition?: boolean }
+type ResponsiveShellProps = WithDestinationHrefs<ShellWideProps> & { tabBar?: ReactNode; scrollToTop?: ReactNode; createRefusal?: ReactNode; onSidebarNavigate?: () => void }
 
 function RailItem({ item, active, current, collapsed, onSelect }: Readonly<{
   item: WebShellWideItem
@@ -215,7 +214,7 @@ function ShellConversation({ conversationId, label, wide, children }: Readonly<{
 }
 
 function ShellWideBackground({
-  props: { tabViewTransition, ...props },
+  props,
   conversationOpen,
   wide,
   conversationId,
@@ -248,7 +247,7 @@ function ShellWideBackground({
         <div data-shell-background="" data-shell-destination="" inert={conversationOpen || undefined} aria-hidden={conversationOpen || undefined}
           className="relative flex h-full min-h-0 w-full flex-col" style={conversationOpen ? { visibility: 'hidden' } : undefined}>
           <div data-shell-page="" className="relative mx-auto flex min-h-24 w-full flex-1 flex-col lg:min-h-8">
-            {tabViewTransition ? <TabViewTransition>{scroller}</TabViewTransition> : scroller}
+            {scroller}
             {props.scrollToTop !== undefined && !conversationOpen ? (
               <div data-shell-scroll-to-top="" className="pointer-events-none absolute inset-x-0 top-16 lg:top-24 z-sticky flex justify-center">
                 <div className="pointer-events-auto">{props.scrollToTop}</div>

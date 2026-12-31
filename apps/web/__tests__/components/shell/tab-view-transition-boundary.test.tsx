@@ -67,9 +67,9 @@ describe('tab view transition boundary ownership', () => {
     expect(duplicateNameWarnings(consoleError)).toEqual([])
   })
 
-  it('keeps the destination shell boundary alone beside the retained onboarding Done shell', async () => {
+  it('shows the destination shell beside the retained onboarding Done shell', async () => {
     render(withMessages(<>
-      <ShellWide conversationEntryRow={{ label: 'Orbit', onOpen: () => {} }} items={[]} activeId="hoje" navLabel="Main" tabViewTransition>
+      <ShellWide conversationEntryRow={{ label: 'Orbit', onOpen: () => {} }} items={[]} activeId="hoje" navLabel="Main">
         <p>Today</p>
       </ShellWide>
       <OnboardingActionsProvider actions={liveActions} isLive>

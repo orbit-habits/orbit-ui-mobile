@@ -36,8 +36,6 @@ import {
   resetRouteTransitionIntent,
   setRouteTransitionIntent,
 } from '@/lib/motion/route-intent'
-import { shouldAnimateTabSwitch } from '@/lib/motion/tab-view-transition'
-import { mediaQueryMatches } from '@/lib/media-query'
 import { ShellWide } from './shell-wide'
 import { ScrollToTopButton } from '@/components/ui/scroll-to-top-button'
 import { useShellScroller } from './shell-scroller-context'
@@ -220,14 +218,8 @@ function DestinationShellContent({
       markBooted()
       const route = SHELL_DESTINATION_PATHS[id]
       const reselected = route === pathname
-      const animated = shouldAnimateTabSwitch(
-        pathname,
-        route,
-        getCurrentRouteTransitionIntent(),
-        mediaQueryMatches('(prefers-reduced-motion: reduce)', true),
-      )
       const pushRoute = () => {
-        if (animated) setRouteTransitionIntent('tab')
+        if (getCurrentRouteTransitionIntent() !== 'instant') setRouteTransitionIntent('tab')
         router.push(route)
       }
       if (id === 'hoje') {
@@ -332,7 +324,6 @@ function DestinationShellContent({
             onSelect={(id) => navigate(id as ShellDestinationId)}
           /> : undefined
         }
-        tabViewTransition
       >
         <div id="orbit-main" className={DESTINATION_MAIN_CLASS_NAME}>{children}</div>
       </ShellWide>

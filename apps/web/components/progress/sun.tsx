@@ -43,7 +43,7 @@ export function SunChart({ rays, label, size, hole, selected = null, onSelect, o
       <svg viewBox={`0 0 ${size} ${size}`} data-hole={hole}>
         {rays.map((ray, index) => {
           const path = `M${ray.from[0]} ${ray.from[1]}L${ray.to[0]} ${ray.to[1]}`
-          const line = <path className={rayClass(ray, index === picked)} style={{ '--k': index } as CSSProperties} pathLength={1} d={path} />
+          const line = <path className={rayClass(ray, index === picked)} d={path} />
           if (off) return <g key={ray.key}>{line}</g>
           return (
             <g key={ray.key} role="button" tabIndex={index === stop ? 0 : -1} aria-label={ray.reading} aria-pressed={index === picked} data-scene="ray" className="cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--primary)]" onClick={() => onSelect?.(ray.startDate)} onKeyDown={(event) => press(event, index)}>

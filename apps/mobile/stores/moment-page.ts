@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useLayoutEffect } from 'react'
 import { create } from 'zustand'
 import { useIsScreenInFront } from '@/components/scene/use-screen-in-front'
 
@@ -11,7 +11,8 @@ const useMomentPages = create<{ open: number; change: (by: number) => void }>((s
 export function useDeclareMomentPage(moment: boolean) {
   const inFront = useIsScreenInFront()
   const change = useMomentPages((state) => state.change)
-  useEffect(() => {
+  // WHY: Suspense cleans up layout effects when the tab freezes, but its passive effects stay live. https://react.dev/reference/react/Suspense#caveats
+  useLayoutEffect(() => {
     if (!moment || !inFront) return
     change(1)
     return () => change(-1)

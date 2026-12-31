@@ -46,13 +46,13 @@ it('removes native travel from every stack override and tab when reduced motion 
   await act(() => tree.update(<></>))
 })
 
-it('gives all four tabs the shared short transition', async () => {
+it('shows all four tabs at once', async () => {
   let tree: ReactTestRenderer
   await act(() => { tree = create(<TabLayout />) })
-  const tabSwitch = resolveMotionPreset('tab-switch')
   for (const name of ['index', 'calendar', 'progress', 'profile']) {
-    expect(optionsFor(name).transitionSpec).toMatchObject({ config: { duration: Math.max(tabSwitch.enterDuration, tabSwitch.exitDuration) } })
-    expect(optionsFor(name).sceneStyleInterpolator).toBeTypeOf('function')
+    expect(optionsFor(name).animation).toBe('none')
+    expect(optionsFor(name).transitionSpec).toBeUndefined()
+    expect(optionsFor(name).sceneStyleInterpolator).toBeUndefined()
   }
   expect([...state.screens.keys()]).toEqual(['index', 'calendar', 'progress', 'profile'])
   await act(() => tree.update(<></>))

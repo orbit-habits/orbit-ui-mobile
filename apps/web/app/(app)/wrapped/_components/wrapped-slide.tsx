@@ -52,8 +52,8 @@ export function WrappedSlide({ slide, index, recap, period, captureRef, shareErr
       {moment.weekdays && !waitingForProfile ? (
         <div className="k-tallest" role="list" aria-label={t('wrapped.slides.consistency.title')}>
           <div className="k-seven">
-            {moment.weekdays.map((day, at) => (
-              <span key={day.id} role="listitem" aria-label={`${t(`dates.daysLong.${day.id}`)}: ${day.value === null ? t('calendar.dayCell.future') : formatCompletionRate(day.value)}`} className={day.hot ? 'k-hot' : undefined}><i data-scene="seven" aria-hidden="true" style={{ '--v': day.value ?? 0, '--k': at } as React.CSSProperties} /><small aria-hidden="true">{day.label}</small></span>
+            {moment.weekdays.map((day) => (
+              <span key={day.id} role="listitem" aria-label={`${t(`dates.daysLong.${day.id}`)}: ${day.value === null ? t('calendar.dayCell.future') : formatCompletionRate(day.value)}`} className={day.hot ? 'k-hot' : undefined}><i data-scene="seven" aria-hidden="true" style={{ '--v': day.value ?? 0 } as React.CSSProperties} /><small aria-hidden="true">{day.label}</small></span>
             ))}
           </div>
         </div>

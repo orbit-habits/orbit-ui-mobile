@@ -39,8 +39,8 @@ function DonutPlot({ slices }: Readonly<{ slices: ChartView['slices'] }>) {
 
 function Strokes({ bars }: Readonly<{ bars: ChartBars['bars'] }>) {
   return <div data-chart-plot="bar" aria-hidden="true" className="cv-bars" style={{ '--n': bars.length } as CSSProperties}>
-    {bars.map((bar, index) => <span key={bar.key} className={bar.hot ? 'cv-hot' : undefined}>
-      <i style={{ '--v': Math.max(bar.sizePercent, 3), '--k': index } as CSSProperties} />
+    {bars.map((bar) => <span key={bar.key} className={bar.hot ? 'cv-hot' : undefined}>
+      <i style={{ '--v': Math.max(bar.sizePercent, 3) } as CSSProperties} />
       <small>{bar.short}</small>
     </span>)}
   </div>
