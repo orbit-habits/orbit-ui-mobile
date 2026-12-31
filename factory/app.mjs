@@ -10,7 +10,7 @@
  * `ORBIT_UI` and `ORBIT_API` are the checkouts to run. The defaults are this checkout and `../api`.
  */
 import { spawn, spawnSync } from "node:child_process"
-import { cpSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { createServer, request as httpRequest } from "node:http"
 import { createConnection } from "node:net"
@@ -559,37 +559,65 @@ function ensureAvd(name) {
   writeFileSync(config, `${[...kept, ...Object.entries(AVD_SETTINGS).map(([key, value]) => `${key}=${value}`)].join("\n")}\n`)
 }
 
-async function upAndroid(target) {
-  const { ports, ui } = target
+/** Starts again when the program that `start` made is gone, up to three starts. Any other error goes to the caller at once. */
+export async function whileGone(start, gone, tries = 3) {
+  for (let left = tries - 1; ; left -= 1) {
+    try {
+      return await start()
+    } catch (error) {
+      if (left === 0 || !(await gone())) throw error
+    }
+  }
+}
+
+/** Whether the Android system answers. The boot property survives framework restarts, so it alone is not enough. */
+const androidServices = (adb) => /\bmSystemReady=true mBooted=true\b/.test(adb("shell", "dumpsys", "activity", "processes").stdout ?? "") && adb("shell", "settings", "get", "global", "adb_enabled").stdout?.trim() === "1"
+
+/** Starts the emulator of the place, unless it runs, and gives its Android the long startup limits. */
+async function startAndroid(target) {
+  const { ports, state } = target
   const serial = `emulator-${ports.emulatorPort}`
   const adb = (...args) => run(ADB, ["-s", serial, ...args])
   const booted = () => adb("shell", "getprop", "sys.boot_completed").stdout?.trim() === "1"
-  const app = phoneApp("android", ui)
+  const services = () => androidServices(adb)
+  const log = join(state, "emulator.log")
   if (!booted()) {
     ensureAvd(ports.avd)
-    const log = background(target, "emulator", join(SDK, "emulator", "emulator"), ["-avd", ports.avd, "-port", String(ports.emulatorPort), "-no-window", "-no-audio", "-no-boot-anim", "-no-metrics"], { env: { ...process.env, ...PHONE_ENV } })
-    await until("The Android emulator", booted, 240, log)
+    background(target, "emulator", join(SDK, "emulator", "emulator"), ["-avd", ports.avd, "-port", String(ports.emulatorPort), "-no-window", "-no-audio", "-no-boot-anim", "-no-metrics", "-no-snapshot"], { env: { ...process.env, ...PHONE_ENV } })
+    await until("The Android emulator", booted, 600, log)
   }
-  // The boot property survives framework restarts. Wait for the current system server to finish booting before installing.
-  const services = () => /\bmSystemReady=true mBooted=true\b/.test(adb("shell", "dumpsys", "activity", "processes").stdout ?? "") && adb("shell", "settings", "get", "global", "adb_enabled").stdout?.trim() === "1"
-  await until("The Android system services", services, 600)
+  await until("The Android system services", services, 600, log)
   // Android caches the startup timeout in the framework. Restart zygote once after setting its multiplier.
   // https://android.googlesource.com/platform/frameworks/base/+/refs/heads/android16-release/services/core/java/com/android/server/am/ActivityManagerService.java
   const startupReady = "debug.orbit.factory.startup_timeouts"
-  if (adb("shell", "getprop", startupReady).stdout?.trim() !== "1") {
-    const root = (...args) => must(ADB, ["-s", serial, "shell", "su", "0", ...args])
-    if (adb("shell", "getprop", "ro.hw_timeout_multiplier").stdout?.trim() !== "10") {
-      root("setprop", "ro.hw_timeout_multiplier", "10")
-    }
-    adb("shell", "settings", "put", "global", "system_server_watchdog_timeout_ms", "600000")
-    const server = must(ADB, ["-s", serial, "shell", "pidof", "system_server"])
-    root("setprop", "ctl.restart", "zygote")
-    await until("The restarted Android framework", () => {
-      const current = adb("shell", "pidof", "system_server").stdout?.trim()
-      return Boolean(current && current !== server && booted() && services())
-    }, 600)
-    root("setprop", startupReady, "1")
+  if (adb("shell", "getprop", startupReady).stdout?.trim() === "1") return
+  const root = (...args) => must(ADB, ["-s", serial, "shell", "su", "0", ...args])
+  if (adb("shell", "getprop", "ro.hw_timeout_multiplier").stdout?.trim() !== "10") {
+    root("setprop", "ro.hw_timeout_multiplier", "10")
   }
+  adb("shell", "settings", "put", "global", "system_server_watchdog_timeout_ms", "600000")
+  const server = must(ADB, ["-s", serial, "shell", "pidof", "system_server"])
+  root("setprop", "ctl.restart", "zygote")
+  await until("The restarted Android framework", () => {
+    const current = adb("shell", "pidof", "system_server").stdout?.trim()
+    return Boolean(current && current !== server && booted() && services())
+  }, 600, log)
+  root("setprop", startupReady, "1")
+}
+
+async function upAndroid(target) {
+  const { ports, ui, state } = target
+  const serial = `emulator-${ports.emulatorPort}`
+  const adb = (...args) => run(ADB, ["-s", serial, ...args])
+  const services = () => androidServices(adb)
+  const app = phoneApp("android", ui)
+  // The emulator can crash in its graphics when the framework restarts. The crash leaves a phone to delete, and a new one starts.
+  await whileGone(() => startAndroid(target), async () => {
+    await sleep(1000)
+    if (!ended(join(state, "emulator.log"))) return false
+    removeAvd(ports.avd)
+    return true
+  })
   const [file] = await Promise.all([app, upMetro(target)])
   let installed
   for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -945,16 +973,46 @@ async function runPhoneFlow(target, platform, device, file, { extra = [], onOutp
         : tags.includes("clock-ahead")
           ? await withClockAhead(target, platform, device, runFlow)
           : await runFlow()
+  if (result.status === 0) dropDeviceLogs(output)
   const steps = result.stdout.split("\n").filter((line) => /COMPLETED|FAILED|rror/.test(line))
   console.log(`${result.status === 0 ? "pass" : "FAIL"} ${platform} ${file}\n${result.status === 0 ? "" : `${steps.slice(-8).join("\n")}\n${result.stderr.slice(-800)}\nPictures: ${output}`}`)
   return result.status === 0 ? 0 : 1
 }
 
-function downPhones(target) {
+const FACTORY_AVD = /^Orbit_Factory_\d+$/
+const FACTORY_SIMULATOR = /^Orbit Factory \d+( Tablet)?$/
+
+/** Deletes the Android phone of a place. Its disk only grows, to 22 GB after some tickets, and a clean one starts at 2 GB. */
+export function removeAvd(name, folder = join(homedir(), ".android", "avd")) {
+  if (!FACTORY_AVD.test(name)) throw new Error(`${name} is not a phone of the factory`)
+  for (const file of [`${name}.avd`, `${name}.ini`]) rmSync(join(folder, file), { recursive: true, force: true })
+}
+
+/** The simulators of one place in the answer of `simctl list devices -j`: the iPhone and the tablet, never a device of a person. */
+export const simulatorsOf = (listed, name) =>
+  Object.values(listed.devices).flat().filter((device) => FACTORY_SIMULATOR.test(device.name) && (device.name === name || device.name === `${name} Tablet`))
+
+/** Stops the phones of the place and deletes them. The next `up` makes clean ones, so no phone keeps the data of an old ticket. */
+async function downPhones(target) {
   const { ports } = target
   const env = { ...process.env, ...PHONE_ENV }
   run(ADB, ["-s", `emulator-${ports.emulatorPort}`, "emu", "kill"])
-  run("xcrun", ["simctl", "shutdown", ports.simulator], { env })
+  const alive = () => run("pgrep", ["-f", `avd ${ports.avd}( |$)`]).status === 0
+  for (const end = Date.now() + 60_000; alive() && Date.now() < end; ) await new Promise((done) => setTimeout(done, 500))
+  // An emulator that still runs writes to its disk, so its files stay for the next `down`.
+  if (!alive()) removeAvd(ports.avd)
+  const listed = run("xcrun", ["simctl", "list", "devices", "-j"], { env })
+  for (const { udid } of listed.status === 0 ? simulatorsOf(JSON.parse(listed.stdout), ports.simulator) : []) {
+    run("xcrun", ["simctl", "shutdown", udid], { env })
+    run("xcrun", ["simctl", "delete", udid], { env })
+  }
+}
+
+/** Deletes the device log of a flow that passed. One log of the simulator has about 50 MB, and only a failure needs it. */
+export function dropDeviceLogs(output) {
+  for (const entry of existsSync(output) ? readdirSync(output, { recursive: true }) : []) {
+    if (basename(entry) === "device-simulator.log") rmSync(join(output, entry), { force: true })
+  }
 }
 
 /** A flow path counts from the current folder or from the root of the UI checkout. */
@@ -1003,7 +1061,7 @@ async function main([command, ...parts]) {
   } else if (command === "build") {
     console.log(buildWeb(target))
   } else if (command === "down") {
-    downPhones(target)
+    await downPhones(target)
     for (const name of ["web", "metro", "api", "model", "sentry", "emulator"]) stop(target, name)
     psql(`DROP DATABASE IF EXISTS ${target.ports.database} WITH (FORCE)`)
   } else {

@@ -12,7 +12,7 @@
  */
 import { spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statfsSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { basename, dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -546,6 +546,24 @@ export const isAlreadyDone = (result, changedRepositories) => result?.status ===
 /** The proofs and the staging releases that run now. A restart kills them, and each one starts again from zero. */
 let checks = 0
 
+/** The free space of the disk of a folder, in GB. */
+export function freeGb(folder) {
+  const { bsize, bavail } = statfsSync(folder)
+  return (bsize * bavail) / 1e9
+}
+
+/** Tells whether the disk has room for one more place, which takes about 20 GB. It speaks only when the answer changes. */
+export function hasRoom(tell) {
+  let full = false
+  return (free, least) => {
+    if (full !== free < least) {
+      full = !full
+      tell(full ? `the disk has ${Math.round(free)} GB free, less than ${least}: no new work starts` : `the disk has ${Math.round(free)} GB free: work starts again`)
+    }
+    return !full
+  }
+}
+
 /** The place of the next run: the place that it had before, while the config still has it, or the first free one. A full factory has none. */
 export function placeFor({ slots, used, old }) {
   if (used.length >= slots) return undefined
@@ -946,7 +964,8 @@ async function main(only) {
   }
   const before = readJson(STATE, [])
   const slotBefore = (number) => before.find(({ ticket }) => String(ticket) === String(number))?.slot
-  const placeOf = (number) => placeFor({ slots: config().slots, used: [...active.values()].map((entry) => entry.slot), old: slotBefore(number) })
+  const room = hasRoom(say)
+  const placeOf = (number) => room(freeGb(ROOT), config().minFreeGb) ? placeFor({ slots: config().slots, used: [...active.values()].map((entry) => entry.slot), old: slotBefore(number) }) : undefined
   say(`factory started with ${config().slots} places`)
   const loaded = loadedBy("run.mjs")
   let codeRead = Date.now()
