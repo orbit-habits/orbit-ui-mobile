@@ -59,6 +59,8 @@ it.each(cases)('keeps $title visible across a two-row drag at $width px', async 
       : ['Habit 0', 'Child', 'Habit 2', 'Habit 3', 'Habit 1', 'Habit 4']
     let start = await source.locator('[data-habit-row-body]').boundingBox()
     if (!start) throw new Error('Missing drag row')
+    const navigations: string[] = []
+    page.on('request', (request) => { if (request.isNavigationRequest()) navigations.push(request.url()) })
     if (title === 'Habit 0') {
       await page.mouse.move(start.x + 12, start.y + start.height / 2)
       await page.mouse.down()
@@ -66,6 +68,7 @@ it.each(cases)('keeps $title visible across a two-row drag at $width px', async 
       await page.waitForFunction(() => document.querySelectorAll('[data-testid="habit-row"]').length === 5)
       await page.keyboard.press('Escape')
       await page.mouse.up()
+      expect(navigations).toEqual([])
       await page.waitForFunction(() => document.querySelectorAll('[data-testid="habit-row"]').length === 6, undefined, { timeout: 1000 })
       expect(await page.evaluate(() => window.reorderRequests)).toEqual([])
       start = await source.locator('[data-habit-row-body]').boundingBox()
@@ -124,6 +127,7 @@ it.each(cases)('keeps $title visible across a two-row drag at $width px', async 
     await page.evaluate(() => window.reloadReorderFixture())
     await page.waitForFunction(() => document.querySelectorAll('[data-testid="habit-row"]').length === 6)
     expect(await rows.evaluateAll((elements) => elements.map((row) => row.getAttribute('data-habit-title')))).toEqual(expected)
+    expect(navigations).toEqual([])
     expect(errors).toEqual([])
   } finally { await page.close() }
 })

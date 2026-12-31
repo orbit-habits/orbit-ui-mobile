@@ -41,9 +41,10 @@ export function preventDragNavigation({ activatorEvent }: { activatorEvent: Even
   const options = { capture: true, signal: controller.signal }
   const clear = () => controller.abort()
   document.addEventListener('click', (event) => {
+    // Escape can cancel the drag before mouseup. Only the pointer click belongs to that press. https://developer.mozilla.org/docs/Web/API/UIEvent/detail
+    if (event.detail === 0) return
     if (event.composedPath().includes(link)) event.preventDefault()
     clear()
   }, options)
   document.addEventListener('pointerdown', clear, options)
-  document.addEventListener('keydown', clear, options)
 }
