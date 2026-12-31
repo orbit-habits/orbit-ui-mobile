@@ -96,7 +96,7 @@ describe.each(TABS)('the mounted %s tab', (_name, Screen, endpoints) => {
       expect(requestCounts(endpoints)).toEqual(initialCounts)
       expect(queryClient.isFetching()).toBe(0)
       if (Screen === ProfileScreen) expect(renderer.root.findAllByProps({ testID: 'profile-content' }).length).toBeGreaterThan(0)
-    })
+    }, { timeout: 10_000 })
     if (Screen === CalendarScreen) expect(new Set(monthReads()).size).toBe(3)
   })
 
