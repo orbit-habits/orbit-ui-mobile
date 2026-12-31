@@ -19,5 +19,5 @@ export const SIZES = {
   sheet: { top: 20, close: -12 },
   toast: { height: 46, side: 20 },
   bar: { side: 12, height: 52, create: 56, dotBottom: 5, badge: 18 },
-  dial: { hub: 38, right: 14, gap: 12, gapFront: 6, actionsLeft: 34, actionsRoom: 56, check: 48, dot: 9, part: 10.5, end: 12, endSmall: 4 },
+  dial: { wideColumn: 550, hub: 38, right: 14, gap: 12, gapFront: 6, actionsLeft: 34, actionsRoom: 56, check: 48, dot: 9, part: 10.5, end: 12, endSmall: 4 },
 } as const

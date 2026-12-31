@@ -269,3 +269,14 @@ describe('the size of the name in front', () => {
     expect(dialTitleSize('One two three four five', 24, 141)).toBe(24)
   })
 })
+
+it('the tall arc holds five habits below the front habit', () => {
+  const places = dialPlaces(() => 0, 0, 'tall', dialSpan(6, 0))
+  expect(places.map((place) => place.y)).toEqual([0, 96, 162, 228, 294, 360])
+  expect(places.every((place) => !place.hidden)).toBe(true)
+  for (const height of [680, 749, 905]) {
+    const lift = dialLift(places, 'tall', () => false, 0, 0, height)
+    const edges = dialFit(dialEdges('tall', false), 'tall', height, lift)
+    expect(places.map(({ y }) => dialSeen(y, edges, 'tall'))).toEqual([1, 1, 1, 1, 1, 1])
+  }
+})

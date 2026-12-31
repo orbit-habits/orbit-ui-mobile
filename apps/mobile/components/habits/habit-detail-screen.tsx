@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next'
 import { useIsFocused, useRouter } from 'expo-router'
 import { useBackLabel } from '@/hooks/use-back-label'
 import { addMonths, startOfMonth } from 'date-fns'
-import { INTERACTION_FILL_CLEARANCE, SPACING, MONTH_GRID_TARGET_MIN, resolveResponsiveTypeRole, TOUCH_TARGET_MIN } from '@orbit/shared/theme'
+import { INTERACTION_FILL_CLEARANCE, SPACING, SHELL_CONTENT_MAX_WIDTH, MONTH_GRID_TARGET_MIN, resolveResponsiveTypeRole, TOUCH_TARGET_MIN } from '@orbit/shared/theme'
 import { SIZES } from '@/components/kit/sizes'
 import {
   agreeHourArticle,
@@ -207,8 +207,6 @@ function ringSize(width: number): number {
   return width < 390 ? 190 : 225
 }
 
-const DETAIL_COLUMN = 620
-
 function KidsSky({ size }: Readonly<{ size: number }>) {
   const sky = useSceneAnchor('sky')
   return <View ref={sky} collapsable={false} style={{ height: size }} />
@@ -236,8 +234,8 @@ function Header({ passedTitle, ring, emoji, hasObject, habit, cleanDays, line, l
   const compact = width > height && height < 520
   const size = compact ? Math.min(160, width * 0.28) : ringSize(width)
   const titleWidth = compact
-    ? Math.min(width - left - right, DETAIL_COLUMN) - size - SPACING.s24
-    : Math.min(width - 2 * SPACING.s16, DETAIL_COLUMN)
+    ? Math.min(width - left - right, SHELL_CONTENT_MAX_WIDTH) - size - SPACING.s24
+    : Math.min(width - 2 * SPACING.s16, SHELL_CONTENT_MAX_WIDTH)
   const typeWidth = compact ? titleWidth : width
   const titleType = responsiveTypeStyle('habitTitle', typeWidth)
   const titleSize = resolveResponsiveTypeRole('habitTitle', typeWidth).size
@@ -844,7 +842,7 @@ const styles = StyleSheet.create({
   stripSection: { gap: 8 },
   facts: { gap: 8 },
   descriptionHead: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  content: { alignSelf: 'center', width: '100%', maxWidth: DETAIL_COLUMN, gap: 24 },
+  content: { alignSelf: 'center', width: '100%', gap: 24 },
   summary: { fontFamily: 'Geist_400Regular', fontSize: 12, lineHeight: 16, fontVariant: ['tabular-nums'] },
   surface: { gap: 8 },
   header: { gap: 16 },

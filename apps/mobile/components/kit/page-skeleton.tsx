@@ -4,6 +4,7 @@ import { StyleSheet, Text, View, type ViewStyle } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import type { PageSkeletonProps, PageSkeletonShape, SceneSpec } from '@orbit/shared/contracts/kit'
+import { SHELL_CONTENT_MAX_WIDTH, WIDE_DESKTOP_BREAKPOINT } from '@orbit/shared/theme'
 import { DIAL_CENTER, dialLift, dialPlaces, dialSpan } from '@orbit/shared/utils'
 import { Bone } from '@/components/ui/bone'
 import { kitType } from '@/lib/theme'
@@ -39,13 +40,13 @@ const DIAL_SHARE = 0.62
 
 /** The moons of the day while they wait. The dial draws them before it knows its own size, at the places that they get after. */
 export function Day() {
-  const { small, height } = useScreen()
-  const layout = small ? 'small' : 'phone'
+  const { small, width, height } = useScreen()
+  const layout = width >= 600 && width < 1024 && height >= 960 ? 'tall' : small ? 'small' : 'phone'
   const places = dialPlaces(() => 0, DAY_FRONT, layout, dialSpan(DAY.length, DAY_FRONT))
   const lift = dialLift(places, layout, undefined, DAY_FRONT, 0, height * DIAL_SHARE)
   const hub = useSceneAnchor('hub')
   return (
-    <View style={styles.page}>
+    <View style={[styles.page, width >= WIDE_DESKTOP_BREAKPOINT && { width: '100%', maxWidth: SIZES.dial.wideColumn, alignSelf: 'center' }]}>
     <View testID="waiting-moons" style={[styles.moons, { top: `${DIAL_CENTER[layout] * 100}%` }]}>
       <View ref={hub} collapsable={false} style={[styles.hub, { top: -lift }]} />
       {places.map((place, index) => {
@@ -270,15 +271,18 @@ function waitingScene(shape: PageSkeletonShape, scene: SceneSpec | null | undefi
 }
 
 export function PageSkeleton({ shape, label, rows, top, weekdays, scene }: Readonly<PageSkeletonProps>) {
-  const { left, right } = useScreen()
+  const { left, right, width } = useScreen()
   const paddingTop = useTopInset()
+  const column = width >= WIDE_DESKTOP_BREAKPOINT && shape !== 'flow' && shape !== 'words'
   useLayoutEffect(markFirstPageShown, [])
   return (
     <SceneStage>
     <TopInset taken>
     <View testID={`page-skeleton-${shape}`} accessible accessibilityRole="progressbar" accessibilityLabel={label} accessibilityState={{ busy: true }} style={[styles.page, { paddingTop }]}>
-      <Top shape={shape} top={top} />
-      {shape === 'day' ? <Day /> : <View style={[styles.page, styles.body, { paddingLeft: left, paddingRight: right }]}>{pageOf(shape, rows, weekdays)}</View>}
+      <View style={[styles.page, column && { width: '100%', maxWidth: SHELL_CONTENT_MAX_WIDTH, alignSelf: 'center' }]}>
+        <Top shape={shape} top={top} />
+        {shape === 'day' ? <Day /> : <View style={[styles.page, styles.body, { paddingLeft: left, paddingRight: right }]}>{pageOf(shape, rows, weekdays)}</View>}
+      </View>
       {shape === 'words' ? <PaperScope tone="flip"><WordsDesk /></PaperScope> : null}
       {shape === 'flow' ? <PaperScope tone="flip"><FlowDesk /></PaperScope> : null}
       <SceneSlot scene={waitingScene(shape, scene)} />

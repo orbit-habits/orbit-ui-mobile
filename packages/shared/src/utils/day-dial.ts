@@ -2,7 +2,7 @@ import { titleLineRatio } from './title-fit'
 
 /** The geometry of the day: the habits stand on a ring round Orbit, and the habit in front is at the height of Orbit. */
 
-export type DialLayout = 'phone' | 'small' | 'wide'
+export type DialLayout = 'phone' | 'small' | 'tall' | 'wide'
 
 export interface DialRing {
   radius: number
@@ -13,12 +13,14 @@ export interface DialRing {
 const PHONE_RADIUS = 420
 const RINGS: Readonly<Record<DialLayout, DialRing>> = {
   phone: { radius: PHONE_RADIUS, x: 116 - PHONE_RADIUS, steps: [96, 66, 54] },
+  tall: { radius: 900, x: 116 - 900, steps: [96, 66, 54] },
   small: { radius: PHONE_RADIUS, x: 116 - PHONE_RADIUS, steps: [92, 54, 46] },
   wide: { radius: 262, x: 372, steps: [104, 66, 54] },
 }
 const LEVELS: Readonly<Record<DialLayout, readonly number[]>> = {
   phone: [0, 34, 58, 76, 88],
   small: [0, 28, 48, 63, 75],
+  tall: [0, 34, 58, 76, 88],
   wide: [0, 40, 80, 116, 148],
 }
 const TOP_ROOM = 170
@@ -50,10 +52,9 @@ export function dialTitleSize(title: string, size: number, room: number): number
 
 /** The habits that stand on the ring: the one in front and this many on each side. The others are not drawn. */
 export const DIAL_REACH = 9
-
 /** Seconds of travel at the release speed used to choose the nearest habit. */
 export const DIAL_COAST_SECONDS = 0.22
-const SEEN_BAND: Readonly<Record<DialLayout, number>> = { phone: 16, small: 16, wide: 6 }
+const SEEN_BAND: Readonly<Record<DialLayout, number>> = { phone: 16, small: 16, tall: 16, wide: 6 }
 const RING_ROOM = 8
 const RING_LEAST = 150
 const RING_END = 12
@@ -91,7 +92,7 @@ export function dialEdges(layout: DialLayout, tight: boolean, ring = RINGS[layou
 }
 
 /** The share of the height of the dial where Orbit stands. */
-export const DIAL_CENTER: Readonly<Record<DialLayout, number>> = { phone: 0.46, small: 0.46, wide: 0.45 }
+export const DIAL_CENTER: Readonly<Record<DialLayout, number>> = { phone: 0.46, small: 0.46, tall: 0.46, wide: 0.45 }
 /** A habit is out of the light when its middle is this far from the top or the bottom of the dial, so that no habit is cut. */
 export const DIAL_MARGIN = 14
 

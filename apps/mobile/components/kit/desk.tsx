@@ -1,4 +1,4 @@
-import { Children, useEffect, useRef, type ReactNode } from 'react'
+import { Children, useContext, useEffect, useRef, type ReactNode } from 'react'
 import { ScrollView, StyleSheet, View } from 'react-native'
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -7,6 +7,7 @@ import { DESK_RADIUS } from '@orbit/shared/theme'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { useKeyboardOpen } from '@/lib/use-keyboard-open'
 import { DeskRowsProvider, useWholeRows } from './desk-rows'
+import { DeskOnSideContext } from './desk-layout'
 import { PaperScope, usePaperTokens } from './paper'
 import { useSceneAnchor } from './scene-slot'
 import { SIZES } from './sizes'
@@ -21,6 +22,7 @@ const DESK_SHARE = 0.55
 function DeskPaper({ note, ways, children }: Readonly<DeskProps>) {
   const tokens = usePaperTokens()
   const { left: paddingLeft, right: paddingRight, small } = useScreen()
+  const side = useContext(DeskOnSideContext)
   const { bottom } = useSafeAreaInsets()
   const still = usePrefersReducedMotion()
   const anchor = useSceneAnchor('desk')
@@ -35,8 +37,8 @@ function DeskPaper({ note, ways, children }: Readonly<DeskProps>) {
   const caption = note && !(typing && small) ? note : null
   return (
     <Animated.View style={[styles.place, place]}>
-      <View style={[styles.under, { backgroundColor: tokens.bg }]} />
-      <View ref={anchor} collapsable={false} testID="desk" style={[styles.desk, { backgroundColor: tokens.bg, paddingLeft, paddingRight, paddingTop: small ? (typing ? ABOVE_SYSTEM_BAR : SIZES.desk.topSmall) : SIZES.desk.top, paddingBottom: typing ? ABOVE_SYSTEM_BAR + (small ? 0 : below / 2) : Math.max(below, bottom + ABOVE_SYSTEM_BAR), gap: small ? SIZES.desk.gapSmall : SIZES.desk.gap }]}>
+      {!side ? <View style={[styles.under, { backgroundColor: tokens.bg }]} /> : null}
+      <View ref={anchor} collapsable={false} testID="desk" style={[styles.desk, side && { borderRadius: DESK_RADIUS }, { backgroundColor: tokens.bg, paddingLeft, paddingRight, paddingTop: small ? (typing ? ABOVE_SYSTEM_BAR : SIZES.desk.topSmall) : SIZES.desk.top, paddingBottom: typing ? ABOVE_SYSTEM_BAR + (small ? 0 : below / 2) : Math.max(below, bottom + ABOVE_SYSTEM_BAR), gap: small ? SIZES.desk.gapSmall : SIZES.desk.gap }]}>
         {caption ? <Caption>{caption}</Caption> : null}
         <DeskScroll basis={`${typing}:${caption ?? ''}`} typing={typing}>{children}</DeskScroll>
         {ways ? <View style={styles.ways}><Ways>{ways}</Ways></View> : null}

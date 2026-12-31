@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { ScrollView, StyleSheet, Text, View, type FlatList, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { MomentScreenProps, PageScreenProps, SceneSpec, SentenceScreenProps } from '@orbit/shared/contracts/kit'
-import type { PaperTone } from '@orbit/shared/theme'
+import { SHELL_CONTENT_MAX_WIDTH, WIDE_DESKTOP_BREAKPOINT, type PaperTone } from '@orbit/shared/theme'
 import { deskScene } from '@orbit/shared/utils'
 import { KeyboardAwareScrollView, KeyboardAwareView, useKeyboardAvoided } from '@/components/ui/keyboard-aware-scroll-view'
 import { useKeyboardOpen } from '@/lib/use-keyboard-open'
@@ -11,6 +11,7 @@ import { useRootScrollToTop } from '@/components/shell/root-scroll-context'
 import { useShellScrollerClearance } from '@/components/shell/shell-scroller-clearance'
 import { titleStyle } from '@/lib/theme'
 import { BigTitle, PageName } from './big-title'
+import { DeskOnSideContext } from './desk-layout'
 import { LongScroll } from './long-rows'
 import { Paper, usePaperTokens } from './paper'
 import { WordInViewContext } from './sentence'
@@ -43,17 +44,19 @@ export function Sky({ least = SKY.least, short = SKY.small, onHeight }: Readonly
   return <View ref={anchor} collapsable={false} pointerEvents="none" testID="sky" onLayout={(event) => { onHeight?.(event.nativeEvent.layout.height); moved?.() }} style={onHeight ? { flexGrow: 1, flexShrink: SKY_SHRINK, flexBasis: small ? short : least, minHeight: 0 } : { flex: 1, minHeight: typing ? 0 : small ? short : least }} />
 }
 
-function Screen({ paper = 'page', top, scene, talk, keyboard, children }: Readonly<{ paper?: PaperTone; top?: ReactNode; scene?: SceneSpec; talk?: boolean; keyboard?: boolean; children: ReactNode }>) {
+function Screen({ paper = 'page', top, scene, talk, keyboard, column, children }: Readonly<{ paper?: PaperTone; top?: ReactNode; scene?: SceneSpec; talk?: boolean; keyboard?: boolean; column?: boolean; children: ReactNode }>) {
   useDeclareMomentPage(paper === 'moment')
   useLayoutEffect(markFirstPageShown, [])
   const paddingTop = useTopInset()
+  const { width } = useScreen()
+  const content = column && width >= WIDE_DESKTOP_BREAKPOINT ? styles.column : undefined
   const avoided = useKeyboardAvoided()
   return (
     <SceneStage>
       <TopInset taken>
         <Paper tone={paper} style={[styles.screen, { paddingTop }]}>
-          {top}
-          {keyboard ? <KeyboardAwareView style={styles.screen} behavior="padding" avoidKeyboard={!avoided}>{children}</KeyboardAwareView> : children}
+          <View style={content}>{top}</View>
+          {keyboard ? <KeyboardAwareView style={[styles.screen, content]} behavior="padding" avoidKeyboard={!avoided}>{children}</KeyboardAwareView> : <View style={[styles.screen, content]}>{children}</View>}
           <SceneSlot scene={scene} talk={talk} />
         </Paper>
       </TopInset>
@@ -87,7 +90,7 @@ export function MomentScreen({ figure, figureHidden, title, line, children, ways
     {side}
   </>
   return (
-    <Screen paper={paper} top={top} scene={scene} talk={talk} keyboard>
+    <Screen paper={paper} top={top} scene={scene} talk={talk} keyboard column>
       {touch}
       <Sky least={MOMENT_SKY.least} short={MOMENT_SKY.small} />
       {long ? <LongScroll ref={longScroller} onScroll={kept.onScrollEvent} onScrollBeginDrag={kept.onScrollBeginDrag} onLayout={kept.onLayout} style={styles.words} contentContainerStyle={{ paddingBottom: SIZES.ways.top }}><View style={words}>{content}{touch}</View></LongScroll>
@@ -112,7 +115,8 @@ function useSpaceBelow(bare: boolean) {
  */
 export function SentenceScreen({ title, sentence, desk, top, scene, talk, bar }: Readonly<SentenceScreenProps>) {
   useBarOff(bar === false)
-  const { left, right, small, height } = useScreen()
+  const { left, right, small, height, width } = useScreen()
+  const wide = width >= WIDE_DESKTOP_BREAKPOINT && Boolean(desk)
   const words = useRef<ScrollView>(null)
   const place = useRef<{ view: number; content: number; word: number | null }>({ view: 0, content: 0, word: null })
   const [sky, setSky] = useState<number | null>(null)
@@ -137,13 +141,15 @@ export function SentenceScreen({ title, sentence, desk, top, scene, talk, bar }:
   const most = typing ? Math.max(SENTENCE_LEAST, title ? heading + SIZES.ask.gap : 0, page - (desk ? DESK_LEAST : 0)) : height * SENTENCE_SHARE
   return (
     <Screen top={top} scene={room ? scene : deskScene(scene)} talk={talk} keyboard>
-      <View style={styles.screen} onLayout={(event) => setPage(event.nativeEvent.layout.height)}>
-        <Sky onHeight={setSky} />
-        <ScrollView ref={words} style={[styles.sentence, { maxHeight: most }, typing && styles.sentenceTyping]} contentContainerStyle={{ paddingLeft: left, paddingRight: right, paddingTop: typing ? 0 : small ? SIZES.ask.topSmall : SIZES.ask.top, gap: SIZES.ask.gap }} keyboardShouldPersistTaps="handled" onLayout={(event) => { place.current.view = event.nativeEvent.layout.height; settle() }} onContentSizeChange={(_width, content) => { place.current.content = content; settle() }}>
-          {title ? <View onLayout={(event) => setHeading(event.nativeEvent.layout.height)}><BigTitle>{title}</BigTitle></View> : null}
-          <WordInViewContext.Provider value={showWord}>{sentence}</WordInViewContext.Provider>
-        </ScrollView>
-        <View style={[styles.desk, typing && small ? styles.deskTyping : null, { paddingBottom: below }]}>{desk}</View>
+      <View style={[styles.screen, wide && styles.sentenceWide]} onLayout={(event) => setPage(event.nativeEvent.layout.height)}>
+        <View style={styles.sentenceSide}>
+          <Sky onHeight={setSky} />
+          <ScrollView ref={words} style={[styles.sentence, { maxHeight: most }, typing && styles.sentenceTyping]} contentContainerStyle={{ paddingLeft: left, paddingRight: right, paddingTop: typing ? 0 : small ? SIZES.ask.topSmall : SIZES.ask.top, gap: SIZES.ask.gap }} keyboardShouldPersistTaps="handled" onLayout={(event) => { place.current.view = event.nativeEvent.layout.height; settle() }} onContentSizeChange={(_width, content) => { place.current.content = content; settle() }}>
+            {title ? <View onLayout={(event) => setHeading(event.nativeEvent.layout.height)}><BigTitle>{title}</BigTitle></View> : null}
+            <WordInViewContext.Provider value={showWord}>{sentence}</WordInViewContext.Provider>
+          </ScrollView>
+        </View>
+        <View style={[styles.desk, typing && small ? styles.deskTyping : null, { paddingBottom: below }, wide && styles.deskWide]}><DeskOnSideContext.Provider value={wide}>{desk}</DeskOnSideContext.Provider></View>
       </View>
     </Screen>
   )
@@ -187,7 +193,7 @@ export function PageScreen({ name, title, head, children, side, dock, top, scene
   const end = clearance === 0 ? bottom + SIZES.scroll.bottom : clearance
   const place = { paddingLeft: left, paddingRight: right, paddingTop: title || head ? 0 : SIZES.scroll.top, paddingBottom: dock ? SIZES.scroll.bottom : end }
   return (
-    <Screen paper={paper} top={top} scene={scene} talk={talk} keyboard={fill}>
+    <Screen paper={paper} top={top} scene={scene} talk={talk} keyboard={fill} column>
       <PageName>{name}</PageName>
       {title || head ? <View style={{ paddingLeft: left, paddingRight: right, paddingBottom: fill ? 0 : SIZES.scroll.top, gap: SIZES.ask.gap }}>{title ? <BigTitle>{title}</BigTitle> : null}{head}</View> : null}
       {fill ? <View style={styles.page}>{children}</View> : long ? <LongScroll key={scrollKey} ref={longScroller} onScroll={moved} onScrollBeginDrag={kept.onScrollBeginDrag} onLayout={kept.onLayout} style={styles.page} contentContainerStyle={place}><>{children}{side}</></LongScroll> : <KeyboardAwareScrollView key={scrollKey} ref={scroller} onScroll={moved} onScrollBeginDrag={kept.onScrollBeginDrag} onLayout={kept.onLayout} scrollEventThrottle={16} style={styles.page} contentContainerStyle={place} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
@@ -201,6 +207,10 @@ export function PageScreen({ name, title, head, children, side, dock, top, scene
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  column: { width: '100%', maxWidth: SHELL_CONTENT_MAX_WIDTH, alignSelf: 'center' },
+  sentenceWide: { flexDirection: 'row', alignItems: 'center' },
+  sentenceSide: { flex: 1, alignSelf: 'stretch', minHeight: 0 },
+  deskWide: { width: '38%', maxWidth: 480, marginTop: 0, maxHeight: '100%' },
   words: { flexGrow: 0, flexShrink: 1 },
   sentence: { flexGrow: 0, flexShrink: 0 },
   sentenceTyping: { flexShrink: 1, minHeight: 0 },

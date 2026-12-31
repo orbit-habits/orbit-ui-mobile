@@ -17,9 +17,10 @@ import { ListChecks } from '@/components/ui/icons'
 
 function useDialLayout(): DialLayout {
   const wide = useViewportMatch('(min-width: 1024px)')
+  const tall = useViewportMatch('(min-width: 600px) and (min-height: 960px)')
   const small = useViewportMatch('(max-width: 374px), (max-height: 700px)')
   if (wide) return 'wide'
-  return small ? 'small' : 'phone'
+  return tall ? 'tall' : small ? 'small' : 'phone'
 }
 
 function useRingRoom(root: RefObject<HTMLElement | null>, layout: DialLayout, setRoom: (height: number) => void) {
@@ -57,7 +58,7 @@ function useFrontInView(root: RefObject<HTMLElement | null>, liftOf: (height: nu
   return bring
 }
 
-const LAYOUTS = ['phone', 'small', 'wide'] as const satisfies readonly DialLayout[]
+const LAYOUTS = ['phone', 'small', 'tall', 'wide'] as const satisfies readonly DialLayout[]
 
 function firstSeats(habits: DayDialProps['habits'], index: number): ReadonlyMap<string, CSSProperties> {
   const span = dialSpan(habits.length, index)

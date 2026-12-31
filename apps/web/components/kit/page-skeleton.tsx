@@ -38,7 +38,7 @@ function Lines({ rows, check = false }: Readonly<{ rows: number; check?: boolean
   ))}</div>
 }
 
-const DIALS = [{ layout: 'phone', top: '46%', front: '46px', moon: '22px' }, { layout: 'small', top: '46%', front: '46px', moon: '22px' }, { layout: 'wide', top: '45%', front: '72px', moon: '28px' }] as const
+const DIALS = [{ layout: 'phone', top: '46%', front: '46px', moon: '22px' }, { layout: 'small', top: '46%', front: '46px', moon: '22px' }, { layout: 'tall', top: '46%', front: '46px', moon: '22px' }, { layout: 'wide', top: '45%', front: '72px', moon: '28px' }] as const
 
 function Day() {
   return <div className="k-load-sky"><span className="k-load-hub" data-scene="hub" aria-hidden="true" />{DIALS.map(({ layout, top, front, moon }) => (
