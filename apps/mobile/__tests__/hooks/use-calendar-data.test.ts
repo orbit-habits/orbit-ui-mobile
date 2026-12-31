@@ -47,6 +47,10 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
 const read = vi.fn<typeof fetch>()
 afterEach(() => vi.unstubAllGlobals())
 
+function requestParams(input: Parameters<typeof fetch>[0]) {
+  return new URL(typeof input === 'string' || input instanceof URL ? input : input.url).searchParams
+}
+
 type CalendarDataResult = ReturnType<typeof useCalendarData>
 
 function renderCalendarData(currentMonth: Date): CalendarDataResult {
@@ -236,7 +240,7 @@ describe('useCalendarData (mobile)', () => {
     let release!: (response: CalendarMonthResponse) => void
     const pending = new Promise<CalendarMonthResponse>((resolve) => { release = resolve })
     read.mockImplementation(async url => {
-      if (String(url).includes('dateFrom=2026-09-01')) return Response.json(await pending)
+      if (requestParams(url).get('dateFrom') === '2026-09-01') return Response.json(await pending)
       return Response.json({ habits: [], logs: {} })
     })
     mocks.useRealQueries = true
@@ -310,7 +314,7 @@ it('reads adjacent months once and reuses them across Week, Range, Agenda and Mo
   let release!: () => void
   const pending = new Promise<void>(resolve => { release = resolve })
   read.mockImplementation(async url => {
-    const params = new URL(String(url)).searchParams
+    const params = requestParams(url)
     reads.push(params.get('dateFrom') + '/' + params.get('dateTo'))
     await pending
     return Response.json({ habits: [], logs: {} })
@@ -358,11 +362,11 @@ it('keeps both halves hidden on an error and retries the two visible months', as
   const days = ['2026-12-31', '2027-01-01']
   const habit = makeHabitScheduleItem({ id: 'walk', title: 'Walk', scheduledDates: days, instances: [], children: [] })
   let failed = true
-  read.mockImplementation(async url => {
-    if (failed && String(url).includes('dateFrom=2027-01-01')) {
-      return Response.json({ error: 'January unavailable' }, { status: 400 })
+  read.mockImplementation(url => {
+    if (failed && requestParams(url).get('dateFrom') === '2027-01-01') {
+      return Promise.resolve(Response.json({ error: 'January unavailable' }, { status: 400 }))
     }
-    return Response.json({ habits: [habit], logs: {} })
+    return Promise.resolve(Response.json({ habits: [habit], logs: {} }))
   })
   let range!: ReturnType<typeof useCalendarRange>
   function Probe() {
