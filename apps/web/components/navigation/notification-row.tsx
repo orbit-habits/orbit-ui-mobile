@@ -1,9 +1,15 @@
 'use client'
 
+import { useSyncExternalStore } from 'react'
 import { useTranslations } from 'next-intl'
 import type { NotificationItem } from '@orbit/shared/types/notification'
 import { formatNotificationRelativeTime, getNotificationTargetKey, noticeNote } from '@orbit/shared/utils'
 import { X } from '@/components/ui/icons'
+import { useAccountClockSeed } from '@/lib/account-clock'
+
+const subscribe = () => () => {}
+const clientSnapshot = () => true
+const serverSnapshot = () => false
 
 function focusAfterDelete(row: Element): Element | null {
   const list = row.closest('[role="list"]')
@@ -20,9 +26,11 @@ export function NotificationRow({ item, onOpen, onDelete }: Readonly<{
 }>) {
   'use no memo' // WHY: React Compiler would cache this clock read, so a later render would keep the old time. https://react.dev/reference/react-compiler/directives/use-no-memo
   const t = useTranslations()
+  const clock = useAccountClockSeed()
+  const hydrated = useSyncExternalStore(subscribe, clientSnapshot, serverSnapshot)
   const targetKey = getNotificationTargetKey(item.url, item.habitId)
   const unread = !item.isRead
-  const age = formatNotificationRelativeTime(item.createdAtUtc, (key, values) => t(`notifications.${key}`, values))
+  const age = formatNotificationRelativeTime(item.createdAtUtc, (key, values) => t(`notifications.${key}`, values), !hydrated && clock ? new Date(clock.now) : undefined)
   const note = noticeNote(item.body, age, targetKey ? t(targetKey) : null)
   return (
     <div role="listitem" data-read={item.isRead} data-scene="row" className={`k-row${unread ? ' k-unread' : ''}`} style={{ minHeight: 64, paddingBlock: 8 }}>
