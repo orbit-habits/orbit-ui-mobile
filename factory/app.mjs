@@ -10,7 +10,7 @@
  * `ORBIT_UI` and `ORBIT_API` are the checkouts to run. The defaults are this checkout and `../api`.
  */
 import { spawn, spawnSync } from "node:child_process"
-import { cpSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { createServer, request as httpRequest } from "node:http"
 import { createConnection } from "node:net"
@@ -567,8 +567,8 @@ async function upAndroid(target) {
   const app = phoneApp("android", ui)
   if (!booted()) {
     ensureAvd(ports.avd)
-    const log = background(target, "emulator", join(SDK, "emulator", "emulator"), ["-avd", ports.avd, "-port", String(ports.emulatorPort), "-no-window", "-no-audio", "-no-boot-anim", "-no-metrics"], { env: { ...process.env, ...PHONE_ENV } })
-    await until("The Android emulator", booted, 240, log)
+    const log = background(target, "emulator", join(SDK, "emulator", "emulator"), ["-avd", ports.avd, "-port", String(ports.emulatorPort), "-no-window", "-no-audio", "-no-boot-anim", "-no-metrics", "-no-snapshot"], { env: { ...process.env, ...PHONE_ENV } })
+    await until("The Android emulator", booted, 600, log)
   }
   // The boot property survives framework restarts. Wait for the current system server to finish booting before installing.
   const services = () => /\bmSystemReady=true mBooted=true\b/.test(adb("shell", "dumpsys", "activity", "processes").stdout ?? "") && adb("shell", "settings", "get", "global", "adb_enabled").stdout?.trim() === "1"
@@ -945,16 +945,46 @@ async function runPhoneFlow(target, platform, device, file, { extra = [], onOutp
         : tags.includes("clock-ahead")
           ? await withClockAhead(target, platform, device, runFlow)
           : await runFlow()
+  if (result.status === 0) dropDeviceLogs(output)
   const steps = result.stdout.split("\n").filter((line) => /COMPLETED|FAILED|rror/.test(line))
   console.log(`${result.status === 0 ? "pass" : "FAIL"} ${platform} ${file}\n${result.status === 0 ? "" : `${steps.slice(-8).join("\n")}\n${result.stderr.slice(-800)}\nPictures: ${output}`}`)
   return result.status === 0 ? 0 : 1
 }
 
-function downPhones(target) {
+const FACTORY_AVD = /^Orbit_Factory_\d+$/
+const FACTORY_SIMULATOR = /^Orbit Factory \d+( Tablet)?$/
+
+/** Deletes the Android phone of a place. Its disk only grows, to 22 GB after some tickets, and a clean one starts at 2 GB. */
+export function removeAvd(name, folder = join(homedir(), ".android", "avd")) {
+  if (!FACTORY_AVD.test(name)) throw new Error(`${name} is not a phone of the factory`)
+  for (const file of [`${name}.avd`, `${name}.ini`]) rmSync(join(folder, file), { recursive: true, force: true })
+}
+
+/** The simulators of one place in the answer of `simctl list devices -j`: the iPhone and the tablet, never a device of a person. */
+export const simulatorsOf = (listed, name) =>
+  Object.values(listed.devices).flat().filter((device) => FACTORY_SIMULATOR.test(device.name) && (device.name === name || device.name === `${name} Tablet`))
+
+/** Stops the phones of the place and deletes them. The next `up` makes clean ones, so no phone keeps the data of an old ticket. */
+async function downPhones(target) {
   const { ports } = target
   const env = { ...process.env, ...PHONE_ENV }
   run(ADB, ["-s", `emulator-${ports.emulatorPort}`, "emu", "kill"])
-  run("xcrun", ["simctl", "shutdown", ports.simulator], { env })
+  const alive = () => run("pgrep", ["-f", `avd ${ports.avd}( |$)`]).status === 0
+  for (const end = Date.now() + 60_000; alive() && Date.now() < end; ) await new Promise((done) => setTimeout(done, 500))
+  // An emulator that still runs writes to its disk, so its files stay for the next `down`.
+  if (!alive()) removeAvd(ports.avd)
+  const listed = run("xcrun", ["simctl", "list", "devices", "-j"], { env })
+  for (const { udid } of listed.status === 0 ? simulatorsOf(JSON.parse(listed.stdout), ports.simulator) : []) {
+    run("xcrun", ["simctl", "shutdown", udid], { env })
+    run("xcrun", ["simctl", "delete", udid], { env })
+  }
+}
+
+/** Deletes the device log of a flow that passed. One log of the simulator has about 50 MB, and only a failure needs it. */
+export function dropDeviceLogs(output) {
+  for (const entry of existsSync(output) ? readdirSync(output, { recursive: true }) : []) {
+    if (basename(entry) === "device-simulator.log") rmSync(join(output, entry), { force: true })
+  }
 }
 
 /** A flow path counts from the current folder or from the root of the UI checkout. */
@@ -1003,7 +1033,7 @@ async function main([command, ...parts]) {
   } else if (command === "build") {
     console.log(buildWeb(target))
   } else if (command === "down") {
-    downPhones(target)
+    await downPhones(target)
     for (const name of ["web", "metro", "api", "model", "sentry", "emulator"]) stop(target, name)
     psql(`DROP DATABASE IF EXISTS ${target.ports.database} WITH (FORCE)`)
   } else {

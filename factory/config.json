@@ -1,5 +1,6 @@
 {
   "slots": 7,
+  "minFreeGb": 60,
   "versionHours": 12,
   "release": { "zone": "America/Sao_Paulo", "from": 22, "to": 6 },
   "accounts": [
