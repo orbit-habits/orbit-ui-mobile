@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createHabitQueryCore } from '@orbit/shared/hooks'
 import { getAccountGeneration } from '@/lib/session-epoch'
-import { CancelledError, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   habitKeys,
   habitListQueryOptions,
-  isCachedHabitDeleted,
   pickQueryFields,
   QUERY_STALE_TIMES,
   readHabitPage,
@@ -41,17 +40,22 @@ const habitListAdapters = {
 
 const {
   useHabitListExtras,
-  habitDetailQueryOptions,
-  habitMetricsQueryOptions,
-  useHabitDetailResult,
+  useHabitDetail,
+  useHabitMetrics,
+  useHabitLogs,
 } = createHabitQueryCore({
   useState,
   useEffect,
   useCallback,
+  useQueryClient,
+  useQuery,
   habitListAdapters,
   fetchDetail: async (id, signal) => habitDetailSchema.parse(await apiClient<unknown>(API.habits.get(id), { signal })),
   fetchMetrics: async (id, signal) => habitMetricsSchema.parse(await apiClient<unknown>(API.habits.metrics(id), { signal })),
+  fetchLogs: async (id, signal) => habitLogSchema.array().parse(await apiClient<unknown>(`${API.habits.get(id)}/logs`, { signal })),
 })
+
+export { useHabitDetail, useHabitMetrics, useHabitLogs }
 
 interface HabitReaderOptions extends HabitListOptions {
   closed?: boolean
@@ -76,38 +80,6 @@ export function useHabits(filters: HabitsFilter, { closed = false, ...options }:
   })
   const extras = useHabitListExtras(filters, options, queryClient, query)
   return pickQueryFields(query, ['data', 'dataUpdatedAt', 'error', 'errorUpdateCount', 'isError', 'isFetching', 'isLoading', 'isPending', 'isRefetchError', 'isSuccess'], extras)
-}
-
-/** The detail read of one habit. */
-export function useHabitDetail(id: string | null) {
-  'use no memo' // WHY: React Compiler would cache the deleted check, so a restored habit would stay disabled. https://react.dev/reference/react-compiler/directives/use-no-memo
-  const queryClient = useQueryClient()
-  const query = useQuery(habitDetailQueryOptions(queryClient, id))
-  return useHabitDetailResult(queryClient, id, query)
-}
-
-export function useHabitMetrics(id: string | null) {
-  'use no memo' // WHY: React Compiler would cache the deleted check, so a restored habit would stay disabled. https://react.dev/reference/react-compiler/directives/use-no-memo
-  const queryClient = useQueryClient()
-  const query = useQuery(habitMetricsQueryOptions(queryClient, id))
-  return pickQueryFields(query, ['data', 'error', 'isError', 'isFetching', 'isLoading', 'isSuccess', 'refetch'], {
-    weeklyPercentage: query.data?.weeklyCompletionRate ?? 0,
-    monthlyPercentage: query.data?.monthlyCompletionRate ?? 0,
-  })
-}
-
-export function useHabitLogs(id: string | null) {
-  'use no memo' // WHY: React Compiler would cache the deleted check, so a restored habit would stay disabled. https://react.dev/reference/react-compiler/directives/use-no-memo
-  const queryClient = useQueryClient()
-  return useQuery({
-    queryKey: habitKeys.logs(id ?? ''),
-    queryFn: async ({ signal }) => {
-      if (id && isCachedHabitDeleted(queryClient, id)) throw new CancelledError({ silent: true })
-      return habitLogSchema.array().parse(await apiClient<unknown>(`${API.habits.get(id ?? '')}/logs`, { signal }))
-    },
-    enabled: !!id && !isCachedHabitDeleted(queryClient, id),
-    staleTime: QUERY_STALE_TIMES.habits,
-  })
 }
 
 function useHabitCountQuery() {

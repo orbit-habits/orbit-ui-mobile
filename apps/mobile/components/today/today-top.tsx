@@ -112,7 +112,6 @@ export function ListFilter({ field, layout }: Readonly<{ field: HabitViewSearchF
   const label = labelKey && t(labelKey)
   const line = useRef<View>(null)
   const showPart = usePageScroll()
-  // A short window can scroll the field off screen while the keyboard is open.
   useEffect(() => {
     if (frequency && line.current) showPart?.(line.current, 0, SIZES.top.height)
   }, [frequency, showPart])

@@ -1,10 +1,11 @@
-import { CancelledError, hashKey, type QueryClient } from '@tanstack/query-core'
+import { CancelledError, hashKey, type QueryClient, type QueryKey, type QueryObserverResult } from '@tanstack/query-core'
 import { waitForHabitListWrites } from '../query/habit-cache'
 import { dropStaleHabitDeletion, isCachedHabitDeleted } from '../query/habit-deletion'
 import { adjacentHabitDayFilters, habitListQueryOptions, type HabitListOptions } from '../query/habit-list'
 import { habitKeys } from '../query/keys'
 import { QUERY_STALE_TIMES } from '../query/options'
 import { pickQueryFields } from '../query/pick-query-fields'
+import type { HabitLog } from '../types/calendar'
 import type { HabitDetail, HabitMetrics, HabitsFilter, HabitScheduleItem, NormalizedHabit, PaginatedResponse } from '../types/habit'
 import { sortNormalizedHabits, type NormalizedHabitQueryData } from '../utils/habit-normalization'
 import { createUseDelayedLoading } from './delayed-loading-core'
@@ -28,18 +29,29 @@ interface HabitQueryCoreAdapters {
   useState: StateHook
   useEffect: (effect: () => void | (() => void), dependencies: readonly unknown[]) => void
   useCallback: <Fn extends (...args: never[]) => unknown>(fn: Fn, dependencies: readonly unknown[]) => Fn
+  useQueryClient: () => QueryClient
+  useQuery: <T>(options: {
+    queryKey: QueryKey
+    queryFn: (context: { signal: AbortSignal }) => Promise<T>
+    enabled: boolean
+    staleTime: number
+  }) => QueryObserverResult<T>
   habitListAdapters: HabitListAdapters
   fetchDetail: (id: string, signal: AbortSignal) => Promise<HabitDetail>
   fetchMetrics: (id: string, signal: AbortSignal) => Promise<HabitMetrics>
+  fetchLogs: (id: string, signal: AbortSignal) => Promise<HabitLog[]>
 }
 
 export function createHabitQueryCore({
   useState,
   useEffect,
   useCallback,
+  useQueryClient,
+  useQuery,
   habitListAdapters,
   fetchDetail,
   fetchMetrics,
+  fetchLogs,
 }: HabitQueryCoreAdapters) {
   const useDelayedLoading = createUseDelayedLoading({ useState, useEffect })
 
@@ -81,44 +93,23 @@ export function createHabitQueryCore({
     return { showLoading, getChildren, refetch }
   }
 
-  function habitDetailQueryOptions(queryClient: QueryClient, id: string | null) {
-    return {
-      queryKey: habitKeys.detail(id ?? ''),
-      queryFn: async ({ signal }: { signal: AbortSignal }) => {
+  function useHabitRead<T>(id: string | null, queryKey: QueryKey, read: (id: string, signal: AbortSignal) => Promise<T>) {
+    'use no memo' // WHY: React Compiler would cache the deleted check, so a restored habit would stay disabled. https://react.dev/reference/react-compiler/directives/use-no-memo
+    const queryClient = useQueryClient()
+    const query = useQuery({
+      queryKey,
+      queryFn: async ({ signal }) => {
         if (id && isCachedHabitDeleted(queryClient, id)) throw new CancelledError({ silent: true })
-        return fetchDetail(id ?? '', signal)
+        return read(id ?? '', signal)
       },
       enabled: !!id && !isCachedHabitDeleted(queryClient, id),
       staleTime: QUERY_STALE_TIMES.habits,
-    }
+    })
+    return { query, queryClient }
   }
 
-  function habitMetricsQueryOptions(queryClient: QueryClient, id: string | null) {
-    return {
-      queryKey: habitKeys.metrics(id ?? ''),
-      queryFn: async ({ signal }: { signal: AbortSignal }) => {
-        if (id && isCachedHabitDeleted(queryClient, id)) throw new CancelledError({ silent: true })
-        return fetchMetrics(id ?? '', signal)
-      },
-      enabled: !!id && !isCachedHabitDeleted(queryClient, id),
-      staleTime: QUERY_STALE_TIMES.habits,
-    }
-  }
-
-  function useHabitDetailResult<
-    TRefetch extends (...args: never[]) => Promise<unknown>,
-    TQuery extends {
-      data: HabitDetail | undefined
-      error: Error | null
-      fetchStatus: 'fetching' | 'paused' | 'idle'
-      isError: boolean
-      isFetching: boolean
-      isLoading: boolean
-      isPending: boolean
-      isSuccess: boolean
-      refetch: TRefetch
-    },
-  >(queryClient: QueryClient, id: string | null, query: TQuery) {
+  function useHabitDetail(id: string | null) {
+    const { query, queryClient } = useHabitRead(id, habitKeys.detail(id ?? ''), fetchDetail)
     const { refetch } = query
     const retry = useCallback(() => {
       if (id) dropStaleHabitDeletion(queryClient, id)
@@ -127,10 +118,17 @@ export function createHabitQueryCore({
     return pickQueryFields(query, ['data', 'error', 'fetchStatus', 'isError', 'isFetching', 'isLoading', 'isPending', 'isSuccess', 'refetch'], { retry })
   }
 
-  return {
-    useHabitListExtras,
-    habitDetailQueryOptions,
-    habitMetricsQueryOptions,
-    useHabitDetailResult,
+  function useHabitMetrics(id: string | null) {
+    const { query } = useHabitRead(id, habitKeys.metrics(id ?? ''), fetchMetrics)
+    return pickQueryFields(query, ['data', 'error', 'isError', 'isFetching', 'isLoading', 'isSuccess', 'refetch'], {
+      weeklyPercentage: query.data?.weeklyCompletionRate ?? 0,
+      monthlyPercentage: query.data?.monthlyCompletionRate ?? 0,
+    })
   }
+
+  function useHabitLogs(id: string | null) {
+    return useHabitRead(id, habitKeys.logs(id ?? ''), fetchLogs).query
+  }
+
+  return { useHabitListExtras, useHabitDetail, useHabitMetrics, useHabitLogs }
 }

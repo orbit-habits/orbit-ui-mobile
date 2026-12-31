@@ -164,6 +164,6 @@ it('clears the frequency filter from the empty frequency view', async () => {
   useUIStore.getState().setFilters({ frequencyUnit: 'Week' })
   await renderHabitList({ filters: { dateFrom: TODAY, dateTo: TODAY, includeOverdue: true, frequencyUnit: 'Week' } })
   expect(await screen.findByText('habits.filter.weekly')).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'common.all' }))
+  fireEvent.click(screen.getByRole('button', { name: 'habits.filter.clear' }))
   expect(useUIStore.getState().activeFilters.frequencyUnit).toBeUndefined()
 })
