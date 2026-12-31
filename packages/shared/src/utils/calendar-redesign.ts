@@ -22,6 +22,11 @@ export function calendarDayMark(input: Readonly<{ completed: number; total: numb
   return share === 1 ? { kind: 'full', share: 1 } : { kind: 'part', share }
 }
 
+export function calendarWeekCountWidth(columns: readonly { dateStr: string }[], days: ReadonlyMap<string, readonly CalendarDayEntry[]>): number {
+  const largest = Math.max(0, ...columns.map(day => days.get(day.dateStr)?.length ?? 0))
+  return 44 + (String(largest).length - 1) * 16
+}
+
 export const CALENDAR_WIRE_FIRST_HOUR = 6
 export const CALENDAR_WIRE_LAST_HOUR = 24
 export const CALENDAR_WIRE_MARKS = [6, 12, 18, 24] as const

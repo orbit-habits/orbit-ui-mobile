@@ -144,12 +144,14 @@ describe('CalendarScreen on the phone', () => {
   })
 
   it('keeps the arrows when a month does not load', async () => {
+    stubRead(API.habits.calendarMonth, url => url.searchParams.get('dateFrom') === '2026-07-01'
+      ? Response.json({ error: 'month unavailable' }, { status: 400 })
+      : Response.json(month))
     const { tree, client } = await renderCalendar(<CalendarScreen />)
-    monthStatus = 400
+    expect(texts(tree.root)).not.toContain('calendar.loadError')
     await press(buttonNamed(tree.root, 'common.previousMonth'))
     await settle(client)
     expect(texts(tree.root)).toContain('calendar.loadError')
-    monthStatus = 200
     await press(buttonNamed(tree.root, 'common.nextMonth'))
     await settle(client)
     expect(points(tree.root)).toHaveLength(31)
@@ -200,7 +202,9 @@ describe('CalendarScreen on the phone', () => {
 
   it('shows one named loading region and no day to press during the first read', async () => {
     let answer!: (response: Response) => void
-    stubRead(API.habits.calendarMonth, () => new Promise<Response>((resolve) => { answer = resolve }))
+    stubRead(API.habits.calendarMonth, url => url.searchParams.get('dateFrom') === '2026-08-01'
+      ? new Promise<Response>((resolve) => { answer = resolve })
+      : Response.json({ habits: [], logs: {} }))
     const { tree, client } = await renderCalendar(<CalendarScreen />, { settled: false })
     const regions = tree.root.findAll((node) => node.props.accessibilityRole === 'progressbar' && node.props.testID === 'page-skeleton-month')
     expect(regions.length).toBeGreaterThan(0)

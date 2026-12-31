@@ -1,0 +1,45 @@
+appId: org.useorbit.app
+tags:
+  - regression-android
+  - regression-ios
+---
+- runFlow: parts/sign-in.yaml
+- runScript:
+    file: parts/seed-habits.js
+    env:
+      COUNT: "4"
+      TITLE: Yoga
+- extendedWaitUntil:
+    visible:
+      id: "tab-calendario-inactive"
+    timeout: 120000
+- tapOn:
+    id: "tab-calendario-inactive"
+- extendedWaitUntil:
+    visible: ".*today, 0 of 4.*|.*hoje, 0 de 4.*"
+    timeout: 120000
+- tapOn: "Week|Semana"
+- extendedWaitUntil:
+    visible: ".*0 of 4 logged.*|.*0 de 4 registrado.*"
+    timeout: 120000
+# Both systems group the visible count with the day under its full spoken name.
+- assertVisible:
+    id: "calendar-week-.*-0/4"
+- takeScreenshot: calendar-week-count
+- tapOn: "Range|Período"
+- extendedWaitUntil:
+    visible:
+      id: "calendar-range-view"
+    timeout: 120000
+- tapOn: "Agenda"
+- extendedWaitUntil:
+    visible: "Yoga, .*"
+    timeout: 120000
+- tapOn: "Month|Mês"
+- extendedWaitUntil:
+    visible: "Next month|Próximo mês"
+    timeout: 120000
+- tapOn: "Next month|Próximo mês"
+- extendedWaitUntil:
+    visible: "This month has not arrived yet.*|Este mês ainda.*"
+    timeout: 120000

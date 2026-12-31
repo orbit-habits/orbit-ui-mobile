@@ -355,6 +355,9 @@ b [data-personal-text], b [data-personal-text] > span { text-decoration:inherit;
 .k-string { display:flex; align-items:center; gap:18px; width:100%; height:52px; }
 .k-string small { width:34px; color:var(--fg-3); font-size:12px; line-height:1.2; }
 .k-string small b { display:block; color:var(--fg-1); font:600 19px/1.1 var(--font-display); letter-spacing:-.03em; }
+.k-week-count { width:var(--count-width); margin-left:-18px; text-align:right; font-size:13px; font-variant-numeric:tabular-nums; color:var(--fg-3); }
+.k-week-count[data-full="true"] { color:var(--fg-1); }
+.k-wire.k-bare { margin-right:var(--count-width); }
 .k-wire { position:relative; flex:1; height:2px; border-radius:1px; background:var(--bg-elev-2); }
 .k-wire i { position:absolute; top:-4px; width:10px; height:10px; margin-left:-5px; border-radius:50%; background:var(--bg); box-shadow:inset 0 0 0 2px var(--fg-3); }
 .k-wire .k-on { background:var(--fg-1); box-shadow:none; }

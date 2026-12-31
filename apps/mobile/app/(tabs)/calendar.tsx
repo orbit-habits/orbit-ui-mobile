@@ -56,7 +56,7 @@ export default function CalendarScreen() {
   const { selectedDay, setSelectedDay, view, setView } = navigation
   const monthKey = selectedDay.slice(0, 7)
   const currentMonth = useMemo(() => calendarMonthForDay(`${monthKey}-01`), [monthKey])
-  const monthQuery = useCalendarData(currentMonth, useCurrentDate(profile?.timeZone))
+  const monthQuery = useCalendarData(currentMonth, useCurrentDate(profile?.timeZone), view === 'month')
 
   return (
     <CalendarScreenContent

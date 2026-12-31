@@ -1,6 +1,6 @@
 import reminderWire from '@orbit/shared/test-support/fixtures/habit-reminder-wire.json'
 import React from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { habitKeys } from '@orbit/shared/query'
 import { createMockHabitScheduleItem } from '@orbit/shared/__tests__/factories'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -18,7 +18,6 @@ interface CapturedQuery {
 
 const mocks = vi.hoisted(() => ({
   captured: [] as CapturedQuery[],
-  apiClient: vi.fn(),
   useRealQueries: false,
   data: undefined as CalendarMonthResponse | undefined,
   isLoading: false,
@@ -45,9 +44,12 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
   }
 })
 
-vi.mock('@/lib/api-client', () => ({
-  apiClient: (...args: unknown[]) => mocks.apiClient(...args),
-}))
+const read = vi.fn<typeof fetch>()
+afterEach(() => vi.unstubAllGlobals())
+
+function requestParams(input: Parameters<typeof fetch>[0]) {
+  return new URL(typeof input === 'string' || input instanceof URL ? input : input.url).searchParams
+}
 
 type CalendarDataResult = ReturnType<typeof useCalendarData>
 
@@ -101,7 +103,8 @@ function buildHabit(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   mocks.captured = []
-  mocks.apiClient.mockReset()
+  read.mockReset()
+  vi.stubGlobal('fetch', read)
   mocks.useQuery.mockClear()
   mocks.data = undefined
   mocks.isLoading = false
@@ -116,16 +119,16 @@ describe('useCalendarData (mobile)', () => {
     const query = mocks.captured.at(-1)!
     expect(query.queryKey).toEqual(habitKeys.calendar('2025-01-01', '2025-01-31'))
 
-    mocks.apiClient.mockResolvedValue({ habits: [], logs: {} })
+    read.mockResolvedValue(Response.json({ habits: [], logs: {} }))
     await query.queryFn()
-    expect(mocks.apiClient).toHaveBeenCalledWith(
-      expect.stringContaining('dateFrom=2025-01-01&dateTo=2025-01-31'),
+    expect(read).toHaveBeenCalledWith(
+      expect.stringContaining('dateFrom=2025-01-01&dateTo=2025-01-31'), expect.anything(),
     )
   })
 
   it('rejects a malformed calendar response at the query boundary', async () => {
     renderCalendarData(new Date(2025, 0, 1))
-    mocks.apiClient.mockResolvedValue({})
+    read.mockResolvedValue(Response.json({}))
     await expect(mocks.captured.at(-1)!.queryFn()).rejects.toMatchObject({ name: 'ZodError' })
   })
 
@@ -235,7 +238,11 @@ describe('useCalendarData (mobile)', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     client.setQueryData(habitKeys.list({ dateFrom: day, dateTo: day, completeDay: true, includeOverdue: true }), [habit])
     let release!: (response: CalendarMonthResponse) => void
-    mocks.apiClient.mockReturnValueOnce(new Promise((resolve) => { release = resolve }))
+    const pending = new Promise<CalendarMonthResponse>((resolve) => { release = resolve })
+    read.mockImplementation(async url => {
+      if (requestParams(url).get('dateFrom') === '2026-09-01') return Response.json(await pending)
+      return Response.json({ habits: [], logs: {} })
+    })
     mocks.useRealQueries = true
     let result!: ReturnType<typeof useCalendarData> | ReturnType<typeof useCalendarRange>
     function MonthProbe() {
@@ -246,7 +253,7 @@ describe('useCalendarData (mobile)', () => {
       result = useCalendarRange(new Date(2026, 7, 31), new Date(2026, 8, 6))
       return null
     }
-    mocks.apiClient.mockImplementation(() => new Promise(() => {}))
+
     let tree!: import('react-test-renderer').ReactTestRenderer
     TestRenderer.act(() => { tree = TestRenderer.create(React.createElement(QueryClientProvider, { client }, React.createElement(view === 'month' ? MonthProbe : WeekProbe))) })
     try {
@@ -270,7 +277,7 @@ describe('useCalendarData (mobile)', () => {
 
 
 it('decodes source-serialized clock reminders in the calendar query', async () => {
-  mocks.apiClient.mockResolvedValue(reminderWire.CalendarMonthResponse)
+  read.mockResolvedValue(Response.json(reminderWire.CalendarMonthResponse))
   renderCalendarData(new Date(2026, 9, 1))
   await expect(mocks.captured.at(-1)!.queryFn()).resolves.toMatchObject({ habits: [{
     scheduledReminders: [{ when: 'same_day' }, { when: 'day_before' }],
@@ -297,5 +304,95 @@ it('marks an open day as missed after midnight with the same calendar data', () 
   } finally {
     TestRenderer.act(() => tree.unmount())
     vi.useRealTimers()
+  }
+})
+
+it('reads adjacent months once and reuses them across Week, Range, Agenda and Month', async () => {
+  mocks.useRealQueries = true
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const reads: string[] = []
+  let release!: () => void
+  const pending = new Promise<void>(resolve => { release = resolve })
+  read.mockImplementation(async url => {
+    const params = requestParams(url)
+    reads.push(params.get('dateFrom') + '/' + params.get('dateTo'))
+    await pending
+    return Response.json({ habits: [], logs: {} })
+  })
+  let range!: ReturnType<typeof useCalendarRange>
+  function Probe({ month, days }: { month: number; days?: [number, number] }) {
+    useCalendarData(new Date(2026, month, 1), undefined, !days)
+    range = useCalendarRange(new Date(2026, 11, days?.[0] ?? 1), new Date(2026, 11, days?.[1] ?? 1), Boolean(days))
+    return null
+  }
+  const show = (month: number, days?: [number, number]) =>
+    React.createElement(QueryClientProvider, { client }, React.createElement(Probe, { month, days }))
+  let tree!: import('react-test-renderer').ReactTestRenderer
+  await TestRenderer.act(() => { tree = TestRenderer.create(show(11)) })
+  try {
+    const december = '2026-12-01/2026-12-31'
+    const november = '2026-11-01/2026-11-30'
+    const january = '2027-01-01/2027-01-31'
+    await vi.waitFor(() => expect(reads).toEqual([december]))
+    release()
+    await vi.waitFor(async () => {
+      await TestRenderer.act(async () => {})
+      expect(reads.slice().sort((a, b) => a.localeCompare(b))).toEqual([november, december, january])
+      expect(client.isFetching()).toBe(0)
+    })
+    for (const days of [[28, 34], [17, 30], [30, 36]] as [number, number][]) {
+      await TestRenderer.act(() => tree.update(show(11, days)))
+      expect(range.isLoading).toBe(false)
+      expect(reads).toHaveLength(3)
+    }
+    await TestRenderer.act(() => tree.update(show(11)))
+    await TestRenderer.act(() => tree.update(show(12)))
+    await vi.waitFor(() => expect(reads.slice().sort((a, b) => a.localeCompare(b))).toEqual([november, december, january, '2027-02-01/2027-02-28']))
+    await TestRenderer.act(async () => { await client.invalidateQueries({ queryKey: habitKeys.calendarPrefix() }) })
+    expect(reads.slice(4)).toEqual([january])
+  } finally {
+    await TestRenderer.act(() => tree.unmount())
+    client.clear()
+  }
+})
+
+it('keeps both halves hidden on an error and retries the two visible months', async () => {
+  mocks.useRealQueries = true
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const days = ['2026-12-31', '2027-01-01']
+  const habit = makeHabitScheduleItem({ id: 'walk', title: 'Walk', scheduledDates: days, instances: [], children: [] })
+  let failed = true
+  read.mockImplementation(url => {
+    if (failed && requestParams(url).get('dateFrom') === '2027-01-01') {
+      return Promise.resolve(Response.json({ error: 'January unavailable' }, { status: 400 }))
+    }
+    return Promise.resolve(Response.json({ habits: [habit], logs: {} }))
+  })
+  let range!: ReturnType<typeof useCalendarRange>
+  function Probe() {
+    range = useCalendarRange(new Date(2026, 11, 28), new Date(2027, 0, 3))
+    return null
+  }
+  let tree!: import('react-test-renderer').ReactTestRenderer
+  await TestRenderer.act(() => {
+    tree = TestRenderer.create(React.createElement(QueryClientProvider, { client }, React.createElement(Probe)))
+  })
+  try {
+    await vi.waitFor(async () => {
+      await TestRenderer.act(async () => {})
+      expect(range.error).toBe('January unavailable')
+    })
+    expect(range.dayMap.size).toBe(0)
+    failed = false
+    await TestRenderer.act(async () => { await range.refresh() })
+    await vi.waitFor(async () => {
+      await TestRenderer.act(async () => {})
+      expect([...range.dayMap.keys()]).toEqual(days)
+    })
+    expect(range.error).toBeNull()
+    expect(read).toHaveBeenCalledTimes(4)
+  } finally {
+    await TestRenderer.act(() => tree.unmount())
+    client.clear()
   }
 })

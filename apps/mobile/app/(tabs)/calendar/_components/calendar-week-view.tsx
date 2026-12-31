@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef } from 'react'
 import { Pressable, StyleSheet, Text, View, type ListRenderItemInfo } from 'react-native'
 import type { CalendarDayEntry } from '@orbit/shared/types/calendar'
 import type { CalendarSyncEvent } from '@orbit/shared'
-import { CALENDAR_WIRE_MARKS, parseAPIDate, calendarWireNotes, calendarWirePart, eventsByDay, getDateTimeFormat, type CalendarSlideDirection } from '@orbit/shared/utils'
+import { CALENDAR_WIRE_MARKS, calendarWeekCountWidth, parseAPIDate, calendarWireNotes, calendarWirePart, eventsByDay, getDateTimeFormat, type CalendarSlideDirection } from '@orbit/shared/utils'
 import { useTranslation } from 'react-i18next'
 import { LongRows } from '@/components/kit/long-rows'
 import { usePaperTokens } from '@/components/kit/paper'
@@ -59,21 +59,23 @@ const Wire = memo(function Wire({ column, entries, events, now }: Readonly<{ col
 const NO_ENTRIES: CalendarDayEntry[] = []
 const NO_EVENTS: CalendarSyncEvent[] = []
 
-const DayString = memo(function DayString({ column, entries, events, selected, now, language, onSelect }: Readonly<{ column: TimeGridColumn; entries: CalendarDayEntry[]; events: readonly CalendarSyncEvent[]; selected: boolean; now: number | null; language: string; onSelect: (dateStr: string) => void }>) {
+const DayString = memo(function DayString({ column, entries, events, selected, now, language, onSelect, countWidth }: Readonly<{ countWidth: number; column: TimeGridColumn; entries: CalendarDayEntry[]; events: readonly CalendarSyncEvent[]; selected: boolean; now: number | null; language: string; onSelect: (dateStr: string) => void }>) {
   const { t } = useTranslation()
   const tokens = usePaperTokens()
   const done = entries.filter((entry) => entry.status === 'completed').length
+  const count = entries.length > 0 ? `${done}/${entries.length}` : ''
   const summary = [
     entries.length > 0 ? t('calendar.dayDetail.completionSummary', { done, total: entries.length }) : t('calendar.dayDetail.nothingDue'),
     events.length > 0 ? t('calendar.eventsFound', { count: events.length }) : null,
   ].filter(Boolean).join(', ')
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${getDateTimeFormat(language, { weekday: 'long', day: 'numeric', month: 'long' }).format(column.date)}: ${summary}`} accessibilityState={{ selected }} onPress={() => onSelect(column.dateStr)} style={styles.string}>
+    <Pressable testID={`calendar-week-${column.dateStr}-${count}`} accessibilityRole="button" accessibilityLabel={`${getDateTimeFormat(language, { weekday: 'long', day: 'numeric', month: 'long' }).format(column.date)}: ${summary}`} accessibilityState={{ selected }} onPress={() => onSelect(column.dateStr)} style={styles.string}>
       <View style={styles.label}>
         <Text style={[kitType.note, { color: column.isToday ? tokens.primaryText : tokens.fg3, lineHeight: 14 }]}>{getDateTimeFormat(language, { weekday: 'short' }).format(column.date).replace('.', '')}</Text>
         <Text style={[kitType.dayNumber, { color: tokens.fg1 }]}>{column.date.getDate()}</Text>
       </View>
       <Wire column={column} entries={entries} events={events} now={now} />
+      <Text style={[kitType.note, styles.count, { width: countWidth, color: done === entries.length ? tokens.fg1 : tokens.fg3 }]}>{count}</Text>
     </Pressable>
   )
 })
@@ -86,6 +88,7 @@ export function CalendarWeekView({ columns, dayMap, events, selectedDay, nowTime
   useEffect(() => { select.current = onSelectDay })
   const onSelect = useCallback((date: string) => select.current(date), [])
   const dayEvents = useMemo(() => eventsByDay(events), [events])
+  const countWidth = calendarWeekCountWidth(columns, dayMap)
   const first = columns[0]?.dateStr ?? ''
   const last = columns.at(-1)?.dateStr ?? ''
   const weekEvents = useMemo(() => events.filter((event) => event.startDate && event.startDate >= first && event.startDate <= last), [events, first, last])
@@ -93,11 +96,11 @@ export function CalendarWeekView({ columns, dayMap, events, selectedDay, nowTime
   const now = calendarWirePart(nowTime)
   return (
     <CalendarSlide direction={slideDirection} stepKey={first} testID="calendar-week-strings">
-      <View style={styles.marks} accessible={false}>
+      <View style={[styles.marks, { marginRight: countWidth }]} accessible={false}>
         <View style={styles.label} />
         <View style={styles.markWire}>{CALENDAR_WIRE_MARKS.map((hour) => <Text key={hour} style={[kitType.note, styles.mark, hour === 24 && styles.markEnd, { left: percent(calendarWirePart(`${hour}:00`) ?? 0), color: tokens.fg3 }]}>{displayTime(`${String(hour % 24).padStart(2, '0')}:00`)}</Text>)}</View>
       </View>
-      {columns.map((column) => <DayString key={column.dateStr} column={column} entries={dayMap.get(column.dateStr) ?? NO_ENTRIES} events={dayEvents.get(column.dateStr) ?? NO_EVENTS} selected={selectedDay === column.dateStr} now={column.isToday ? now : null} language={language} onSelect={onSelect} />)}
+      {columns.map((column) => <DayString countWidth={countWidth} key={column.dateStr} column={column} entries={dayMap.get(column.dateStr) ?? NO_ENTRIES} events={dayEvents.get(column.dateStr) ?? NO_EVENTS} selected={selectedDay === column.dateStr} now={column.isToday ? now : null} language={language} onSelect={onSelect} />)}
       {weekEvents.length > 0 ? <View style={styles.events}><LongRows rows={weekEvents} keyOf={eventKey} renderRow={renderEvent} /></View> : null}
     </CalendarSlide>
   )
@@ -110,6 +113,7 @@ const styles = StyleSheet.create({
   mark: { position: 'absolute', top: 0, width: 48, marginLeft: -24, textAlign: 'center' },
   markEnd: { marginLeft: -48, textAlign: 'right' },
   string: { flexDirection: 'row', alignItems: 'center', height: 52 },
+  count: { textAlign: 'right', fontVariant: ['tabular-nums'] },
   wire: { flex: 1, height: 2, borderRadius: 1 },
   note: { position: 'absolute', top: -4, width: 10, height: 10, marginLeft: -4, borderRadius: 5, borderWidth: 2 },
   event: { position: 'absolute', top: -1, height: 4, borderRadius: 2 },

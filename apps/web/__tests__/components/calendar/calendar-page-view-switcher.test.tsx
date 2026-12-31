@@ -645,10 +645,8 @@ describe('CalendarPage view switcher', () => {
     const page = render(<CalendarPage />)
     pickGridDay()
     fireEvent.click(screen.getByRole('radio', { name: `calendar.view.${selectedView}` }))
-    expect(routerReplace.mock.lastCall?.[1]).toEqual({ scroll: false })
-    const lastHref = routerReplace.mock.lastCall?.[0] as string | undefined
-    expect(lastHref).toBeDefined()
-    const savedSearch = new URL(lastHref!, 'https://example.test').searchParams
+    expect(routerReplace).not.toHaveBeenCalled()
+    const savedSearch = new URLSearchParams(globalThis.location.search)
     expect(savedSearch.get('view')).toBe(selectedView)
     expect(savedSearch.get('date')).toBe(calendarGridSelectionDate)
     calendarRouteSearch = savedSearch.toString()
@@ -662,14 +660,16 @@ describe('CalendarPage view switcher', () => {
   it.each(['range', 'agenda'].flatMap((selectedView) => ['/upgrade', '/habits/habit-1', '/notifications', '/search'].map((destination) => [selectedView, destination])))('keeps %s and its date in history through %s', (selectedView, destination) => {
     clearAppNavigationHistory()
     globalThis.history.replaceState(null, '', '/calendar')
+    const syncLocation = () => {
+      calendarRoutePath = globalThis.location.pathname
+      calendarRouteSearch = globalThis.location.search.slice(1)
+      routeListeners.forEach((listener) => listener())
+    }
     const route = (href: string, action: 'push' | 'replace' | 'pop') => {
-      const url = new URL(href, globalThis.location.origin)
       if (action === 'push') globalThis.history.pushState(null, '', href)
       else globalThis.history.replaceState(null, '', href)
       if (action === 'pop') globalThis.dispatchEvent(new PopStateEvent('popstate'))
-      calendarRoutePath = url.pathname
-      calendarRouteSearch = url.searchParams.toString()
-      routeListeners.forEach((listener) => listener())
+      syncLocation()
     }
     routerReplace.mockImplementation((href: string) => route(href, 'replace'))
     routerPush.mockImplementation((href: string) => route(href, 'push'))
@@ -680,6 +680,7 @@ describe('CalendarPage view switcher', () => {
     render(<CalendarNavigationHarness />)
     pickGridDay()
     fireEvent.click(screen.getByRole('radio', { name: `calendar.view.${selectedView}` }))
+    act(syncLocation)
     if (destination === '/upgrade') {
       act(() => calendarDayDetailProps.onViewPro?.())
     } else if (destination === '/notifications') fireEvent.click(screen.getByRole('button', { name: 'notifications.bell' }))
@@ -757,7 +758,7 @@ describe('CalendarPage view switcher', () => {
     pickGridDay()
     fireEvent.click(screen.getByRole('radio', { name: `calendar.view.${selectedView}` }))
     if (selectedView === 'week') fireEvent.click(screen.getByTestId('week-day'))
-    const savedHref = routerReplace.mock.lastCall![0] as string
+    const savedHref = globalThis.location.href
     act(() => calendarDayDetailProps.onViewPro!())
     expect(routerPush).toHaveBeenCalledWith('/upgrade')
     calendarRouteSearch = new URL(savedHref, 'https://example.test').searchParams.toString()
@@ -776,7 +777,7 @@ describe('CalendarPage view switcher', () => {
     const previous = selectedView === 'range' ? 'calendar.range.previous' : 'common.previousWeek'
     fireEvent.click(screen.getByRole('button', { name: previous }))
     const period = periodTurn().textContent
-    calendarRouteSearch = new URL(routerReplace.mock.lastCall![0], 'https://example.test').searchParams.toString()
+    calendarRouteSearch = globalThis.location.search.slice(1)
     page.unmount()
     render(<CalendarPage />)
     expect(periodTurn().textContent).toBe(period)

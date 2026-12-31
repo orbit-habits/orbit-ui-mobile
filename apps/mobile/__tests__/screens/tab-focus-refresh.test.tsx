@@ -52,7 +52,7 @@ const BODIES: Record<string, () => unknown> = {
   }),
 }
 
-let requests: string[] = []
+let requests: URL[] = []
 
 const settle = () => TestRenderer.act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
 
@@ -62,7 +62,11 @@ async function focusAgain() {
 }
 
 function requestCounts(endpoints: readonly string[]) {
-  return endpoints.map((endpoint) => requests.filter((path) => path === endpoint).length)
+  return endpoints.map((endpoint) => requests.filter((url) => url.pathname === endpoint).length)
+}
+
+function monthReads() {
+  return requests.filter((url) => url.pathname === API.habits.calendarMonth).map((url) => url.searchParams.get('dateFrom'))
 }
 
 const TABS: [string, ComponentType, string[]][] = [
@@ -72,14 +76,14 @@ const TABS: [string, ComponentType, string[]][] = [
 ]
 
 describe.each(TABS)('the mounted %s tab', (_name, Screen, endpoints) => {
-  const once = endpoints.map(() => 1)
+  const initialCounts = endpoints.map((endpoint) => endpoint === API.habits.calendarMonth ? 3 : 1)
 
   beforeEach(async () => {
     requests = []
     vi.stubGlobal('fetch', (input: RequestInfo | URL) => {
-      const path = new URL(typeof input === 'string' || input instanceof URL ? String(input) : input.url).pathname
-      requests.push(path)
-      const body = BODIES[path]
+      const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url)
+      requests.push(url)
+      const body = BODIES[url.pathname]
       return Promise.resolve(body ? Response.json(body()) : Response.json({ error: 'Not stubbed' }, { status: 404 }))
     })
     useAuthStore.setState({ isAuthenticated: true })
@@ -88,12 +92,10 @@ describe.each(TABS)('the mounted %s tab', (_name, Screen, endpoints) => {
     })
     await vi.waitFor(async () => {
       await settle()
-      expect(requestCounts(endpoints)).toEqual(once)
-    })
-    await vi.waitFor(async () => {
-      await settle()
+      expect(requestCounts(endpoints)).toEqual(initialCounts)
       expect(queryClient.isFetching()).toBe(0)
     })
+    if (Screen === CalendarScreen) expect(new Set(monthReads()).size).toBe(3)
   })
 
   afterEach(() => {
@@ -104,16 +106,17 @@ describe.each(TABS)('the mounted %s tab', (_name, Screen, endpoints) => {
 
   it('reads its stale data once when it gets focus again', async () => {
     await TestRenderer.act(() => queryClient.invalidateQueries({ refetchType: 'none' }))
-    expect(requestCounts(endpoints)).toEqual(once)
+    expect(requestCounts(endpoints)).toEqual(initialCounts)
 
     await focusAgain()
 
-    expect(requestCounts(endpoints)).toEqual(endpoints.map(() => 2))
+    expect(requestCounts(endpoints)).toEqual(initialCounts.map((count) => count + 1))
+    if (Screen === CalendarScreen) expect(monthReads().at(-1)).toBe(monthReads()[0])
   })
 
   it('sends no request for fresh data when it gets focus again', async () => {
     await focusAgain()
 
-    expect(requestCounts(endpoints)).toEqual(once)
+    expect(requestCounts(endpoints)).toEqual(initialCounts)
   })
 })
