@@ -11,10 +11,19 @@ appId: org.useorbit.app
 - extendedWaitUntil:
     visible: "New achievement:.*"
     timeout: 60000
-- tapOn: "New achievement:.*"
-- extendedWaitUntil:
-    visible: "Delete"
-    timeout: 30000
+- retry:
+    maxRetries: 3
+    commands:
+      - runFlow:
+          when:
+            visible: "Close"
+          commands:
+            - tapOn: "Close"
+            - openLink: orbit://notifications
+      - tapOn: "New achievement:.*"
+      - extendedWaitUntil:
+          visible: "Delete"
+          timeout: 30000
 - assertNotVisible: "Mark read"
 - back
 - assertVisible: "New achievement:.*"
