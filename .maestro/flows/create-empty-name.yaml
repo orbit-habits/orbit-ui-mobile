@@ -1,0 +1,14 @@
+appId: org.useorbit.app
+---
+- runFlow: parts/sign-in.yaml
+- tapOn: "Profile|Perfil"
+- scrollUntilVisible:
+    element: "Preferences|Preferências"
+    direction: UP
+    timeout: 20000
+- tapOn: "Preferences|Preferências"
+- tapOn: "(Change|Mudar): English"
+- tapOn: "Português"
+- runFlow: parts/go-back.yaml
+- tapOn: "Hoje"
+- runFlow: parts/empty-habit-name.yaml
