@@ -218,6 +218,13 @@ function renderHook(hook: () => unknown): { unmount: () => void } {
   return { unmount: () => TestRenderer.act(() => renderer?.unmount()) }
 }
 
+function markReadHook() {
+  let value: ReturnType<typeof useMarkNotificationRead> | undefined
+  const rendered = renderHook(() => { value = useMarkNotificationRead() })
+  rendered.unmount()
+  return value!
+}
+
 describe('mobile notification hooks', () => {
   beforeEach(() => {
     translation.t = i18n.t.bind(i18n)
@@ -240,7 +247,7 @@ describe('mobile notification hooks', () => {
   })
 
   it.each([
-    ['mark one read', () => useMarkNotificationRead(), () => markReadOperation('n-1')],
+    ['mark one read', markReadHook, () => markReadOperation('n-1')],
     ['mark all read', () => useMarkAllNotificationsRead(), bulkOperation],
     ['delete one', () => useDeleteNotification(), () => markReadOperation('n-1')],
     ['delete all', () => useDeleteAllNotifications(), bulkOperation],
@@ -262,7 +269,7 @@ describe('mobile notification hooks', () => {
   })
 
   it('optimistically marks a notification as read when the mutation is queued offline', async () => {
-    const mutation = useMarkNotificationRead() as unknown as MutationConfig<
+    const mutation = markReadHook() as unknown as MutationConfig<
       { queued: true; queuedMutationId: string },
       MarkReadOperation,
       { previous: NotificationsResponse | undefined }
@@ -339,7 +346,7 @@ describe('mobile notification hooks', () => {
   })
 
   it.each([
-    ['mark one read', () => useMarkNotificationRead(), () => markReadOperation('n-1')],
+    ['mark one read', markReadHook, () => markReadOperation('n-1')],
     ['mark all read', () => useMarkAllNotificationsRead(), bulkOperation],
     ['clear all', () => useDeleteAllNotifications(), bulkOperation],
   ] as const)('ignores a %s rejection from a replaced session', async (_name, createMutation, buildOperation) => {
@@ -399,7 +406,7 @@ describe('mobile notification hooks', () => {
   })
 
   it.each([
-    ['mark one read', () => useMarkNotificationRead(), 'n-1'],
+    ['mark one read', markReadHook, 'n-1'],
     ['mark all read', () => useMarkAllNotificationsRead(), undefined],
     ['clear all', () => useDeleteAllNotifications(), undefined],
   ] as const)(
@@ -510,7 +517,7 @@ describe('mobile notification hooks', () => {
   })
 
   it('invalidates the list after a mark-read confirms online', async () => {
-    const mutation = useMarkNotificationRead() as unknown as MutationConfig<
+    const mutation = markReadHook() as unknown as MutationConfig<
       unknown,
       MarkReadOperation,
       { previous: NotificationsResponse | undefined }
