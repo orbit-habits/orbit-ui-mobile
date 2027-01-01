@@ -18,6 +18,8 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page).toHaveURL(new RegExp(`/progress/goals/${id}$`))
     await page.goBack()
     await expect(row).toBeFocused()
+    const focusedRow = await row.elementHandle()
+    await focusedRow.waitForElementState('stable')
     const clearance = await row.evaluate((element) => {
       const style = getComputedStyle(element)
       const text = element.querySelector('small')!.firstChild!

@@ -174,9 +174,9 @@ button.k-views { width:fit-content; min-height:44px; align-items:center; }
 .k-moon.k-on { --mark:64px; --letter:32px; }
 :is(.k-moon, .k-probe).k-on .k-emo { width:64px; height:64px; margin-left:-32px; font-size:36px; background:none; }
 [data-scene-live] .k-moon.k-on .k-emo[data-prop] span { opacity:0; }
-/* --word is the width per pixel of type that fits the name on two lines. */
+/* Keep fractional glyph widths in the title and its probe. Linux font hinting can round the first line past the width that --word predicts. */
 :is(.k-moon, .k-probe).k-on .k-txt { container-type:inline-size; }
-:is(.k-moon, .k-probe).k-on .k-txt b { --title:24px; font:600 24px/1.1 var(--font-display); font-size:clamp(16px, calc(100cqi / var(--word, 1)), var(--title)); letter-spacing:-.035em; -webkit-line-clamp:2; }
+:is(.k-moon, .k-probe).k-on .k-txt b { --title:24px; font:600 24px/1.1 var(--font-display); font-size:clamp(16px, calc(100cqi / var(--word, 1)), var(--title)); letter-spacing:-.035em; text-rendering:geometricPrecision; -webkit-line-clamp:2; }
 .k-moon.k-on .k-txt small { font-size:15px; color:var(--fg-2); margin-top:3px; }
 :is(.k-moon, .k-probe).k-on .k-open { gap:6px; padding-inline-end:12px; }
 /* WHY: the title keeps room for the actions so the whole group is centered. The dial also reserves half of a second title line on each side. */
