@@ -1,0 +1,12 @@
+# Ticket 3305: each habit suggestion remains visible and usable with the keyboard open.
+appId: org.useorbit.app
+---
+- runFlow: parts/sign-in.yaml
+- runFlow: parts/open-create.yaml
+- tapOn:
+    id: input-control
+- eraseText: 100
+- inputText: Walk
+- assertVisible: "Tidy up|Arrumar casa"
+- tapOn: "Tidy up|Arrumar casa"
+- assertVisible: "Tidy the house every Saturday at 10:00|Arrumar a casa todo sábado às 10:00"
