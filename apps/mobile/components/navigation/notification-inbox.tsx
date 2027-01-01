@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from 'react'
+import { useCallback, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { NotificationItem } from '@orbit/shared/types/notification'
 import { useNotificationInbox } from '@/hooks/use-notification-inbox'
@@ -38,6 +38,7 @@ export function NotificationInbox() {
   const deleteAll = useDeleteAllNotifications()
   const [selected, setSelected] = useState<NotificationItem | null>(null)
   const [detailOpen, setDetailOpen] = useState(false)
+  const detailOpening = useRef(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
 
@@ -46,7 +47,7 @@ export function NotificationInbox() {
     queuePendingNotificationDelete(item.id, () => deleteMutate(item.id))
   }, [deleteMutate])
   const markRead = markAsRead.mutate
-  const openNotification = useCallback((item: NotificationItem) => { if (!item.isRead) markRead(item.id); setSelected(item); setDetailOpen(true) }, [markRead])
+  const openNotification = useCallback((item: NotificationItem) => { if (detailOpening.current) return; detailOpening.current = true; if (!item.isRead) markRead(item.id); setSelected(item); setDetailOpen(true) }, [markRead])
 
   const back = <TopBar onBack={() => goBack('/')} backLabel={backLabel} />
   // WHY: A read that fails and starts again sets the query back to pending, so the skeleton would return in a loop and the error would never stay. https://tanstack.com/query/v5/docs/framework/react/guides/query-retries
@@ -75,7 +76,7 @@ export function NotificationInbox() {
           if (id === 'read') markAllAsRead.mutate()
           else if (id === 'clear') setConfirmOpen(true)
         }} />
-      {selected ? <NotificationDetailModal open={detailOpen} onClose={() => setDetailOpen(false)}
+      {selected ? <NotificationDetailModal open={detailOpen} onClose={() => { detailOpening.current = false; setDetailOpen(false) }}
         notification={inbox.notifications.find((item) => item.id === selected.id) ?? selected}
         onMarkAsRead={(id) => markAsRead.mutate(id)}
         onDelete={() => requestDeleteNotification(selected)} /> : null}

@@ -124,6 +124,7 @@ describe('the Avisos inbox on the Orbit logic', () => {
     const row = screen.getByRole('button', { name: /^Walk\./ })
     actionMocks.markNotificationRead.mockReturnValue(new Promise(() => {}))
     fireEvent.click(row)
+    fireEvent.click(row)
     await advance(0)
     const dialogs = screen.getAllByRole('dialog')
     expect(dialogs).toHaveLength(1)
