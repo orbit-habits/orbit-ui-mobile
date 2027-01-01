@@ -209,18 +209,20 @@ describe('the Android Avisos inbox', () => {
     await nearEnd()
     vi.mocked(apiClient).mockImplementation(() => new Promise(() => {}))
     press(/^Notice 70\./)
-    press(words.notifications.markAsRead)
     await advance(1)
     expect(queryClient.getQueryData(notificationKeys.lists())).toMatchObject({ unreadCount: 119 })
     expect((rowList().props.data as NotificationItem[])[70]!.isRead).toBe(true)
   })
 
-  it('opens one detail for a double press on a row, with view, mark as read and delete', () => {
+  it('opens a new notice with view and delete', async () => {
     seed([createMockNotification({ id: 'habit', title: 'Walk', isRead: false, url: '/habits/abc', habitId: 'abc' })])
     mount()
+    vi.mocked(apiClient).mockImplementation(() => new Promise(() => {}))
     press(/^Walk\./)
     press(/^Walk\./)
-    expect(texts().filter((value) => value === en.notifications.markAsRead)).toHaveLength(1)
+    await advance(1)
+    expect(vi.mocked(apiClient).mock.calls.filter(([url]) => url === API.notifications.markRead('habit'))).toHaveLength(1)
+    expect(texts().filter((value) => value === en.notifications.markAsRead)).toHaveLength(0)
     expect(texts().filter((value) => value === en.notifications.delete)).toHaveLength(1)
     expect(texts().filter((value) => value === en.notifications.openIn)).toHaveLength(1)
   })

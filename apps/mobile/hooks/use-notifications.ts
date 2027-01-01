@@ -126,12 +126,14 @@ export function useMarkNotificationRead() {
     }),
   })
 
+  const mutate = useCallback((notificationId: string) => mutation.mutate({
+    notificationId,
+    sessionEpoch: getSessionEpoch(),
+  }), [mutation.mutate])
+
   return {
     ...mutation,
-    mutate: (notificationId: string) => mutation.mutate({
-      notificationId,
-      sessionEpoch: getSessionEpoch(),
-    }),
+    mutate,
     mutateAsync: (notificationId: string) => mutation.mutateAsync({
       notificationId,
       sessionEpoch: getSessionEpoch(),

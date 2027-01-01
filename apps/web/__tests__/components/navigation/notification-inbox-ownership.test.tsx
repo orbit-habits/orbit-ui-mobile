@@ -225,6 +225,8 @@ async function openDetailForUnreadNotification() {
 it('takes the replaced account notification off the screen instead of holding it open', async () => {
   vi.stubGlobal('fetch', vi.fn())
   await openDetailForUnreadNotification()
+  await flushPromises()
+  expect(actionMocks.markNotificationRead).toHaveBeenCalledExactlyOnceWith('notif-1', 'user-1')
 
   respondWithAccount('user-2')
   await act(async () => { await useAuthStore.getState().checkSession() })
@@ -236,7 +238,7 @@ it('takes the replaced account notification off the screen instead of holding it
   respondWithAccount('user-3')
   await act(async () => { await useAuthStore.getState().checkSession() })
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-  expect(actionMocks.markNotificationRead).not.toHaveBeenCalled()
+  expect(actionMocks.markNotificationRead).toHaveBeenCalledExactlyOnceWith('notif-1', 'user-1')
   vi.unstubAllGlobals()
 })
 

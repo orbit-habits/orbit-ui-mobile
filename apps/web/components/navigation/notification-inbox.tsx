@@ -37,6 +37,7 @@ export function NotificationInbox() {
   const deleteAll = useDeleteAllNotifications()
   const [selected, setSelected] = useState<NotificationItem | null>(null)
   const [detailOpen, setDetailOpen] = useState(false)
+  const detailOpening = useRef(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const menuId = useId()
@@ -53,6 +54,7 @@ export function NotificationInbox() {
   useResetOnAccountChange(() => {
     setSelected(null)
     setDetailOpen(false)
+    detailOpening.current = false
     setConfirmOpen(false)
     setMenuOpen(false)
   })
@@ -77,7 +79,7 @@ export function NotificationInbox() {
       <PageScreen title={title} scene={{ act: 'home' }} top={<TopBar onBack={() => goBack('/')} backLabel={backLabel} tools={menu} />}>
         <NotificationList items={inbox.visibleNotifications} scope={inbox.notifications.map((item) => item.id).join(' ')}
           hasMore={inbox.hasMore} isLoadingMore={inbox.isLoadingMore} loadMoreFailed={inbox.loadMoreFailed} onLoadMore={inbox.loadMore}
-          onDelete={requestDeleteNotification} onOpen={(item) => { setSelected(item); setDetailOpen(true) }} />
+          onDelete={requestDeleteNotification} onOpen={(item) => { if (detailOpening.current) return; detailOpening.current = true; if (!item.isRead) markAsRead.mutate(item.id); setSelected(item); setDetailOpen(true) }} />
       </PageScreen>
       <Menu.Content id={menuId} title={t('notifications.title')} shortTitle={t('notifications.title')}
         items={[
@@ -88,7 +90,7 @@ export function NotificationInbox() {
           if (id === 'read') markAllAsRead.mutate()
           else if (id === 'clear') setConfirmOpen(true)
         }} />
-      {selected ? <NotificationDetailModal open={detailOpen} onOpenChange={setDetailOpen}
+      {selected ? <NotificationDetailModal open={detailOpen} onOpenChange={(open) => { detailOpening.current = open; setDetailOpen(open) }}
         notification={inbox.notifications.find((item) => item.id === selected.id) ?? selected}
         onMarkAsRead={(id) => markAsRead.mutate(id)}
         onDelete={() => requestDeleteNotification(selected)} /> : null}

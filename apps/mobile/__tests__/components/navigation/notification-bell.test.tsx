@@ -254,7 +254,7 @@ describe('mobile alerts', () => {
     }
     press(tree, 'attempt-dismiss')
     press(tree, 'Alert 0. unread. Progress')
-    expect(action(en.notifications.markAsRead).props.testID).toBe('button-ghost-sm')
+    expect(action(en.notifications.markAsRead)).toBeUndefined()
     expect(action('Delete').props.testID).toBe('button-destructive-sm')
   })
 
@@ -310,7 +310,8 @@ describe('mobile alerts', () => {
         (child) => child.type === 'Text' && child.props.children === singleLabel,
       ).length > 0,
     )
-    expect(singleActions).toHaveLength(1)
+    expect(singleActions).toHaveLength(0)
+    expect(state.mark).toHaveBeenCalledExactlyOnceWith('0')
     expect(bulkLabel).not.toBe(singleLabel)
   })
 
@@ -405,18 +406,20 @@ describe('mobile alerts', () => {
     seed(count)
     expect(testId(render(), 'notification-unread')).toHaveLength(count)
   })
-  it('retains unread until marked and distinguishes it without colour', () => {
+  it('marks on open and distinguishes unread without colour', () => {
     seed(1)
     const tree = render()
     expect(testId(tree, 'notification-unread-dot')).toHaveLength(1)
     expect(StyleSheet.flatten(testId(tree, 'notification-title').find((node) => node.type === 'Text')!.props.style)).toMatchObject({ fontFamily: 'Geist_500Medium' })
     press(tree, 'Alert 0. unread. Progress')
-    expect(state.mark).not.toHaveBeenCalled()
-    press(tree, en.notifications.markAsRead)
+    expect(state.mark).toHaveBeenCalledExactlyOnceWith('0')
     refresh(tree)
     expect(testId(tree, 'notification-unread-dot')).toHaveLength(0)
     expect(StyleSheet.flatten(testId(tree, 'notification-title').find((node) => node.type === 'Text')!.props.style)).toMatchObject({ fontFamily: 'Geist_400Regular' })
     expect(hosts(tree, 'Pressable', en.notifications.markAsRead)).toHaveLength(0)
+    press(tree, 'attempt-dismiss')
+    press(tree, 'Alert 0. read. Progress')
+    expect(state.mark).toHaveBeenCalledTimes(1)
   })
   it.each(['en', 'pt-BR'])('announces the title, read state and habit destination in %s', (locale) => {
     state.locale = locale

@@ -206,7 +206,7 @@ describe('alerts', () => {
     }
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'close-overlay' }))
     fireEvent.click(screen.getByRole('button', { name: /^Alert 0\. .*Progress\. unread$/ }))
-    expect(within(screen.getByRole('dialog')).getByRole('button', { name: en.notifications.markAsRead })).toHaveAttribute('data-variant', 'ghost')
+    expect(within(screen.getByRole('dialog')).queryByRole('button', { name: en.notifications.markAsRead })).toBeNull()
     expect(screen.getByRole('button', { name: 'Delete' })).toHaveAttribute('data-variant', 'destructive')
   })
 
@@ -226,9 +226,8 @@ describe('alerts', () => {
     expect(within(screen.getByRole('menu', { name: messages.notifications.title })).getByRole('menuitem', { name: bulkLabel })).toBeInTheDocument()
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'close-overlay' }))
     fireEvent.click(screen.getByRole('button', { name: /^Alert 0\./ }))
-    expect(
-      within(screen.getByRole('dialog')).getByRole('button', { name: singleLabel }),
-    ).toBeInTheDocument()
+    expect(within(screen.getByRole('dialog')).queryByRole('button', { name: singleLabel })).toBeNull()
+    expect(state.mark).toHaveBeenCalledExactlyOnceWith('0')
     expect(bulkLabel).not.toBe(singleLabel)
   })
 
@@ -319,21 +318,21 @@ describe('alerts', () => {
     expect(screen.queryByText(/load more/i)).toBeNull()
   })
 
-  it('distinguishes unread without colour and changes only when marked read', () => {
+  it('distinguishes unread without colour and marks it on open', () => {
     seed(1)
     const view = showInbox()
     const row = screen.getByRole('listitem')
     expect(row).toHaveClass('k-unread')
     expect(row.querySelector('[data-notification-title]')).toHaveStyle({ fontWeight: 600 })
     fireEvent.click(screen.getByRole('button', { name: /^Alert 0\. .*Progress\. unread$/ }))
-    const detailAction = within(screen.getByRole('dialog')).getByRole('button', { name: 'Mark read' })
-    expect(detailAction).toBeInTheDocument()
-    expect(state.mark).not.toHaveBeenCalled()
-    fireEvent.click(detailAction)
+    expect(state.mark).toHaveBeenCalledExactlyOnceWith('0')
     view.rerender(<><NotificationInbox /><NotificationDeleteNotice /></>)
     expect(screen.queryByRole('button', { name: 'Mark read' })).toBeNull()
     expect(row).not.toHaveClass('k-unread')
     expect(row.querySelector('[data-notification-title]')).toHaveStyle({ fontWeight: 400 })
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'close-overlay' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Alert 0\..*read$/ }))
+    expect(state.mark).toHaveBeenCalledTimes(1)
   })
 
   it.each(['en', 'pt-BR'])('announces the title, read state and habit destination in %s', (locale) => {
@@ -432,7 +431,7 @@ describe('alerts', () => {
     expect(row).toHaveAttribute('data-slot', 'action-row')
     expect(row).toHaveClass('k-ways-row')
     expect([...row.children].map((button) => button.getAttribute('aria-label') ?? button.textContent))
-      .toEqual(['Open', en.notifications.delete, en.notifications.markAsRead])
+      .toEqual(['Open', en.notifications.delete])
     for (const button of row.querySelectorAll('button')) {
       expect(button).toHaveAttribute('data-size', 'sm')
       expect(button.style.width).toBe('fit-content')
