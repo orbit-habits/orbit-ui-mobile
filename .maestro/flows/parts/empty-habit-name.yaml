@@ -1,0 +1,21 @@
+# Ticket 3302. Check the empty field before a tap or a letter can bring it back into view.
+appId: org.useorbit.app
+---
+- runFlow: open-create.yaml
+- waitForAnimationToEnd
+# iOS puts the question and example in one label. Android exposes the example as a hint.
+- assertVisible: ".*Tomar remédio todo dia às 8"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      # Android reports only the visible part of the field. All 48 dp must fit at 480 dpi.
+      - assertVisible:
+          text: "O que você quer fazer."
+          focused: true
+          height: 144
+          tolerance: 3
+- assertVisible: "Beber água"
+- takeScreenshot: empty-name
+- inputText: Caminhar no parque
+- assertVisible: ".*Caminhar no parque.*"

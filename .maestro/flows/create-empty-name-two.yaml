@@ -1,0 +1,10 @@
+appId: org.useorbit.app
+---
+- runFlow:
+    file: parts/sign-in.yaml
+    env:
+      SEED_COUNT: 2
+      SEED_UNLOGGED: 1
+      LANGUAGE: pt-BR
+      THEME: dark
+- runFlow: parts/empty-habit-name.yaml
