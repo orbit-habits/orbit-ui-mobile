@@ -1,0 +1,27 @@
+# The empty name and its example stay visible above the keyboard on a short phone.
+appId: org.useorbit.app
+---
+- runFlow:
+    file: parts/sign-in.yaml
+    env:
+      SEED_COUNT: 2
+- tapOn: "Profile|Perfil"
+- scrollUntilVisible:
+    element: "Preferences|Preferências"
+    direction: UP
+    timeout: 20000
+- tapOn: "Preferences|Preferências"
+- tapOn: "(Change|Mudar): English"
+- tapOn: "Português"
+- runFlow: parts/go-back.yaml
+- tapOn: "Today|Hoje"
+- runFlow: parts/open-create.yaml
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible: "Tomar remédio todo dia às 8"
+- assertVisible:
+    id: "input-control"
+- assertVisible: "Beber água"
+- takeScreenshot: empty-name
