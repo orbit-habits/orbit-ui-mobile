@@ -11,5 +11,6 @@ const ready = events.filter((event) => textOf(event) === 'label-check.ready')
 if (ready.length === 0) throw new Error('The label check did not run on this phone')
 const launch = ready[ready.length - 1].extra.launch
 const faults = events.filter((event) => textOf(event) === 'label-check.fault' && event.extra.launch === launch).map(({ extra }) => extra.fault)
+  .filter((fault) => typeof ALLOW_WRAP === 'undefined' || !fault.startsWith(`the label "${ALLOW_WRAP}" takes 2 lines at `))
 if (faults.length > 0) throw new Error(`Labels that wrap or end in an ellipsis: ${JSON.stringify(faults)}`)
 console.log(`The label check saw no fault in launch ${launch}`)

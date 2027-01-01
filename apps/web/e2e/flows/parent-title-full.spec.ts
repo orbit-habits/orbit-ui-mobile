@@ -42,6 +42,19 @@ test('a habit with a sub-habit shows its full name at 360 wide, as a habit witho
   await createHabit(page, PLAIN)
 
   await page.goto('/')
+  const front = page.locator('.k-moon[data-front] .k-txt b')
+  await expect(front).toBeVisible()
+  await expect(front).toHaveText(PARENT)
+  await page.evaluate(() => document.fonts.ready)
+  await expect.poll(() => front.evaluate((name) => {
+    const line = parseFloat(getComputedStyle(name).lineHeight)
+    return {
+      lines: Math.round(name.scrollHeight / line),
+      visible: Math.round(name.clientHeight / line),
+      fitsWidth: name.scrollWidth <= name.clientWidth,
+    }
+  })).toEqual({ lines: 2, visible: 2, fitsWidth: true })
+
   await page.getByRole('radio', { name: ptBR.habits.viewAll, exact: true }).click()
   const list = page.locator('[data-habit-list]').filter({ visible: true })
   await expect(list).toBeVisible()

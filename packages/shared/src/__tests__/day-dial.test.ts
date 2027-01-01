@@ -265,8 +265,10 @@ describe('the size of the name in front', () => {
   ])('%s at %i in a room of %i is %i', (title, size, room, expected) => {
     expect(dialTitleSize(title, size, room)).toBe(expected)
   })
-  it('counts only the longest word', () => {
-    expect(dialTitleSize('One two three four five', 24, 141)).toBe(24)
+  it('fits both lines even when each word alone fits at full size', () => {
+    expect(dialTitleSize('One two three four five', 24, 141)).toBe(22)
+    expect(dialTitleSize('Beber 2 litros de água', 24, 140)).toBe(23)
+    expect(dialTitleSize('Beber 2 litros de água', 24, 162)).toBe(24)
   })
 })
 

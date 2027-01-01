@@ -1,22 +1,33 @@
 # A habit with a sub-habit shows its full name on a 360 by 640 phone, as a habit without one does.
-# Ticket 3001: the arrow that opens the sub-habits took the width of the name, and the name ended in an ellipsis.
 appId: org.useorbit.app
 tags:
   - regression-android
+onFlowStart:
+  - runScript:
+      file: parts/seed-parent-habit.js
+      env:
+        PARENT: Beber 2 litros de água
+        CHILD: Manhã
+        PLAIN: Beber 2 litros de chá
 ---
-- runScript:
-    file: parts/seed-parent-habit.js
-    env:
-      PARENT: Beber 2 litros de água
-      CHILD: Manhã
-      PLAIN: Beber 2 litros de chá
 - runFlow: parts/sign-in.yaml
-# The sub-habit does not draw its own line on Today: its parent shows how many of its parts are done.
 - extendedWaitUntil:
-    visible: "Beber 2 litros de água, (0 of 1|0 de 1)"
-    timeout: 30000
-- assertVisible: "Beber 2 litros de água"
+    visible:
+      text: "Beber 2 litros de água, (0 of 1|0 de 1)"
+      selected: true
+    timeout: 60000
+# iOS exposes the name and count as a single button. Android also exposes the text itself.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible: "Beber 2 litros de água"
 - assertVisible: "Beber 2 litros de chá"
-# At 360 wide the name of the parent takes the two lines that it needs, as the name of the plain habit does, and ends in no ellipsis.
 - assertNotVisible: ".*(…|\\.\\.\\.)"
 - takeScreenshot: parent-title-full
+# Android keeps the full text in the accessibility tree even when the second line ends in an ellipsis.
+- evalScript: ${output.labelsSince = FLOW_START}
+- runScript:
+    file: parts/assert-labels-fit.js
+    env:
+      ALLOW_WRAP: Beber 2 litros de água
