@@ -162,8 +162,7 @@ const visibleMonthTitles = () => queryClient.getQueriesData<CalendarMonthRespons
   .flatMap(([, month]) => month?.habits.map(({ title }) => title) ?? [])
 
 function expectAdjacentMonthsInvalidated() {
-  // A disabled 14-day range can observe the previous month. Its observer reports stale=false even after invalidation.
-  // https://github.com/TanStack/query/blob/main/packages/query-core/src/query.ts
+  // WHY: The disabled range observer can report the previous month as fresh after invalidation. https://github.com/TanStack/query/blob/main/packages/query-core/src/query.ts
   const months = queryClient.getQueryCache().findAll({ queryKey: habitKeys.calendarPrefix(), type: 'inactive' })
   expect(months).toHaveLength(2)
   for (const month of months) {
