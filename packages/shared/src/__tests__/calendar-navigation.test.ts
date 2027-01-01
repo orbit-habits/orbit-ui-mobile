@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { buildCalendarHeaderState, calendarDayLoadingLabel, resolveCalendarProfileSettings } from '../utils/calendar-navigation'
+import { calendarSwipeActions } from '../utils/date-swipe'
 import { createMockProfile } from './factories'
 
 const makeInput = () => ({
@@ -12,7 +13,44 @@ const makeInput = () => ({
   setRangeOffset: vi.fn(), setAgendaOffset: vi.fn<(offset: number | ((previous: number) => number)) => void>(),
 })
 
+const makeSwipeState = () => ({
+  selectedDay: '2028-02-29', dayPageOpen: false, setSelectedDay: vi.fn(), prevMonth: vi.fn(), nextMonth: vi.fn(),
+})
+
 describe('calendar navigation', () => {
+  it('uses the month arrows for swipes when there is no period', () => {
+    const state = makeSwipeState()
+    const swipe = calendarSwipeActions(state)
+    swipe.onPrevious()
+    swipe.onNext?.()
+    expect(state.prevMonth).toHaveBeenCalledOnce()
+    expect(state.nextMonth).toHaveBeenCalledOnce()
+    expect(state.setSelectedDay).not.toHaveBeenCalled()
+  })
+
+  it('uses the range arrows and stops at the current range', () => {
+    const input = { ...makeInput(), view: 'range' as const }
+    const state = makeSwipeState()
+    const swipe = calendarSwipeActions(state, buildCalendarHeaderState(input).period)
+    swipe.onPrevious()
+    swipe.onNext?.()
+    expect(input.previousRange).toHaveBeenCalledOnce()
+    expect(input.nextRange).toHaveBeenCalledOnce()
+    const current = buildCalendarHeaderState({ ...input, rangeOffset: 0 })
+    expect(calendarSwipeActions(state, current.period).onNext).toBeUndefined()
+  })
+
+  it('moves a day across leap day even when the underlying range cannot advance', () => {
+    const input = { ...makeInput(), view: 'range' as const, rangeOffset: 0 }
+    const state = { ...makeSwipeState(), dayPageOpen: true }
+    const swipe = calendarSwipeActions(state, buildCalendarHeaderState(input).period)
+    swipe.onPrevious()
+    swipe.onNext?.()
+    expect(state.setSelectedDay.mock.calls).toEqual([['2028-02-28'], ['2028-03-01']])
+    expect(input.previousRange).not.toHaveBeenCalled()
+    expect(input.nextRange).not.toHaveBeenCalled()
+  })
+
   it('uses the selected day rather than the displayed month for the month return state', () => {
     const input = makeInput()
     expect(buildCalendarHeaderState(input)).toEqual({ isTodaySelected: false })

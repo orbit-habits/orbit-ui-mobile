@@ -161,9 +161,19 @@ const readCounts = () => ({
 const visibleMonthTitles = () => queryClient.getQueriesData<CalendarMonthResponse>({ queryKey: habitKeys.calendarPrefix(), type: 'active' })
   .flatMap(([, month]) => month?.habits.map(({ title }) => title) ?? [])
 
+function expectAdjacentMonthsInvalidated() {
+  // A disabled 14-day range can observe the previous month. Its observer reports stale=false even after invalidation.
+  // https://github.com/TanStack/query/blob/main/packages/query-core/src/query.ts
+  const months = queryClient.getQueryCache().findAll({ queryKey: habitKeys.calendarPrefix(), type: 'inactive' })
+  expect(months).toHaveLength(2)
+  for (const month of months) {
+    expect(month.state).toMatchObject({ status: 'success', isInvalidated: true })
+  }
+}
+
 describe('the reads of one write with Calendário and Progresso visited', () => {
   beforeEach(async () => {
-    vi.setSystemTime(new Date('2026-09-12T12:00:00Z'))
+    vi.setSystemTime(new Date(`${TODAY.dateFrom}T12:00:00Z`))
     reads = []
     heldMonth = null
     monthTitle = 'Before'
@@ -239,9 +249,7 @@ describe('the reads of one write with Calendário and Progresso visited', () => 
     await focus('calendar')
     expect(count(API.habits.calendarMonth)).toBe(before.calendar + 1)
     expect(visibleMonthTitles()).toEqual(['After'])
-    const adjacentMonths = queryClient.getQueryCache().findAll({ queryKey: habitKeys.calendarPrefix(), type: 'inactive' })
-    expect(adjacentMonths).toHaveLength(2)
-    expect(adjacentMonths.every(month => month.state.isInvalidated)).toBe(true)
+    expectAdjacentMonthsInvalidated()
 
     await focus('progress')
     expect(count(API.habits.retrospective)).toBe(before.retrospective + 1)
@@ -283,8 +291,6 @@ describe('the reads of one write with Calendário and Progresso visited', () => 
     await focus('calendar')
 
     expect(visibleMonthTitles()).toEqual(['After'])
-    const adjacentMonths = queryClient.getQueryCache().findAll({ queryKey: habitKeys.calendarPrefix(), type: 'inactive' })
-    expect(adjacentMonths).toHaveLength(2)
-    expect(adjacentMonths.every(month => month.state.isInvalidated)).toBe(true)
+    expectAdjacentMonthsInvalidated()
   })
 })
