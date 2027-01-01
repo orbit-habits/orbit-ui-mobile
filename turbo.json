@@ -4,7 +4,7 @@
     "build": {
       "dependsOn": ["^build"],
       "passThroughEnv": ["SENTRY_AUTH_TOKEN", "SENTRY_ORG", "SENTRY_PROJECT"],
-      "outputs": [".next/**", "!.next/cache/**", "dist/**"]
+      "outputs": [".next/**", "!.next/dev/**", "!.next/cache/**", "dist/**"]
     },
     "dev": {
       "persistent": true,
