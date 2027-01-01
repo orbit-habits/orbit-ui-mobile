@@ -174,7 +174,7 @@ button.k-views { width:fit-content; min-height:44px; align-items:center; }
 .k-moon.k-on { --mark:64px; --letter:32px; }
 :is(.k-moon, .k-probe).k-on .k-emo { width:64px; height:64px; margin-left:-32px; font-size:36px; background:none; }
 [data-scene-live] .k-moon.k-on .k-emo[data-prop] span { opacity:0; }
-/* The longest word of the name stays whole: --word is its width for each pixel of its size. */
+/* --word is the width per pixel of type that fits the name on two lines. */
 :is(.k-moon, .k-probe).k-on .k-txt { container-type:inline-size; }
 :is(.k-moon, .k-probe).k-on .k-txt b { --title:24px; font:600 24px/1.1 var(--font-display); font-size:clamp(16px, calc(100cqi / var(--word, 1)), var(--title)); letter-spacing:-.035em; -webkit-line-clamp:2; }
 .k-moon.k-on .k-txt small { font-size:15px; color:var(--fg-2); margin-top:3px; }

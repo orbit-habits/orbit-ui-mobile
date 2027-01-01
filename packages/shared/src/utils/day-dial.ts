@@ -39,13 +39,25 @@ export function dialInset(depth: number, layout: DialLayout): number {
 const TITLE_LEAST = 16
 const LOOSER = 0.01
 
-/** The width of the longest word of a name for each pixel of its size. That word stays whole, so it sets how large the name of the habit in front can be. */
+const SPACE = titleLineRatio(' ') + LOOSER
+
+/** The least width per pixel of type that fits the words on at most two lines. The native and web layouts choose the actual break. */
 export function dialWordRatio(title: string): number {
-  const widths = title.split(/\s+/).map((word) => titleLineRatio(word) + [...word].length * LOOSER)
-  return Math.round(Math.max(0.1, ...widths) * 1000) / 1000
+  const widths = title.trim().split(/\s+/).map((word) => titleLineRatio(word) + [...word].length * LOOSER)
+  let second = widths.reduce((sum, width) => sum + width + SPACE, -SPACE)
+  let first = 0
+  let best = second
+  for (const width of widths) {
+    first += width
+    second -= width + SPACE
+    best = Math.min(best, Math.max(first, second))
+    if (first >= second) break
+    first += SPACE
+  }
+  return Math.round(Math.max(0.1, best) * 1000) / 1000
 }
 
-/** The size of the name of the habit in front: `size`, or less when its longest word does not fit in `room`. */
+/** The largest size that fits the name in front, down to the minimum before an ellipsis. */
 export function dialTitleSize(title: string, size: number, room: number): number {
   return Math.max(TITLE_LEAST, Math.min(size, Math.floor(room / dialWordRatio(title))))
 }
