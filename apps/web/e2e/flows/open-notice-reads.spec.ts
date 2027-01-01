@@ -13,6 +13,7 @@ test('opening a notice marks only that notice read', async ({ page, baseURL }) =
   // eslint-disable-next-line sonarjs/no-os-command-from-path -- docker opens the local factory database
   execFileSync('docker', ['exec', 'orbit-factory-postgres', 'psql', '-U', 'postgres', '-d', `orbit_factory_${slot}`, '-v', 'ON_ERROR_STOP=1', '-c',
     `INSERT INTO "Notifications" ("Id", "UserId", "Title", "Body", "IsRead", "CreatedAtUtc", "UpdatedAtUtc", "IsDeleted") VALUES (gen_random_uuid(), '${userId}', 'First notice', 'First message', false, now(), now(), false), (gen_random_uuid(), '${userId}', 'Second notice', 'Second message', false, now(), now(), false)`])
+  await page.addLocatorHandler(page.getByRole('button', { name: 'Maybe later', exact: true }), async (button) => { await button.click() })
   await page.goto('/notifications')
   await expect(page.getByText('2 new', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: /^First notice\./ }).click()
