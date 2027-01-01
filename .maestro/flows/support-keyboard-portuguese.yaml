@@ -1,0 +1,19 @@
+appId: org.useorbit.app
+---
+- runFlow:
+    file: parts/sign-in.yaml
+    env:
+      SEED_COUNT: 1
+      LANGUAGE: pt-BR
+- openLink: orbit://support
+- extendedWaitUntil:
+    visible: "Um erro"
+    timeout: 60000
+- tapOn: "Um erro"
+- extendedWaitUntil:
+    visible:
+      id: input-control
+    timeout: 30000
+- assertVisible: ".*Preciso de ajuda com.*"
+- inputText: "The app did not save my walk."
+- assertVisible: ".*Preciso de ajuda com.*"

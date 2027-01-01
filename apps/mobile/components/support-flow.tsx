@@ -16,6 +16,7 @@ import { FlowScreen } from '@/components/ui/flow-screen'
 import { Input } from '@/components/ui/input'
 import { InlineLoadError } from '@/components/ui/inline-load-error'
 import { PillButton } from '@/components/ui/pill-button'
+import { useKeyboardOpen } from '@/lib/use-keyboard-open'
 
 export interface SupportFlowProps {
   email: string
@@ -48,6 +49,7 @@ const SUBJECT_WORD: Record<SupportSubjectId, string> = { problem: 'profile.help.
 /** The support request as one sentence: the subject is its word and the message waits on the desk. A failure is a page of its own, with the message kept. */
 export function SupportFlow(props: Readonly<SupportFlowProps>) {
   const { t } = useTranslation()
+  const typing = useKeyboardOpen()
   useProfileFlowTracking('support_request', props.error ? 'failed' : 'sentence', 2)
   const subjectBox = useRef<View>(null)
   useEffect(() => {
@@ -81,10 +83,10 @@ export function SupportFlow(props: Readonly<SupportFlowProps>) {
             </View>
             {props.subjectError ? <ErrorText>{props.subjectError}</ErrorText> : null}
             <Input label={t('profile.support.message')} hideLabel required value={props.message} onChange={props.onMessageChange} placeholder={t('profile.support.messagePlaceholder')} disabled={props.isSending} error={props.messageError ?? undefined} hint={props.messageError ? undefined : props.messageOverLimitHint ?? undefined} maxLength={props.messageMaxLength} multiline rows={3} autoComplete="off" focusRequest={props.messageFocusRequest} onBlur={props.onMessageBlur} />
-            {props.email || props.emailPending ? <SupportReplyEmail email={props.email} /> : null}
-            {props.onEmailRetry ? <InlineLoadError message={t('profile.support.accountError')} onRetry={props.onEmailRetry} /> : null}
-            {props.appVersion ? <Caption>{t('profile.support.versionIncluded', { version: props.appVersion })}</Caption> : null}
-            {props.isOnline ? null : <Caption>{t('profile.support.offlineReason')}</Caption>}
+            {!typing && (props.email || props.emailPending) ? <SupportReplyEmail email={props.email} /> : null}
+            {!typing && props.onEmailRetry ? <InlineLoadError message={t('profile.support.accountError')} onRetry={props.onEmailRetry} /> : null}
+            {!typing && props.appVersion ? <Caption>{t('profile.support.versionIncluded', { version: props.appVersion })}</Caption> : null}
+            {props.isOnline || typing ? null : <Caption>{t('profile.support.offlineReason')}</Caption>}
           </Desk>
         )}
       />
