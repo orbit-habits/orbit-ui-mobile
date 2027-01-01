@@ -1,0 +1,20 @@
+appId: org.useorbit.app
+---
+- runFlow:
+    file: parts/sign-in.yaml
+- openLink: orbit://profile
+- extendedWaitUntil:
+    visible:
+      id: profile-settings-groups
+    timeout: 30000
+- repeat:
+    times: 4
+    commands:
+      - swipe:
+          start: 97%,70%
+          end: 97%,25%
+- tapOn: "Sign out|Sair da conta"
+- extendedWaitUntil:
+    visible: "What is your email.|Qual é o seu e-mail."
+    timeout: 30000
+- assertNotVisible: "Sign out|Sair da conta"
