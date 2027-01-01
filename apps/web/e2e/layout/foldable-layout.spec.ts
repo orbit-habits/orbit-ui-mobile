@@ -166,3 +166,22 @@ for (const { width, height } of windows) {
     }
   })
 }
+
+test.describe('tablet day at 820 by 1180', () => {
+  test.use({ viewport: { width: 820, height: 1180 } })
+  test('shows the six open habits on the dial', async ({ page, context }) => {
+    await setLayoutProfileSession(context, profileFixture)
+    const habits = createPaginatedSchema(habitScheduleItemSchema).parse({
+      items: Array.from({ length: 6 }, (_, index) => makeHabitScheduleItem({
+        id: `tablet-habit-${index}`, title: `Habit ${index + 1}`,
+        scheduledDates: [fixtureDate], dueDate: fixtureDate, children: [], hasSubHabits: false,
+      })),
+      page: 1, pageSize: 200, totalCount: 6, totalPages: 1,
+    })
+    await setLayoutFixtureSession(context, [{ path: API.habits.list, body: habits }])
+    await page.goto(`/?date=${fixtureDate}`)
+    const moons = page.locator('.k-dial .k-moon')
+    await expect(moons).toHaveCount(6)
+    await expect.poll(() => moons.evaluateAll((nodes) => nodes.filter((node) => Number(getComputedStyle(node).opacity) > 0.5).length)).toBe(6)
+  })
+})

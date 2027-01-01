@@ -775,6 +775,9 @@ Enumerated and greppable, enforced across copy and i18n strings without a taste 
 
 ## Desktop density & orientation
 
+- An upright tablet from 600 wide and 960 high uses the larger day arc. The habits keep the phone spacing.
+- In the phone app from 1024 wide, each page uses a centered column of at most 740. A sentence with a desk puts the sentence and Orbit at the left, and the desk at the right. The desk takes 38% of the width, at most 480.
+
 - Under 1024 a page takes all the width of the window, on a tablet too.
 - From 1024 the paper of a page takes all the width beside the side column. Its content is one group of at most 1440, in the middle of that space, so the parts of a page never move apart on a wide monitor. The words are at the left, the scene is in the middle and the answers or the facts are at the right, inside the group. A text keeps a measure of 45 to 75 characters.
 - On a moment, such as the plans, the lifetime plan and Orbit Wrapped, the words take at most 52% of the page and never more than 600, so the prices, the actions and Orbit stay whole from 1024. The words start below the line of the back arrow. When the height is not enough, the title gets smaller first, and then the words scroll.

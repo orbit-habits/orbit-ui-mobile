@@ -1,4 +1,4 @@
-import { Children, useEffect, useRef, type ReactNode } from 'react'
+import { Children, useContext, useEffect, useRef, type ReactNode } from 'react'
 import { ScrollView, StyleSheet, View } from 'react-native'
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -7,6 +7,7 @@ import { DESK_RADIUS } from '@orbit/shared/theme'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { useKeyboardOpen } from '@/lib/use-keyboard-open'
 import { DeskRowsProvider, useWholeRows } from './desk-rows'
+import { DeskOnSideContext } from './desk-layout'
 import { PaperScope, usePaperTokens } from './paper'
 import { useSceneAnchor } from './scene-slot'
 import { SIZES } from './sizes'
@@ -18,9 +19,14 @@ const RISE = { duration: 420, easing: Easing.bezier(0.16, 1, 0.3, 1) }
 const ABOVE_SYSTEM_BAR = 8
 const DESK_SHARE = 0.55
 
+function captionFor(note: DeskProps['note'], typing: boolean, small: boolean) {
+  return note && !(typing && small) ? note : null
+}
+
 function DeskPaper({ note, ways, children }: Readonly<DeskProps>) {
   const tokens = usePaperTokens()
   const { left: paddingLeft, right: paddingRight, small } = useScreen()
+  const side = useContext(DeskOnSideContext)
   const { bottom } = useSafeAreaInsets()
   const still = usePrefersReducedMotion()
   const anchor = useSceneAnchor('desk')
@@ -32,11 +38,11 @@ function DeskPaper({ note, ways, children }: Readonly<DeskProps>) {
   }, [away, still])
   const place = useAnimatedStyle(() => ({ transform: [{ translateY: away.value }] }))
   const below = small ? SIZES.desk.bottomSmall : SIZES.desk.bottom
-  const caption = note && !(typing && small) ? note : null
+  const caption = captionFor(note, typing, small)
   return (
     <Animated.View style={[styles.place, place]}>
-      <View style={[styles.under, { backgroundColor: tokens.bg }]} />
-      <View ref={anchor} collapsable={false} testID="desk" style={[styles.desk, { backgroundColor: tokens.bg, paddingLeft, paddingRight, paddingTop: small ? (typing ? ABOVE_SYSTEM_BAR : SIZES.desk.topSmall) : SIZES.desk.top, paddingBottom: typing ? ABOVE_SYSTEM_BAR + (small ? 0 : below / 2) : Math.max(below, bottom + ABOVE_SYSTEM_BAR), gap: small ? SIZES.desk.gapSmall : SIZES.desk.gap }]}>
+      {!side ? <View style={[styles.under, { backgroundColor: tokens.bg }]} /> : null}
+      <View ref={anchor} collapsable={false} testID="desk" style={[styles.desk, side && { borderRadius: DESK_RADIUS }, { backgroundColor: tokens.bg, paddingLeft, paddingRight, paddingTop: small ? (typing ? ABOVE_SYSTEM_BAR : SIZES.desk.topSmall) : SIZES.desk.top, paddingBottom: typing ? ABOVE_SYSTEM_BAR + (small ? 0 : below / 2) : Math.max(below, bottom + ABOVE_SYSTEM_BAR), gap: small ? SIZES.desk.gapSmall : SIZES.desk.gap }]}>
         {caption ? <Caption>{caption}</Caption> : null}
         <DeskScroll basis={`${typing}:${caption ?? ''}`} typing={typing}>{children}</DeskScroll>
         {ways ? <View style={styles.ways}><Ways>{ways}</Ways></View> : null}

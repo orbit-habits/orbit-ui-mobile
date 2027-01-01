@@ -9,7 +9,7 @@ import { DIAL_CENTER, DIAL_COAST_SECONDS, DIAL_FRONT_ROOM, DIAL_LEAVE_FRONT, DIA
 import { useScreenReader } from '@/hooks/use-screen-reader'
 import { usePrefersReducedMotion } from '@/lib/motion'
 import { KIT_FONT_SCALE, kitType, type AppTokensV2 } from '@/lib/theme'
-import { SMALL_SCREEN } from '@orbit/shared/theme'
+import { SMALL_SCREEN, WIDE_DESKTOP_BREAKPOINT } from '@orbit/shared/theme'
 import { useSceneLive } from '@/components/scene'
 import { ListChecks } from '@/components/ui/icons'
 import { HabitCheck, PartDots } from './habit-check'
@@ -337,9 +337,9 @@ const TitleProbe = memo(function TitleProbe({ habit, width, style, signature, me
 export function DayDial({ habits, habitOf, front, onFront, onOpen, onToggleParts, onCheck, actions, checkLabel, label }: Readonly<DayDialProps>) {
   const tokens = usePaperTokens()
   const still = usePrefersReducedMotion()
-  const { small } = useScreen()
+  const { small, width, height } = useScreen()
   const [room, setRoom] = useState({ width: 0, height: 0 })
-  const layout: DialLayout = small ? 'small' : 'phone'
+  const layout: DialLayout = width >= 600 && width < 1024 && height >= 960 ? 'tall' : small ? 'small' : 'phone'
   const frontIndex = Math.max(0, habits.findIndex((habit) => habit.id === front))
   const span = dialSpan(habits.length, frontIndex)
   const depthOf = (index: number) => habits[index]?.depth ?? 0
@@ -432,7 +432,7 @@ export function DayDial({ habits, habitOf, front, onFront, onOpen, onToggleParts
   }
   return (
     <GestureDetector gesture={drag}>
-      <View ref={dial} testID="day-dial" accessibilityRole="list" accessibilityLabel={label} style={[styles.dial, LEAST[layout]]}
+      <View ref={dial} testID="day-dial" accessibilityRole="list" accessibilityLabel={label} style={[styles.dial, LEAST[layout], width >= WIDE_DESKTOP_BREAKPOINT && { width: '100%', maxWidth: SIZES.dial.wideColumn, alignSelf: 'center' }]}
         onLayout={(event) => { const { width, height } = event.nativeEvent.layout; setRoom((now) => now.width === width && now.height === height ? now : { width, height }) }}>
         {!ready ? <Day /> : null}
         {room.height > 0 ? <>
@@ -457,7 +457,7 @@ export function DayDial({ habits, habitOf, front, onFront, onOpen, onToggleParts
   )
 }
 
-const LEAST = { phone: { minHeight: dialLeast('phone') }, small: { minHeight: dialLeast('small') }, wide: { minHeight: dialLeast('wide') } } as const satisfies Record<DialLayout, object>
+const LEAST = { phone: { minHeight: dialLeast('phone') }, small: { minHeight: dialLeast('small') }, tall: { minHeight: dialLeast('tall') }, wide: { minHeight: dialLeast('wide') } } as const satisfies Record<DialLayout, object>
 
 const styles = StyleSheet.create({
   dial: { flex: 1, minHeight: 0, overflow: 'hidden' },

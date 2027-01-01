@@ -634,13 +634,13 @@ async function upAndroid(target) {
   return { serial }
 }
 
-async function upIos(target) {
+async function upIos(target, tablet = false) {
   const { ports, ui } = target
   const env = { ...process.env, ...PHONE_ENV }
   const simctl = (...args) => must("xcrun", ["simctl", ...args], { env })
   const find = () => Object.values(JSON.parse(simctl("list", "devices", "-j")).devices).flat().find((device) => device.name === ports.simulator && device.isAvailable)
   const app = phoneApp("ios", ui)
-  const udid = find()?.udid ?? simctl("create", ports.simulator, "com.apple.CoreSimulator.SimDeviceType.iPhone-17e")
+  const udid = find()?.udid ?? simctl("create", ports.simulator, tablet ? "com.apple.CoreSimulator.SimDeviceType.iPad-Air-11-inch-M4" : "com.apple.CoreSimulator.SimDeviceType.iPhone-17e")
   simctl("bootstatus", udid, "-b")
   const [file] = await Promise.all([app, upMetro(target)])
   simctl("install", udid, file)
@@ -840,17 +840,31 @@ async function withDeadDevServer(target, platform, runFlow) {
 
 /** Runs Maestro flows on one phone of the slot. Each flow starts on a fresh app. */
 async function phoneFlow(target, platform, files) {
-  const device = platform === "android" ? `emulator-${target.ports.emulatorPort}` : must("xcrun", ["simctl", "getenv", target.ports.simulator, "SIMULATOR_UDID"], { env: { ...process.env, ...PHONE_ENV } })
   let failed = 0
   for (const file of files) {
+    const tablet = phoneFlowTags(file).includes("tablet")
+    const phoneTarget = platform === "ios" && tablet ? { ...target, ports: { ...target.ports, simulator: `${target.ports.simulator} Tablet` } } : target
+    if (platform === "ios" && tablet) await upIos(phoneTarget, true)
+    const device = platform === "android" ? `emulator-${target.ports.emulatorPort}` : must("xcrun", ["simctl", "getenv", phoneTarget.ports.simulator, "SIMULATOR_UDID"], { env: { ...process.env, ...PHONE_ENV } })
     await freshAccounts(target, platform)
-    const flowStart = Date.now()
-    openFresh[platform](target)
-    const monthEnd = platform === "android" && readFileSync(file, "utf8").includes("parts/next-weekday.js") ? toMonthEnd(device) : null
+    const androidTablet = platform === "android" && tablet
+    const overrides = androidTablet ? ["size", "density"].map((key) => {
+      const output = must(ADB, ["-s", device, "shell", "wm", key])
+      return output.match(/Override (?:size|density):\s*(\S+)/)?.[1] ?? "reset"
+    }) : []
+    let monthEnd = null
     try {
-      failed += await runPhoneFlow(target, platform, device, file, { ...monthEnd, extra: [...(monthEnd?.extra ?? []), "-e", `FLOW_START=${flowStart}`] })
+      if (androidTablet) {
+        must(ADB, ["-s", device, "shell", "wm", "size", "800x1280"])
+        must(ADB, ["-s", device, "shell", "wm", "density", "160"])
+      }
+      const flowStart = Date.now()
+      openFresh[platform](phoneTarget)
+      monthEnd = platform === "android" && readFileSync(file, "utf8").includes("parts/next-weekday.js") ? toMonthEnd(device) : null
+      failed += await runPhoneFlow(phoneTarget, platform, device, file, { ...monthEnd, extra: [...(monthEnd?.extra ?? []), "-e", `FLOW_START=${flowStart}`] })
     } finally {
       monthEnd?.stop()
+      if (androidTablet) for (const [index, key] of ["size", "density"].entries()) must(ADB, ["-s", device, "shell", "wm", key, overrides[index]])
     }
   }
   process.exitCode = failed ? 1 : 0

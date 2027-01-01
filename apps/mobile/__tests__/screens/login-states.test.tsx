@@ -114,7 +114,11 @@ describe.each(authLocales)('mobile auth composition in %s', (locale) => {
       let previousBottom = primary!.bottom
       for (const provider of providers) {
         expect(provider!.left, 'the providers share one left edge').toBeCloseTo(providers[0]!.left, 1)
-        expect(provider!.top).toBeGreaterThan(previousBottom)
+        if (width < 1024) expect(provider!.top).toBeGreaterThan(previousBottom)
+        else {
+          expect(provider!.left).toBeGreaterThan(primary!.left + primary!.width)
+          if (provider !== providers[0]) expect(provider!.top).toBeGreaterThan(previousBottom)
+        }
         expect(provider!.left + provider!.width).toBeLessThanOrEqual(width)
         previousBottom = provider!.bottom
       }

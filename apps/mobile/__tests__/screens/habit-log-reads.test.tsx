@@ -239,7 +239,9 @@ describe('the reads of one write with Calendário and Progresso visited', () => 
     await focus('calendar')
     expect(count(API.habits.calendarMonth)).toBe(before.calendar + 1)
     expect(visibleMonthTitles()).toEqual(['After'])
-    expect(queryClient.getQueryCache().findAll({ queryKey: habitKeys.calendarPrefix(), type: 'inactive', predicate: (query) => query.state.isInvalidated })).toHaveLength(2)
+    const adjacentMonths = queryClient.getQueryCache().findAll({ queryKey: habitKeys.calendarPrefix(), type: 'inactive' })
+    expect(adjacentMonths).toHaveLength(2)
+    expect(adjacentMonths.every(month => month.state.isInvalidated)).toBe(true)
 
     await focus('progress')
     expect(count(API.habits.retrospective)).toBe(before.retrospective + 1)
@@ -281,6 +283,8 @@ describe('the reads of one write with Calendário and Progresso visited', () => 
     await focus('calendar')
 
     expect(visibleMonthTitles()).toEqual(['After'])
-    expect(queryClient.getQueryCache().findAll({ queryKey: habitKeys.calendarPrefix(), type: 'inactive', predicate: (query) => query.state.isInvalidated })).toHaveLength(2)
+    const adjacentMonths = queryClient.getQueryCache().findAll({ queryKey: habitKeys.calendarPrefix(), type: 'inactive' })
+    expect(adjacentMonths).toHaveLength(2)
+    expect(adjacentMonths.every(month => month.state.isInvalidated)).toBe(true)
   })
 })

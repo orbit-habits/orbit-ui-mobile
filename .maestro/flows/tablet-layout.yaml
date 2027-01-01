@@ -1,0 +1,67 @@
+appId: org.useorbit.app
+tags:
+  - tablet
+---
+- runFlow:
+    file: parts/sign-in.yaml
+    env:
+      SEED_COUNT: 7
+- setOrientation: PORTRAIT
+- tapOn: "Calendar|Calendário"
+- extendedWaitUntil:
+    visible:
+      id: calendar-grid
+    timeout: 60000
+- tapOn: "Today|Hoje"
+- extendedWaitUntil:
+    visible: "Habit 2"
+    timeout: 60000
+- assertVisible: "Habit 3"
+- assertVisible: "Habit 4"
+- assertVisible: "Habit 5"
+- assertVisible: "Habit 6"
+- assertVisible: "Habit 7"
+- takeScreenshot: tablet-today-portrait
+- setOrientation: LANDSCAPE_LEFT
+- takeScreenshot: tablet-today
+- tapOn: "Calendar|Calendário"
+- extendedWaitUntil:
+    visible:
+      id: calendar-grid
+    timeout: 60000
+- takeScreenshot: tablet-calendar
+- retry:
+    maxRetries: 3
+    commands:
+      - tapOn: "Progress|Progresso"
+      - extendedWaitUntil:
+          visible: "Share progress|Compartilhar progresso"
+          timeout: 30000
+- scrollUntilVisible:
+    element: "Streak|Sequência"
+    timeout: 60000
+- tapOn: "Streak|Sequência"
+- extendedWaitUntil:
+    visible: "Back to Progress|Voltar para Progresso"
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: streak-strip
+    timeout: 60000
+- takeScreenshot: tablet-streak
+- back
+- runFlow: parts/open-create.yaml
+- assertVisible:
+    id: input-control
+    rightOf: "Which habit do you want to create\\?|Que hábito você quer criar\\?"
+- tapOn:
+    id: input-control
+- inputText: Regar as plantas
+- assertVisible: Regar as plantas
+- assertVisible: "Continue|Continuar"
+- takeScreenshot: tablet-create-landscape
+- setOrientation: PORTRAIT
+- assertVisible: Regar as plantas
+- takeScreenshot: tablet-create-portrait
+- setOrientation: LANDSCAPE_LEFT
+- assertVisible: Regar as plantas
