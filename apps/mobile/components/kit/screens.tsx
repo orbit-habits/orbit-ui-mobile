@@ -126,6 +126,7 @@ export function SentenceScreen({ title, sentence, desk, top, scene, talk, bar }:
   const [sky, setSky] = useState<number | null>(null)
   const [page, setPage] = useState(0)
   const [heading, setHeading] = useState(0)
+  const [sentenceHeight, setSentenceHeight] = useState(0)
   const keepTitle = useRef(false)
   const typing = useKeyboardOpen()
   const below = useSpaceBelow(!desk && !typing)
@@ -146,9 +147,9 @@ export function SentenceScreen({ title, sentence, desk, top, scene, talk, bar }:
   return (
     <Screen top={top} scene={room ? scene : deskScene(scene)} talk={talk} keyboard>
       <View style={[styles.screen, wide && styles.sentenceWide]} onLayout={(event) => setPage(event.nativeEvent.layout.height)}>
-        <View style={styles.sentenceSide}>
+        <View style={[styles.sentenceSide, typing && !wide && page > 0 ? { minHeight: Math.min(sentenceHeight, page / 2) } : null]}>
           <Sky onHeight={setSky} />
-          <ScrollView ref={words} style={[styles.sentence, { maxHeight: most }, typing && styles.sentenceTyping]} contentContainerStyle={{ paddingLeft: left, paddingRight: right, paddingTop: typing ? 0 : small ? SIZES.ask.topSmall : SIZES.ask.top, gap: SIZES.ask.gap }} keyboardShouldPersistTaps="handled" onLayout={(event) => { place.current.view = event.nativeEvent.layout.height; settle() }} onContentSizeChange={(_width, content) => { place.current.content = content; settle() }}>
+          <ScrollView ref={words} style={[styles.sentence, { maxHeight: most }, typing && styles.sentenceTyping]} contentContainerStyle={{ paddingLeft: left, paddingRight: right, paddingTop: typing ? 0 : small ? SIZES.ask.topSmall : SIZES.ask.top, gap: SIZES.ask.gap }} keyboardShouldPersistTaps="handled" onLayout={(event) => { place.current.view = event.nativeEvent.layout.height; settle() }} onContentSizeChange={(_width, content) => { place.current.content = content; setSentenceHeight(content); settle() }}>
             {title ? <View onLayout={(event) => setHeading(event.nativeEvent.layout.height)}><BigTitle>{title}</BigTitle></View> : null}
             <WordInViewContext.Provider value={showWord}>{sentence}</WordInViewContext.Provider>
           </ScrollView>
