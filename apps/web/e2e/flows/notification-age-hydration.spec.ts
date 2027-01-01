@@ -25,7 +25,14 @@ test('a notice keeps its age when the browser loads across a minute', async ({ p
   })
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
+  const importPrompt = page.getByRole('dialog', { name: 'Importar agenda?' })
+  await page.addLocatorHandler(importPrompt, async () => {
+    await importPrompt.getByRole('button', { name: 'Talvez depois' }).click()
+  })
   await page.goto('/notifications')
-  await expect(page.getByRole('button', { name: /^Aviso de teste\..*há 13 min/ })).toBeVisible({ timeout: 120_000 })
+  const notice = page.getByRole('button', { name: /^Aviso de teste\..*há 13 min/ })
+  await expect(notice).toBeVisible({ timeout: 120_000 })
+  await notice.click({ timeout: 15_000 })
+  await expect(page.getByRole('dialog').getByText('Uma mensagem', { exact: true })).toBeVisible()
   expect(errors.filter(error => /hydration|server rendered/i.test(error))).toEqual([])
 })

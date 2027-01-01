@@ -163,6 +163,7 @@ const visibleMonthTitles = () => queryClient.getQueriesData<CalendarMonthRespons
 
 describe('the reads of one write with Calendário and Progresso visited', () => {
   beforeEach(async () => {
+    vi.setSystemTime(new Date('2026-09-12T12:00:00Z'))
     reads = []
     heldMonth = null
     monthTitle = 'Before'
@@ -190,6 +191,7 @@ describe('the reads of one write with Calendário and Progresso visited', () => 
     queryClient.clear()
     useAuthStore.setState({ user: null, sessionPhase: 'signed-out', isAuthenticated: false })
     vi.unstubAllGlobals()
+    vi.useRealTimers()
   })
 
   it('reads no hidden figure on a log on Hoje, then reads each one when its tab gets focus', async () => {
@@ -237,7 +239,7 @@ describe('the reads of one write with Calendário and Progresso visited', () => 
     await focus('calendar')
     expect(count(API.habits.calendarMonth)).toBe(before.calendar + 1)
     expect(visibleMonthTitles()).toEqual(['After'])
-    expect(queryClient.getQueryCache().findAll({ queryKey: habitKeys.calendarPrefix(), type: 'inactive', stale: true })).toHaveLength(2)
+    expect(queryClient.getQueryCache().findAll({ queryKey: habitKeys.calendarPrefix(), type: 'inactive', predicate: (query) => query.state.isInvalidated })).toHaveLength(2)
 
     await focus('progress')
     expect(count(API.habits.retrospective)).toBe(before.retrospective + 1)
@@ -279,6 +281,6 @@ describe('the reads of one write with Calendário and Progresso visited', () => 
     await focus('calendar')
 
     expect(visibleMonthTitles()).toEqual(['After'])
-    expect(queryClient.getQueryCache().findAll({ queryKey: habitKeys.calendarPrefix(), type: 'inactive', stale: true })).toHaveLength(2)
+    expect(queryClient.getQueryCache().findAll({ queryKey: habitKeys.calendarPrefix(), type: 'inactive', predicate: (query) => query.state.isInvalidated })).toHaveLength(2)
   })
 })
