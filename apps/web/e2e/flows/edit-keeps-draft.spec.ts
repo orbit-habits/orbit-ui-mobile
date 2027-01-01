@@ -119,6 +119,7 @@ for (const language of ['en', 'pt-BR'] as const) {
       await page.context().clearCookies()
       expect((await page.request.post('/api/auth/send-code', { data: { email, language } })).ok()).toBe(true)
       expect((await page.request.post('/api/auth/verify-code', { data: { email, code: '424242', language } })).ok()).toBe(true)
+      expect((await page.request.put('/api/calendar/dismiss')).ok()).toBe(true)
       const habit = await page.request.post('/api/habits', { data: { title: 'Read pages', frequencyUnit: 'Day', frequencyQuantity: 1 } })
       expect(habit.ok()).toBe(true)
       const { id: habitId } = (await habit.json()) as { id: string }
@@ -181,12 +182,35 @@ for (const language of ['en', 'pt-BR'] as const) {
       await create.click()
       const notice = page.getByRole('alert').filter({ hasText: words.auth.sessionSignedOut })
       await expect(notice).toBeVisible()
-      await notice.getByRole('button', { name: words.auth.signIn, exact: true }).click()
-      await expect(page).toHaveURL(/\/login/)
-      await expect(page.getByText(words.auth.sessionSignedOut)).toBeVisible()
-      await page.getByRole('textbox', { name: words.auth.email, exact: true }).fill(email)
-      await page.getByRole('button', { name: words.auth.sendCode, exact: true }).click()
-      await page.getByRole('textbox', { name: words.auth.verificationCode }).first().fill('424242')
+      let releaseScripts!: () => void
+      const scripts = new Promise<void>((resolve) => { releaseScripts = resolve })
+      let signingIn = false
+      const sends: string[] = []
+      page.on('request', (request) => {
+        const path = new URL(request.url()).pathname
+        if (request.isNavigationRequest() && path === '/login') signingIn = true
+        if (path === '/api/auth/send-code') sends.push(request.postDataJSON().email)
+      })
+      await page.route(/\/_next\/static\/.*\.js/, async (route) => {
+        if (signingIn) await scripts
+        await route.continue()
+      })
+      try {
+        await notice.getByRole('button', { name: words.auth.signIn, exact: true }).click({ noWaitAfter: true })
+        await page.waitForURL(/\/login/, { waitUntil: 'commit' })
+        await expect(page.getByText(words.auth.sessionSignedOut)).toBeVisible()
+        const address = page.getByRole('textbox', { name: words.auth.email, exact: true })
+        await address.fill(email)
+        await expect(address).toHaveValue(email)
+        await page.getByRole('button', { name: words.auth.sendCode, exact: true }).click()
+      } finally {
+        releaseScripts()
+      }
+      const code = page.getByRole('textbox', { name: words.auth.verificationCode }).first()
+      await expect(code).toBeVisible()
+      await expect(page.getByText(words.auth.line.codeSent.replace('{email}', email))).toBeVisible()
+      expect(sends).toEqual([email])
+      await code.fill('424242')
       await expect(page).toHaveURL(/\/habits\/new/)
       await expect(titleInput).toHaveValue('Morning walk')
       await page.getByRole('button', { name: words.habits.flow.continue, exact: true }).click()

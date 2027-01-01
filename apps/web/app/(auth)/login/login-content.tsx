@@ -3,7 +3,7 @@
 import { firstSession } from '@/lib/first-session'
 import { getPendingAuthProvider, getAuthCallbackErrorKey, deriveLoginEmailErrors, loginCodeLine, loginRefusalHint, formatLoginCountdown } from '@orbit/shared/utils'
 import type { AuthCallbackState } from '@orbit/shared/utils/auth-callback-failure'
-import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { LazyMotion, domMin } from 'motion/react'
 import { Desk } from '@/components/kit/desk'
 import { MomentScreen, SentenceScreen } from '@/components/kit/screens'
@@ -54,6 +54,29 @@ export function useSignInCompletion(completed: boolean) {
   }, [completed])
 }
 
+type EmailForm = HTMLFormElement & { __orbitReady?: boolean; __orbitSubmittedEmail?: string }
+
+function useEarlyEmail(flow: LoginFlow, submit: () => void) {
+  const form = useRef<EmailForm>(null)
+  const pending = useRef<string | undefined>(undefined)
+  useLayoutEffect(() => {
+    const element = form.current
+    if (!element || element.__orbitReady) return
+    element.__orbitReady = true
+    const field = element.elements.namedItem('email')
+    if (!(field instanceof HTMLInputElement)) return
+    if (element.__orbitSubmittedEmail === field.value) pending.current = field.value
+    delete element.__orbitSubmittedEmail
+    if (field.value !== flow.email) flow.setEmail(field.value)
+  })
+  useEffect(() => {
+    if (pending.current !== flow.email) return
+    pending.current = undefined
+    submit()
+  }, [flow.email, submit])
+  return form
+}
+
 /** The email screen of the sign-in. It is exported for the layout fixture. */
 export function EmailScreen({ flow, callback, onDismissCallback, turnstileWidget, wide, onClose }: Readonly<SignInProps>) {
   const { t } = flow
@@ -71,9 +94,10 @@ export function EmailScreen({ flow, callback, onDismissCallback, turnstileWidget
     if (flow.email.trim()) void flow.sendCode()
     else flow.refuseEmptyEmail()
   }
+  const formRef = useEarlyEmail(flow, submit)
   const line = flow.signedOut ? t('auth.sessionSignedOut') : flow.fromOnboarding ? t('auth.line.plan', { count: flow.pendingHabitCount }) : flow.referralCode ? t('referral.loginBanner') : null
   const form = (
-    <form id="login-email-form" noValidate className={wide ? 'flex flex-col gap-3' : 'k-body flex flex-col gap-3'} onSubmit={(event) => { event.preventDefault(); submit() }}>
+    <form ref={formRef} id="login-email-form" noValidate className={wide ? 'flex flex-col gap-3' : 'k-body flex flex-col gap-3'} onSubmit={(event) => { event.preventDefault(); submit() }}>
       <Input label={t('auth.email')} hideLabel value={flow.email} onChange={(email) => { onDismissCallback(); flow.setEmail(email) }} kind="email" name="email"
         focusRequest={flow.emailFocusRequest + suggestionTaken} autoComplete="email" enterKeyHint="next" placeholder={t('auth.emailPlaceholder')} disabled={isBusy} error={errors.field ?? undefined} onSubmit={submit} />
       <LoginEmailSuggestion email={flow.email} disabled={isBusy} onUse={(email) => { onDismissCallback(); flow.setEmail(email); setSuggestionTaken((taken) => taken + 1) }} t={t} />
