@@ -1,0 +1,28 @@
+appId: org.useorbit.app
+tags:
+  - regression-android
+---
+- runFlow:
+    file: parts/sign-in.yaml
+    env:
+      SEED_COUNT: 7
+      SEED_UNLOGGED: 1
+- extendedWaitUntil:
+    visible: "Habit 1"
+    timeout: 60000
+- tapOn: "List options|Opções da lista"
+- tapOn: "Select|Selecionar"
+- tapOn: "Select all|Selecionar tudo"
+- tapOn: "Skip|Pular"
+- extendedWaitUntil:
+    visible: "Skip to when\\?|Pular para quando\\?"
+    timeout: 30000
+- runFlow: parts/swipe-left.yaml
+- assertVisible: "Skip to when\\?|Pular para quando\\?"
+- runFlow: parts/swipe-left.yaml
+- assertVisible: "Skip to when\\?|Pular para quando\\?"
+- takeScreenshot: skip-sheet-after-drag
+- tapOn:
+    point: 50%,30%
+- assertNotVisible: "Skip to when\\?|Pular para quando\\?"
+- assertVisible: "7 selected|7 selecionados"
