@@ -36,7 +36,7 @@ jobs:
       # This flag only skips the type check of the build. The last step runs it, so the flows do not wait for it.
       - env: { ORBIT_HERMETIC_BUILD: "1" }
         run: node factory/app.mjs build
-      - run: tar -C apps/web --exclude='.next/cache' --exclude='.next/standalone' --zstd -cf "$RUNNER_TEMP/web-build.tar.zst" .next
+      - run: tar -C apps/web --exclude='.next/cache' --exclude='.next/dev' --exclude='.next/standalone' --zstd -cf "$RUNNER_TEMP/web-build.tar.zst" .next
       - name: Upload web-build
         uses: actions/upload-artifact@v7
         with:
