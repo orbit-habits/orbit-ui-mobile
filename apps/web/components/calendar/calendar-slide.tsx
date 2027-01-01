@@ -1,6 +1,6 @@
 'use client'
 
-import { useLayoutEffect, useRef, type CSSProperties, type ReactNode, type TouchEventHandler } from 'react'
+import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import { animate, motion, useMotionValue, useTransform } from 'motion/react'
 import { calendarSlideMotion, resolveCalendarSlide, type CalendarSlideDirection } from '@orbit/shared/utils'
 import { useViewportMatch } from '@/hooks/use-viewport-match'
@@ -12,13 +12,11 @@ interface CalendarSlideProps {
   stepKey: string
   className?: string
   style?: CSSProperties
-  onTouchStart?: TouchEventHandler<HTMLDivElement>
-  onTouchEnd?: TouchEventHandler<HTMLDivElement>
   children: ReactNode
 }
 
 /** Slides the shown month or week in from the step direction, and retargets a step in flight. */
-export function CalendarSlide({ direction, stepKey, className, style, onTouchStart, onTouchEnd, children }: Readonly<CalendarSlideProps>) {
+export function CalendarSlide({ direction, stepKey, className, style, children }: Readonly<CalendarSlideProps>) {
   const reduced = useViewportMatch('(prefers-reduced-motion: reduce)')
   const offset = useMotionValue(0)
   const opacity = useTransform(offset, [-distance, 0, distance], [0, 1, 0])
@@ -46,7 +44,7 @@ export function CalendarSlide({ direction, stepKey, className, style, onTouchSta
   useLayoutEffect(() => () => offset.stop(), [offset])
 
   return (
-    <motion.div className={className} style={{ ...style, x: offset, opacity }} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+    <motion.div className={className} style={{ ...style, x: offset, opacity }}>
       {children}
     </motion.div>
   )

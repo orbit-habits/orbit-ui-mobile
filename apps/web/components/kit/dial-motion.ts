@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { DIAL_COAST_SECONDS, DIAL_REACH, dialAcross, dialEdges, dialFit, dialInset, dialLift, dialPlaces, dialSeen, dialTight, type DialDepths, type DialLayout, type DialPlace, type DialRing, type DialSpan } from '@orbit/shared/utils'
+import { WIDE_DESKTOP_BREAKPOINT } from '@orbit/shared/theme'
 import { observeResize } from '@/lib/shared-resize-observer'
 
 const DRAG_STEP = 46
@@ -34,6 +35,7 @@ export interface DialView {
 interface Seat { places: DialPlace[]; lift: number; extra: number }
 
 interface Drag {
+  x: number
   y: number
   from: number
   moved: boolean
@@ -217,6 +219,10 @@ export function useDialMotion(view: DialView) {
     if (!start) return
     if (event.pointerType === 'mouse' && event.buttons === 0) { release(event); return }
     const distance = event.clientY - start.y
+    if (!start.moved && event.pointerType === 'touch' && Math.abs(event.clientX - start.x) > Math.max(TAP, Math.abs(distance)) && window.innerWidth < WIDE_DESKTOP_BREAKPOINT) {
+      release(event)
+      return
+    }
     if (!start.moved && Math.abs(distance) < TAP) return
     if (!start.moved) { start.moved = true; m.dragged = true; m.live = true; event.currentTarget.setPointerCapture(event.pointerId) }
     m.pos = clamp(start.from - distance / DRAG_STEP, 0, latest.current.count - 1)
@@ -241,7 +247,7 @@ export function useDialMotion(view: DialView) {
         m.vel = 0
         m.live = false
         m.goal = m.pos
-        m.drag = { y: event.clientY, from: m.pos, moved: false, samples: [{ time: event.timeStamp, position: m.pos }] }
+        m.drag = { x: event.clientX, y: event.clientY, from: m.pos, moved: false, samples: [{ time: event.timeStamp, position: m.pos }] }
         m.dragged = false
       },
       onPointerMove: turn,

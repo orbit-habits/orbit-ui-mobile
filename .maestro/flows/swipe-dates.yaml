@@ -1,0 +1,131 @@
+appId: org.useorbit.app
+tags:
+  - regression-android
+  - regression-ios
+---
+- runFlow: parts/sign-in.yaml
+- runScript:
+    file: parts/seed-habits.js
+    env:
+      COUNT: "7"
+- runScript: parts/day-and-zone.js
+- runScript: parts/swipe-dates.js
+- stopApp
+- openLink: ${output.link}
+- extendedWaitUntil:
+    visible: "Habit 3.*"
+    timeout: 420000
+- waitForAnimationToEnd
+- assertVisible: "Habit 1.*"
+- runFlow: parts/swipe-right.yaml
+- extendedWaitUntil:
+    visible: "Yesterday, .*|Ontem, .*"
+    timeout: 90000
+- extendedWaitUntil:
+    visible: "Nothing open on this day.*|Nada em aberto.*"
+    timeout: 90000
+- assertNotVisible:
+    id: "desk|sheet-virtualized-body|sheet-body-scroll"
+- runFlow: parts/swipe-left.yaml
+- extendedWaitUntil:
+    visible: "Today, .*|Hoje, .*"
+    timeout: 90000
+- extendedWaitUntil:
+    visible: "Habit 1.*"
+    timeout: 90000
+- assertVisible: "0 of 7|0 de 7"
+- takeScreenshot: swipe-today
+- tapOn:
+    id: tab-hoje-current
+- tapOn: "All|Todos"
+- extendedWaitUntil:
+    visible: "Habit 5.*"
+    timeout: 90000
+# The Android driver can return after the notice disappears. Each attempt must see the notice from its own pull.
+- retry:
+    maxRetries: 2
+    commands:
+      - swipe:
+          start: 50%,30%
+          end: 50%,83%
+          duration: 500
+          waitToSettleTimeoutMs: 0
+      - extendedWaitUntil:
+          visible: "List updated|Lista atualizada"
+          timeout: 15000
+- takeScreenshot: swipe-pull
+- tapOn:
+    id: tab-calendario-inactive
+- extendedWaitUntil:
+    visible: ".*today, 0 of 7.*|.*hoje, 0 de 7.*"
+    timeout: 120000
+- swipe:
+    start: 50%,75%
+    end: 50%,23%
+    duration: 390
+- extendedWaitUntil:
+    visible: "Habit 1, .*"
+    timeout: 90000
+- takeScreenshot: swipe-list
+- runFlow: parts/swipe-left.yaml
+- extendedWaitUntil:
+    visible: "${output.nextMonth}.*Back to today"
+    timeout: 90000
+- assertNotVisible: "Go back|Voltar"
+- assertNotVisible:
+    id: "desk|sheet-virtualized-body|sheet-body-scroll"
+- takeScreenshot: swipe-month
+- runFlow: parts/swipe-right.yaml
+- extendedWaitUntil:
+    visible: ".*today, 0 of 7.*|.*hoje, 0 de 7.*"
+    timeout: 90000
+- tapOn: "Week|Semana"
+- extendedWaitUntil:
+    visible:
+      id: "calendar-week-.*-0/7"
+    timeout: 90000
+- runFlow: parts/swipe-left.yaml
+- extendedWaitUntil:
+    visible:
+      id: "calendar-week-${output.nextWeek}-.*"
+    timeout: 90000
+- assertNotVisible:
+    id: "desk|sheet-virtualized-body|sheet-body-scroll"
+- assertNotVisible:
+    id: calendar-day-detail
+- takeScreenshot: swipe-week
+- tapOn: "Range|Período"
+- extendedWaitUntil:
+    visible:
+      id: calendar-range-view
+    timeout: 90000
+- runFlow: parts/swipe-right.yaml
+- extendedWaitUntil:
+    visible: ".*to .*${output.rangeEnd}, back to today"
+    timeout: 90000
+- takeScreenshot: swipe-range
+- tapOn: "Agenda"
+- extendedWaitUntil:
+    visible: "Habit 1, .*"
+    timeout: 90000
+- runFlow: parts/swipe-left.yaml
+- extendedWaitUntil:
+    visible: ".*to .*${output.agendaEnd}, back to today"
+    timeout: 90000
+- assertNotVisible:
+    id: "desk|sheet-virtualized-body|sheet-body-scroll"
+- takeScreenshot: swipe-agenda
+- tapOn: "Month|Mês"
+- extendedWaitUntil:
+    visible: "${output.weekday}, ${output.month} ${output.day},.*"
+    timeout: 90000
+- tapOn: "${output.weekday}, ${output.month} ${output.day},.*"
+- extendedWaitUntil:
+    visible: "Go back|Voltar"
+    timeout: 90000
+- runFlow: parts/swipe-left.yaml
+- extendedWaitUntil:
+    visible: ".*${output.nextDay}.*"
+    timeout: 90000
+- assertVisible: "Go back|Voltar"
+- takeScreenshot: swipe-day

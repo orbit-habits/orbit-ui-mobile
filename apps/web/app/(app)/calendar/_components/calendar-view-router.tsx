@@ -66,10 +66,10 @@ export function CalendarDayPanel({ state, showTitle = true, onOpenEvents, onOpen
 
 function MonthBody({ state }: Readonly<{ state: CalendarScreenState }>) {
   const t = useTranslations()
-  const { currentMonth, selectedDay, todayKey, weekStartsOn, displayMonthDayMap, openDay, openDayPage, monthDisplayState, monthSlide, handleTouchStart, handleTouchEnd, openHabitCreation, showCreateRefusal, quietMonth } = state
+  const { currentMonth, selectedDay, todayKey, weekStartsOn, displayMonthDayMap, openDay, openDayPage, monthDisplayState, monthSlide, openHabitCreation, showCreateRefusal, quietMonth } = state
   if (quietMonth) {
     return (
-      <div className="flex flex-1 flex-col" data-testid="calendar-month-empty" onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd} style={{ touchAction: 'pan-y' }}>
+      <div className="k-month-swipe flex flex-1 flex-col" data-testid="calendar-month-empty" style={{ touchAction: 'pan-y' }}>
         <div data-scene="sky" className="k-sky k-grow" />
         <div className="k-body flex flex-col items-start gap-3 lg:px-0">
           <Lead>{t(monthDisplayState === 'future' ? 'calendar.futureMonth' : 'calendar.emptyMonth')}</Lead>
@@ -84,7 +84,7 @@ function MonthBody({ state }: Readonly<{ state: CalendarScreenState }>) {
   const sentence = isCalendarMonthToCome(currentMonth, todayKey) ? 'calendar.futureMonth' : monthDisplayState === 'empty' ? 'calendar.emptyMonth' : null
   return (<>
     {sentence ? <Caption>{t(sentence)}</Caption> : null}
-    <CalendarSlide direction={monthSlide} stepKey={monthKey} onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd} style={{ touchAction: 'pan-y' }}>
+    <CalendarSlide direction={monthSlide} stepKey={monthKey} className="k-month-swipe" style={{ touchAction: 'pan-y' }}>
       <CalendarGrid key={monthKey} currentMonth={currentMonth} dayMap={displayMonthDayMap} onSelectDay={(date) => { openDay(date); if (date !== todayKey) openDayPage() }} selectedDateStr={selectedDay} weekStartsOn={weekStartsOn} todayKey={todayKey} />
     </CalendarSlide>
   </>)

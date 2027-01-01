@@ -687,6 +687,7 @@
     "repeatRecoveryBody": "Abra o hábito para registrar.",
     "reorderMoved": "{title} foi movido para a posição {position} de {total}",
     "reorderBoundary": "{title} já está na posição {position} de {total}",
+    "listUpdated": "Lista atualizada",
     "listOptions": "Opções da lista",
     "todayBoundary": {
       "lastLoggable": "Este é o dia mais antigo que você pode registrar.",

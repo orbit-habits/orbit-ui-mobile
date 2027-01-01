@@ -1,5 +1,6 @@
 'use client'
 
+import { useDateSwipe } from '@/hooks/use-date-swipe'
 import type { ReactNode } from 'react'
 import { useState } from 'react'
 import { useTranslations } from 'next-intl'
@@ -231,7 +232,13 @@ function TodayPageContent({ initialToday, initialHabits, preloadedProfile }: Rea
   const menu = todayMenuProps(view, t)
   const top = todayTopOf(view, menu)
 
-  if (waitsForHabitsOrAccount(view, mayHaveNoHabitYet(accountCount.isPending, profile))) return <TodayWaiting view={view.activeView} day={view.nav.dateStr} dayRow={showsDayRow(view)} select={view.isSelectMode} top={top} />
+  const swipe = useDateSwipe({
+    enabled: showsDayRow(view) && !view.listSurfaceOpen && !view.showCreateModal,
+    onPrevious: view.nav.dateNav.onGoToPreviousDay,
+    onNext: view.nav.dateNav.nextDisabled ? undefined : view.nav.goToNextDay,
+  })
+  const withSwipe = (screen: ReactNode) => <div className="contents" data-date-swipe="" {...swipe}>{screen}</div>
+  if (waitsForHabitsOrAccount(view, mayHaveNoHabitYet(accountCount.isPending, profile))) return withSwipe(<TodayWaiting view={view.activeView} day={view.nav.dateStr} dayRow={showsDayRow(view)} select={view.isSelectMode} top={top} />)
   const empty = emptyWords(accountCount, view)
   const body = (
     <>
@@ -241,11 +248,11 @@ function TodayPageContent({ initialToday, initialHabits, preloadedProfile }: Rea
   )
   const returning = findReturning(view, profile, { completedDay, answeredOn, hasHabits: roots.length > 0 })
   if (returning) return <TodayReturning view={view} returning={returning} profile={profile} roots={roots} top={top} />
-  if (empty) return <TodayEmpty view={view} hasHabits={accountCount.count > 0} top={top} words={empty}>{body}</TodayEmpty>
+  if (empty) return withSwipe(<TodayEmpty view={view} hasHabits={accountCount.count > 0} top={top} words={empty}>{body}</TodayEmpty>)
   if (completedDay && !doneSeen && !view.isSelectMode) {
-    return <TodayDone top={top} onTomorrow={view.nav.dateNav.nextDisabled ? undefined : view.nav.goToNextDay} onDay={() => { view.seeDay(); seeDone() }}>{body}</TodayDone>
+    return withSwipe(<TodayDone top={top} onTomorrow={view.nav.dateNav.nextDisabled ? undefined : view.nav.goToNextDay} onDay={() => { view.seeDay(); seeDone() }}>{body}</TodayDone>)
   }
-  return (
+  return withSwipe(
     <PageScreen name={t('nav.today')} fill top={top} sceneSlot={<DayScene store={dayScene} pick={pick} />}
       dock={<TodayDock view={view} completedDay={completedDay} preloadedProfile={preloadedProfile} />}
       head={<TodayHead view={view} roots={roots} menu={menu} hasProAccess={Boolean(profile?.hasProAccess)} layout={layout} />}>

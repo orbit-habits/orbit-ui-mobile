@@ -1,5 +1,7 @@
 'use client'
 
+import { useDateSwipe } from '@/hooks/use-date-swipe'
+import { calendarSwipeActions } from '@orbit/shared/utils/date-swipe'
 import { useCalendarScreenState, type CalendarPageContentProps } from './_components/use-calendar-screen-state'
 import { calendarImportInitialEventId } from '@orbit/shared/utils/calendar-sync'
 import { useMemo, Suspense, type ReactNode } from 'react'
@@ -83,6 +85,10 @@ function CalendarPageContent(props: Readonly<CalendarPageContentProps>) {
   const state = useCalendarScreenState(props)
   const { dayPageOpen, openDayPage, profile, selectedDay, view, setView, setIsDayDetailOpen, router, openGoogleCalendar, openImport, isDayDetailOpen, sheetRef, openDayDisclosure, setIsEventsOpen, openHabit, disclosedWeekDay, isEventsOpen, showImportSheet, closeImport, reviewRequested, importRequested, searchParams, initialImportEventId, importStart, setIsImportOpen, openOrbitPro, selectedCalendarEvents, showEventSource, dayDetailTitle, turn, isWideDesktop, pickerOpen, openPicker, closePicker } = state
   const parts = useCalendarViewParts(state)
+  const swipe = useDateSwipe({
+    enabled: !pickerOpen && !showImportSheet && !isEventsOpen && !(view === 'week' && isDayDetailOpen),
+    ...calendarSwipeActions(state, turn.period),
+  })
 
   const top = <TopBar
     views={<CalendarViewSelector view={view} onChange={setView} />}
@@ -91,7 +97,7 @@ function CalendarPageContent(props: Readonly<CalendarPageContentProps>) {
   const screen = <CalendarScreenBody state={state} top={top} side={isWideDesktop ? parts.side : undefined}>{parts.main}</CalendarScreenBody>
 
   return (
-    <div data-calendar-page="" className="contents">
+    <div data-calendar-page="" data-date-swipe="" {...swipe} className="contents">
       {pickerOpen ? <CalendarPicker currentMonth={turn.currentMonth} todayKey={turn.todayKey} onCurrentMonth={turn.onCurrentMonth} onSelectMonth={turn.onSelectMonth} onSelectDate={(date) => { turn.onSelectDate(date); if (date !== turn.todayKey) openDayPage() }} onClose={closePicker} /> : showImportSheet ? <CalendarImportContent
         reviewMode={reviewRequested}
         initialEventId={calendarImportInitialEventId(importRequested, searchParams.get('event'), initialImportEventId)}

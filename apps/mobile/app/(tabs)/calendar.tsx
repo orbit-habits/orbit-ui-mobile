@@ -1,3 +1,5 @@
+import { calendarSwipeActions } from '@orbit/shared/utils/date-swipe'
+import { DateSwipe } from '@/components/kit/date-swipe'
 import { useCalendarNavigation } from './calendar/_components/use-calendar-navigation'
 import { useCalendarScreenState, type CalendarScreenContentProps, type CalendarScreenState } from './calendar/_components/use-calendar-screen-state'
 
@@ -115,7 +117,11 @@ function CalendarScreenContent(props: Readonly<CalendarScreenContentProps>) {
         onClose={(afterClose) => { closeImport(); afterClose?.() }}
         onGoToHabits={() => { setIsImportOpen(false); router.push('/(tabs)') }}
         onViewPro={openOrbitPro}
-      /> : state.dayPageOpen ? <CalendarDayPage state={state} /> : <CalendarScreenBody state={state} top={top} />)}
+      /> : (
+        <DateSwipe enabled={!isEventsOpen && !(view === 'week' && isDayDetailOpen)} {...calendarSwipeActions(state, state.period)}>
+          {state.dayPageOpen ? <CalendarDayPage state={state} /> : <CalendarScreenBody state={state} top={top} />}
+        </DateSwipe>
+      ))}
 
       {isDayDetailOpen && view === 'week' && selectedDay ? (<Sheet
         ref={sheetRef}

@@ -687,6 +687,7 @@
     "repeatRecoveryBody": "Open the habit to log it.",
     "reorderMoved": "{title} moved to position {position} of {total}",
     "reorderBoundary": "{title} is already at position {position} of {total}",
+    "listUpdated": "List updated",
     "listOptions": "List options",
     "todayBoundary": {
       "lastLoggable": "This is the oldest day you can log.",
