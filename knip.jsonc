@@ -36,7 +36,7 @@
     },
     "apps/mobile": {
       // The aliases of vitest.config.ts name the test doubles, and Metro picks the .web.ts file for the web platform.
-      "entry": ["test-mocks/*.ts", "**/*.type-test.{ts,tsx}", "modules/*/src/*.web.ts"],
+      "entry": ["fingerprint.config.js", "test-mocks/*.ts", "**/*.type-test.{ts,tsx}", "modules/*/src/*.web.ts"],
       "ignoreDependencies": [
         // android/app/build.gradle resolves hermesc from it, and vitest.config.ts names the compiler plugin as a string.
         "hermes-compiler",

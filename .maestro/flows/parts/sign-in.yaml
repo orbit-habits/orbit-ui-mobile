@@ -4,13 +4,21 @@ appId: org.useorbit.app
 ---
 - runFlow:
     when:
-      true: ${typeof SEED_COUNT !== 'undefined' && Number(SEED_COUNT) > 0}
+      true: ${typeof SEED_COUNT !== 'undefined' && Number(SEED_COUNT) > 0 && typeof SEED_UNLOGGED === 'undefined'}
     commands:
       - runScript:
           file: seed-habits.js
           env:
             COUNT: ${SEED_COUNT}
             LOGGED: 1
+- runFlow:
+    when:
+      true: ${typeof SEED_COUNT !== 'undefined' && Number(SEED_COUNT) > 0 && typeof SEED_UNLOGGED !== 'undefined'}
+    commands:
+      - runScript:
+          file: seed-habits.js
+          env:
+            COUNT: ${SEED_COUNT}
 # A cold phone can load the app for longer than the development build waits, most often while Metro builds for both phones at once.
 # It then shows a load error or its own home screen, so the flow opens the link of this slot again, as `factory/app.mjs` does at the start.
 - runScript:

@@ -1,0 +1,50 @@
+diff --git a/node_modules/@lodev09/react-native-true-sheet/android/src/main/java/com/lodev09/truesheet/core/TrueSheetDimView.kt b/node_modules/@lodev09/react-native-true-sheet/android/src/main/java/com/lodev09/truesheet/core/TrueSheetDimView.kt
+index 2cca894..340c200 100644
+--- a/node_modules/@lodev09/react-native-true-sheet/android/src/main/java/com/lodev09/truesheet/core/TrueSheetDimView.kt
++++ b/node_modules/@lodev09/react-native-true-sheet/android/src/main/java/com/lodev09/truesheet/core/TrueSheetDimView.kt
+@@ -6,6 +6,7 @@ import android.graphics.Outline
+ import android.view.MotionEvent
+ import android.view.View
+ import android.view.ViewGroup
++import android.view.ViewConfiguration
+ import android.view.ViewOutlineProvider
+ import com.facebook.react.uimanager.PointerEvents
+ import com.facebook.react.uimanager.ReactPointerEventsView
+@@ -37,6 +38,10 @@ class TrueSheetDimView(private val reactContext: ThemedReactContext) :
+   var delegate: TrueSheetDimViewDelegate? = null
+ 
+   private var targetView: ViewGroup? = null
++  private val touchSlop = ViewConfiguration.get(reactContext).scaledTouchSlop
++  private var downX = 0f
++  private var downY = 0f
++  private var moved = false
+ 
+   /**
+    * Whether this view should block gestures (when dimmed).
+@@ -133,12 +138,20 @@ class TrueSheetDimView(private val reactContext: ThemedReactContext) :
+ 
+   override fun onTouchEvent(event: MotionEvent): Boolean {
+     if (blockGestures) {
+-      if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+-        parent?.requestDisallowInterceptTouchEvent(true)
+-      }
+-      // When dimmed, consume touch and trigger click on ACTION_UP
+-      if (event.action == MotionEvent.ACTION_UP) {
+-        performClick()
++      when (event.actionMasked) {
++        MotionEvent.ACTION_DOWN -> {
++          parent?.requestDisallowInterceptTouchEvent(true)
++          downX = event.x
++          downY = event.y
++          moved = false
++        }
++        MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
++          val dx = event.x - downX
++          val dy = event.y - downY
++          if (dx * dx + dy * dy > touchSlop * touchSlop) moved = true
++          if (event.actionMasked == MotionEvent.ACTION_UP && !moved) performClick()
++        }
++        MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> moved = true
+       }
+       return true
+     }
