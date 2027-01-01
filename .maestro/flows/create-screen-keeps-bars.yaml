@@ -34,6 +34,12 @@ tags:
       - waitForAnimationToEnd
       # Maestro counts a clipped row as visible, so the flow watches Habit 2 instead: it is off the list here, and it stays off after the close.
       - assertNotVisible: "Habit 2"
+      - evalScript: ${output.habit3WasHidden = false}
+      - runFlow:
+          when:
+            notVisible: "Habit 3"
+          commands:
+            - evalScript: ${output.habit3WasHidden = true}
       - tapOn:
           id: "fab"
           point: "85%,50%"
@@ -52,3 +58,8 @@ tags:
       - assertVisible: "Habit 9"
       # The list did not move up a row: Habit 2 stays above it, out of sight (#3111).
       - assertNotVisible: "Habit 2"
+      - runFlow:
+          when:
+            true: ${output.habit3WasHidden}
+          commands:
+            - assertNotVisible: "Habit 3"
