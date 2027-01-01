@@ -31,3 +31,10 @@ test('the flow rejects a jump from Habit 4 to Habit 3', () => {
   assert.equal(accepts(before, before), true)
   assert.equal(accepts(before, new Set([...before, 'Habit 3'])), false)
 })
+
+test('the page that scrolls All saves and restores its position', () => {
+  const page = readFileSync(new URL('../apps/mobile/components/kit/page-scroll.tsx', import.meta.url), 'utf8')
+  assert.match(page, /useKeptListOffset\(restore\)/)
+  assert.match(page, /kept\.onScroll\(offset\.current\)/)
+  assert.match(page, /kept\.onLayout\(event\)/)
+})
