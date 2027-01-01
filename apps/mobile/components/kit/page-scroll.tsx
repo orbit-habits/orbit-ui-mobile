@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type Context, type ReactNode } from 'react'
 import { ScrollView, StyleSheet, View } from 'react-native'
 import { useSceneMoved } from './scene-slot'
+import { useKeptListOffset } from '@/hooks/use-kept-list-offset'
 
 type ShowPart = (node: View, top: number, bottom: number) => void
 
@@ -20,6 +21,8 @@ export function usePageScroll() {
 export function GrowScroll({ children }: Readonly<{ children: ReactNode }>) {
   const scroller = useRef<ScrollView>(null)
   const frame = useRef<View>(null)
+  const restore = useCallback((y: number) => { requestAnimationFrame(() => scroller.current?.scrollTo({ y, animated: false })) }, [])
+  const kept = useKeptListOffset(restore)
   const offset = useRef(0)
   const [room, setRoom] = useState({ view: 0, content: 0 })
   const moved = useSceneMoved()
@@ -40,9 +43,10 @@ export function GrowScroll({ children }: Readonly<{ children: ReactNode }>) {
   return (
     <View ref={frame} collapsable={false} style={styles.page}>
       <ScrollView ref={scroller} testID="page-grow-scroll" style={styles.page} contentContainerStyle={styles.grow} scrollEnabled={scrolls} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" scrollEventThrottle={16}
-        onLayout={(event) => { const view = event.nativeEvent.layout.height; setRoom((now) => (now.view === view ? now : { ...now, view })) }}
+        onLayout={(event) => { kept.onLayout(event); const view = event.nativeEvent.layout.height; setRoom((now) => (now.view === view ? now : { ...now, view })) }}
         onContentSizeChange={(_width, content) => { setRoom((now) => (now.content === content ? now : { ...now, content })) }}
-        onScroll={(event) => { offset.current = event.nativeEvent.contentOffset.y; moved?.() }}>
+        onScrollBeginDrag={kept.onScrollBeginDrag}
+        onScroll={(event) => { offset.current = event.nativeEvent.contentOffset.y; kept.onScroll(offset.current); moved?.() }}>
         {/* WHY: this scroller turns on only when a part with a least height needs it, and a list that fills the page then scrolls by itself, so the list is no nested list. https://reactnative.dev/docs/virtualizedlist */}
         {ListScroller ? <ListScroller.Provider value={null}>{page}</ListScroller.Provider> : page}
       </ScrollView>

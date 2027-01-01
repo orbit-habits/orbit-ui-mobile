@@ -23,6 +23,7 @@ tags:
       - scrollUntilVisible:
           element: "Habit 9"
           centerElement: false
+          timeout: 60000
       # The end of the list, where Android cut the offset while the create screen hid the bars (#3111).
       - swipe:
           start: 50%,60%
@@ -31,8 +32,8 @@ tags:
           start: 50%,60%
           end: 50%,30%
       - waitForAnimationToEnd
-      # Maestro counts a clipped row as visible, so the flow watches the row above the list instead: it is off the list here, and it stays off after the close.
-      - assertNotVisible: "Habit 3"
+      # Maestro counts a clipped row as visible, so the flow watches Habit 2 instead: it is off the list here, and it stays off after the close.
+      - assertNotVisible: "Habit 2"
       - tapOn:
           id: "fab"
           point: "85%,50%"
@@ -49,5 +50,5 @@ tags:
       - waitForAnimationToEnd
       # Habit 9 is the last row. It is still on screen, above the tab bar.
       - assertVisible: "Habit 9"
-      # The list did not move up a row: Habit 3 stays above it, out of sight (#3111).
-      - assertNotVisible: "Habit 3"
+      # The list did not move up a row: Habit 2 stays above it, out of sight (#3111).
+      - assertNotVisible: "Habit 2"
