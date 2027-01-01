@@ -77,7 +77,7 @@ export function NotificationInbox() {
       <PageScreen title={title} scene={{ act: 'home' }} top={<TopBar onBack={() => goBack('/')} backLabel={backLabel} tools={menu} />}>
         <NotificationList items={inbox.visibleNotifications} scope={inbox.notifications.map((item) => item.id).join(' ')}
           hasMore={inbox.hasMore} isLoadingMore={inbox.isLoadingMore} loadMoreFailed={inbox.loadMoreFailed} onLoadMore={inbox.loadMore}
-          onDelete={requestDeleteNotification} onOpen={(item) => { setSelected(item); setDetailOpen(true) }} />
+          onDelete={requestDeleteNotification} onOpen={(item) => { if (!item.isRead) markAsRead.mutate(item.id); setSelected(item); setDetailOpen(true) }} />
       </PageScreen>
       <Menu.Content id={menuId} title={t('notifications.title')} shortTitle={t('notifications.title')}
         items={[

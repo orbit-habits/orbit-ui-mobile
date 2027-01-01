@@ -118,16 +118,19 @@ describe('the count of the Avisos bell', () => {
 })
 
 describe('the Avisos inbox on the Orbit logic', () => {
-  it('opens one detail for a double press on a row, with view, mark as read and delete', () => {
+  it('opens a new notice with view and delete', async () => {
     seed([createMockNotification({ id: 'habit', title: 'Walk', isRead: false, url: '/habits/abc', habitId: 'abc' })])
     mount()
     const row = screen.getByRole('button', { name: /^Walk\./ })
+    actionMocks.markNotificationRead.mockReturnValue(new Promise(() => {}))
     fireEvent.click(row)
-    fireEvent.click(row)
+    await advance(0)
     const dialogs = screen.getAllByRole('dialog')
     expect(dialogs).toHaveLength(1)
     const actions = within(dialogs[0]!).getAllByRole('button').map((button) => button.textContent)
-    expect(actions).toEqual(expect.arrayContaining([en.notifications.markAsRead, en.notifications.delete]))
+    expect(actions).toContain(en.notifications.delete)
+    expect(actions).not.toContain(en.notifications.markAsRead)
+    expect(actionMocks.markNotificationRead).toHaveBeenCalledExactlyOnceWith('habit', null)
     const open = within(dialogs[0]!).getByRole('button', { name: 'Open' })
     fireEvent.click(open)
     expect(view.push).toHaveBeenCalledWith('/habits/abc')

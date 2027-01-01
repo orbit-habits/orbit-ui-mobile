@@ -45,7 +45,8 @@ export function NotificationInbox() {
   const requestDeleteNotification = useCallback((item: NotificationItem) => {
     queuePendingNotificationDelete(item.id, () => deleteMutate(item.id))
   }, [deleteMutate])
-  const openNotification = useCallback((item: NotificationItem) => { setSelected(item); setDetailOpen(true) }, [])
+  const markRead = markAsRead.mutate
+  const openNotification = useCallback((item: NotificationItem) => { if (!item.isRead) markRead(item.id); setSelected(item); setDetailOpen(true) }, [markRead])
 
   const back = <TopBar onBack={() => goBack('/')} backLabel={backLabel} />
   // WHY: A read that fails and starts again sets the query back to pending, so the skeleton would return in a loop and the error would never stay. https://tanstack.com/query/v5/docs/framework/react/guides/query-retries

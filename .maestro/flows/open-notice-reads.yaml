@@ -1,0 +1,20 @@
+appId: org.useorbit.app
+---
+- runFlow: parts/sign-in.yaml
+- runScript:
+    file: parts/seed-habits.js
+    env:
+      COUNT: 1
+      LOGGED: 1
+      LANGUAGE: en
+- openLink: orbit://notifications
+- extendedWaitUntil:
+    visible: "New achievement:.*"
+    timeout: 60000
+- tapOn: "New achievement:.*"
+- extendedWaitUntil:
+    visible: "Delete"
+    timeout: 30000
+- assertNotVisible: "Mark read"
+- back
+- assertVisible: "New achievement:.*"
