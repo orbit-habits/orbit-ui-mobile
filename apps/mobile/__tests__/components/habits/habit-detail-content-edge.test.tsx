@@ -82,7 +82,7 @@ describe('habit detail content edge', () => {
       applyColumnStyle(column, StyleSheet.flatten(scrollView.props.contentContainerStyle as ViewStyle))
       applyColumnStyle(content, StyleSheet.flatten(body.props.style as ViewStyle))
       let parent = scrollView.parent
-      while (parent && StyleSheet.flatten(parent.props.style as ViewStyle)?.maxWidth !== 740) parent = parent.parent
+      while (parent && StyleSheet.flatten(parent.props.style ?? {}).maxWidth !== 740) parent = parent.parent
       if (width >= 1024) {
         expect(parent).not.toBeNull()
         applyColumnStyle(frame, StyleSheet.flatten(parent!.props.style as ViewStyle))
