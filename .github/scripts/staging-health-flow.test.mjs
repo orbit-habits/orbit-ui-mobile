@@ -7,8 +7,16 @@ import { fileURLToPath } from 'node:url'
 const run = promisify(execFile)
 const origin = 'https://app-staging.useorbit.org'
 
-test('staging holds its served commit through the release health check', { timeout: 100_000 }, async () => {
-  const response = await fetch(`${origin}/api/health`, { signal: AbortSignal.timeout(10_000) })
+test('staging holds its served commit through the release health check', { timeout: 130_000 }, async () => {
+  let response
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      response = await fetch(`${origin}/api/health`, { signal: AbortSignal.timeout(10_000) })
+      break
+    } catch (error) {
+      if (attempt === 2) throw error
+    }
+  }
   assert.equal(response.status, 200)
   const health = await response.json()
   assert.equal(health.status, 'ok')
