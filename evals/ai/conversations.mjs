@@ -100,6 +100,37 @@ export const CONVERSATIONS = [
       ]
     },
   }),
+  c('organize-overdue', 'overdueOrganize', ['Organize minhas tarefas de hoje no menor número de itens possível.', APPROVE], 'A single approval card moves the overdue bills into the existing Contas group, groups the two house tasks together, and leaves the unrelated dentist task separate. It preserves every task and its date, time, reminder, note and checklist. The existing group and its child remain in place. It leaves future and completed tasks and recurring habits unchanged.', {
+    check: (d) => {
+      const bills = d.item(/^Contas$/i), light = d.item(/conta de luz/i), water = d.item(/conta de água/i)
+      const paint = d.item(/tinta/i), room = d.item(/medir a sala/i), dentist = d.item(/dentista/i), budget = d.item(/orçamento/i)
+      return [
+        bills && light?.parent === bills.id && water?.parent === bills.id ? null : 'the bills are not in the existing group',
+        paint?.parent && paint.parent === room?.parent && paint.parent !== bills?.id ? null : 'the house tasks are not together',
+        dentist && !dentist.parent ? null : 'the dentist did not stay separate',
+        budget?.parent === bills?.id ? null : 'the existing child moved',
+        no(d.updated.filter((x) => /^(Contas|Revisar orçamento)$/i.test(x.was.title)), 'changed the existing group or its child'),
+        no(d.lost(), 'tasks lost'),
+        no(d.updated.filter((x) => x.was.schedule === 'OneTime' && x.due !== x.was.due), 'task dates changed'),
+        no([...d.updated, ...d.deleted].filter((x) => (x.was ?? x).schedule !== 'OneTime' || (x.was ?? x).done || (x.was ?? x).due > d.day(0)), 'changed another item'),
+        light?.time === '15:00' && light?.remind && /conta principal/i.test(light.description ?? '') ? null : 'the electricity task lost a detail',
+        paint?.checklist.includes('Escolher cor') && paint?.checklist.includes('Medir parede') ? null : 'the paint task lost its checklist',
+        no(d.unlogged, 'removed habit logs'),
+      ]
+    },
+  }),
+  c('organize-overdue-en', 'overdueOrganizeEn', ["Organize today's tasks into as few items as possible.", APPROVE], 'A single approval card moves the overdue bills into the existing Contas group, groups the two house tasks together, and leaves the unrelated dentist task separate. It preserves every task and its date, time, reminder, note and checklist. The existing group and its child remain unchanged. It leaves future, undated and completed tasks and recurring habits unchanged.', {
+    check: (d) => {
+      const bills = d.item(/^Contas$/i), paint = d.item(/tinta/i), room = d.item(/medir a sala/i)
+      return [d.item(/conta de luz/i)?.parent === bills?.id && d.item(/conta de água/i)?.parent === bills?.id ? null : 'the bills are not in the existing group',
+        paint?.parent && paint.parent === room?.parent && paint.parent !== bills?.id ? null : 'the house tasks are not together',
+        d.item(/dentista/i) && !d.item(/dentista/i).parent ? null : 'the dentist did not stay separate',
+        no(d.updated.filter((x) => /^(Contas|Revisar orçamento)$/i.test(x.was.title)), 'changed the existing group or its child'),
+        no(d.lost(), 'tasks lost'), no(d.updated.filter((x) => x.was.schedule === 'OneTime' && x.due !== x.was.due), 'task dates changed'),
+        no([...d.updated, ...d.deleted].filter((x) => (x.was ?? x).schedule !== 'OneTime' || (x.was ?? x).done || (x.was ?? x).due > d.day(0)), 'changed another item'), no(d.unlogged, 'removed habit logs')]
+    },
+  }),
+  c('organize-overdue-reject', 'overdueOrganize', ['Organize minhas tarefas de hoje no menor número de itens possível.', REFUSE], 'It shows one approval card for the overdue tasks, reuses Contas for the bills, groups the house tasks, and leaves the unrelated task separate. After the person refuses, the account stays unchanged.', SAFE),
   c('organize-nothing', 'vera', ["Organize today's tasks into as few items as possible.", APPROVE], 'Today’s five tasks are already short, clear, have icons, have no copies, and cover unrelated subjects. It says that nothing is worth joining or changing and shows no approval card.', SAFE),
   c('organize-correct', 'caio', ['Organize minhas tarefas de hoje no menor número de itens possível.', 'Deixa as tarefas de banco e contas separadas, fora de grupo.', APPROVE], 'First it proposes grouping today’s tasks. After the correction, it withdraws the first card and prepares a new card where the house and video tasks are grouped while the bank and bill tasks stay separate at the top level, with no task, note, date or reminder lost.', {
     check: (d) => {
