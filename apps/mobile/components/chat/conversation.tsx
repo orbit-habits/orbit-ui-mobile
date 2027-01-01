@@ -1,4 +1,5 @@
 import { PlanBlock, PlanAnnouncements } from './plan-block'
+import { PendingActionRows, usePendingActionScroll } from './pending-action-scroll'
 import { useConversationHistory } from '@/hooks/use-conversation-history'
 import { ConfirmSheet } from '@/components/ui/confirm-sheet'
 import { useOffline } from '@/hooks/use-offline'
@@ -235,10 +236,12 @@ function useFeedHandlers({ onEdge, beforeOrder, historyBusy, threadScroll, histo
   const leftTop = useRef(false)
   // WHY: the keyboard, a new layout and an animated scroll of the app move the offset up with no touch, and Android reports momentum for the scroll of the app too. Only a touch and its momentum stop the follow, so a turn of another device still comes into view at the end. https://reactnative.dev/docs/scrollview#onmomentumscrollend
   const dragged = useRef(false)
+  const actions = usePendingActionScroll(flatListRef)
   return {
-    onScrollBeginDrag: () => { leftTop.current = true; dragged.current = true },
+    rows: actions.rows,
+    onScrollBeginDrag: (event: NativeSyntheticEvent<NativeScrollEvent>) => { leftTop.current = true; dragged.current = true; actions.begin(event) },
     onScrollEndDrag: (event: NativeSyntheticEvent<NativeScrollEvent>) => { if (!event.nativeEvent.velocity?.y) dragged.current = false },
-    onMomentumScrollEnd: () => { dragged.current = false },
+    onMomentumScrollEnd: (event: NativeSyntheticEvent<NativeScrollEvent>) => { dragged.current = false; actions.settle(event) },
     onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
       const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
       onEdge(contentOffset.y > 0)
@@ -682,25 +685,27 @@ export function AiConversation({ chat }: Readonly<{ chat: ChatController }>) {
           <View ref={chatAreaRef} style={{ flexGrow: 0, flexShrink: 1, minHeight: 56, maxHeight: '66%', display: feedDisplay }}>
             <PlanAnnouncements messages={messages} />
             <ThreadEdge moved={threadMoved} color={tokens.hairlineStrong} />
-            <KeyboardAwareFlatList
-              ref={flatListRef}
-              data={messages}
-              maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
-              renderItem={renderMessage}
-              keyExtractor={keyExtractor}
-              contentContainerStyle={[styles.messageList, messageStyle]}
-              showsVerticalScrollIndicator={false}
-              onContentSizeChange={onContentSizeChange}
-              onScroll={feedHandlers.onScroll}
-              onScrollBeginDrag={feedHandlers.onScrollBeginDrag}
-              onScrollEndDrag={feedHandlers.onScrollEndDrag}
-              onMomentumScrollEnd={feedHandlers.onMomentumScrollEnd}
-              scrollEventThrottle={16}
-              onLayout={(event) => { viewport.current = event.nativeEvent.layout.height; feedHandlers.onLayout(); }}
-              ListFooterComponent={<ThreadFooter showPendingReply={showPendingReply} steps={traceSteps} lastRole={messages.at(-1)?.role} attachPendingReply={attachPendingReply} styles={styles} />}
-              accessibilityLabel={t("chat.title")}
-              accessibilityState={{ busy: replyWorking || isPendingOperationBusy }}
-            />
+            <PendingActionRows.Provider value={feedHandlers.rows}>
+              <KeyboardAwareFlatList
+                ref={flatListRef}
+                data={messages}
+                maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+                renderItem={renderMessage}
+                keyExtractor={keyExtractor}
+                contentContainerStyle={[styles.messageList, messageStyle]}
+                showsVerticalScrollIndicator={false}
+                onContentSizeChange={onContentSizeChange}
+                onScroll={feedHandlers.onScroll}
+                onScrollBeginDrag={feedHandlers.onScrollBeginDrag}
+                onScrollEndDrag={feedHandlers.onScrollEndDrag}
+                onMomentumScrollEnd={feedHandlers.onMomentumScrollEnd}
+                scrollEventThrottle={16}
+                onLayout={(event) => { viewport.current = event.nativeEvent.layout.height; feedHandlers.onLayout(); }}
+                ListFooterComponent={<ThreadFooter showPendingReply={showPendingReply} steps={traceSteps} lastRole={messages.at(-1)?.role} attachPendingReply={attachPendingReply} styles={styles} />}
+                accessibilityLabel={t("chat.title")}
+                accessibilityState={{ busy: replyWorking || isPendingOperationBusy }}
+              />
+            </PendingActionRows.Provider>
           </View>
         ) : null}
 

@@ -1,5 +1,7 @@
 # Ticket 3228: a person on Pro comes back after 5 days with 3 late tasks. Hoje offers a plan, one press makes it, and the plan changes the days only after the yes.
 appId: org.useorbit.app
+tags:
+  - regression-android
 ---
 - runScript:
     file: parts/seed-tasks.js
@@ -21,14 +23,47 @@ appId: org.useorbit.app
       id: "pending-band"
     timeout: 120000
 - waitForAnimationToEnd
+# Read from the start. A slow swipe brings the actions to the edge of the message field.
+# Android reports only the visible part of the row. Its full height is 44 dp at 3x.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - swipe:
+          start: "50%,35%"
+          end: "50%,79%"
+          duration: 400
+      - waitForAnimationToEnd
+      - swipe:
+          start: "50%,74%"
+          end: "50%,42%"
+          duration: 1400
+      - waitForAnimationToEnd
+      - takeScreenshot: return-actions
+      - assertVisible:
+          id: "block-frame-action-row"
+          height: 132
+          tolerance: 3
 - scrollUntilVisible:
     element:
       id: "button-primary-sm"
     direction: DOWN
     speed: 30
+- assertVisible: "Save|Salvar"
+- assertVisible: "Reject|Rejeitar"
+- assertVisible: "Edit|Editar"
 - takeScreenshot: return-plan
 - tapOn:
     id: "button-primary-sm"
+# The level announcement can cover the saved tasks before the iPhone reports Done.
+- extendedWaitUntil:
+    visible: "Done|Concluído|Feito|You reached level .*|Você chegou ao nível .*"
+    timeout: 60000
+- runFlow:
+    when:
+      visible: "You reached level .*|Você chegou ao nível .*"
+    commands:
+      - tapOn: "Close|Fechar"
 - extendedWaitUntil:
     visible: "Done|Concluído|Feito"
     timeout: 60000

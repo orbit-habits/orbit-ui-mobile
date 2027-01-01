@@ -1,4 +1,4 @@
-import { Fragment, useRef, type ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { bandOutcomes, formatPreviewMeta, type BandOutcome } from '@orbit/shared/chat'
 import { useTranslation } from 'react-i18next'
@@ -9,6 +9,7 @@ import { ShieldAlert } from '@/components/ui/icons'
 import { KeyboardRevealActionContext } from '@/components/ui/keyboard-reveal-group'
 import { kitType } from '@/lib/theme'
 import { PreviewItemTitle } from './preview-item-title'
+import { usePendingActionRow } from './pending-action-scroll'
 import type { PendingOperationCardRenderers } from './shared-pending-operation-card'
 
 type Frame = Parameters<PendingOperationCardRenderers['blockFrame']>[0]
@@ -62,8 +63,8 @@ function Note({ children, live }: Readonly<{ children: string; live?: boolean }>
 /** A change that waits for a yes crosses the screen as a band: the old value struck out, the new one large, and the two answers below. The row of answers is the action of the fields, so both rise together above the keyboard. */
 export function PendingBand({ frame, framed }: Readonly<{ frame: Frame; framed: ReactNode }>) {
   const { t } = useTranslation()
-  const waysRef = useRef<View>(null)
   const waiting = (frame.state === 'resting' || frame.state === 'acting') && frame.items.length > 0 && frame.items.every((item) => item.status === undefined)
+  const waysRef = usePendingActionRow(waiting)
   if (!waiting) return framed
   const irreversible = frame.items.some((item) => item.irreversible)
   const outcomes = bandOutcomes(frame.items)
