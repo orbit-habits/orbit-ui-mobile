@@ -130,4 +130,22 @@ const vera = {
   goals: [],
 }
 
-export const ACCOUNTS = { rita, maya, lia, sam, caio, nora, vera }
+const overdueOrganize = {
+  name: 'Ana', language: 'pt-BR', plan: 'pro', clock24: true, weekStart: 1, tags: [], goals: [],
+  habits: [
+    daily('Contas', { emoji: '💰' }, [task('Revisar orçamento', -3)]),
+    task('Pagar conta de luz', -4, { time: '15:00', description: 'Usar a conta principal' }),
+    task('Pagar conta de água', -2),
+    task('Comprar tinta para a casa', -5, { checklist: ['Escolher cor', 'Medir parede'] }),
+    task('Medir a sala da casa', -1),
+    task('Ligar para o dentista', -6, { emoji: '🦷' }),
+    task('Almoço amanhã', 1),
+    node('Ideias de viagem', { general: true }),
+    task('Comprar café', -1, { done: true }),
+    daily('Caminhar', { rate: steady }),
+  ],
+}
+
+const overdueOrganizeEn = { ...overdueOrganize, language: 'en' }
+
+export const ACCOUNTS = { rita, maya, lia, sam, caio, nora, vera, overdueOrganize, overdueOrganizeEn }
