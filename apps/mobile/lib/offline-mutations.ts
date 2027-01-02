@@ -1268,6 +1268,7 @@ async function deliverQueuedMutation(
   mutation: PersistedQueuedMutation,
   touchedScopes: Set<MutationScope>,
   accountId: string | null,
+  isCurrent?: () => boolean,
 ): Promise<FlushStepResult> {
   validateResolvedHabitReferences(mutation.type, mutation.payload)
   if (wasBulkHabitDeleteQueuedAsChildless(mutation)) return deliverDeferredBulkDelete(mutation, touchedScopes)
@@ -1281,6 +1282,7 @@ async function deliverQueuedMutation(
       method: mutation.method,
       body: wasHabitDeleteQueuedAsChildless(mutation) ? undefined : serializeMutationPayload(mutation.payload),
       idempotencyKey: mutation.id,
+      ...(isCurrent && { isCurrent }),
     },
     getMutationResponseSchema(mutation.type),
   )
@@ -1316,6 +1318,10 @@ async function processQueuedMutationFlush(
     return { failedDelta: 1, stopReason: null, succeededDelta: 0, dropped }
   }
   const accountId = getAccountId()
+  const generation = getAccountGeneration()
+  const isCurrent = currentMutation.type === 'setShowGeneralOnToday'
+    ? () => getAccountId() === accountId && getAccountGeneration() === generation
+    : undefined
 
   let mutation = await resolveMutationReferences(currentMutation)
   const dependencies = getPendingOfflineDependencies(mutation)
@@ -1325,15 +1331,16 @@ async function processQueuedMutationFlush(
     mutation = prepared.mutation
   }
 
-  if (!getById(mutation.id)) {
+  if (isCurrent?.() === false || !getById(mutation.id)) {
     return { failedDelta: 0, stopReason: null, succeededDelta: 0, dropped: null }
   }
 
   await markMutationSyncing(mutation)
 
   try {
-    return await deliverQueuedMutation(mutation, touchedScopes, accountId)
+    return await deliverQueuedMutation(mutation, touchedScopes, accountId, isCurrent)
   } catch (error: unknown) {
+    if (isCurrent?.() === false) return { failedDelta: 0, stopReason: null, succeededDelta: 0, dropped: null }
     if (
       mutation.type === 'deleteHabit' && mutation.method === 'DELETE' &&
       error instanceof ApiClientError && error.status === 404 && error.code === 'HABIT_NOT_FOUND'

@@ -41,6 +41,7 @@ export async function performQueuedApiMutation<
           {
             method: resolvedMutation.method,
             idempotencyKey: resolvedMutation.id,
+            ...(isCurrent && { isCurrent }),
             body:
               resolvedMutation.payload === undefined
                 ? undefined

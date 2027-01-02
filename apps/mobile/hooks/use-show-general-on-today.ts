@@ -26,15 +26,15 @@ export function useShowGeneralOnTodayMigration(
   useEffect(() => {
     if (!accountId || !online) return
     const generation = getAccountGeneration()
+    const isCurrent = () => getAccountId() === accountId && getAccountGeneration() === generation
     void migrate(accountId, value, showGeneralOnTodayStorage(accountId), async () => {
-      if (getAccountId() !== accountId || getAccountGeneration() !== generation) {
-        throw new Error('Account changed')
-      }
       await apiClient<void>(API.profile.showGeneralOnToday, {
         method: 'PUT',
         body: JSON.stringify({ enabled: true, onlyIfUnset: true }),
+        isCurrent,
       })
-      if (getAccountGeneration() === generation) await refetch()
+      if (isCurrent()) await refetch()
+      if (!isCurrent()) throw new Error('Account changed')
     }).catch(() => undefined)
   }, [accountId, online, value, refetch])
 }
@@ -49,15 +49,16 @@ export function useShowGeneralOnTodaySwitch(
   const { mutate } = useAccountScopedMutation({
     scope: { id: 'profile-show-general-on-today' },
     networkMode: 'always',
-    mutationFn: (next: boolean) => performQueuedApiMutation({
+    mutationFn: ({ next, generation }: { next: boolean; generation: number }) => performQueuedApiMutation({
       type: 'setShowGeneralOnToday',
       scope: 'profile',
       endpoint: API.profile.showGeneralOnToday,
       method: 'PUT',
       payload: { enabled: next },
       dedupeKey: 'profile-show-general-on-today',
+      isCurrent: () => getAccountGeneration() === generation,
     }),
-    onMutate: (next) => {
+    onMutate: ({ next }) => {
       patchProfile({ showGeneralOnToday: next })
       return { previous: value }
     },
@@ -68,7 +69,7 @@ export function useShowGeneralOnTodaySwitch(
   })
 
   async function toggle(next: boolean) {
-    if (value !== undefined) mutate(next)
+    if (value !== undefined) mutate({ next, generation: getAccountGeneration() })
     else {
       const generation = getAccountGeneration()
       try {
