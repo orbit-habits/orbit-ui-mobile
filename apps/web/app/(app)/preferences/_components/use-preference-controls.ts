@@ -38,6 +38,7 @@ export function usePreferenceControls() {
 
   const locale = useLocale()
   const router = useRouter()
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
   const selectedLanguage = resolveSystemLocale(profile?.language ?? locale)
   const languageMutation = useAccountScopedMutation({
     scope: { id: 'profile-language' },
@@ -48,7 +49,7 @@ export function usePreferenceControls() {
   })
 
   function handleLanguageChange(language: SupportedLocale) {
-    if (useAuthStore.getState().isAuthenticated) languageMutation.mutate(language)
+    if (isAuthenticated) languageMutation.mutate(language)
     else {
       writeClientCookie('i18n_locale', language)
       router.refresh()
