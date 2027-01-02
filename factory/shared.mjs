@@ -44,15 +44,31 @@ export async function online() {
   }
 }
 
+/** GitHub refused the call before it did anything, or the call never arrived. Every call is safe again. */
+const NOT_DONE = new RegExp(`${OFFLINE.source}|dial tcp|TLS handshake timeout|API rate limit exceeded|secondary rate limit`, "i")
+/** The answer got lost, so only a call that reads is safe again. */
+const NO_ANSWER = /HTTP 5\d\d|operation timed out|i\/o timeout|connection reset|unexpected EOF|Something went wrong while executing your query/i
+const reads = (program, [noun, verb, ...rest]) => {
+  if (program !== "gh") return false
+  if (noun !== "api") return ["view", "list"].includes(verb)
+  return verb === "graphql" ? !rest.some((part) => part.startsWith("query=mutation")) : !rest.some((part) => /^(-X|-f|-F|--method|--field|--raw-field|--input)$/.test(part))
+}
+
+export const isAgain = (program, args, text = "") => NOT_DONE.test(text) || (reads(program, args) && NO_ANSWER.test(text))
+
+const RETRY_MS = Number(process.env.ORBIT_RETRY_MS ?? 5000)
+
+/** A call that did not reach GitHub waits for it, longer each time and at most five minutes. The log tells the cause and the time of the next try. */
 export async function sh(program, args, options = {}) {
   for (let tries = 0; ; tries += 1) {
     try {
       const { stdout } = await exec(program, args, { encoding: "utf8", maxBuffer: 1 << 28, ...options })
       return stdout.trim()
     } catch (error) {
-      if (tries === 20 || !OFFLINE.test(error.stderr ?? "")) throw error
-      await sleep(5000)
-      await online()
+      if (!isAgain(program, args, error.stderr)) throw error
+      const wait = Math.min(RETRY_MS * 2 ** tries, 300_000)
+      say(`GitHub does not answer (${error.stderr.trim().split("\n").at(-1).slice(0, 120)}). The next try is at ${brasilia(Date.now() + wait)}`)
+      await sleep(wait)
     }
   }
 }
@@ -60,13 +76,16 @@ export const gh = (args) => sh("gh", args)
 export const ghJson = async (args) => JSON.parse((await gh(args)) || "null")
 export const git = (cwd, ...args) => sh("git", args, { cwd })
 
+// Only fetch is safe to repeat after a lost response. A write may already have reached GitHub.
+export const retryFetch = error => /cannot lock ref|unable to update local ref|\.lock|operation timed out|connection reset|recv failure|unexpected eof|http (?:502|503|504)\b/i.test(error.stderr ?? "")
+
 /** Reads the newest `main`. Two checkouts of one repository share its refs, so a fetch at the same time as another one tries again. */
 export async function fetchMain(cwd) {
   for (let tries = 0; ; tries += 1) {
     try {
       return await git(cwd, "fetch", "-q", "origin", "main")
     } catch (error) {
-      if (tries === 5 || !/cannot lock ref|unable to update local ref|\.lock/i.test(error.stderr ?? "")) throw error
+      if (tries === 5 || !retryFetch(error)) throw error
       await sleep(1000 * (1 + Math.random() * 3))
     }
   }

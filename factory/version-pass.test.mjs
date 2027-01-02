@@ -50,7 +50,7 @@ esac
       accounts: [{ name: "codex", engine: "codex", home: join(place, "home"), agents: 1 }],
       models: { codex: [{ model: "m", effort: "high" }, { model: "m", effort: "high" }] },
     }
-    const pool = poolOf(() => settings, () => {})
+    const pool = poolOf(() => settings, () => {}, async () => Promise.reject(new Error("no account")))
     const result = await useWholeApp({ folder, slot: 0, pool, begun: null, minutes: 0.03 })
     return {
       result,
