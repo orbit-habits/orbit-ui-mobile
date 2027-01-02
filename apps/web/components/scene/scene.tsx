@@ -14,9 +14,9 @@ import { afterPaint } from '@/lib/after-paint'
 import { enterScene, isFront, watchFront } from './scene-front'
 import type { SceneRun } from './scene-types'
 
-interface Flat extends Seat { paper: string }
+interface Flat extends Seat { paper: string; sceneKey: string }
 interface Layer { index: number; overPage: boolean }
-type Mounted = { update: (run: SceneRun) => void; dispose: (keep: boolean) => { still: HTMLCanvasElement; t: number } | false | undefined }
+type Mounted = { key: string; update: (run: SceneRun) => void; dispose: (keep: boolean) => { still: HTMLCanvasElement; t: number } | false | undefined }
 
 const OVER_ITS_LAYER = 50
 const FLAT = 128
@@ -79,13 +79,13 @@ export function Scene({ spec, talk }: Readonly<{ spec: SceneSpec; talk?: boolean
       else delete document.documentElement.dataset.orbitSeat
       if (touch.current) touch.current.hidden = on
     },
-    onFlat: (at) => { if (seat.current) setFlat(at && { ...at, paper: PAPERS[modeOf(spec, seat.current, theme)] }) },
+    onFlat: (at) => { if (seat.current) setFlat(at && { ...at, paper: PAPERS[modeOf(spec, seat.current, theme)], sceneKey: key }) },
     onDrawn: () => {
       kept.current?.still.remove()
       seat.current?.closest('[data-screen]')?.setAttribute('data-scene-live', '')
     },
   })
-  const latest = useRef(runOf)
+  const latest = useRef({ key, runOf })
 
   useEffect(() => afterPaint(() => {
     if (!seat.current) return
@@ -96,8 +96,8 @@ export function Scene({ spec, talk }: Readonly<{ spec: SceneSpec; talk?: boolean
   useLayoutEffect(() => away ? undefined : enterScene(owner, place.index), [away, owner, place])
 
   useLayoutEffect(() => {
-    latest.current = runOf
-    if (seat.current) live.current?.update(runOf())
+    latest.current = { key, runOf }
+    if (seat.current && live.current?.key === key) live.current.update(runOf())
   })
 
   useEffect(() => {
@@ -112,8 +112,8 @@ export function Scene({ spec, talk }: Readonly<{ spec: SceneSpec; talk?: boolean
     void loadRuntime().then(async ({ mountScene }) => {
       // WHY: a scene reads the place of each of its parts, so it starts after the picture that brings them. https://web.dev/articles/avoid-large-complex-layouts-and-layout-thrashing
       await new Promise<void>((drawn) => { stop = afterPaint(drawn) })
-      if (gone) return
-      live.current = mountScene(host, screen, latest.current(), kept.current?.key === key ? kept.current.t : 0)
+      if (gone || latest.current.key !== key) return
+      live.current = { key, ...mountScene(host, screen, latest.current.runOf(), kept.current?.key === key ? kept.current.t : 0) }
     }).catch(() => null)
     return () => {
       gone = true
@@ -133,7 +133,8 @@ export function Scene({ spec, talk }: Readonly<{ spec: SceneSpec; talk?: boolean
     <>
       <span ref={seat} hidden data-scene-act={spec.act} data-scene-party={spec.options?.party ? '' : undefined} />
       {talk ? <button ref={touch} hidden type="button" className="k-orbit-touch" aria-label={t('shell.conversationEntry.open')} onClick={() => { openConversation(true) }} /> : null}
-      {onClient ? createPortal(<div ref={layer} aria-hidden="true" data-scene-layer="" className="k-scene">{flat ? <FlatOrbit {...flat} /> : null}</div>, document.body) : null}
+      {/* The sentence moves before the next scene can measure it. https://github.com/orbit-habits/orbit-tickets/issues/3303 */}
+      {onClient ? createPortal(<div ref={layer} aria-hidden="true" data-scene-layer="" className="k-scene">{flat?.sceneKey === key ? <FlatOrbit {...flat} /> : null}</div>, document.body) : null}
     </>
   )
 }
