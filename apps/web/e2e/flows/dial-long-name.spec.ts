@@ -3,14 +3,15 @@ import { expect, test } from './support'
 
 const NAME = 'Tomar a vitamina'
 const WIDE_NAME = 'Tomar a vitamina depois do café'
+const PHONE_WINDOW = { width: 390, height: 844 }
 const WINDOWS = [
   { width: 360, height: 640 },
-  { width: 390, height: 844 },
+  PHONE_WINDOW,
   { width: 1024, height: 768 },
   { width: 1280, height: 800 },
 ]
 
-test.use({ language: 'pt-BR', reducedMotion: 'reduce' })
+test.use({ person: 'pro', language: 'pt-BR', reducedMotion: 'reduce' })
 
 async function readDial(page: Page, title: string) {
   const dial = page.locator('.k-dial')
@@ -53,10 +54,17 @@ async function measureWindows(page: Page, title: string, windows = WINDOWS) {
   for (const viewport of windows) {
     await page.setViewportSize(viewport)
     await expect(page.locator('.k-dial')).toHaveAttribute('data-layout', viewport.width >= 1024 ? 'wide' : viewport.width < 374 ? 'small' : 'phone', { timeout: 90_000 })
-    if (viewport.width === 360) await expect(page.locator('[data-today-ai-slot]')).toBeVisible()
+    await expect(page.locator('[data-today-ai-slot]')).toBeVisible()
     readings.set(viewport.width, await readDial(page, title))
   }
   return readings
+}
+
+async function measurePhoneAfterWide(page: Page, title: string, before: Awaited<ReturnType<typeof readDial>>) {
+  const after = (await measureWindows(page, title, [PHONE_WINDOW])).get(PHONE_WINDOW.width)!
+  expect(after.fromFront, 'three habits below the front stay in full light after the resize').toBe(4)
+  expect(Math.abs(after.centerY - before.centerY), 'the front returns to its height at 390px').toBeLessThanOrEqual(1)
+  return after
 }
 
 test('a name on two lines keeps the same room on both sides of the habit in front', async ({ page }) => {
@@ -81,10 +89,13 @@ test('a name on two lines keeps the same room on both sides of the habit in fron
   }
   await page.goto('/', { waitUntil: 'domcontentloaded' })
   const vitamin = await measureWindows(page, NAME)
+  const vitaminAfterResize = await measurePhoneAfterWide(page, NAME, vitamin.get(PHONE_WINDOW.width)!)
   await rename(WIDE_NAME)
   const wide = await measureWindows(page, WIDE_NAME, WINDOWS.filter(({ width }) => width >= 1024))
   await rename('Ler')
   const short = await measureWindows(page, 'Ler')
+  const shortAfterResize = await measurePhoneAfterWide(page, 'Ler', short.get(PHONE_WINDOW.width)!)
+  expect(Math.abs(vitaminAfterResize.centerY - shortAfterResize.centerY), 'the name does not change the front height after the resize').toBeLessThanOrEqual(1)
 
   for (const { width } of WINDOWS) {
     await test.step(`spacing at ${width}px`, async () => {
