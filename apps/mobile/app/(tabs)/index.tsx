@@ -51,7 +51,7 @@ import { useOffline } from '@/hooks/use-offline'
 
 import { useAccountId } from '@/lib/account-scope'
 import { useRootScrollToTop } from '@/components/shell/root-scroll-context'
-import { useShowGeneralOnToday } from '@/lib/show-general-on-today-storage'
+import { useShowGeneralOnToday } from '@/hooks/use-show-general-on-today'
 import { RetryWay } from '@/components/kit/ways'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -331,7 +331,7 @@ function TodayScreenContent() {
   const { profile } = useProfile()
   const answeredOn = useUIStore((state) => state.returnAnsweredOn)
   const actionDate = activeView === 'today' ? date.dateStr : date.today
-  const showGeneralOnToday = useShowGeneralOnToday()
+  const showGeneralOnToday = useShowGeneralOnToday(profile?.showGeneralOnToday)
   const [editHabit, setEditHabit] = useState<NormalizedHabit | null>(null)
   const [editHabitOnSaved, setEditHabitOnSaved] = useState<(() => void | Promise<void>) | null>(null)
   const [editHabitStep, setEditHabitStep] = useState<HabitFlowStepKey | null>(null)

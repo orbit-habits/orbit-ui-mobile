@@ -20,7 +20,6 @@ import { readRenderProfile } from '@/lib/server-profile'
 import { ThrottleScreen } from '@/components/ui/throttle-screen'
 import { DesktopWindowBar } from '@/components/desktop-window-bar'
 import { ACCOUNT_ID_HEADER, AUTH_COOKIE, REFRESH_COOKIE } from '@/lib/auth-api'
-import { TIME_ZONE_COOKIE } from '@/lib/client-cookie'
 import { PublicSessionBootstrap } from '@/lib/public-session-bootstrap'
 import { SessionCookieProvider } from '@/lib/session-cookie-provider'
 import { SidebarPreferenceProvider } from '@/components/shell/sidebar-preference-provider'
@@ -56,45 +55,22 @@ function buildPreloadedAccount(
   return { accountId, profile: preloadedProfile, queries }
 }
 
-function startSavedDayHabits(
-  pathname: string | null,
-  requestedDate: string | undefined,
-  savedTimeZone: string | undefined,
-) {
-  if (pathname !== '/' || !savedTimeZone) return { savedDay: null, pending: null }
-  const savedDay = getAccountDay(new Date(), savedTimeZone)
-  return { savedDay, pending: readRenderTodayInitialHabits(requestedDate, savedDay) }
-}
-
-async function resolveLayoutTodayHabits(
-  pathname: string | null,
-  requestedDate: string | undefined,
-  timeZone: string | null,
-  saved: ReturnType<typeof startSavedDayHabits>,
-): Promise<TodayInitialHabits | null> {
-  if (pathname !== '/') return null
-  const initialToday = getAccountDay(new Date(), timeZone)
-  return saved.savedDay === initialToday
-    ? await saved.pending
-    : await readRenderTodayInitialHabits(requestedDate, initialToday)
-}
-
 async function loadInitialAccount(options: {
   hasSessionCookie: boolean
   cookieTheme: string | undefined
   accountId: string | null
   pathname: string | null
   requestedDate: string | undefined
-  savedTimeZone: string | undefined
 }) {
-  const { hasSessionCookie, cookieTheme, accountId, pathname, requestedDate, savedTimeZone } = options
+  const { hasSessionCookie, cookieTheme, accountId, pathname, requestedDate } = options
   if (hasSessionCookie) {
-    const saved = startSavedDayHabits(pathname, requestedDate, savedTimeZone)
     try {
       const profile = await readRenderProfile()
       const now = Date.now()
       const timeZone = profile?.timeZone ?? null
-      const todayHabits = await resolveLayoutTodayHabits(pathname, requestedDate, timeZone, saved)
+      const todayHabits = pathname === '/'
+        ? await readRenderTodayInitialHabits(requestedDate, getAccountDay(new Date(), timeZone), profile?.showGeneralOnToday ?? false)
+        : null
       // WHY: Only Today gives the server profile to the cache. On another route a profile known at the first render opens the calendar prompt before a page that loads its code later, as the create form, registers its overlay: https://github.com/orbit-habits/orbit-tickets/issues/3156
       const preloadedProfile = profile && pathname === '/' ? { profile, updatedAt: now } : null
       const preloadedAccount = preloadedProfile || todayHabits
@@ -108,7 +84,6 @@ async function loadInitialAccount(options: {
       }
     } catch (error) {
       // WHY: Public routes must still render when the profile API or session is unavailable; https://github.com/orbit-habits/orbit-tickets/issues/1311.
-      void saved.pending?.catch(() => null)
       captureException(error)
     }
   }
@@ -174,7 +149,6 @@ export default async function RootLayout({
       accountId: requestHeaders.get(ACCOUNT_ID_HEADER),
       pathname: requestHeaders.get(RENDER_PATHNAME_HEADER),
       requestedDate: requestHeaders.get(RENDER_DATE_HEADER) ?? undefined,
-      savedTimeZone: cookieStore.get(TIME_ZONE_COOKIE)?.value,
     }),
     loadInitialNotifications(hasSessionCookie),
   ])

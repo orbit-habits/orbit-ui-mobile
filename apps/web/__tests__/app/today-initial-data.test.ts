@@ -58,6 +58,18 @@ describe('Today initial habits', () => {
     expect(readPaths()).toEqual(['/api/habits?dateFrom=2026-08-29&dateTo=2026-08-29&includeOverdue=true&pageSize=200'])
   })
 
+  it('preloads the General list once when the account shows it', async () => {
+    const general = createMockHabitScheduleItem({ id: 'general', isGeneral: true })
+    api.mockReturnValue(habitsPage([general]))
+
+    const initial = await loadTodayInitialHabits(undefined, '2026-08-29', true)
+
+    expect(initial?.queryKey[2]).toMatchObject({ includeGeneral: true })
+    expect(initial?.items).toEqual([general])
+    expect(initial?.totalCount).toBe(1)
+    expect(readPaths()).toEqual(['/api/habits?dateFrom=2026-08-29&dateTo=2026-08-29&includeOverdue=true&includeGeneral=true&pageSize=200'])
+  })
+
   it('preloads a selected past day without overdue habits', async () => {
     api.mockReturnValue(habitsPage([]))
 

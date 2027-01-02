@@ -1,17 +1,14 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
-import { useLocale, useTranslations } from 'next-intl'
+import { useEffect } from 'react'
+import { useLocale } from 'next-intl'
 import { useQueryClient } from '@tanstack/react-query'
 import { calendarKeys, gamificationKeys, habitKeys, refetchHabitLists } from '@orbit/shared/query'
 import { resolveSystemLocale } from '@orbit/shared/utils'
-import { readShowGeneralOnToday, writeShowGeneralOnToday } from '@/lib/show-general-on-today-storage'
-import { useAccountId } from '@/lib/account-scope'
 import type { SupportedLocale } from '@orbit/shared/types/profile'
 import { useProfile } from '@/hooks/use-profile'
 import { useMascotMotionSwitch } from '@/hooks/use-mascot-motion'
-import { accountIntentWithOrigin } from '@/lib/client-action'
-import { getHeldAccountId, useAuthStore } from '@/stores/auth-store'
+import { useShowGeneralOnTodaySwitch } from '@/hooks/use-show-general-on-today'
 import { useAccountScopedState } from '@/hooks/use-session-reset'
 import {
   updateWeekStartDay,
@@ -20,26 +17,14 @@ import {
   updateTimezone,
 } from '@/lib/actions/profile'
 import { useAccountScopedMutation } from '@/hooks/use-account-scoped-mutation'
-import { reportsAccountChanged } from '@/app/actions/action-result'
-import { useAppToast } from '@/hooks/use-app-toast'
 import { useSaveFailure } from '@/hooks/use-save-failure'
 import type { PreferencePicker } from '@orbit/shared/utils'
 
-function writeLocaleCookie(value: string) {
-  if (typeof document !== 'undefined') {
-    document.cookie = `i18n_locale=${encodeURIComponent(value)};max-age=${365 * 24 * 60 * 60};path=/;samesite=strict`
-  }
-}
-
 export function usePreferenceControls() {
-  const accountId = useAccountId()
-  const t = useTranslations()
-  const { showPersistentError } = useAppToast()
   const reportSaveFailure = useSaveFailure()
   const queryClient = useQueryClient()
   const { profile, patchProfile } = useProfile()
   const mascotMotion = useMascotMotionSwitch(profile, patchProfile)
-  const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
 
   const [activePicker, setActivePicker] = useAccountScopedState<PreferencePicker | null>(null)
 
@@ -49,35 +34,14 @@ export function usePreferenceControls() {
   }, [])
 
   const locale = useLocale()
-  const [selectedLanguage, setSelectedLanguage] = useState<SupportedLocale>(() =>
-    resolveSystemLocale(locale),
-  )
-
-  const handleLanguageChange = useCallback(
-    async (nextLocale: SupportedLocale) => {
-      const previousLocale = selectedLanguage
-      const intendedAccountId = getHeldAccountId()
-      setSelectedLanguage(nextLocale)
-      writeLocaleCookie(nextLocale)
-      if (isAuthenticated) {
-        try {
-          await updateLanguage({ language: nextLocale }, accountIntentWithOrigin(intendedAccountId))
-        } catch (error) {
-          if (reportsAccountChanged(error)) {
-            showPersistentError(t('errors.api.accountChanged'), t('errorScreen.reload'))
-            return
-          }
-          if (getHeldAccountId() !== intendedAccountId) return
-          setSelectedLanguage(previousLocale)
-          writeLocaleCookie(previousLocale)
-          reportSaveFailure(error)
-          return
-        }
-      }
-      globalThis.location.reload()
-    },
-    [isAuthenticated, reportSaveFailure, selectedLanguage, showPersistentError, t],
-  )
+  const selectedLanguage = resolveSystemLocale(profile?.language ?? locale)
+  const languageMutation = useAccountScopedMutation({
+    scope: { id: 'profile-language' },
+    mutationFn: (language: SupportedLocale, intendedAccountId) =>
+      updateLanguage({ language }, intendedAccountId),
+    onSuccess: (_data, language) => { patchProfile({ language }) },
+    onError: reportSaveFailure,
+  })
 
   const weekStartMutation = useAccountScopedMutation({
     scope: { id: 'profile-week-start-day' },
@@ -137,28 +101,16 @@ export function usePreferenceControls() {
     },
   })
 
-  const [showGeneralPreference, setShowGeneralPreference] = useState(() => ({
-    accountId,
-    value: readShowGeneralOnToday(),
-  }))
-  const showGeneralOnToday = showGeneralPreference.accountId === accountId
-    ? showGeneralPreference.value
-    : readShowGeneralOnToday()
-
-  function toggleShowGeneral() {
-    const next = !showGeneralOnToday
-    setShowGeneralPreference({ accountId, value: next })
-    writeShowGeneralOnToday(next)
-  }
+  const general = useShowGeneralOnTodaySwitch(profile, patchProfile)
 
   return {
     profile,
     activePicker,
     setActivePicker,
     selectedLanguage,
-    showGeneralOnToday,
-    handleLanguageChange,
-    toggleShowGeneral,
+    showGeneralOnToday: general.enabled,
+    handleLanguageChange: languageMutation.mutate,
+    toggleShowGeneral: general.toggle,
     timeZoneMutation,
     weekStartMutation,
     clockFormatMutation,

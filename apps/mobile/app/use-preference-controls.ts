@@ -12,12 +12,10 @@ import { useMascotMotionSwitch } from '@/hooks/use-mascot-motion'
 import { performQueuedApiMutation } from '@/lib/queued-api-mutation'
 import { useAppTheme } from '@/lib/use-app-theme'
 import type { PreferencePicker } from '@orbit/shared/utils'
-import { getAccountId, useAccountId } from '@/lib/account-scope'
 import { getAccountGeneration } from '@/lib/session-epoch'
-import { readShowGeneralOnToday, writeShowGeneralOnToday } from '@/lib/show-general-on-today-storage'
+import { useShowGeneralOnTodaySwitch } from '@/hooks/use-show-general-on-today'
 
 export function usePreferenceControls() {
-  const accountId = useAccountId()
   const { i18n } = useTranslation()
   const reportSaveFailure = useSaveFailure()
   const queryClient = useQueryClient()
@@ -144,29 +142,11 @@ export function usePreferenceControls() {
     },
   })
 
-  const [showGeneralOnToday, setShowGeneralOnToday] = useState(false)
-
   useEffect(() => {
-    let active = true
     void AsyncStorage.removeItem('orbit_time_format')
-    readShowGeneralOnToday()
-      .then((saved) => {
-        if (active && getAccountId() === accountId) setShowGeneralOnToday(saved)
-      })
-      .catch(() => {
-        if (active && getAccountId() === accountId) setShowGeneralOnToday(false)
-      })
-    return () => { active = false }
-  }, [accountId])
+  }, [])
 
-  async function handleShowGeneralToggle(nextValue: boolean) {
-    setShowGeneralOnToday(nextValue)
-    try {
-      await writeShowGeneralOnToday(nextValue)
-    } catch {
-      if (getAccountId() === accountId) setShowGeneralOnToday(!nextValue)
-    }
-  }
+  const general = useShowGeneralOnTodaySwitch(profile, patchProfile)
 
   return {
     profile,
@@ -175,9 +155,9 @@ export function usePreferenceControls() {
     activePicker,
     setActivePicker,
     selectedLanguage,
-    showGeneralOnToday,
+    showGeneralOnToday: general.enabled,
     handleLanguageChange,
-    handleShowGeneralToggle,
+    handleShowGeneralToggle: general.toggle,
     timeZoneMutation,
     weekStartMutation,
     clockFormatMutation,

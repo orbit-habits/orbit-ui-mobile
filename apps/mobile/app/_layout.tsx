@@ -24,6 +24,7 @@ import { statusBarStyleForTheme } from '@/lib/status-bar-style'
 import { useGamificationProfile } from '@/hooks/use-gamification'
 import { useHasProAccess, useProfile } from '@/hooks/use-profile'
 import { useOrbitMotionSync } from '@/hooks/use-mascot-motion'
+import { useShowGeneralOnTodayMigration } from '@/hooks/use-show-general-on-today'
 import { useHeldShellChrome } from '@/hooks/use-held-shell-chrome'
 import { useTimezoneAutoSync } from '@/hooks/use-timezone-auto-sync'
 import { useHabitCountLoaded } from '@/hooks/use-habit-queries'
@@ -160,7 +161,7 @@ function RootLayoutNav() {
   const segments = useSegments()
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
   const captureReady = useCaptureReady()
-  const { profile } = useProfile()
+  const { profile, refetch } = useProfile()
   useOrbitMotionSync(profile)
   const today = useCurrentDate(profile?.timeZone)
   const hasProAccess = useHasProAccess()
@@ -171,6 +172,7 @@ function RootLayoutNav() {
   const setLastDestination = useUIStore((s) => s.setLastDestination)
   const aiConversationOpen = useUIStore((s) => s.aiConversationOpen)
   const offline = useOffline()
+  useShowGeneralOnTodayMigration(profile?.showGeneralOnToday, offline.isOnline, refetch)
   const offlineNotice = useOfflineNoticeContent()
   const topSegment = segments[0] as string | undefined
   const isNotFound = topSegment === '+not-found'
@@ -260,6 +262,7 @@ function RootLayoutNav() {
 
   return (
     <ChatComposerProvider
+      showGeneralOnToday={profile?.showGeneralOnToday}
       isOnline={offline.isOnline}
       offlineTitle={t('chat.offline.title')}
       pathname={pathname}

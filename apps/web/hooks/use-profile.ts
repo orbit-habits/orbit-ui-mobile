@@ -1,8 +1,7 @@
 'use client'
 
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useContext, useEffect, useCallback, useMemo, useState } from 'react'
-import { useLocale } from 'next-intl'
+import { useContext, useCallback, useMemo, useState } from 'react'
 import { pickQueryFields, profileKeys, QUERY_STALE_TIMES } from '@orbit/shared/query'
 import { API } from '@orbit/shared/api'
 import type { Profile } from '@orbit/shared/types/profile'
@@ -13,23 +12,14 @@ import { getQueryGcTime } from '@/lib/query-gc-time'
 import { useIsClient } from '@/hooks/use-is-client'
 import { useHasNoSessionCookie } from '@/lib/session-cookie-provider'
 import { useAccountGeneration } from '@/hooks/use-session-reset'
-import { useAuthStore, useHeldAccountId } from '@/stores/auth-store'
+import { useAuthStore } from '@/stores/auth-store'
 
 export { PreloadedProfileContext }
 
-function writeLocaleCookie(value: string) {
-  if (typeof document !== 'undefined') {
-    document.cookie = `i18n_locale=${encodeURIComponent(value)};max-age=${365 * 24 * 60 * 60};path=/;samesite=strict`
-  }
-}
-
 export function useProfile(options?: { enabled?: boolean; initialData?: Profile; initialDataUpdatedAt?: number }) {
   const queryClient = useQueryClient()
-  const locale = useLocale()
   const isClient = useIsClient()
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
-  const heldAccountId = useHeldAccountId()
-  const accountReady = isAuthenticated && heldAccountId !== null
   const hasNoSessionCookie = useHasNoSessionCookie()
   // WHY: a browser with no session gets only a 401 for the profile, and Chrome logs it on the first use and the sign-in: https://github.com/orbit-habits/orbit-tickets/issues/3237
   const mayHoldSession = isAuthenticated || !hasNoSessionCookie
@@ -56,15 +46,6 @@ export function useProfile(options?: { enabled?: boolean; initialData?: Profile;
   })
 
   const profile = isClient ? query.data : initialData
-  const profileLanguage = profile?.language
-
-  useEffect(() => {
-    if (!accountReady || !profileLanguage || profileLanguage === locale) return
-    writeLocaleCookie(profileLanguage)
-    globalThis.location.reload()
-    // react-doctor-disable-next-line exhaustive-deps -- profileLanguage aliases profile.language and is already in deps; react-doctor does not resolve the alias; https://github.com/orbit-habits/orbit-ui-mobile/issues/243
-  }, [accountReady, profileLanguage, locale])
-
   const invalidate = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: profileKeys.all })
   }, [queryClient])

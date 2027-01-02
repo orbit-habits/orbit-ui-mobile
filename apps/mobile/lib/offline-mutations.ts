@@ -25,6 +25,7 @@ import { mutationTypeSchema } from '@orbit/shared/types/sync'
 import {
   setAiSummaryRequestSchema,
   setMascotMotionRequestSchema,
+  setShowGeneralOnTodayRequestSchema,
   setClockFormatRequestSchema,
   setLanguageRequestSchema,
   setMarketingEmailConsentRequestSchema,
@@ -715,7 +716,7 @@ const MUTATION_SCOPES = {
   deleteNotification: 'notifications', deleteAllNotifications: 'notifications',
   createApiKey: 'apiKeys', deleteApiKey: 'apiKeys', dismissCalendarPrompt: 'calendar',
   setName: 'profile', setLanguage: 'profile', setWeekStartDay: 'profile', setClockFormat: 'profile', setColorScheme: 'profile',
-  setThemePreference: 'profile', setTimeZone: 'profile', setAiSummary: 'profile', setMascotMotion: 'profile',
+  setThemePreference: 'profile', setTimeZone: 'profile', setAiSummary: 'profile', setMascotMotion: 'profile', setShowGeneralOnToday: 'profile',
   setProactiveAi: 'profile', setMarketingConsent: 'profile', completeOnboarding: 'profile',
   dismissImportPrompt: 'profile', resetProfile: 'profile',
 } satisfies Record<MutationType, MutationScope>
@@ -960,6 +961,7 @@ function getSuccessfulProfilePatch(mutation: PersistedQueuedMutation): Partial<P
     case 'setThemePreference': return setThemePreferenceRequestSchema.parse(mutation.payload)
     case 'setTimeZone': return updateTimezoneRequestSchema.parse(mutation.payload)
     case 'setAiSummary': return { aiSummaryEnabled: setAiSummaryRequestSchema.parse(mutation.payload).enabled }
+    case 'setShowGeneralOnToday': return { showGeneralOnToday: setShowGeneralOnTodayRequestSchema.parse(mutation.payload).enabled }
     case 'setMascotMotion': return { mascotMotionEnabled: setMascotMotionRequestSchema.parse(mutation.payload).enabled }
     case 'setProactiveAi': return { proactiveAiEnabled: setProactiveAiRequestSchema.parse(mutation.payload).enabled }
     case 'setMarketingConsent': return { marketingEmailConsent: setMarketingEmailConsentRequestSchema.parse(mutation.payload).enabled }

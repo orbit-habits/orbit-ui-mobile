@@ -6,6 +6,7 @@ export const accountChangeSchema = z.object({
   op: z.string().check(utf16Length('min', 1)),
   ids: z.array(z.uuid()),
   dates: z.array(z.iso.date()).nullish(),
+  showGeneralOnToday: z.boolean().optional(),
 })
 
 export const accountEventPayloadSchema = z.object({

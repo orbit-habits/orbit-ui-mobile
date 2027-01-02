@@ -9,7 +9,7 @@ export const mutationTypeSchema = z.enum([
   'createGoal', 'updateGoal', 'deleteGoal', 'restoreGoal', 'updateGoalProgress', 'updateGoalStatus', 'reorderGoals', 'linkGoalHabits',
   'createTag', 'updateTag', 'deleteTag', 'restoreTag', 'assignTags',
   'markNotificationRead', 'markAllNotificationsRead', 'deleteNotification', 'deleteAllNotifications',
-  'setName', 'setLanguage', 'setWeekStartDay', 'setClockFormat', 'setColorScheme', 'setThemePreference', 'setTimeZone', 'setAiSummary', 'setProactiveAi', 'setMascotMotion', 'setMarketingConsent',
+  'setName', 'setLanguage', 'setWeekStartDay', 'setClockFormat', 'setColorScheme', 'setThemePreference', 'setTimeZone', 'setAiSummary', 'setProactiveAi', 'setMascotMotion', 'setShowGeneralOnToday', 'setMarketingConsent',
   'completeOnboarding', 'dismissCalendarPrompt', 'dismissImportPrompt', 'resetProfile',
   'createApiKey', 'deleteApiKey',
 ])

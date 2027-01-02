@@ -81,6 +81,7 @@ export const profileSchema = z.object({
   streakFreezesAvailable: z.number(),
   themePreference: z.string().nullable(),
   mascotMotionEnabled: z.boolean().optional(),
+  showGeneralOnToday: z.boolean().nullish(),
   colorScheme: z.string().nullable(),
   googleCalendarAutoSyncEnabled: z.boolean(),
   googleCalendarAutoSyncStatus: calendarAutoSyncStatusSchema,
@@ -128,6 +129,13 @@ export const setMascotMotionRequestSchema = z.object({
 })
 
 export type SetMascotMotionRequest = z.infer<typeof setMascotMotionRequestSchema>
+
+export const setShowGeneralOnTodayRequestSchema = z.object({
+  enabled: z.boolean(),
+  onlyIfUnset: z.boolean().optional(),
+})
+
+export type SetShowGeneralOnTodayRequest = z.infer<typeof setShowGeneralOnTodayRequestSchema>
 
 export const setProactiveAiRequestSchema = z.object({
   enabled: z.boolean(),

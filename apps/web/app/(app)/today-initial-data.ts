@@ -40,6 +40,7 @@ async function readHabitsPage(filters: HabitsFilter): Promise<PaginatedResponse<
 export async function loadTodayInitialHabits(
   requestedDate: string | undefined,
   today: string,
+  showGeneralOnToday = false,
 ): Promise<TodayInitialHabits | null> {
   const dateStr = requestedDate && /^\d{4}-\d{2}-\d{2}$/.test(requestedDate)
     ? requestedDate
@@ -50,7 +51,7 @@ export async function loadTodayInitialHabits(
     searchQuery: '',
     selectedFrequency: null,
     selectedTagIds: [],
-    showGeneralOnToday: false,
+    showGeneralOnToday,
   })
   const requestFilters = filters.pageSize ? filters : { ...filters, pageSize: HABIT_LIST_PAGE_SIZE }
   const queryKey = habitKeys.list(habitListQueryFilters(filters, true))
@@ -76,12 +77,13 @@ const getRenderTodayHabitsCache = cache(() => new Map<string, Promise<TodayIniti
 export function readRenderTodayInitialHabits(
   requestedDate: string | undefined,
   today: string,
+  showGeneralOnToday = false,
 ): Promise<TodayInitialHabits | null> {
   const requestCache = getRenderTodayHabitsCache()
-  const cacheKey = `${requestedDate ?? ''}:${today}`
+  const cacheKey = `${requestedDate ?? ''}:${today}:${showGeneralOnToday}`
   const existing = requestCache.get(cacheKey)
   if (existing) return existing
-  const pending = loadTodayInitialHabits(requestedDate, today)
+  const pending = loadTodayInitialHabits(requestedDate, today, showGeneralOnToday)
   requestCache.set(cacheKey, pending)
   return pending
 }

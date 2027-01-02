@@ -1,5 +1,6 @@
 import type { Query, QueryClient } from '@tanstack/query-core'
 import type { AccountChange, AccountEventPayload } from '../types/account-event'
+import type { Profile } from '../types/profile'
 import {
   checklistTemplateKeys, gamificationKeys, goalKeys, habitKeys,
   notificationKeys, profileKeys, tagKeys,
@@ -9,6 +10,7 @@ import { refetchHabitLists, type HabitListClient } from './habit-cache'
 import type { ParsedAccountEvent } from './account-event-stream'
 
 type QueryKey = readonly unknown[]
+type AccountEventClient = HabitListClient & Partial<Pick<QueryClient, 'setQueryData'>>
 
 const TODAY_KEYS: QueryKey[] = [
   habitKeys.all, goalKeys.all, tagKeys.all, checklistTemplateKeys.all,
@@ -43,11 +45,20 @@ export function accountChangeQueryKeys(change: AccountChange): QueryKey[] {
 }
 
 export function invalidateAccountEvent(
-  queryClient: HabitListClient,
+  queryClient: AccountEventClient,
   event: { type: 'changes' | 'resync'; payload: AccountEventPayload },
   connectionId: string | null,
 ): void {
   if (event.type === 'changes' && event.payload.origin === connectionId && connectionId) return
+  if (event.type === 'changes') {
+    for (const change of event.payload.changes) {
+      const { showGeneralOnToday } = change
+      if (change.kind === 'profile' && showGeneralOnToday !== undefined) {
+        queryClient.setQueryData?.<Profile>(profileKeys.detail(), (profile) =>
+          profile ? { ...profile, showGeneralOnToday } : profile)
+      }
+    }
+  }
   const keys = event.type === 'resync'
     ? TODAY_KEYS
     : event.payload.changes.flatMap(accountChangeQueryKeys)
@@ -63,7 +74,7 @@ export function invalidateAccountEvent(
  * connection read the newest turns of the open conversation; the account data reads only what a `changes` event names.
  */
 export function applyAccountEvent(
-  queryClient: HabitListClient,
+  queryClient: AccountEventClient,
   event: ParsedAccountEvent,
   connectionId: string | null,
   syncConversation: () => void,
