@@ -3,11 +3,12 @@
     "additionalDirectories": ["../orbit-api", "../orbit-landing-page"]
   },
   "skillOverrides": {
+    "android-generate": "user-invocable-only",
     "ai-eval": "name-only",
-    "audit-security": "name-only",
+    "audit-security": "user-invocable-only",
     "flag": "name-only",
-    "investigate": "name-only",
-    "ios-generate": "name-only",
-    "unslop-ui": "name-only"
+    "investigate": "user-invocable-only",
+    "ios-generate": "user-invocable-only",
+    "unslop-ui": "user-invocable-only"
   }
 }
