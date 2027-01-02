@@ -341,11 +341,14 @@ export const webEnvironment = (ports) => ({ ...process.env, API_BASE: `http://lo
 
 const buildWeb = ({ ports, ui }) => must(join(ui, "node_modules", ".bin", "turbo"), ["run", "build", "--filter=@orbit/web", "--env-mode=loose"], { cwd: ui, env: webEnvironment(ports) })
 
-async function upWeb(target) {
+export async function upWeb(target) {
   const { ports, ui, state } = target
   const url = `http://localhost:${ports.web}`
   if (tracked(state, "web") && (await answers(`${url}/login`))) return
   const next = join(ui, "node_modules", ".bin", "next")
+  // The proof swaps the code under a running dev server. The next server on that saved cache reloaded /profile 667 times, and the flow timed out.
+  stop(target, "web")
+  rmSync(join(ui, "apps", "web", ".next", "dev"), { recursive: true, force: true })
   const log = background(target, "web", next, [process.env.ORBIT_WEB === "production" ? "start" : "dev", "--port", String(ports.web)], { cwd: join(ui, "apps", "web"), env: webEnvironment(ports) })
   await until("The web app", () => answers(`${url}/login`), 180, log)
   run("git", ["-C", ui, "restore", "apps/web/next-env.d.ts"])
