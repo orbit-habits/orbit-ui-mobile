@@ -7,16 +7,15 @@
  *   node factory/run.mjs --status            show what runs now and the last lines of the log
  *
  * One ticket: checkouts, agent, proof, review (when risky), push, pull request with auto-merge, done. GitHub merges a green pull request.
- * A red check goes back to the same agent once. A second red check throws the work away and starts clean with the
- * stronger model. A second failed attempt holds the ticket. The factory asks nobody: an agent takes the option that it recommends.
+ * A technical failure keeps the checkout for a later attempt. The queue can then use the test devices for another job.
  */
 import { spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statfsSync, writeFileSync } from "node:fs"
-import { homedir } from "node:os"
+import { existsSync, globSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, statfsSync, writeFileSync } from "node:fs"
+import { availableParallelism, homedir } from "node:os"
 import { basename, dirname, join, resolve } from "node:path"
-import { fileURLToPath } from "node:url"
-import { agentLog, home, isLate, isLost, runAgent, stopAgents } from "./agent.mjs"
+import { fileURLToPath, pathToFileURL } from "node:url"
+import { STALL_MINUTES, agentLog, home, isLate, isLost, isStalled, readCodexWeek, runAgent, stopAgents, stopTree } from "./agent.mjs"
 import { dailyCases } from "./daily-cases.mjs"
 import { dailySweep } from "./daily-sweep.mjs"
 import { EVALUATION_KEY } from "./evaluate.mjs"
@@ -36,7 +35,7 @@ const VERSION_ROUNDS = 3
 const CHECK_FIXES = 2
 const REBASES = 3
 /** A ticket that stopped on an error of the factory itself starts again after this time. */
-const PAUSE = 30 * 60_000
+const PAUSE = 5 * 60_000
 const STATE = join(ROOT, "state", "running.json")
 const VERSION = join(ROOT, "state", "version.json")
 /** When staging last got a version that an agent used from start to end. */
@@ -81,7 +80,7 @@ export function queueOf(tickets, busy = new Set(), begun = () => false) {
   const rank = (ticket) => (urgent.has(ticket.number) ? 0 : labels(ticket).includes("Bug") ? 1 : 2)
   return tickets
     .filter((ticket) => !busy.has(ticket.number))
-    .filter((ticket) => !labels(ticket).some((name) => name === WAITS || name === "progress-log" || name === DRAFT_LABEL))
+    .filter((ticket) => !labels(ticket).some((name) => name === WAITS || name === "owner-work" || name === "progress-log" || name === DRAFT_LABEL))
     .filter((ticket) => begun(ticket.number) || !blockersOf(ticket).some((number) => open.has(number)))
     .sort((a, b) => begun(b.number) - begun(a.number) || rank(a) - rank(b) || a.number - b.number)
 }
@@ -380,7 +379,7 @@ const GO_ON = "The work stopped in the middle, through no fault of yours. Look a
 /** A headless agent that ends its turn, for example to wait for a helper agent, ends its session, and that stops each helper and background command. */
 const UNFINISHED = "Your turn ended before you wrote `result.json`. The end of a turn stops each helper agent and each background command of this session, so nothing works for you now. Do the work that is missing yourself, in the foreground. Then write `result.json`."
 const LOST_RUNS = 10
-const DECIDE = "Nobody answers a question. Take the option that you recommend, build it and finish the ticket. Write the choice and its reason in `summary`. When a proof needs an access that you do not have, give the best proof that you can run here, and write in `risk` what it leaves out. Then write `result.json` again. Keep `blocked` only when the ticket itself needs a password, a code or a payment."
+const DECIDE = "Nobody else finishes this. Repair what stopped you, or prove the work another way, and run the failed check again. Then write `result.json` again. Write `incomplete` only when it still fails, with the exact failure. Never enter a password or a code, and never pay."
 
 /**
  * The agent of one attempt. Each step goes on in the same session, also after a lost network or a restart of the factory.
@@ -408,8 +407,29 @@ export const intakeModel = () => async (prompt) => {
 /** The models of an account, one for each attempt. The second one also reviews. An account with one model takes only first attempts. */
 export const modelsOf = ({ models }, account) => models[account.name] ?? models[account.engine]
 
+export function buildLimits(localJobs, cpus = availableParallelism(), env = process.env) {
+  const perJob = Math.max(1, Math.floor(cpus / Math.max(1, localJobs)))
+  const names = ["DOTNET_PROCESSOR_COUNT", "GOMAXPROCS", "RAYON_NUM_THREADS"]
+  return Object.fromEntries(names.map(name => [name, String(Math.min(perJob, Number(env[name]) > 0 ? Number(env[name]) : perJob))]))
+}
+
+export function phoneEnvironment(module = process.env.DELIVERY_PHONES, options = process.env.NODE_OPTIONS) {
+  if (!module) return {}
+  if (!existsSync(module)) throw Error("Missing shared phone runner")
+  return { NODE_OPTIONS: [options, "--import=" + pathToFileURL(module).href].filter(Boolean).join(" "), DELIVERY_PHONES: module, PATH: join(ROOT, "state", "phones", "bin") + ":" + process.env.PATH }
+}
+
+const sharedTests = "All tickets share one Android and one iPhone through a queue. `up android ios` starts no phone: the first flow that needs one gets it. Put related flows in one command. Stop the servers with `node ui/factory/app.mjs stop metro web api` when no test needs them."
+
+/** When a flow of this place last wrote a file. One command can run flows for more than an hour, and each flow that ends moves the work. */
+export function flowAt(slot) {
+  const times = globSync(join(ROOT, "state", `slot-${slot}`, "flows", "*", "*")).map((path) => statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0)
+  return Math.max(0, ...times)
+}
+
 function agentOf({ ticket, slot, folder, attempt, pool, session = null, branch = null, reason = "", minutes = AGENT_MINUTES }) {
-  const env = { ORBIT_SLOT: String(slot), ORBIT_UI: join(folder, "ui"), ORBIT_API: join(folder, "api"), ...evaluationKeyOf() }
+  const settings = config()
+  const env = { ...buildLimits(settings.localJobs ?? settings.slots), ...phoneEnvironment(), ORBIT_SLOT: String(slot), ORBIT_UI: join(folder, "ui"), ORBIT_API: join(folder, "api"), ...evaluationKeyOf() }
   const agent = {
     session,
     env,
@@ -423,14 +443,15 @@ function agentOf({ ticket, slot, folder, attempt, pool, session = null, branch =
       let late = 0
       let unfinished = false
       let reminded = false
+      let stalled = null
       for (let again = resumed; ; again = true) {
         const known = fresh ? null : agent.session
-        const level = fresh ? 1 : attempt - 1
+        const level = fresh || stalled ? 1 : attempt - 1
         const account = await pool.take(known?.account, level)
         const tier = modelsOf(config(), account)[level]
         const same = known?.account === account.name
         const build = step === "build"
-        const text = textOf()
+        const text = textOf() + (env.NODE_OPTIONS ? "\n\n" + sharedTests : "")
         unfinished = false
         say(`#${ticket.number} ${again ? `${step} goes on` : step} on ${account.name} (${tier.model}), attempt ${attempt}`)
         const run = await runAgent({
@@ -442,6 +463,7 @@ function agentOf({ ticket, slot, folder, attempt, pool, session = null, branch =
           env,
           log: agentLog(ROOT, ticket.number, step),
           minutes,
+          movedAt: () => flowAt(slot),
           onSession: (id) => fresh || agent.remember({ id, account: account.name }),
           onWeek: (week) => pool.read(account, week),
         })
@@ -453,6 +475,10 @@ function agentOf({ ticket, slot, folder, attempt, pool, session = null, branch =
           say(`#${ticket.number} lost the connection in ${step}: ${run.failed.slice(0, 120)}`)
           await sleep(30_000)
           await online()
+        } else if (isStalled(run.failed) && stalled === null) {
+          stalled = run.failed
+          if (!fresh) agent.remember(null)
+          say(`#${ticket.number} ${step} stopped: ${run.failed}. It starts in a new session on the stronger model, in the same files`)
         } else if (isLate(run.failed) && late < rounds - 1) {
           late += 1
           say(`#${ticket.number} ${step} ${run.failed}, and it goes on in the same session`)
@@ -467,7 +493,7 @@ function agentOf({ ticket, slot, folder, attempt, pool, session = null, branch =
           if (same && unfinished) return UNFINISHED
           if (same && again) return build ? GO_ON : `${GO_ON}\n\n${prompt}`
           if (same || (build && !again)) return prompt
-          return `${build ? prompt : promptOf(ticket)}\n\n# State\n\nAnother agent already worked in these files. Read its commits and its changes, and go on.${build ? "" : `\n\n${prompt}`}`
+          return `${build ? prompt : promptOf(ticket)}\n\n# State\n\nAnother agent already worked in these files. Read its commits and its changes, and go on.${stalled ? ` It stopped for this reason: ${stalled}. Find another way.` : ""}${build ? "" : `\n\n${prompt}`}`
         }
       }
     },
@@ -477,18 +503,37 @@ function agentOf({ ticket, slot, folder, attempt, pool, session = null, branch =
 
 /** Leaves a finished change that the check, the proof or the review refused. The stronger model goes on in its files with no memory of the first session. */
 export function handOver(folder, work) {
+  const pending = join(folder, "work.json.next")
+  writeFileSync(pending, JSON.stringify(work))
   rmSync(join(folder, "result.json"), { force: true })
-  writeFileSync(join(folder, "work.json"), JSON.stringify(work))
+  renameSync(pending, join(folder, "work.json"))
   return work
 }
 
-/** The result of an attempt. An agent that stopped with a question gets one answer: do what you recommend. */
+// A retry needs the same working files, including changes without a commit. A failed pull request has its own lifecycle.
+export function parkWork(folder, reason) {
+  if (existsSync(join(folder, "ship.json"))) return false
+  const saved = readJson(join(folder, "work.json"))
+  if (!saved?.branch || !Object.keys(REPOSITORIES).every(name => existsSync(join(folder, name, ".git")))) return false
+  const resume = "Continue in this checkout. Check the diff and commits before you edit. Repeat the failed step and verify the final change."
+  handOver(folder, { branch: saved.branch, attempt: 2, session: null, reason: resume + "\n" + String(reason).slice(0, 3400), parked: true })
+  return true
+}
+
+// A parked ticket must pass the dependency and release checks again before it receives a device.
+export function inFlight(folder) {
+  return existsSync(join(folder, "ship.json")) || (existsSync(join(folder, "work.json")) && !readJson(join(folder, "work.json")).parked)
+}
+
+/** Only the queue can hold work. A legacy blocked result is an incomplete attempt, even after a restart. */
 export async function decided(folder, agent) {
   const result = readResult(folder)
-  if (result?.status !== "blocked") return result
+  const incomplete = (value) => ["blocked", "incomplete"].includes(value?.status)
+  if (!incomplete(result)) return result
   rmSync(join(folder, "result.json"))
   await agent.work("decide", DECIDE)
-  return readResult(folder) ?? result
+  const next = readResult(folder) ?? result
+  return incomplete(next) ? { status: "retry", summary: next.summary } : next
 }
 
 /** Delivers one ticket and returns the line that the log shows. */
@@ -513,16 +558,22 @@ export async function deliver(listed, slot, pool) {
     const run = built ? { failed: null } : await agent.work("build", promptOf(ticket, reason), { resumed: begun !== null, done: () => readResult(folder) !== null })
     begun = null
     const result = await decided(folder, agent)
-    if (result?.status === "blocked") return await hold(ticket, slot, result.summary)
+    if (!["done", "already-done"].includes(result?.status)) {
+      reason = run.failed || result?.summary || "The previous attempt did not complete the work."
+      if (attempt === 1) {
+        say(`#${ticket.number} attempt 1 failed: ${reason.slice(0, 300).replace(/\.$/, "")}. The stronger model goes on in the same files`)
+        begun = handOver(folder, { branch, attempt: 2, session: null, reason })
+        continue
+      }
+      return await tryAgain(ticket, slot, reason)
+    }
     const works = isAlreadyDone(result, Object.keys(await changedIn(folder)).length)
-    if (result?.status === "done" || works) {
-      const shown = works ? { ...result, summary: `Already works on \`main\`. ${result.summary}` } : result
-      const refused = await verify({ ticket, folder, agent, works })
-      const failure = refused ?? (await publish({ ticket, folder, branch, agent, attempt, result: shown }))
-      if (failure === null) return await close(ticket, slot, shown)
-      reason = failure
-      if (refused !== null && attempt === 1) begun = handOver(folder, { branch, attempt: 2, session: null, reason })
-    } else reason = run.failed ?? result?.summary ?? "the agent wrote no result"
+    const shown = works ? { ...result, summary: `Already works on \`main\`. ${result.summary}` } : result
+    const refused = await verify({ ticket, folder, agent, works })
+    const failure = refused ?? (await publish({ ticket, folder, branch, agent, attempt, result: shown }))
+    if (failure === null) return await close(ticket, slot, shown)
+    reason = failure
+    if (refused !== null && attempt === 1) begun = handOver(folder, { branch, attempt: 2, session: null, reason })
     say(`#${ticket.number} attempt ${attempt} failed: ${reason.slice(0, 300)}`)
   }
   return await tryAgain(ticket, slot, reason)
@@ -565,8 +616,8 @@ export function hasRoom(tell) {
 }
 
 /** The place of the next run: the place that it had before, while the config still has it, or the first free one. A full factory has none. */
-export function placeFor({ slots, used, old }) {
-  if (used.length >= slots) return undefined
+export function placeFor({ slots, used, old, localJobs = slots, waiting = 0 }) {
+  if (used.length >= slots || used.length - waiting >= localJobs) return undefined
   const free = Array.from({ length: slots }, (_, slot) => slot).filter((slot) => !used.includes(slot))
   return free.includes(old) ? old : free[0]
 }
@@ -586,6 +637,15 @@ export function loadedBy(entry, folder = HERE) {
   return loaded
 }
 
+/** A proof with no new flow for this long hangs, so it stops and counts as a failed step. */
+function watched(run, movedAt) {
+  const started = Date.now()
+  const watch = setInterval(() => {
+    if (Date.now() - Math.max(started, movedAt()) > STALL_MINUTES * 60_000) stopTree(run.child.pid)
+  }, Math.min(60_000, STALL_MINUTES * 6_000))
+  return run.finally(() => clearInterval(watch))
+}
+
 /** The proof on the app, then the second agent for a risky change. CI runs the types, the lint and the complete tests on the pull request. Returns null, or the reason of the failure. */
 async function verify({ ticket, folder, agent, works = false }) {
   const runStep = async (step) => {
@@ -596,7 +656,7 @@ async function verify({ ticket, folder, agent, works = false }) {
       // A change that a fix emptied is an already-works close too, so it needs the flow of the ticket.
       const empty = Object.keys(await changedIn(folder)).length === 0
       const env = { ...process.env, ...agent.env, ...(works || empty ? { ORBIT_PROOF_WORKS: "1" } : {}) }
-      await exec("node", [`ui/factory/${step}.mjs`], { cwd: folder, env, encoding: "utf8", maxBuffer: 1 << 28 })
+      await watched(exec("node", [`ui/factory/${step}.mjs`], { cwd: folder, env, encoding: "utf8", maxBuffer: 1 << 28 }), () => flowAt(agent.env.ORBIT_SLOT))
       say(`#${ticket.number} ${step} passed in ${Math.round((Date.now() - started) / 1000)} s`)
       return null
     } catch (error) {
@@ -766,22 +826,18 @@ async function close(ticket, slot, result) {
 /** The tickets that failed two times and still rest. */
 export const failedNow = (failed, now = Date.now()) => Object.entries(failed).filter(([, until]) => until > now).map(([number]) => Number(number))
 
-/** A failure is never a step of the owner. The ticket rests one day, so main can change under it, and then the queue takes it again. */
+/** Free the slot for other work. The retry deadline survives a restart. */
 async function tryAgain(ticket, slot, reason) {
-  const until = Date.now() + DAY
+  const until = Date.now() + PAUSE
   const failed = readJson(FAILED, {})
   writeFileSync(FAILED, JSON.stringify({ ...Object.fromEntries(failedNow(failed).map((number) => [number, failed[number]])), [ticket.number]: until }))
-  await gh(["issue", "comment", String(ticket.number), "-R", TICKETS, "--body", `Two attempts failed. The factory starts it again after ${brasilia(until)}. The last reason:\n\n${reason.slice(0, 1500)}`])
+  say(`#${ticket.number} retry after ${brasilia(until)}: ${reason.slice(0, 300)}`)
+  if (parkWork(folderOf(ticket), reason)) {
+    await shutDown(slot)
+    return "saved work for retry"
+  }
   await discard(ticket, slot)
-  return "failed two times and starts again in one day"
-}
-
-/** Only for a step that needs a person: a password, a code or a payment. */
-async function hold(ticket, slot, reason) {
-  await gh(["issue", "comment", String(ticket.number), "-R", TICKETS, "--body", reason])
-  await gh(["issue", "edit", String(ticket.number), "-R", TICKETS, "--add-label", WAITS])
-  await discard(ticket, slot)
-  return "on hold"
+  return "scheduled for retry"
 }
 
 // ---------------------------------------------------------------- main and the versions
@@ -888,11 +944,33 @@ async function makeProduction() {
 
 // ---------------------------------------------------------------- all tickets
 
-export function poolOf(read = config, tell = say) {
+export function poolOf(read = config, tell = say, liveWeek = readCodexWeek) {
   const running = {}
   const resting = {}
   const told = {}
   const weeks = readJson(WEEKS, {})
+  const refreshes = new Map()
+  const saveWeek = (account, week) => {
+    weeks[account.name] = week
+    writeFileSync(WEEKS, JSON.stringify(weeks))
+  }
+  // All waiting slots share the same read. A cached pause must not prevent the next account check.
+  function refresh(account) {
+    const key = account.home
+    const known = refreshes.get(key)
+    if (known?.until > Date.now()) return known.pending
+    const before = weeks[account.name]
+    const pending = liveWeek(account).then((week) => {
+      const current = weeks[account.name]
+      if (current !== before && current?.resetsAt === week.resetsAt && current.used > week.used) return
+      if (current?.used === week.used && current.resetsAt === week.resetsAt) return
+      saveWeek(account, week)
+      delete told[account.name]
+      tell(`${account.name} live week: ${Math.round(week.used * 100)}% used, resets ${brasilia(week.resetsAt)}`)
+    }, () => tell(`cannot read the live week of ${account.name}, keeping the saved reading`))
+    refreshes.set(key, { pending, until: Date.now() + 60_000 })
+    return pending
+  }
   /** The saved week outlives a restart, so a full week rests its account until the reset and no run starts there only to fail. */
   const untilRoom = (account) => {
     const chat = account.chat ? readJson(home(account.chat))?.rateLimits?.seven_day : null
@@ -906,13 +984,14 @@ export function poolOf(read = config, tell = say) {
   }
   return {
     read(account, week) {
-      weeks[account.name] = week
-      writeFileSync(WEEKS, JSON.stringify(weeks))
+      if (account.engine === "codex" && weeks[account.name]?.resetsAt !== week.resetsAt) refreshes.delete(account.home)
+      saveWeek(account, week)
     },
     async take(preferred, level = 0) {
       for (;;) {
         const current = read()
         const accounts = current.accounts.filter((account) => modelsOf(current, account)[level])
+        await Promise.all(accounts.filter((account) => account.engine === "codex").map(refresh))
         const rests = Object.fromEntries(accounts.map((account) => [account.name, Math.max(resting[account.name] ?? 0, untilRoom(account))]))
         const same = accounts.filter((account) => account.name === preferred)
         const account = accountFor(same, running, rests) ?? accountFor(accounts, running, rests)
@@ -964,8 +1043,15 @@ async function main(only) {
   }
   const before = readJson(STATE, [])
   const slotBefore = (number) => before.find(({ ticket }) => String(ticket) === String(number))?.slot
+  const activeWork = number => inFlight(folderOf({ number }))
   const room = hasRoom(say)
-  const placeOf = (number) => room(freeGb(ROOT), config().minFreeGb) ? placeFor({ slots: config().slots, used: [...active.values()].map((entry) => entry.slot), old: slotBefore(number) }) : undefined
+  const placeOf = (number) => {
+    const { minFreeGb, slots, localJobs } = config()
+    if (!room(freeGb(ROOT), minFreeGb)) return undefined
+    const jobs = [...active.values()]
+    const waiting = jobs.filter(job => existsSync(join(ROOT, "runs", String(job.ticket), "ship.json"))).length
+    return placeFor({ slots, localJobs, waiting, used: jobs.map(job => job.slot), old: slotBefore(number) })
+  }
   say(`factory started with ${config().slots} places`)
   const loaded = loadedBy("run.mjs")
   let codeRead = Date.now()
@@ -993,14 +1079,20 @@ async function main(only) {
     })
     const resting = [...finished].filter(([, until]) => only !== null || until > Date.now()).map(([number]) => number)
     const failed = only === null ? failedNow(readJson(FAILED, {})) : []
-    const queue = queueOf(tickets, new Set([...active.keys(), ...resting, ...failed]), isBegun).filter((ticket) => only === null || only.includes(ticket.number))
+    const queue = queueOf(tickets, new Set([...active.keys(), ...resting, ...failed]), activeWork).filter((ticket) => only === null || only.includes(ticket.number))
+    // Resume the previous occupants before a saved retry can take their servers.
+    const resume = ({ number }) => Number(activeWork(number) && slotBefore(number) !== undefined)
+    queue.sort((a, b) => resume(b) - resume(a))
     if (only === null && Date.now() - codeRead > 300_000) {
       codeRead = Date.now()
       await fetchMain(HERE)
       const changed = (await git(HERE, "diff", "--name-only", "HEAD", "origin/main", "--", ".")).split("\n").filter(Boolean).map((path) => basename(path))
       const newer = changed.some((file) => loaded.has(file))
       // The factory reads or starts each other file fresh at each use, so the checkout takes it with no restart.
-      if (changed.length > 0 && !newer) await git(HERE, "checkout", "-q", "-f", "--detach", "origin/main").catch((error) => say(`cannot take the new factory files: ${reasonOf(error)}`))
+      // The service installs its private resource limits on startup. A forced checkout would silently remove them.
+      if (changed.length > 0 && !newer) {
+        await git(HERE, "checkout", "-q", "--detach", "origin/main").catch((error) => say(`cannot take the new factory files: ${reasonOf(error)}`))
+      }
       if (newer && newerSince === null) newerSince = Date.now()
       if (restartsNow({ newer, running: checks, waited: Date.now() - (newerSince ?? Date.now()) })) {
         say("main has newer factory code: the factory restarts on it, and each agent goes on in its own session")
@@ -1038,11 +1130,12 @@ async function main(only) {
     }
     for (const ticket of queue) {
       if (placeOf(ticket.number) === undefined) break
-      if (!isBegun(ticket.number) && (await waitsForRelease(ticket).catch(() => true))) {
+      if (!activeWork(ticket.number) && (await waitsForRelease(ticket).catch(() => true))) {
         finished.set(ticket.number, Date.now() + PAUSE)
         continue
       }
       const slot = placeOf(ticket.number)
+      if (slot === undefined) break
       start(ticket, slot, (place) => deliver(ticket, place, pool))
     }
     save()

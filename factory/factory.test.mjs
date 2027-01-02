@@ -10,9 +10,68 @@ import { apiEnvironment, flowRuns, slotOf, startOnce, stop, webEnvironment } fro
 import { apiResults, backToBranches, flowsOf, needsFlow, oldCodeOf, scriptTestsOf, testFilter } from "./proof.mjs"
 import { evaluated, inWindow, newestGreen, nextMobile, nightOf, pace, phonePlan, productionTarget, REVIEW_STEP, servedCommit, stagedApp } from "./release.mjs"
 import { accountFor, blockersOf, dayLine, decided, findLabels, findsOf, handOver, isAlreadyDone, isRisky, modelsOf, placeFor, poolOf, loadedBy, queueOf, reasonOf, productionDue, restartsNow, verdictOf, weekOf, failedNow, waitsForRelease } from "./run.mjs"
-import { config, sleep } from "./shared.mjs"
+import { config, retryFetch, sleep } from "./shared.mjs"
+import { buildLimits, inFlight, parkWork, phoneEnvironment } from "./run.mjs"
+
+test("the phone queue reaches the worker and proof without losing existing options", () => {
+  const script = fileURLToPath(import.meta.url)
+  assert.deepEqual(phoneEnvironment(""), {})
+  assert.throws(() => phoneEnvironment(script + ".absent"))
+  const shared = phoneEnvironment(script, "--no-warnings")
+  assert.equal(agentEnvironment({}, shared).NODE_OPTIONS, "--no-warnings --import=" + import.meta.url)
+  for (const session of [null, "saved"]) {
+    const cmd = commandOf({engine: "codex", home: "/tmp", managed: shared, session, slot: 3})
+    assert.ok(cmd.args.includes("shell_environment_policy.set.NODE_OPTIONS=" + JSON.stringify(shared.NODE_OPTIONS)))
+  }
+})
+
+test("local work has a separate limit from jobs waiting for remote checks", () => {
+  const limits = { slots: 7, localJobs: 4, used: [0, 1, 2, 3] }
+  assert.equal(placeFor(limits), undefined)
+  assert.equal(placeFor({ ...limits, waiting: 1 }), 4)
+  assert.equal(placeFor({ ...limits, used: [0, 1, 2, 3, 4, 5, 6], waiting: 5 }), undefined)
+  assert.equal(placeFor({ ...limits, used: [5, 6, 3], old: 1 }), 1)
+  assert.deepEqual(buildLimits(4, 18, { GOMAXPROCS: "2" }), { DOTNET_PROCESSOR_COUNT: "4", GOMAXPROCS: "2", RAYON_NUM_THREADS: "4" })
+  assert.equal(buildLimits(4, 2, {}).DOTNET_PROCESSOR_COUNT, "1")
+})
+
+test("a technical retry keeps edits, clears stale completion and checks dependencies again", t => {
+  const dir = mkdtempSync(join(tmpdir(), "park-work-"))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const branch = "feature/ticket-1-example"
+  writeFileSync(join(dir, "work.json"), JSON.stringify({ branch, attempt: 2, session: { id: "old" } }))
+  writeFileSync(join(dir, "result.json"), JSON.stringify({ status: "done" }))
+  assert.equal(inFlight(dir), true)
+  assert.equal(parkWork(dir, "no checkout"), false)
+  for (const name of ["ui", "api", "landing"]) {
+    mkdirSync(join(dir, name))
+    writeFileSync(join(dir, name, ".git"), "linked")
+  }
+  writeFileSync(join(dir, "ui", "edit"), "work in progress")
+  assert.equal(parkWork(dir, "test timed out"), true)
+  const saved = JSON.parse(readFileSync(join(dir, "work.json"), "utf8"))
+  assert.equal(saved.branch, branch)
+  assert.equal(saved.attempt, 2)
+  assert.equal(saved.session, null)
+  assert.match(saved.reason, /test timed out/)
+  assert.equal(readFileSync(join(dir, "ui", "edit"), "utf8"), "work in progress")
+  assert.equal(existsSync(join(dir, "result.json")), false)
+  assert.equal(inFlight(dir), false)
+  const jobs = [ticket(1, [], "Blocked by #2"), ticket(2)]
+  assert.deepEqual(queueOf(jobs, new Set(), () => inFlight(dir)).map(x => x.number), [2])
+  assert.deepEqual(queueOf(jobs.slice(0, 1), new Set(), () => inFlight(dir)).map(x => x.number), [1])
+  writeFileSync(join(dir, "ship.json"), "{}")
+  assert.equal(parkWork(dir, "pending review"), false)
+  assert.equal(inFlight(dir), true)
+})
 
 const ticket = (number, labels = [], body = "") => ({ number, title: `t${number}`, body, labels: labels.map((name) => ({ name })) })
+
+test("a transient fetch timeout retries, but a denial does not", () => {
+  assert.equal(retryFetch({stderr: "Recv failure: Operation timed out"}), true)
+  assert.equal(retryFetch({stderr: "cannot lock ref"}), true)
+  assert.equal(retryFetch({stderr: "authentication failed"}), false)
+})
 
 test("the queue takes priority first, then bugs, then the oldest", () => {
   const queue = queueOf([ticket(1), ticket(2, ["Bug"]), ticket(3, ["priority:first"]), ticket(4)])
@@ -51,7 +110,7 @@ test("the queue leaves a ticket that waits for the owner or for an open blocker"
   assert.deepEqual(blockersOf({ body: "text\nBlocked by #7 and #8\nsee #9", blockedBy: { nodes: [{ number: 6 }] } }), [6, 7, 8])
 })
 
-test("a ticket that failed two times rests one day, and then the queue takes it again with no person", () => {
+test("the queue retries after the scheduler deadline without an owner action", () => {
   const failed = { 1: 1000, 2: 3000 }
   assert.deepEqual(failedNow(failed, 2000), [2])
   const tickets = [ticket(1), ticket(2)]
@@ -287,6 +346,20 @@ test("both engines resume a session", () => {
   assert.equal(commandOf({ ...base, engine: "codex" }).args.at(-2), "id")
 })
 
+test("new and resumed Codex jobs get an isolated test browser, and intake has none", () => {
+  const base = { engine: "codex", home: "~/x", model: "m", effort: "high", cwd: "/w", slot: "3" }
+  for (const session of [null, "resume-id"]) {
+    const { args } = commandOf({ ...base, session })
+    assert.ok(args.includes("--ignore-user-config"))
+    const browser = JSON.parse(args.find(s => s.startsWith("mcp_servers.playwright.args=")).split("args=")[1])
+    assert.ok(browser.includes("--isolated") && browser.includes("--headless"))
+    const allowed = browser[browser.indexOf("--allowed-origins") + 1].split(";")
+    assert.ok(allowed.includes("http://localhost:" + slotOf(3).web))
+    assert.ok(!allowed.includes("http://localhost:" + slotOf(4).web))
+  }
+  assert.deepEqual(commandOf({ ...base, tools: false }).args, ["app-server"])
+})
+
 test("an agent gets no GitHub, cloud or payment login", () => {
   const env = agentEnvironment({ PATH: "/bin", GH_TOKEN: "x", AWS_PROFILE: "x", STRIPE_KEY: "x", CLAUDECODE: "1" }, { CLAUDE_CONFIG_DIR: "/c" })
   assert.deepEqual(Object.keys(env).filter((name) => ["GH_TOKEN", "AWS_PROFILE", "STRIPE_KEY", "CLAUDECODE"].includes(name)), [])
@@ -433,7 +506,7 @@ test("a result that changed no file closes as already done, and a change goes to
   assert.equal(isAlreadyDone(null, 0), false)
 })
 
-test("an agent that stops with a question takes the option that it recommends, and only a missing password, code or payment holds the ticket", async () => {
+test("the scheduler retries incomplete work regardless of the reason the agent gives", async () => {
   const folder = mkdtempSync(join(tmpdir(), "decided-"))
   const write = (result) => writeFileSync(join(folder, "result.json"), JSON.stringify(result))
   const steps = []
@@ -442,8 +515,19 @@ test("an agent that stops with a question takes the option that it recommends, a
   assert.deepEqual(await decided(folder, agentThatWrites({ status: "done", summary: "Option A, because it is faster" })), { status: "done", summary: "Option A, because it is faster" })
   assert.deepEqual(await decided(folder, agentThatWrites(null)), { status: "done", summary: "Option A, because it is faster" })
   assert.deepEqual(steps, ["decide"])
-  write({ status: "blocked", summary: "The store password is missing" })
-  assert.deepEqual(await decided(folder, agentThatWrites(null)), { status: "blocked", summary: "The store password is missing" })
+  for (const status of ["blocked", "incomplete"]) {
+    for (const summary of ["The store password is missing", "Playwright MCP missing", "No implementation", "A payment is required"]) {
+      write({ status, summary })
+      assert.deepEqual(await decided(folder, agentThatWrites(null)), { status: "retry", summary })
+      write({ status, summary })
+      assert.deepEqual(await decided(folder, agentThatWrites({ status, summary })), { status: "retry", summary })
+    }
+  }
+})
+
+test("a worker result cannot authorize a manual operation or skip a dependency", () => {
+  const all = [ticket(1, ["owner-work"]), ticket(2, ["needs:owner"]), ticket(3, [], "Blocked by #1"), ticket(4)]
+  assert.deepEqual(queueOf(all).map(t => t.number), [4])
 })
 
 test("a change to the app needs a flow, and a change to tools, texts or tests does not", () => {
