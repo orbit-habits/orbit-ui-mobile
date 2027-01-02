@@ -17,6 +17,7 @@ const exportedSettingsSchema = z.object({
   aiSummaryEnabled: z.boolean(),
   proactiveAiEnabled: z.boolean(),
   mascotMotionEnabled: z.boolean().optional(),
+  showGeneralOnToday: z.boolean().nullish(),
 })
 
 const exportedHabitLogSchema = z.object({

@@ -23,6 +23,7 @@ import { FirstSteps } from '@/components/today/first-steps'
 import { TodayDone } from '@/components/today/today-done'
 import { ListFilter, ListFilterLoading, SelectTop, TodayDayRow, TodayDayRowLoading, TodayTop } from '@/components/today/today-top'
 import { PreloadedProfileContext, useProfile } from '@/hooks/use-profile'
+import { useShowGeneralOnToday } from '@/hooks/use-show-general-on-today'
 import { useHeldAccountSeed, useRevalidateRouterSeed } from '@/hooks/use-router-seed'
 import { RetryWay } from '@/components/kit/ways'
 import { useOffline } from '@/hooks/use-offline'
@@ -215,11 +216,12 @@ function TodayPageContent({ initialToday, initialHabits, preloadedProfile }: Rea
 }>) {
   'use memo'
   const t = useTranslations()
-  const view = useTodayPage(initialToday, initialHabits)
   const layout = useUIStore((state) => state.todayLayout)
-  const pick = view.isSelectMode || showsTodayList(view, layout)
   const { profile: loadedProfile } = useProfile()
   const profile = loadedProfile ?? preloadedProfile
+  const showGeneralOnToday = useShowGeneralOnToday(profile?.showGeneralOnToday)
+  const view = useTodayPage(initialToday, initialHabits, showGeneralOnToday)
+  const pick = view.isSelectMode || showsTodayList(view, layout)
   const accountCount = useHabitCountLoaded()
   const answeredOn = useUIStore((state) => state.returnAnsweredOn)
   const [dayScene] = useState(createDayScene)

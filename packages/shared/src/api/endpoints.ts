@@ -46,6 +46,7 @@ export const API = {
     language: '/api/profile/language',
     themePreference: '/api/profile/theme-preference',
     mascotMotion: '/api/profile/mascot-motion',
+    showGeneralOnToday: '/api/profile/show-general-on-today',
     reset: '/api/profile/reset',
     export: '/api/profile/export',
     marketingConsent: '/api/profile/marketing-consent',

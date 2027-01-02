@@ -41,6 +41,7 @@ export interface TodayView {
 export function useTodayPage(
   initialToday: string,
   initialHabits: TodayInitialHabits | null,
+  showGeneralOnToday = false,
 ): TodayView {
   const activeView = useUIStore((state) => state.activeView)
   const setActiveView = useUIStore((state) => state.setActiveView)
@@ -62,6 +63,7 @@ export function useTodayPage(
     dateStr: nav.dateStr,
     today: nav.today,
     isTodayDate: nav.isTodaySelected,
+    showGeneralOnToday,
     initialHabits,
   })
   const isSelectMode = useUIStore((state) => state.isSelectMode)

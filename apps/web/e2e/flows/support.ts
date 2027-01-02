@@ -20,6 +20,11 @@ async function send(request: APIRequestContext, method: 'post' | 'put', path: st
   }
 }
 
+export async function signInFlowAccount(request: APIRequestContext, email: string, language: Language) {
+  await send(request, 'post', 'auth/send-code', { email, language })
+  await send(request, 'post', 'auth/verify-code', { email, code: '424242', language })
+}
+
 export const WORDS = { en, 'pt-BR': ptBR }
 
 /**
@@ -88,8 +93,7 @@ export const test = base.extend<{ person: Person; language: Language; today: Ret
     if (person !== 'signed-out') {
       const email = `web${parallelIndex}${person === 'pro' ? '-pro' : ''}@orbit.test`
       // WHY: sign-out can revoke the previous test's session. Test accounts can sign in again without using the auth quota. https://github.com/orbit-habits/orbit-api/blob/main/src/Orbit.Api/RateLimiting/DistributedRateLimitAttribute.cs
-      await send(page.request, 'post', 'auth/send-code', { email, language })
-      await send(page.request, 'post', 'auth/verify-code', { email, code: '424242', language })
+      await signInFlowAccount(page.request, email, language)
       await send(page.request, 'post', 'profile/reset')
       await send(page.request, 'put', 'profile/language', { language })
       await send(page.request, 'put', 'profile/mascot-motion', { enabled: true })

@@ -1,10 +1,9 @@
 'use client'
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { hashKey, useQueryClient } from '@tanstack/react-query'
 import { habitKeys } from '@orbit/shared/query'
 import { habitViewQueryOptions, habitListQueryFilters, EMPTY_CHILDREN_BY_PARENT, EMPTY_HABITS_BY_ID } from '@orbit/shared/utils'
-import { readShowGeneralOnToday } from '@/lib/show-general-on-today-storage'
 import type { ActiveView } from '@orbit/shared/stores'
 import type { HabitsFilter, NormalizedHabit } from '@orbit/shared/types/habit'
 import { useHabits } from '@/hooks/use-habit-queries'
@@ -14,24 +13,13 @@ import { useUIStore } from '@/stores/ui-store'
 import { buildTodayFilters } from './today-model'
 import type { TodayInitialHabits } from './today-initial-data'
 
-function subscribeToShowGeneral() {
-  return () => {}
-}
-
-function getShowGeneralClientSnapshot() {
-  return readShowGeneralOnToday()
-}
-
-function getShowGeneralServerSnapshot() {
-  return false
-}
-
 interface TodayHabitsDataParams {
   activeView: ActiveView
   searchQuery?: string
   dateStr: string
   today: string
   isTodayDate: boolean
+  showGeneralOnToday?: boolean
   initialHabits: TodayInitialHabits | null
 }
 
@@ -57,15 +45,10 @@ export function useTodayHabitsData({
   dateStr,
   today,
   isTodayDate,
+  showGeneralOnToday = false,
   initialHabits,
 }: TodayHabitsDataParams): TodayHabitsData {
   const selectedFrequency = useUIStore((state) => state.activeFilters.frequencyUnit ?? null)
-  const showGeneralOnToday = useSyncExternalStore(
-    subscribeToShowGeneral,
-    getShowGeneralClientSnapshot,
-    getShowGeneralServerSnapshot,
-  )
-
   const filters = useMemo<HabitsFilter>(
     () =>
       buildTodayFilters({

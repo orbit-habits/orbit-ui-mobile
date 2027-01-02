@@ -11,6 +11,7 @@ import type {
   SetClockFormatRequest,
   SetThemePreferenceRequest,
   SetMascotMotionRequest,
+  SetShowGeneralOnTodayRequest,
   UserDataExport,
 } from '@orbit/shared'
 import { notionAuthorizeRequestSchema, notionAuthorizationSchema, notionCallbackRequestSchema, type NotionAuthorizeRequest, type NotionCallbackRequest } from '@orbit/shared/types/notion-connection'
@@ -113,6 +114,16 @@ export async function updateMascotMotion(
   intendedAccountId: string | null,
 ): Promise<ServerActionResult<void>> {
   return wrapServerAction(() => serverAuthMutate(API.profile.mascotMotion, {
+    method: 'PUT',
+    body: JSON.stringify(data),
+  }, intendedAccountId))
+}
+
+export async function updateShowGeneralOnToday(
+  data: SetShowGeneralOnTodayRequest,
+  intendedAccountId: string | null,
+): Promise<ServerActionResult<void>> {
+  return wrapServerAction(() => serverAuthMutate(API.profile.showGeneralOnToday, {
     method: 'PUT',
     body: JSON.stringify(data),
   }, intendedAccountId))

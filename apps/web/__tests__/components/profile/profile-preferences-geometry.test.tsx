@@ -14,6 +14,8 @@ import { closeChrome, registerChromeLaunchHook, type Browser, type BrowserLaunch
 import { RULE_WIDTHS, controlRuleProblems } from '@/__tests__/support/control-rules'
 import { stubViewportMedia } from '@/__tests__/support/flow-layout'
 
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }))
+
 const profile = createMockProfile({ timeZone: 'America/Sao_Paulo', weekStartDay: 1, uses24HourClock: true })
 const WIDTHS = [...RULE_WIDTHS, 1280] as const
 

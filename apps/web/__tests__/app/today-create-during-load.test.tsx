@@ -34,9 +34,9 @@ function QueryAppLayout({ children }: { children: import('react').ReactNode }) {
   return <QueryClientProvider client={queryClient}><AppLayout>{children}</AppLayout></QueryClientProvider>
 }
 
-vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
+vi.mock('next-intl', () => ({ useLocale: () => 'en', useTranslations: () => (key: string) => key }))
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: state.push, prefetch: vi.fn() }),
+  useRouter: () => ({ push: state.push, prefetch: vi.fn(), refresh: vi.fn() }),
   usePathname: () => state.pathname,
   useSearchParams: () => state.searchParams,
 }))

@@ -8,7 +8,8 @@ import { AiConversation } from '@/components/chat/conversation'
 import { Composer } from '@/components/shell/composer'
 import { ShellComposerMargin } from '@/components/shell/shell-composer-margin'
 import { useChatComposer } from '@/hooks/use-chat-composer'
-import { useShowGeneralOnToday } from '@/lib/show-general-on-today-storage'
+import { useShowGeneralOnToday } from '@/hooks/use-show-general-on-today'
+import type { Profile } from '@orbit/shared/types/profile'
 import type { UseChatComposerOptions } from '@/hooks/use-chat-composer-types'
 import { useUIStore } from '@/stores/ui-store'
 import { ChatComposerContext } from './chat-composer-context'
@@ -20,8 +21,8 @@ function useShellChat() {
 }
 
 // WHY: the shell arrives as `children`, so a draft or reply update renders only the context readers. https://overreacted.io/before-you-memo/
-export function ChatComposerProvider({ children, ...options }: Readonly<Omit<UseChatComposerOptions, 'includeGeneral'> & { children: ReactNode }>) {
-  const includeGeneral = useShowGeneralOnToday()
+export function ChatComposerProvider({ children, showGeneralOnToday, ...options }: Readonly<Omit<UseChatComposerOptions, 'includeGeneral'> & { children: ReactNode; showGeneralOnToday?: Profile['showGeneralOnToday'] }>) {
+  const includeGeneral = useShowGeneralOnToday(showGeneralOnToday)
   const chat = useChatComposer({ ...options, includeGeneral })
   return <ChatComposerContext.Provider value={chat}>{children}</ChatComposerContext.Provider>
 }

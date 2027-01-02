@@ -50,7 +50,7 @@ const mocks = vi.hoisted(() => ({
   checkout: vi.fn(), suggestion: vi.fn(), toast: vi.fn(),
   consent: vi.fn(), invalidateProfile: vi.fn(),
   leveledUp: false, crossedStreakMilestones: [] as number[], newAchievements: [], clearLevelUp: vi.fn(),
-  router: { push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() },
+  router: { push: vi.fn(), replace: vi.fn(), prefetch: vi.fn(), refresh: vi.fn() },
   searchParams: new URLSearchParams(),
 }))
 

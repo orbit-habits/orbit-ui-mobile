@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { openCurrentProactiveItem } from '@/lib/proactive-item'
 import { readConversationEntry } from '@/lib/conversation-entry-query'
 
-import { useEffect, useCallback, useId, useState, useSyncExternalStore, useLayoutEffect, Suspense } from 'react'
+import { useEffect, useCallback, useId, useState, useLayoutEffect, Suspense } from 'react'
 import { useRouter, usePathname, useSearchParams } from 'next/navigation'
 import { PrefetchKind } from 'next/dist/client/components/router-reducer/router-reducer-types'
 import { useTranslations } from 'next-intl'
@@ -71,7 +71,8 @@ import { OfflineRefusal } from '@/components/ui/offline-refusal'
 import { RouteTransitionShell } from '@/components/motion/route-transition-shell'
 import { CommandPaletteBackground } from '@/components/command/command-palette'
 import { TodayProvider, useToday } from './today-provider'
-import { readShowGeneralOnToday } from '@/lib/show-general-on-today-storage'
+import { useShowGeneralOnToday, useShowGeneralOnTodayMigration } from '@/hooks/use-show-general-on-today'
+import { useProfileLanguageSync } from '@/hooks/use-profile-language-sync'
 import {
   isCalendarPromptCriteriaMet,
   isImportPromptCriteriaMet,
@@ -187,9 +188,6 @@ function scheduleAfterFirstScreen(run: () => void): () => void {
   }
 }
 
-function subscribeToGeneralPreference() { return () => {} }
-function readServerGeneralPreference() { return false }
-
 function SyncComposerDate({ onChange }: Readonly<{ onChange: (date: string | undefined) => void }>) {
   const searchParams = useSearchParams()
   const date = searchParams.get('date')
@@ -228,12 +226,14 @@ function AppLayoutContent({ children }: Readonly<{ children: React.ReactNode }>)
   const showComposer = chrome.composer && pageComposerSlot === 'shell'
   const t = useTranslations()
   const { showPersistentError } = useAppToast()
-  const { profile, patchProfile } = useProfile()
+  const { profile, patchProfile, refetch } = useProfile()
+  useProfileLanguageSync(profile?.language)
   useOrbitMotionSync(profile)
   const today = useToday(profile?.timeZone)
   const [composerDate, setComposerDate] = useState<string | undefined>()
-  const includeGeneral = useSyncExternalStore(subscribeToGeneralPreference, readShowGeneralOnToday, readServerGeneralPreference)
+  const includeGeneral = useShowGeneralOnToday(profile?.showGeneralOnToday)
   const { isOnline } = useOffline()
+  useShowGeneralOnTodayMigration(profile?.showGeneralOnToday, isOnline, refetch)
   const [showCreateRefusal, setShowCreateRefusal] = useAccountScopedState(false)
   useEffect(() => {
     setShowCreateRefusal(false)

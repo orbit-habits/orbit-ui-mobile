@@ -63,6 +63,20 @@ describe('account events', () => {
     expect(accountChangeQueryKeys({ kind: 'futureKind', op: 'update', ids: [] })).toContainEqual(habitKeys.all)
   })
 
+  it('applies the saved General list choice before fetching the account again', () => {
+    const client = new QueryClient()
+    client.setQueryData(profileKeys.detail(), { language: 'en', showGeneralOnToday: true })
+    const parser = createAccountEventParser()
+    const update = { v: 1, origin: 'other', changes: [{ kind: 'profile', op: 'update', ids: [habitId], showGeneralOnToday: false }] }
+    const [event] = parser.feed(`id: epoch.1\nevent: changes\ndata: ${JSON.stringify(update)}\n\n`)
+
+    expect(event?.type).toBe('changes')
+    if (event) applyAccountEvent(client, event, 'own', () => {})
+    expect(client.getQueryData(profileKeys.detail())).toEqual({ language: 'en', showGeneralOnToday: false })
+    expect(client.getQueryState(profileKeys.detail())?.isInvalidated).toBe(true)
+    client.clear()
+  })
+
   it('refreshes cached account data from before mount without fetching fresh data again', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const mountedAt = Date.now() - 500

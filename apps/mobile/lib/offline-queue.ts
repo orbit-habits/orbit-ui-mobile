@@ -239,6 +239,7 @@ const LAST_WRITE_WINS_TYPES = new Set<string>([
   'setAiSummary',
   'setProactiveAi',
   'setMascotMotion',
+  'setShowGeneralOnToday',
   'completeOnboarding',
   'dismissCalendarPrompt',
   'reorderHabits',

@@ -33,6 +33,10 @@ type RequestExecution = {
   tokenUsed: string | null
 }
 
+function requireCurrentAccount(options: ApiRequestOptions): void {
+  if (options.isCurrent?.() === false) throw new Error('Account changed')
+}
+
 /**
  * A parsed response together with the token the API accepted for it. `executeRequest` reads
  * the store again at request time, and the 401 path retries under a rotated or refreshed
@@ -113,7 +117,7 @@ async function executeRequest(
   tokenOverride?: string | null,
 ): Promise<RequestExecution> {
   const token = options.anonymous ? null : tokenOverride ?? await getToken()
-  if (options.isCurrent?.() === false) throw new Error('Account changed')
+  requireCurrentAccount(options)
   const requestOptions = { ...options }
   delete requestOptions.anonymous
   delete requestOptions.skipAuthRecovery
@@ -127,9 +131,10 @@ async function executeRequest(
   let response = await send()
   if (options.idempotencyKey && (path === API.habits.bulkLog || path === API.habits.bulkSkip) &&
     [502, 503, 504].includes(response.status)) {
-    if (options.isCurrent?.() === false) throw new Error('Account changed')
+    requireCurrentAccount(options)
     response = await send()
   }
+  if (path === API.profile.showGeneralOnToday) requireCurrentAccount(options)
   if (response.ok) options.onResponseHeaders?.(response.headers)
 
   return {
@@ -246,6 +251,7 @@ async function handleUnauthorized<T>(
     isAuthTransitionInFlight,
   } =
     await import('@/stores/auth-store')
+  if (path === API.profile.showGeneralOnToday) requireCurrentAccount(effectiveOptions)
   const refreshOutcome = await refreshSession()
 
   switch (refreshOutcome.status) {
@@ -306,9 +312,17 @@ export async function apiClientWithAuthorizingToken<T = unknown>(
   const effectiveOptions: ApiRequestOptions =
     idempotencyKey === undefined ? options : { ...options, idempotencyKey }
 
-  const { getSessionGeneration } = await import('@/stores/auth-store')
-  const observedGeneration = getSessionGeneration()
-  const { response, requestId, tokenUsed } = await executeRequest(path, effectiveOptions)
+  const auth = await import('@/stores/auth-store')
+  const observedGeneration = auth.getSessionGeneration()
+  const requestOptions = path === API.profile.showGeneralOnToday
+    ? {
+        ...effectiveOptions,
+        isCurrent: () => !auth.isAuthTransitionInFlight() &&
+          observedGeneration.epoch === auth.getSessionGeneration().epoch &&
+          effectiveOptions.isCurrent?.() !== false,
+      }
+    : effectiveOptions
+  const { response, requestId, tokenUsed } = await executeRequest(path, requestOptions)
 
   if (response.status === 426) {
     return handleUpgradeRequired<AuthorizedApiResponse<T>>(response, requestId)
@@ -331,7 +345,7 @@ export async function apiClientWithAuthorizingToken<T = unknown>(
   }
 
   if (response.status === 401 && path !== API.auth.refresh) {
-    return handleUnauthorized<T>(path, effectiveOptions, requestId, tokenUsed, schema)
+    return handleUnauthorized<T>(path, requestOptions, requestId, tokenUsed, schema)
   }
 
   if (response.status === 401) {

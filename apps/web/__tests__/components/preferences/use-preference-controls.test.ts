@@ -6,6 +6,7 @@ import { calendarKeys, profileKeys } from '@orbit/shared/query'
 import { createMockProfile } from '@orbit/shared/__tests__/factories'
 import React from 'react'
 import { usePreferenceControls } from '@/app/(app)/preferences/_components/use-preference-controls'
+import { useProfileLanguageSync } from '@/hooks/use-profile-language-sync'
 import { useCalendarEvents } from '@/hooks/use-calendar-events'
 import { setAccountId } from '@/lib/account-scope'
 import { useAppToastStore } from '@/stores/app-toast-store'
@@ -28,6 +29,11 @@ vi.mock('next-intl', () => ({
 const profile = createMockProfile({ hasProAccess: true, timeZone: 'UTC', uses24HourClock: true, themePreference: 'dark' })
 const accountChangedToast = { message: 'errors.api.accountChanged', actionLabel: 'errorScreen.reload' }
 const reloadMock = vi.fn()
+const refreshMock = vi.hoisted(() => vi.fn())
+vi.mock('next/navigation', async (importOriginal) => ({
+  ...await importOriginal<typeof import('next/navigation')>(),
+  useRouter: () => ({ refresh: refreshMock }),
+}))
 const originalLocation = globalThis.location
 let answerWrite: () => Promise<Response>
 let calendarReads: Array<() => Promise<Response>>
@@ -74,7 +80,11 @@ function wrapperFor(queryClient: QueryClient) {
 }
 
 function renderControls() {
-  return renderHook(() => usePreferenceControls(), { wrapper: wrapperFor(createClient()) })
+  return renderHook(() => {
+    const controls = usePreferenceControls()
+    useProfileLanguageSync(controls.profile?.language)
+    return controls
+  }, { wrapper: wrapperFor(createClient()) })
 }
 
 function calendarEvent(startDate: string) {
@@ -128,59 +138,59 @@ describe('usePreferenceControls', () => {
     expect(localStorage.getItem('orbit_time_format')).toBeNull()
   })
 
-  it('persists the language, calls the backend, and reloads for an authenticated user', async () => {
+  it('persists the language and refreshes translations without reloading', async () => {
     const { result } = renderControls()
 
-    await act(async () => {
-      await result.current.handleLanguageChange('pt-BR')
-    })
+    act(() => { result.current.handleLanguageChange('pt-BR') })
 
+    await waitFor(() => expect(refreshMock).toHaveBeenCalledOnce())
     expect(writes()).toEqual([[API.profile.language, { language: 'pt-BR' }]])
     expect(document.cookie).toContain('i18n_locale=pt-BR')
-    expect(reloadMock).toHaveBeenCalledTimes(1)
+    expect(reloadMock).not.toHaveBeenCalled()
     expect(result.current.selectedLanguage).toBe('pt-BR')
   })
 
-  it('reverts the language when the backend update fails', async () => {
+  it('keeps the language when the backend update fails', async () => {
+    document.cookie = 'i18n_locale=en;path=/'
     answerWrite = () => Promise.resolve(Response.json({ error: 'offline' }, { status: 500 }))
     const { result } = renderControls()
 
-    await act(async () => {
-      await result.current.handleLanguageChange('pt-BR')
-    })
+    act(() => { result.current.handleLanguageChange('pt-BR') })
 
-    expect(reloadMock).not.toHaveBeenCalled()
-    await waitFor(() => expect(result.current.selectedLanguage).toBe('en'))
+    await waitFor(() => expect(toast()?.message, 'the word says why it went back').toBeTruthy())
+    expect(result.current.selectedLanguage).toBe('en')
     expect(document.cookie).toContain('i18n_locale=en')
-    expect(toast()?.message, 'the word says why it went back').toBeTruthy()
+    expect(refreshMock).not.toHaveBeenCalled()
+    expect(reloadMock).not.toHaveBeenCalled()
   })
 
   it('keeps the next account locale after an account switch refusal', async () => {
+    document.cookie = 'i18n_locale=en;path=/'
     const { result } = renderControls()
 
-    await act(async () => {
-      const change = result.current.handleLanguageChange('pt-BR')
+    act(() => {
+      result.current.handleLanguageChange('pt-BR')
       cookieRef.accountId = 'account-b'
       holdAccount('account-b')
-      await change
     })
 
+    await waitFor(() => expect(toast()).toMatchObject(accountChangedToast))
     expect(writes()).toEqual([])
+    expect(refreshMock).not.toHaveBeenCalled()
     expect(reloadMock).not.toHaveBeenCalled()
-    expect(document.cookie).toContain('i18n_locale=pt-BR')
-    expect(toast()).toMatchObject(accountChangedToast)
+    expect(document.cookie).toContain('i18n_locale=en')
   })
 
-  it('skips the backend call but still reloads when unauthenticated', async () => {
+  it('uses the locale cookie and refreshes without saving when unauthenticated', () => {
     useAuthStore.setState({ isAuthenticated: false })
     const { result } = renderControls()
 
-    await act(async () => {
-      await result.current.handleLanguageChange('pt-BR')
-    })
+    act(() => { result.current.handleLanguageChange('pt-BR') })
 
     expect(writes()).toEqual([])
-    expect(reloadMock).toHaveBeenCalledTimes(1)
+    expect(document.cookie).toContain('i18n_locale=pt-BR')
+    expect(refreshMock).toHaveBeenCalledOnce()
+    expect(reloadMock).not.toHaveBeenCalled()
   })
 
   it('optimistically updates the week-start day', async () => {

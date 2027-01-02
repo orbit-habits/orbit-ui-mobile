@@ -13,6 +13,7 @@ export const updateWeekStartDay = bindServerAction(serverActions.updateWeekStart
 export const updateClockFormat = bindServerAction(serverActions.updateClockFormat)
 export const updateThemePreference = bindServerAction(serverActions.updateThemePreference)
 export const updateMascotMotion = bindServerAction(serverActions.updateMascotMotion)
+export const updateShowGeneralOnToday = bindServerAction(serverActions.updateShowGeneralOnToday)
 export const completeOnboarding = bindServerAction(serverActions.completeOnboarding)
 export const resetAccount = bindServerAction(serverActions.resetAccount, 'reject')
 export const exportUserData = bindServerAction(serverActions.exportUserData)

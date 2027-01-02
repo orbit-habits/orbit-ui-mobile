@@ -241,7 +241,7 @@ export type {
   HabitCardTranslationAdapter,
 } from './habit-card-helpers'
 export { buildRescheduleProposalLabels, canMoveTurnFrom, isRescheduleReadOnly, rescheduleMoveIds, rescheduleNextDay, rescheduleWay, resolveRescheduleSheetActions, type RescheduleProposalLabels, type RescheduleWay } from './reschedule-proposal'
-export { parseShowGeneralOnTodayPreference } from './preferences'
+export { createShowGeneralOnTodayMigration, parseShowGeneralOnTodayPreference, resolveShowGeneralOnToday } from './preferences'
 export {
   capitalizeFirstLetter,
   resolveHourCycle,

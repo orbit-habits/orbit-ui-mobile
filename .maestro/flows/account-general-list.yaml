@@ -1,0 +1,38 @@
+appId: org.useorbit.app
+---
+- runFlow: parts/sign-in.yaml
+- runScript:
+    file: parts/general-list-account.js
+    env:
+      STEP: prepare
+- tapOn: "Profile|Perfil"
+- extendedWaitUntil:
+    visible: "Preferences|Preferências"
+    timeout: 30000
+- tapOn: "Preferences|Preferências"
+- extendedWaitUntil:
+    visible: "Change: is hidden|Mudar: não aparece"
+    timeout: 30000
+- tapOn: "Change: is hidden|Mudar: não aparece"
+- assertVisible: "Change: shows|Mudar: aparece"
+- tapOn: "Today|Hoje"
+- extendedWaitUntil:
+    visible: "Call dentist.*"
+    timeout: 20000
+- runScript:
+    file: parts/general-list-account.js
+    env:
+      STEP: hide
+- extendedWaitUntil:
+    notVisible: "Call dentist.*"
+    timeout: 20000
+- tapOn: "Profile|Perfil"
+- extendedWaitUntil:
+    visible: "Preferences|Preferências|Change: is hidden|Mudar: não aparece"
+    timeout: 30000
+- runFlow:
+    when:
+      notVisible: "Change: is hidden|Mudar: não aparece"
+    commands:
+      - tapOn: "Preferences|Preferências"
+- assertVisible: "Change: is hidden|Mudar: não aparece"
