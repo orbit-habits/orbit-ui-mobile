@@ -32,7 +32,9 @@ export function useShowGeneralOnTodayMigration(
     void migrate(accountId, value, showGeneralOnTodayStorage(accountId), async () => {
       await updateShowGeneralOnToday({ enabled: true, onlyIfUnset: true }, accountIntentWithOrigin(accountId))
       await refetch()
-    }).catch(() => undefined)
+    }).catch(() => {
+      // WHY: a failed import leaves the original preference for a later attempt. https://github.com/orbit-habits/orbit-tickets/issues/3193
+    })
   }, [accountId, online, value, refetch])
 }
 

@@ -37,7 +37,8 @@ vi.mock('@tanstack/react-query', async (importOriginal) => ({
 }))
 
 const mockResetAccount = vi.fn()
-vi.mock('@/app/actions/profile', () => ({
+vi.mock('@/app/actions/profile', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/app/actions/profile')>(),
   resetAccount: (...args: unknown[]) => mockResetAccount(...args),
   updateName: vi.fn(),
   updateTimezone: vi.fn(),

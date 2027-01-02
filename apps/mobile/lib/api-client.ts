@@ -134,7 +134,7 @@ async function executeRequest(
     requireCurrentAccount(options)
     response = await send()
   }
-  requireCurrentAccount(options)
+  if (path === API.profile.showGeneralOnToday) requireCurrentAccount(options)
   if (response.ok) options.onResponseHeaders?.(response.headers)
 
   return {
@@ -251,7 +251,7 @@ async function handleUnauthorized<T>(
     isAuthTransitionInFlight,
   } =
     await import('@/stores/auth-store')
-  requireCurrentAccount(effectiveOptions)
+  if (path === API.profile.showGeneralOnToday) requireCurrentAccount(effectiveOptions)
   const refreshOutcome = await refreshSession()
 
   switch (refreshOutcome.status) {
@@ -312,13 +312,13 @@ export async function apiClientWithAuthorizingToken<T = unknown>(
   const effectiveOptions: ApiRequestOptions =
     idempotencyKey === undefined ? options : { ...options, idempotencyKey }
 
-  const { getSessionGeneration, isAuthTransitionInFlight } = await import('@/stores/auth-store')
-  const observedGeneration = getSessionGeneration()
+  const auth = await import('@/stores/auth-store')
+  const observedGeneration = auth.getSessionGeneration()
   const requestOptions = path === API.profile.showGeneralOnToday
     ? {
         ...effectiveOptions,
-        isCurrent: () => !isAuthTransitionInFlight() &&
-          observedGeneration.epoch === getSessionGeneration().epoch &&
+        isCurrent: () => !auth.isAuthTransitionInFlight() &&
+          observedGeneration.epoch === auth.getSessionGeneration().epoch &&
           effectiveOptions.isCurrent?.() !== false,
       }
     : effectiveOptions

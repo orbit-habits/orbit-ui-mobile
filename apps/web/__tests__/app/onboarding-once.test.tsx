@@ -40,7 +40,7 @@ const routeHistory = vi.hoisted(() => [] as string[])
 function QueryAppLayout() {
   return <QueryClientProvider client={getQueryClient()}><AppLayout><div>Hoje</div></AppLayout></QueryClientProvider>
 }
-vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
+vi.mock('next-intl', () => ({ useLocale: () => 'en', useTranslations: () => (key: string) => key }))
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: state.push, refresh: state.refresh, prefetch: vi.fn(), replace: (route: string) => { routeHistory.push(route) } }),
   usePathname: () => state.pathname,

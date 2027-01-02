@@ -36,7 +36,7 @@ function holdFirstSave() {
   const firstResponse = deferred<Response>()
   const requests = vi.fn()
     .mockReturnValueOnce(firstResponse.promise)
-    .mockImplementation(async () => new Response(null, { status: 204 }))
+    .mockImplementation(() => Promise.resolve(new Response(null, { status: 204 })))
   vi.stubGlobal('fetch', requests)
   return { firstResponse, requests }
 }
@@ -53,20 +53,20 @@ afterEach(async () => {
 
 it.each([401, 204])('keeps the legacy choice when its pending import returns %i after an account switch', async (status) => {
   const values = new Map<string, string>()
-  vi.spyOn(AsyncStorage, 'getItem').mockImplementation(async (key) => values.get(key) ?? null)
-  vi.spyOn(AsyncStorage, 'setItem').mockImplementation(async (key, value) => { values.set(key, value) })
-  vi.spyOn(AsyncStorage, 'removeItem').mockImplementation(async (key) => { values.delete(key) })
+  vi.spyOn(AsyncStorage, 'getItem').mockImplementation((key) => Promise.resolve(values.get(key) ?? null))
+  vi.spyOn(AsyncStorage, 'setItem').mockImplementation((key, value) => { values.set(key, value); return Promise.resolve() })
+  vi.spyOn(AsyncStorage, 'removeItem').mockImplementation((key) => { values.delete(key); return Promise.resolve() })
   await openAccount('account-a')
   const legacy = showGeneralOnTodayStorage('account-a')
   await legacy.write(true)
   const { firstResponse, requests } = holdFirstSave()
-  const refetch = vi.fn(async () => {})
+  const refetch = vi.fn(() => Promise.resolve())
   function Migration() {
     useShowGeneralOnTodayMigration(null, true, refetch)
     return null
   }
 
-  await act(async () => { create(<Migration />) })
+  await act(() => { create(<Migration />) })
   await vi.waitFor(() => expect(requests).toHaveBeenCalledOnce())
   expect(requests).toHaveBeenCalledWith(expect.stringContaining(API.profile.showGeneralOnToday), expect.objectContaining({
     headers: expect.objectContaining({ Authorization: 'Bearer account-a' }),
@@ -100,7 +100,7 @@ it.each(['switched account', 'switch in progress'])('does not retry a pending sw
   })
 
   try {
-    await act(async () => {
+    await act(() => {
       create(<QueryClientProvider client={client}><Toggle /></QueryClientProvider>)
     })
     await act(async () => { await toggle(true) })

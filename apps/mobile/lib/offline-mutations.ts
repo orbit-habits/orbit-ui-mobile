@@ -1335,6 +1335,15 @@ async function processQueuedMutationFlush(
     return { failedDelta: 0, stopReason: null, succeededDelta: 0, dropped: null }
   }
 
+  return flushPreparedMutation(mutation, touchedScopes, accountId, isCurrent)
+}
+
+async function flushPreparedMutation(
+  mutation: PersistedQueuedMutation,
+  touchedScopes: Set<MutationScope>,
+  accountId: string | null,
+  isCurrent?: () => boolean,
+): Promise<FlushStepResult> {
   await markMutationSyncing(mutation)
 
   try {

@@ -271,6 +271,12 @@ describe('usePreferenceControls', () => {
   })
 
   it('persists the show-general toggle and reverts if storage fails', async () => {
+    let stored: string | null = null
+    mocks.getItem.mockImplementation((key) => Promise.resolve(key === 'orbit_show_general_on_today:signed-out' ? stored : null))
+    mocks.setItem.mockImplementation((_key, value) => {
+      stored = value
+      return Promise.resolve()
+    })
     const hook = await renderControls()
 
     await TestRenderer.act(async () => {

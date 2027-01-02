@@ -35,7 +35,9 @@ export function useShowGeneralOnTodayMigration(
       })
       if (isCurrent()) await refetch()
       if (!isCurrent()) throw new Error('Account changed')
-    }).catch(() => undefined)
+    }).catch(() => {
+      // WHY: a failed import leaves the original preference for a later attempt. https://github.com/orbit-habits/orbit-tickets/issues/3193
+    })
   }, [accountId, online, value, refetch])
 }
 

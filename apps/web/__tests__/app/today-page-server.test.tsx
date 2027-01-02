@@ -143,7 +143,7 @@ describe('Today server page', () => {
     })
   })
 
-  it('starts the habits read before the profile answers when the browser has the time zone of the account', async () => {
+  it('preloads General habits once using the saved account preference', async () => {
     vi.setSystemTime(new Date('2026-10-28T01:30:00Z'))
     mocks.cookies.orbit_time_zone = 'America/Sao_Paulo'
     let answerProfile!: (profile: unknown) => void
@@ -151,19 +151,21 @@ describe('Today server page', () => {
     mocks.api.mockImplementation((path) => path === API.profile.get ? profileAnswer : habitsPage(['Take lithium']))
 
     const rendering = TodayPage({ searchParams: Promise.resolve({}) })
-    await waitFor(() => expect(apiHabitReads()).toEqual(['/api/habits?dateFrom=2026-10-27&dateTo=2026-10-27&includeOverdue=true&pageSize=200']))
-    answerProfile({ ...profileFixture, timeZone: 'America/Sao_Paulo' })
+    await waitFor(() => expect(mocks.api).toHaveBeenCalled())
+    expect(apiHabitReads()).toEqual([])
+    answerProfile({ ...profileFixture, timeZone: 'America/Sao_Paulo', showGeneralOnToday: true })
     const page = await rendering
 
     expect(initialTodayOf(page)).toBe('2026-10-27')
     expect(initialHabitTitlesOf(page)).toEqual(['Take lithium'])
     expect(apiHabitReads()).toHaveLength(1)
+    expect(apiHabitReads()[0]).toContain('includeGeneral=true')
   })
 
   it.each([
-    { saved: 'Pacific/Kiritimati', savedDay: '2026-10-28' },
-    { saved: 'not a time zone', savedDay: '2026-10-28' },
-  ])('shows the habits of the account day after one more read when the saved time zone is $saved', async ({ saved, savedDay }) => {
+    { saved: 'Pacific/Kiritimati' },
+    { saved: 'not a time zone' },
+  ])('preloads only the account day when the saved time zone is $saved', async ({ saved }) => {
     vi.setSystemTime(new Date('2026-10-28T01:30:00Z'))
     mocks.cookies.orbit_time_zone = saved
     mocks.api.mockImplementation((path) => {
@@ -176,7 +178,6 @@ describe('Today server page', () => {
     expect(initialTodayOf(page)).toBe('2026-10-27')
     expect(initialHabitTitlesOf(page)).toEqual(['Habit of the account day'])
     expect(apiHabitReads()).toEqual([
-      `/api/habits?dateFrom=${savedDay}&dateTo=${savedDay}&includeOverdue=true&pageSize=200`,
       '/api/habits?dateFrom=2026-10-27&dateTo=2026-10-27&includeOverdue=true&pageSize=200',
     ])
   })

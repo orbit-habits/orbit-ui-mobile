@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react'
 import { useLocale } from 'next-intl'
+import { useRouter } from 'next/navigation'
 import { useQueryClient } from '@tanstack/react-query'
 import { calendarKeys, gamificationKeys, habitKeys, refetchHabitLists } from '@orbit/shared/query'
 import { resolveSystemLocale } from '@orbit/shared/utils'
@@ -18,6 +19,8 @@ import {
 } from '@/lib/actions/profile'
 import { useAccountScopedMutation } from '@/hooks/use-account-scoped-mutation'
 import { useSaveFailure } from '@/hooks/use-save-failure'
+import { useAuthStore } from '@/stores/auth-store'
+import { writeClientCookie } from '@/lib/client-cookie'
 import type { PreferencePicker } from '@orbit/shared/utils'
 
 export function usePreferenceControls() {
@@ -34,6 +37,7 @@ export function usePreferenceControls() {
   }, [])
 
   const locale = useLocale()
+  const router = useRouter()
   const selectedLanguage = resolveSystemLocale(profile?.language ?? locale)
   const languageMutation = useAccountScopedMutation({
     scope: { id: 'profile-language' },
@@ -42,6 +46,14 @@ export function usePreferenceControls() {
     onSuccess: (_data, language) => { patchProfile({ language }) },
     onError: reportSaveFailure,
   })
+
+  function handleLanguageChange(language: SupportedLocale) {
+    if (useAuthStore.getState().isAuthenticated) languageMutation.mutate(language)
+    else {
+      writeClientCookie('i18n_locale', language)
+      router.refresh()
+    }
+  }
 
   const weekStartMutation = useAccountScopedMutation({
     scope: { id: 'profile-week-start-day' },
@@ -109,7 +121,7 @@ export function usePreferenceControls() {
     setActivePicker,
     selectedLanguage,
     showGeneralOnToday: general.enabled,
-    handleLanguageChange: languageMutation.mutate,
+    handleLanguageChange,
     toggleShowGeneral: general.toggle,
     timeZoneMutation,
     weekStartMutation,

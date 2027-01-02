@@ -16,11 +16,11 @@ const mocks = vi.hoisted(() => ({
   dismissCalendarImport: vi.fn(),
   dismissImportPrompt: vi.fn(),
   showPersistentError: vi.fn(),
-  router: { push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() },
+  router: { push: vi.fn(), replace: vi.fn(), prefetch: vi.fn(), refresh: vi.fn() },
   searchParams: new URLSearchParams(),
 }))
 
-vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
+vi.mock('next-intl', () => ({ useLocale: () => 'en', useTranslations: () => (key: string) => key }))
 vi.mock('next/navigation', () => ({
   usePathname: () => '/',
   useRouter: () => mocks.router,
