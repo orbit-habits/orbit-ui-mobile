@@ -26,7 +26,7 @@ const COPY_FORMATS = "javascript,typescript,jsx,tsx,astro"
 const CODE = /\.(js|mjs|cjs|jsx|ts|mts|cts|tsx|astro)$/
 const BINARY = /\.(png|jpe?g|gif|webp|avif|ico|icns|ttf|otf|woff2?|mp3|mp4|mov|webm|glb|gltf|bin|zip|gz|jar|keystore|p12|pdf|dll|so|dylib|riv|lottie)$/i
 /** Files that a person or GitHub opens by their place, so no other file has to name them. */
-const READ_BY_PLACE = /(^|\/)(README|AGENTS|CLAUDE|CONTRIBUTING|SECURITY|CHANGELOG|LICENSE|CODE_OF_CONDUCT|CODING_STANDARDS|TESTING)\.md$|^\.github\/|(^|\/)SKILL\.md$/
+const READ_BY_PLACE = /(^|\/)(README|AGENTS|CONTRIBUTING|SECURITY|CHANGELOG|LICENSE|CODE_OF_CONDUCT|TESTING)\.md$|^\.github\/|(^|\/)SKILL\.md$/
 /** The Knip issue kinds that this check fails on: https://knip.dev/reference/issue-types */
 const KNIP_KINDS = { files: "unused file", dependencies: "unused dependency", devDependencies: "unused dev dependency", optionalPeerDependencies: "unused peer dependency", exports: "unused export", types: "unused exported type", nsExports: "unused export", nsTypes: "unused exported type" }
 

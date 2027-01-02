@@ -30,12 +30,12 @@ module.exports = {
   meta: {
     type: "problem",
     docs: {
-      description: "Ban a test that asserts an imported constant equal to a literal (CODING_STANDARDS.md LIE-1).",
+      description: "Ban a test that asserts an imported constant equal to a literal.",
     },
     schema: [],
     messages: {
       constantEcho:
-        "This test asserts an imported constant equal to a literal, so it restates the code (CODING_STANDARDS.md LIE-1). Assert the behaviour that the constant drives.",
+        "This test asserts an imported constant equal to a literal, so it restates the code. Assert the behaviour that the constant drives.",
     },
   },
   create(context) {

@@ -40,6 +40,6 @@ The command starts the app with its own API and database. Add `android` and `ios
 
 ## Documents
 
-- `AGENTS.md`: the rules for each change.
+- `AGENTS.md`: the commands and the facts that an AI agent needs.
 - `DESIGN.md`: the design canon. `BRAND.md`: the brand and the copy rules. `FEATURES.md`: what the product does.
-- `CODING_STANDARDS.md`: the code and test rules.
+- `apps/web/README.md`, `apps/mobile/README.md` and `apps/desktop/README.md`: the traps of each platform.

@@ -41,7 +41,7 @@ const LOCALE_INDEX = {
   message: "Import a locale from its own file, such as date-fns/locale/pt-BR. This index loads every language.",
 }
 const SHARED_IMPORT_BOUNDARY =
-  "packages/shared/AGENTS.md: put pure logic in a *-core module like tag-selection-core.ts and hooks in each app."
+  "packages/shared holds no React, Next.js or React Native: put pure logic in a *-core module like tag-selection-core.ts and hooks in each app."
 
 export default [
   { linterOptions: { reportUnusedDisableDirectives: "error" } },

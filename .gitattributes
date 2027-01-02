@@ -6,7 +6,6 @@ apps/mobile/modules/orbit-widget/android/src/main/res/values-night/widget_colors
 tools/*.sh text eol=lf
 # The instructions and the scripts are the same bytes on every platform.
 AGENTS.md text eol=lf
-CLAUDE.md text eol=lf
 .claude/skills/**/*.md text eol=lf
 *.mjs text eol=lf
 packages/shared/src/types/__generated__/*.generated.ts linguist-generated=true

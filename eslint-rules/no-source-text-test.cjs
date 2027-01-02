@@ -49,12 +49,12 @@ module.exports = {
   meta: {
     type: "problem",
     docs: {
-      description: "Ban a test that reads a source file as text (CODING_STANDARDS.md LIE-2).",
+      description: "Ban a test that reads a source file as text.",
     },
     schema: [],
     messages: {
       sourceText:
-        "This test reads a source file as text, so it checks structure, not behaviour (CODING_STANDARDS.md LIE-2). Render it, call it, or read the built output. A repository-wide guard lives in __tests__/guards/.",
+        "This test reads a source file as text, so it checks structure, not behaviour. Render it, call it, or read the built output. A repository-wide guard lives in __tests__/guards/.",
     },
   },
   create(context) {
