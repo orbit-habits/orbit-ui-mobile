@@ -8,10 +8,10 @@ const isFn = (node) => node?.type === 'ArrowFunctionExpression' || node?.type ==
 module.exports = {
   meta: {
     type: 'problem',
-    docs: { description: 'Ban React state setters in onPressIn and onPressOut handlers (CODING_STANDARDS.md PERF-2).' },
+    docs: { description: 'Ban React state setters in onPressIn and onPressOut handlers.' },
     schema: [],
     messages: {
-      noStateOnPress: 'Press feedback never waits on a React render (CODING_STANDARDS.md PERF-2). Hold press state in a Reanimated shared value instead of calling a React state setter in onPressIn or onPressOut.',
+      noStateOnPress: 'Press feedback never waits on a React render. Hold press state in a Reanimated shared value instead of calling a React state setter in onPressIn or onPressOut.',
     },
   },
   create(context) {

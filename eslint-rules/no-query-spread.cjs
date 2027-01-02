@@ -16,11 +16,11 @@ function findVariable(scope, name) {
 module.exports = {
   meta: {
     type: 'problem',
-    docs: { description: 'Forbid spreading a TanStack Query result (CODING_STANDARDS.md PERF-6).' },
+    docs: { description: 'Forbid spreading a TanStack Query result.' },
     schema: [],
     messages: {
       noQuerySpread:
-        'A data hook returns named fields, never a spread TanStack Query result (CODING_STANDARDS.md PERF-6). Spreading {{name}} reads every field, so it turns off tracked properties. Return the fields the caller reads.',
+        'A data hook returns named fields, never a spread TanStack Query result. Spreading {{name}} reads every field, so it turns off tracked properties. Return the fields the caller reads.',
     },
   },
   create(context) {

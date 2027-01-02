@@ -37,14 +37,14 @@ module.exports = {
   meta: {
     type: "problem",
     docs: {
-      description: "Ban a test assertion on the calls of a QueryClient method or of a translator (CODING_STANDARDS.md TEST-8).",
+      description: "Ban a test assertion on the calls of a QueryClient method or of a translator.",
     },
     schema: [],
     messages: {
       cacheSpy:
-        "This assertion reads the calls of `{{name}}`, so it passes while the cache is wrong (CODING_STANDARDS.md TEST-8). Use a real QueryClient and assert the cached data, the query state, the rendered text or the number of network reads.",
+        "This assertion reads the calls of `{{name}}`, so it passes while the cache is wrong. Use a real QueryClient and assert the cached data, the query state, the rendered text or the number of network reads.",
       translatorSpy:
-        "This assertion reads the calls of the translator `{{name}}`, so it passes while nothing is shown (CODING_STANDARDS.md TEST-8). Assert the rendered text or the returned state.",
+        "This assertion reads the calls of the translator `{{name}}`, so it passes while nothing is shown. Assert the rendered text or the returned state.",
     },
   },
   create(context) {

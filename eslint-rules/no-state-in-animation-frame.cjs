@@ -7,10 +7,10 @@ const isFn = (node) => node?.type === 'ArrowFunctionExpression' || node?.type ==
 module.exports = {
   meta: {
     type: 'problem',
-    docs: { description: 'Ban React state setters in animation frames and in intervals under 100 ms (CODING_STANDARDS.md PERF-1).' },
+    docs: { description: 'Ban React state setters in animation frames and in intervals under 100 ms.' },
     schema: [],
     messages: {
-      noStateInFrame: 'Continuous motion runs outside React (CODING_STANDARDS.md PERF-1). Use CSS, the Web Animations API or ref writes on web, and Reanimated shared values on mobile.',
+      noStateInFrame: 'Continuous motion runs outside React. Use CSS, the Web Animations API or ref writes on web, and Reanimated shared values on mobile.',
     },
   },
   create(context) {

@@ -1,5 +1,4 @@
 {
-  "apps/mobile/CLAUDE.md": 8,
   "apps/mobile/components/marketing-consent/marketing-consent-prompt.tsx": 1,
   "apps/mobile/components/ui/select-check.tsx": 1,
   "apps/mobile/eslint.config.js": 1,
@@ -13,7 +12,6 @@
   "apps/mobile/lib/theme.ts": 4,
   "apps/mobile/scripts/fix-hoisting.js": 1,
   "apps/web/app/globals.css": 4,
-  "apps/web/CLAUDE.md": 7,
   "apps/web/components/marketing-consent/marketing-consent-prompt.tsx": 1,
   "apps/web/components/ui/select-check.tsx": 1,
   "apps/web/e2e/support/api.ts": 2,
@@ -36,7 +34,6 @@
   "eslint-rules/require-dialog-title.cjs": 1,
   "eslint-rules/require-focus-replacement.cjs": 1,
   "eslint-rules/will-change-discipline.cjs": 3,
-  "packages/shared/CLAUDE.md": 5,
   "packages/shared/src/stores/version-gate-store.ts": 1,
   "packages/shared/src/utils/habit-request-builders.ts": 2,
   "packages/shared/src/utils/habits.ts": 1,
